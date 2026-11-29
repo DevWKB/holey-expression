@@ -3,28 +3,70 @@ embed
                  \usepackage{stmaryrd}
                  \usepackage{relsize} }}
 
-metavar termvar, x, f, m, s, t ::=
-metavar monvar, m, id ::=
-metavar type, T , S ::=
-indexvar i , j ::=
-
+metavar n, t          ::=
+metavar filling, f    ::=
+indexvar i , j        ::=
 
 grammar
-hexp, e :: 'e_' ::=
-  | chunk t                   ::  :: Chunk
-  | compose t x e             ::  :: Compose
-  | ( e )                     :: S :: Parens
+% TODO: Remove booleans if not used
+b :: 'B_' ::=                 {{ com booleans }}
+  | true                        ::   :: true
+  | false                       ::   :: false
+
+typ, T :: 'T_' ::=            {{ com types }}
+  | nat                         ::   :: nat
+  | text                        ::   :: text
+  | hp                          ::   :: HolProps
+  | natmap                      ::   :: natmap
+  | nati, .., natj              ::   :: ListOfNat
+
+ex :: 'EX_' ::=               {{ com base expressions }}
+  | n                           ::   :: nat
+  | b                           ::   :: bool
+  | t                           ::   :: text
+  | i                           ::   :: index
+  | h                           ::   :: Holes
+  | e                           ::   :: HoleyExpression
+  | ehls                        ::   :: EmptyHoles
+  | fhls                        ::   :: FilledHoles
+
+v :: 'V_' ::=                 {{ com values }}
+  | n                           ::   :: nat
+  | b                           ::   :: bool
+  | i                           ::   :: index
+  | m                           ::   :: NatMap
+  | h                           ::   :: Holes
+  | hp                          ::   :: HoleProps
+  | e                           ::   :: HoleyExpression
+  | ehls                        ::   :: EmptyHoles
+  | fhls                        ::   :: FilledHoles
+
+hexp, e :: 'e_' ::=           {{ com holey expressions }}
+  | chunk t                     ::   :: Chunk
+  | compose t h e               ::   :: Compose
+  | ( e )                       :: S :: Parens
 
 holeprops, hp :: 'hprops_' ::=
-  | ( xi .. xj , s )          ::  :: Struc      {{ com structure }}
-  | hprops f                  ::  :: App        {{ com application }}
+  | ( ni,..,nj , m1 , m2 )      ::   :: Struc      {{ com structure }}
+  | ( ehls , fhls , phls )      ::   :: Lens
+  | hprops f                    ::   :: App        {{ com application }}
 
-% Re-define hole as list
-hole, h :: 'h_' ::=
-  | ( i , hprops )            ::  :: Struc      {{ com structure }}
+holelist, h :: 'h_' ::=
+  | i : h                       ::   :: Cons
+  | [i]                         ::   :: Singleton
+
+natmap, m :: 'm_' ::=
+  | ( n , f )                   ::   :: NatFill
+
+G {{ tex \Gamma }} :: G_ ::=  {{ com contexts }}
+  | empty                       ::   :: empty
+  | G1 , G2                     ::   :: extend 
+  | v1 in v2                    ::   :: member
+  | ex : typ                    ::   :: typing
+  | ( G )                       :: S :: Parens
 
 c :: 'c_' ::=                                   {{ com chunk subgrammar}}
-  | chunk t                   ::  :: Chunk
+  | chunk t                     ::   :: Chunk
 
 terminals :: 'terminals_' ::=
   | |-            ::  :: turnstile    {{ tex \vdash }}
@@ -39,12 +81,21 @@ terminals :: 'terminals_' ::=
 formula :: formula_ ::=
   | judgement                   ::   :: judgement
   | judgement1 && judgement2    ::   :: judgements
-        {{ tex [[judgement1]] \land [[judgement2]] }}
-  | formulai .. formulaj        ::   :: dots  
+        {{ tex [[judgement1]] \quad [[judgement2]] }}
+  | formula1 && formula2        ::   :: formulas
+        {{ tex [[formula1]] \quad [[formula2]] }}
+  | formulai , .. , formulaj    ::   :: dots
   | not ( formula )             :: M :: not
         {{ tex \neg [[formula]] }}
-  | \-/ formula :               ::   :: forall
-        {{ tex \forall [[formula]] : }}
+  | \-/ formula                 ::   :: forall
+        {{ tex \forall [[formula]] }}
+  | formula1 in formula2        ::   :: eleminset
+        {{ tex [[formula1]] \in [[formula2]] }}
+  | formula1 : formula2         ::   :: suchthat
+  | | formula |                 ::   :: size
+  | [ formula ]                 ::   :: inlist
+  | formula1 |- formula2        ::   :: ContextFormula
+
 
 subrules
   c <:: hexp
@@ -53,119 +104,82 @@ subrules
 % Judgements on expressions
 defns
 
-HExp :: '' ::=
+Jop :: '' ::=
 
   defn
-  isChunk e ::  :: isChunk :: '' {{ com HExp is a chunk }} by
+  G |- ex : T :: :: typing :: Ty_ {{ com typing judgements }} by
 
-    ----------------- :: Chunk
-    isChunk (chunk t)
+    -----------------  :: nat
+    G |- n : nat
+
+% ? Necessary?
+    -----------------  :: ind
+    G |- i : nat
+
+    ------------------  :: natmap
+    G |- fhls : natmap
+
+    ------------------------  :: natlist
+    G |- ehls : nati,..,natj
 
   defn
-  hprops |- e ::  :: isComposed :: '' {{ com HExp is composed of text, an index, and a HExp }}  by
+  hprops |- e ::  :: IHExpStructure :: '' {{ com Determine IHExp structure }} by
 
-    % Change `isChunk e` to is c `t is chunk`
-    % Prove this going up.
-    
+    ------------------- :: Chunk
+    hprops |- c
+
+    % TODO: find context for Compose hprops |- h
+    hprops |- e
     -------------------------------- :: Compose
-    hprops |- compose t x e
+    hprops |- compose t h e
 
-  
-  
-  defn
-  null e ::   :: isNull :: '' {{ com HExp is null }} by
 
-  hprops |- compose t x e  && isUnit 
-  ----------- :: is_null
-  null e
+% * Judgements on holes
 
   defn
-  isUnit m :: :: isUnit :: '' {{ com an element of a monoid is the unit }} by
+  i in ex ::  :: iMembership :: '' {{ com hole at index i empty or filled }} by
 
-    -------- :: is_unit
-    isUnit m
-    
-
-% Judgements on holes
-defns
-
-holes :: '' ::=
-
-  defn
-  isHoleList h ::  :: isHoleList :: '' {{ com is a list of holes }} by
-
-    --------------------- :: hole_list
-    isHoleList h
-
-  % Make the following forumulas
-  defn
-  i in ehls ::  :: emptyHole :: '' {{ com index of empty hole }} by
-
-    isHoleList (i, hprops)
-    ---------------------- :: empty_hole
+    G |- i : nat
+    G |- ehls : nati,..,natj
+    ------------------------ :: emptyhole
     i in ehls
 
-  defn
-  i in fhls ::  :: filledHole :: '' {{ com index of filled hole }} by
-
-    isHoleList (i, hprops)
-    ---------------------- :: filled_hole
+    G |- i : nat
+    G |- fhls : natmap
+    ------------------ :: filledHole
     i in fhls
-
-  %----------------------------------------------------------------------------
-  % Judgements of negation
-  % May not be necessary if opting to use `not` operator with their non-negated counterparts
-  defn
-  i nin ehls ::  :: notEmptyHole :: '' {{ com index of non-empty hole }} by
-
-    isHoleList (i, hprops)
-    ---------------------- :: not_empty_hole
-    i nin ehls
+    % ? Is this okay? Technically i is in the Nat list of fhls, not fhls itself.
 
   defn
-  i nin fhls ::  :: notFilledHole :: '' {{ com index of non-filled hole }} by
+  G |- holeIndex i :: :: freshHole :: '' {{ com i is a fresh hole }} by
 
-    isHoleList (i, hprops)
-    ---------------------- :: not_filled_hole
-    i nin fhls
-  %----------------------------------------------------------------------------
+    i in ehls && not (i in fhls)
+    ---------------------------- :: inempty
+    i in ehls |- holeIndex i 
+    
+
+    not (i in ehls) && i in fhls
+    ---------------------------- :: infilled
+    i in fhls |- holeIndex i 
+
 
   defn
   |h| > 0 ::  :: oneHoleMin :: '' {{ com at least one hole exists }} by
 
-    ------- :: min_one_hole
+    ------- :: oneholemin
     |h| > 0
 
-  % Support judgement; mostly a workaround for a formula, need to replace------
-  
-  defn 
-  \-/ i in h: ::  :: forall :: '' {{ com for all indices i in h }} by
-
-    ----------- :: for_all
-    \-/ i in h:
-
-  % End of support judgments----------------------------------------------
-
-  % Move rules below under single judgement
-  defn
-  (ehls, fhls) |- [i] ::  :: filledHoles :: '' {{ com list of filled hole indices }} by
- 
-    i nin ehls && i in fhls
-    ----------------------- :: filled_list
-    (ehls, fhls) |- [i]
 
   defn
-  (ehls, fhls) |- h ::  :: singleEmptyHole :: '' {{ com singleton list containing empty hole }} by
+  holeprops |- h ::  :: hprops :: '' {{ com given hprops, h }} by
 
-  % PROSPECTIVE CHANGE: i is a valid empty or filled hole
-  % ...|- use this to check that the rest of list is valid
-    \-/ i in h: i in ehls && i nin fhls
+  % ? Using the Lens production may be cutting corners.
+    i in fhls |- holeIndex i
+    ------------------------ :: singleton
+    (ehls, fhls, phls) |- [i]
+
+    i in ehls |- holeIndex i
+    % TODO: find a context for: ... |- h
     |h| > 0
-    ----------------------------------- :: singleton_empty
-    (ehls, fhls) |- h
-
-    i nin ehls && i in fhls
-    ----------------------- :: filled_list
-    (ehls, fhls) |- [i]
-
-  % Edit judgments above to accomodate the changes from Harley.
+    ------------------------ :: head
+    (ehls, fhls, phls) |- i:h
