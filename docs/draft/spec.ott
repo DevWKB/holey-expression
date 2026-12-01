@@ -98,11 +98,11 @@ Jop :: '' ::=
     hp |- compose t h e
 
   defn
-  G |- hp :: :: validHole :: '' {{ com holeProps is valid }} by
+  |- hp :: :: validHole :: '' {{ com holeProps is valid }} by
 
     ((|ehls| and |fhls|) and |phls|) = emptySet
     ----------------------------------------- :: vhp
-    G |- (ehls, fhls, phls)
+    |- (ehls, fhls, phls)
 
   defn
   hp |- h ::  :: hprops :: '' {{ com given hprops, h }} by
