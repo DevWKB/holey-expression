@@ -3,53 +3,39 @@ embed
                  \usepackage{stmaryrd}
                  \usepackage{relsize} }}
 
-metavar n, t          ::=
-metavar filling, f    ::=
+metavar n, t, f          ::=
 indexvar i , j        ::=
 
 grammar
-% TODO: Remove booleans if not used
-b :: 'B_' ::=                 {{ com booleans }}
-  | true                        ::   :: true
-  | false                       ::   :: false
-
 typ, T :: 'T_' ::=            {{ com types }}
   | nat                         ::   :: nat
   | text                        ::   :: text
+  | H                           ::   :: Hole
   | hp                          ::   :: HolProps
   | natmap                      ::   :: natmap
   | nati, .., natj              ::   :: ListOfNat
-
-ex :: 'EX_' ::=               {{ com base expressions }}
-  | n                           ::   :: nat
-  | b                           ::   :: bool
-  | t                           ::   :: text
-  | i                           ::   :: index
-  | h                           ::   :: Holes
-  | e                           ::   :: HoleyExpression
-  | ehls                        ::   :: EmptyHoles
-  | fhls                        ::   :: FilledHoles
+  | Empty                       ::   :: Empty   {{ com hole type }}
+  | Filled                      ::   :: Filled  {{ com hole type }}
+  | Plugged                     ::   :: Plugged {{ com hole type }}
 
 v :: 'V_' ::=                 {{ com values }}
   | n                           ::   :: nat
-  | b                           ::   :: bool
   | i                           ::   :: index
-  | m                           ::   :: NatMap
   | h                           ::   :: Holes
-  | hp                          ::   :: HoleProps
-  | e                           ::   :: HoleyExpression
   | ehls                        ::   :: EmptyHoles
   | fhls                        ::   :: FilledHoles
+  | phls                        ::   :: PluggedHoles
+  | emptySet                    ::   :: EmptySet {{ tex \empty }}
 
 hexp, e :: 'e_' ::=           {{ com holey expressions }}
   | chunk t                     ::   :: Chunk
   | compose t h e               ::   :: Compose
   | ( e )                       :: S :: Parens
 
-holeprops, hp :: 'hprops_' ::=
-  | ( ni,..,nj , m1 , m2 )      ::   :: Struc      {{ com structure }}
+holeprops, hp :: 'hp_' ::=
+  | ( ni,..,nj , m1 , m2 )      ::   :: Struc   {{ com structure }}
   | ( ehls , fhls , phls )      ::   :: Lens
-  | hprops f                    ::   :: App        {{ com application }}
+  | hprops f                    ::   :: App     {{ com application }}
 
 holelist, h :: 'h_' ::=
   | i : h                       ::   :: Cons
@@ -58,128 +44,114 @@ holelist, h :: 'h_' ::=
 natmap, m :: 'm_' ::=
   | ( n , f )                   ::   :: NatFill
 
-G {{ tex \Gamma }} :: G_ ::=  {{ com contexts }}
+G {{ tex \Gamma }} :: G_ ::=                    {{ com contexts }}
   | empty                       ::   :: empty
   | G1 , G2                     ::   :: extend 
   | v1 in v2                    ::   :: member
-  | ex : typ                    ::   :: typing
+  | v : typ                     ::   :: typing
   | ( G )                       :: S :: Parens
 
 c :: 'c_' ::=                                   {{ com chunk subgrammar}}
   | chunk t                     ::   :: Chunk
 
+H :: 'H_' ::=           {{ com hole type subgrammar }}
+  | Empty                       ::   :: Empty
+  | Filled                      ::   :: Filled
+  | Plugged                     ::   :: Plugged
+
 terminals :: 'terminals_' ::=
   | |-            ::  :: turnstile    {{ tex \vdash }}
-  | chunk         ::  :: chunk        {{ tex \mathit{chunk} }}
-  | compose       ::  :: compose      {{ tex \mathit{compose} }}
   | in            ::  :: elementOf    {{ tex \in }}
   | nin           ::  :: notIn        {{ tex \notin }}
   | and           ::  :: andSymbol    {{ tex \cap }}
   | !             ::  :: not          {{ tex \neg }}
   | \-/           ::  :: forall       {{ tex \forall }}
+  | =             ::  :: equalSign
 
 formula :: formula_ ::=
+  | v                           ::   :: value
   | judgement                   ::   :: judgement
-  | judgement1 && judgement2    ::   :: judgements
-        {{ tex [[judgement1]] \quad [[judgement2]] }}
   | formula1 && formula2        ::   :: formulas
         {{ tex [[formula1]] \quad [[formula2]] }}
   | formulai , .. , formulaj    ::   :: dots
-  | not ( formula )             :: M :: not
-        {{ tex \neg [[formula]] }}
   | \-/ formula                 ::   :: forall
         {{ tex \forall [[formula]] }}
   | formula1 in formula2        ::   :: eleminset
         {{ tex [[formula1]] \in [[formula2]] }}
-  | formula1 : formula2         ::   :: suchthat
   | | formula |                 ::   :: size
   | [ formula ]                 ::   :: inlist
-  | formula1 |- formula2        ::   :: ContextFormula
-
+  | formula > 0                 ::   :: positive
+  | formula1 and formula2       ::   :: intersect
+        {{ tex [[formula1]] \cap [[formula2]] }}
+  | ( formula )                 :: S :: parens
+  | formula1 = formula2         :: M :: equality
 
 subrules
   c <:: hexp
+  H <:: typ
 
-
-% Judgements on expressions
 defns
 
 Jop :: '' ::=
 
+  % TODO: remove any unused typing judgements
   defn
-  G |- ex : T :: :: typing :: Ty_ {{ com typing judgements }} by
+  v : T :: :: typing :: Ty_ {{ com typing judgements }} by
 
     -----------------  :: nat
-    G |- n : nat
+    n : nat
 
-% ? Necessary?
-    -----------------  :: ind
-    G |- i : nat
+    ----------------  :: text
+    t : text
+
+    -----------------  :: natind
+    i : nat
 
     ------------------  :: natmap
-    G |- fhls : natmap
+    fhls : natmap
 
     ------------------------  :: natlist
-    G |- ehls : nati,..,natj
+    ehls : nati,..,natj
 
   defn
-  hprops |- e ::  :: IHExpStructure :: '' {{ com Determine IHExp structure }} by
+  hp |- e ::  :: IHExpStructure :: '' {{ com determine IHExp structure }} by
 
     ------------------- :: Chunk
-    hprops |- c
+    hp |- c
 
-    % TODO: find context for Compose hprops |- h
-    hprops |- e
+    t : text
+    hp |- h
+    hp |- e
     -------------------------------- :: Compose
-    hprops |- compose t h e
-
-
-% * Judgements on holes
+    hp |- compose t h e
 
   defn
-  i in ex ::  :: iMembership :: '' {{ com hole at index i empty or filled }} by
+  G |- hp :: :: validHole :: '' {{ com holeProps is valid }} by
 
-    G |- i : nat
-    G |- ehls : nati,..,natj
-    ------------------------ :: emptyhole
-    i in ehls
+    ((|ehls| and |fhls|) and |phls|) = emptySet
+    ----------------------------------------- :: vhp
+    G |- (ehls, fhls, phls)
 
-    G |- i : nat
-    G |- fhls : natmap
-    ------------------ :: filledHole
+  defn
+  hp |- h ::  :: hprops :: '' {{ com given hprops, h }} by
+
     i in fhls
-    % ? Is this okay? Technically i is in the Nat list of fhls, not fhls itself.
-
-  defn
-  G |- holeIndex i :: :: freshHole :: '' {{ com i is a fresh hole }} by
-
-    i in ehls && not (i in fhls)
-    ---------------------------- :: inempty
-    i in ehls |- holeIndex i 
-    
-
-    not (i in ehls) && i in fhls
-    ---------------------------- :: infilled
-    i in fhls |- holeIndex i 
-
-
-  defn
-  |h| > 0 ::  :: oneHoleMin :: '' {{ com at least one hole exists }} by
-
-    ------- :: oneholemin
-    |h| > 0
-
-
-  defn
-  holeprops |- h ::  :: hprops :: '' {{ com given hprops, h }} by
-
-  % ? Using the Lens production may be cutting corners.
-    i in fhls |- holeIndex i
     ------------------------ :: singleton
     (ehls, fhls, phls) |- [i]
 
-    i in ehls |- holeIndex i
-    % TODO: find a context for: ... |- h
-    |h| > 0
-    ------------------------ :: head
+    i in ehls
+    hp |- h
+    |h| > 0 
+    ------------------------- :: extend
     (ehls, fhls, phls) |- i:h
+
+  defn
+  hp |- i : H ::  :: holeType :: '' {{ com hole type of i }} by
+
+    i in |ehls|
+    ------------------------------- :: E
+    (ehls, fhls, phls) |- i : Empty
+
+    i in |fhls|
+    -------------------------------- :: F
+    (ehls, fhls, phls) |- i : Filled
