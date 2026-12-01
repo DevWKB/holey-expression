@@ -11,21 +11,22 @@ typ, T :: 'T_' ::=            {{ com types }}
   | nat                         ::   :: nat
   | text                        ::   :: text
   | H                           ::   :: Hole
-  | hp                          ::   :: HolProps
-  | natmap                      ::   :: natmap
-  | nati, .., natj              ::   :: ListOfNat
+  | hp                          ::   :: HoleProps
+  | natmap                      ::   :: NatMap
+  | [ nat ]                     ::   :: ListOfNat
   | Empty                       ::   :: Empty   {{ com hole type }}
   | Filled                      ::   :: Filled  {{ com hole type }}
   | Plugged                     ::   :: Plugged {{ com hole type }}
 
 v :: 'V_' ::=                 {{ com values }}
-  | n                           ::   :: nat
+  | n                           ::   :: variable
   | i                           ::   :: index
   | h                           ::   :: Holes
-  | ehls                        ::   :: EmptyHoles
-  | fhls                        ::   :: FilledHoles
-  | phls                        ::   :: PluggedHoles
-  | emptySet                    ::   :: EmptySet {{ tex \empty }}
+  | ehls                        ::   :: EmptyHoles    {{ com empty hole set }}
+  | fhls                        ::   :: FilledHoles   {{ com filled hole set }}
+  | phls                        ::   :: PluggedHoles  {{ com plugged hole set }}
+  | emptySet                    ::   :: EmptySet      {{ tex \empty }} 
+    {{ com empty set }}
 
 hexp, e :: 'e_' ::=           {{ com holey expressions }}
   | chunk t                     ::   :: Chunk
@@ -44,38 +45,27 @@ holelist, h :: 'h_' ::=
 natmap, m :: 'm_' ::=
   | ( n , f )                   ::   :: NatFill
 
-G {{ tex \Gamma }} :: G_ ::=                    {{ com contexts }}
-  | empty                       ::   :: empty
-  | G1 , G2                     ::   :: extend 
-  | v1 in v2                    ::   :: member
-  | v : typ                     ::   :: typing
-  | ( G )                       :: S :: Parens
-
 c :: 'c_' ::=                                   {{ com chunk subgrammar}}
   | chunk t                     ::   :: Chunk
 
-H :: 'H_' ::=           {{ com hole type subgrammar }}
+H :: 'H_' ::=                                   {{ com hole type subgrammar }}
   | Empty                       ::   :: Empty
   | Filled                      ::   :: Filled
   | Plugged                     ::   :: Plugged
 
 terminals :: 'terminals_' ::=
+  | =             ::  :: equalSign
   | |-            ::  :: turnstile    {{ tex \vdash }}
   | in            ::  :: elementOf    {{ tex \in }}
   | nin           ::  :: notIn        {{ tex \notin }}
   | and           ::  :: andSymbol    {{ tex \cap }}
   | !             ::  :: not          {{ tex \neg }}
-  | \-/           ::  :: forall       {{ tex \forall }}
-  | =             ::  :: equalSign
 
 formula :: formula_ ::=
   | v                           ::   :: value
   | judgement                   ::   :: judgement
-  | formula1 && formula2        ::   :: formulas
+  | formula1 && formula2        ::   :: formulae
         {{ tex [[formula1]] \quad [[formula2]] }}
-  | formulai , .. , formulaj    ::   :: dots
-  | \-/ formula                 ::   :: forall
-        {{ tex \forall [[formula]] }}
   | formula1 in formula2        ::   :: eleminset
         {{ tex [[formula1]] \in [[formula2]] }}
   | | formula |                 ::   :: size
@@ -83,8 +73,9 @@ formula :: formula_ ::=
   | formula > 0                 ::   :: positive
   | formula1 and formula2       ::   :: intersect
         {{ tex [[formula1]] \cap [[formula2]] }}
+  | formula1 = formula2         ::   :: equality
+  | formula : T                 ::   :: typing
   | ( formula )                 :: S :: parens
-  | formula1 = formula2         :: M :: equality
 
 subrules
   c <:: hexp
@@ -93,25 +84,6 @@ subrules
 defns
 
 Jop :: '' ::=
-
-  % TODO: remove any unused typing judgements
-  defn
-  v : T :: :: typing :: Ty_ {{ com typing judgements }} by
-
-    -----------------  :: nat
-    n : nat
-
-    ----------------  :: text
-    t : text
-
-    -----------------  :: natind
-    i : nat
-
-    ------------------  :: natmap
-    fhls : natmap
-
-    ------------------------  :: natlist
-    ehls : nati,..,natj
 
   defn
   hp |- e ::  :: IHExpStructure :: '' {{ com determine IHExp structure }} by
