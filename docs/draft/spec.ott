@@ -25,7 +25,7 @@ v :: 'V_' ::=                 {{ com values }}
   | ehls                        ::   :: EmptyHoles    {{ com empty hole set }}
   | fhls                        ::   :: FilledHoles   {{ com filled hole set }}
   | phls                        ::   :: PluggedHoles  {{ com plugged hole set }}
-  | emptySet                    ::   :: EmptySet      {{ tex \empty }} 
+  | emptySet                    ::   :: EmptySet      {{ tex \emptyset }} 
     {{ com empty set }}
 
 hexp, e :: 'e_' ::=           {{ com holey expressions }}
@@ -62,20 +62,21 @@ terminals :: 'terminals_' ::=
   | !             ::  :: not          {{ tex \neg }}
 
 formula :: formula_ ::=
-  | v                           ::   :: value
-  | judgement                   ::   :: judgement
-  | formula1 && formula2        ::   :: formulae
+  | v                             ::   :: value
+  | judgement                     ::   :: judgement
+  | ( formula1 ) && ( formula2 )  ::   :: formulae
         {{ tex [[formula1]] \quad [[formula2]] }}
-  | formula1 in formula2        ::   :: eleminset
+  | formula1 in formula2          ::   :: eleminset
         {{ tex [[formula1]] \in [[formula2]] }}
-  | | formula |                 ::   :: size
-  | [ formula ]                 ::   :: inlist
-  | formula > 0                 ::   :: positive
-  | formula1 and formula2       ::   :: intersect
+  | | formula |                   ::   :: size
+  | [ formula ]                   ::   :: inlist
+  | formula > 0                   ::   :: positive
+  | ( formula1 ) and ( formula2 ) ::   :: intersect
         {{ tex [[formula1]] \cap [[formula2]] }}
-  | formula1 = formula2         ::   :: equality
-  | formula : T                 ::   :: typing
-  | ( formula )                 :: S :: parens
+  | ( formula1 ) = ( formula2 )   ::   :: equality
+        {{ tex [[formula1]] = [[formula2]] }}
+  | formula : T                   ::   :: typing
+  | ( formula )                   :: S :: parens
 
 subrules
   c <:: hexp
@@ -91,17 +92,15 @@ Jop :: '' ::=
     ------------------- :: Chunk
     hp |- c
 
-    t : text
-    hp |- h
-    hp |- e
+    ((t : text) && (hp |- h)) && (hp |- e)
     -------------------------------- :: Compose
     hp |- compose t h e
 
   defn
   |- hp :: :: validHole :: '' {{ com holeProps is valid }} by
 
-    ((|ehls| and |fhls|) and |phls|) = emptySet
-    ----------------------------------------- :: vhp
+    (((|ehls|) and (|fhls|)) and (|phls|)) = (emptySet)
+    --------------------------------------------------- :: vhp
     |- (ehls, fhls, phls)
 
   defn
@@ -111,10 +110,8 @@ Jop :: '' ::=
     ------------------------ :: singleton
     (ehls, fhls, phls) |- [i]
 
-    i in ehls
-    hp |- h
-    |h| > 0 
-    ------------------------- :: extend
+    ((i in ehls) && (hp |- h)) && (|h| > 0) 
+    --------------------------------------- :: extend
     (ehls, fhls, phls) |- i:h
 
   defn
