@@ -19,9 +19,9 @@ typ, T :: 'T_' ::=            {{ com types }}
   | Plugged                     ::   :: Plugged {{ com hole type }}
 
 v :: 'V_' ::=                 {{ com values }}
-  | n                           ::   :: variable
-  | i                           ::   :: index
-  | h                           ::   :: Holes
+  | n                           ::   :: variable  {{ com variable }}
+  | i                           ::   :: index     {{ com index }}
+  | h                           ::   :: Holes     {{ com hole list }}
   | ehls                        ::   :: EmptyHoles    {{ com empty hole set }}
   | fhls                        ::   :: FilledHoles   {{ com filled hole set }}
   | phls                        ::   :: PluggedHoles  {{ com plugged hole set }}
@@ -34,7 +34,6 @@ hexp, e :: 'e_' ::=           {{ com holey expressions }}
   | ( e )                       :: S :: Parens
 
 holeprops, hp :: 'hp_' ::=
-  | ( ni,..,nj , m1 , m2 )      ::   :: Struc   {{ com structure }}
   | ( ehls , fhls , phls )      ::   :: Lens
   | hprops f                    ::   :: App     {{ com application }}
 
@@ -87,7 +86,7 @@ defns
 Jop :: '' ::=
 
   defn
-  hp |- e ::  :: IHExpStructure :: '' {{ com determine IHExp structure }} by
+  hp |- e ::  :: IHExpStructure :: '' {{ com IHExp structure }} by
 
     ------------------- :: Chunk
     hp |- c
