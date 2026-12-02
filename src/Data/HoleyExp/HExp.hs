@@ -178,6 +178,10 @@ module  Data.HoleyExp.HExp (-- * Holey Expressions
                            ,plugAll
                            ,update
                            ,place
+                           ,match
+                           ,matchPrefix
+                           ,fillingInHole
+                           ,holePlug
                            -- __* Hole Properties
                            ,unfilledHoles
                            ,filledHoles
@@ -192,3 +196,4 @@ module  Data.HoleyExp.HExp (-- * Holey Expressions
                            ,chunkToText) where
 
 import Data.HoleyExp.HExpInternal
+import Data.HoleyExp.HExpInternal (holePlug)

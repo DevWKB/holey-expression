@@ -12,29 +12,32 @@ Maintainer  : harley.eades@gmail.com
 {-# LANGUAGE FlexibleInstances            #-}
 {-# OPTIONS_GHC -Wno-missing-export-lists #-}
 module Data.HoleyExp.HExpInternal where
-import Prelude                    hiding (null)
-import Data.Text                  (Text)
-import Data.Text                  qualified as DT
-import Data.Maybe                 (isNothing)
-import Data.String                (IsString (..))
-import Data.List                  qualified as L
-import Data.NatMap                (NatMap
-                                  ,Natural
-                                  ,(!?)
-                                  ,keys
-                                  ,insert
-                                  ,(!)
-                                  ,delete
-                                  )
-import Data.NatMap                qualified as M
-import Data.List.NonEmpty         (NonEmpty (..))
-import Data.List.NonEmpty         qualified as NL
-import Control.Lens               (Lens', lens, (^.))
-import Control.Lens.Setter        qualified as L
-import Text.Megaparsec            qualified as MP
-import Text.Megaparsec.Char       qualified as MP
-import Control.Monad              (void)
-import Data.Void (Void)
+import Prelude                     hiding (null)
+import Data.Text                   (Text)
+import Data.Text                   qualified as DT
+import Data.Maybe                  (isNothing)
+import Data.String                 (IsString (..))
+import Data.List                   qualified as L
+import Data.NatMap                 (NatMap
+                                   ,Natural
+                                   ,(!?)
+                                   ,keys
+                                   ,insert
+                                   ,(!)
+                                   ,delete
+                                   )
+import Data.NatMap                 qualified as M
+import Data.List.NonEmpty          (NonEmpty (..))
+import Data.List.NonEmpty          qualified as NL
+import Control.Lens                (Lens', lens, (^.))
+import Control.Lens.Setter         qualified as L
+import Text.Megaparsec             qualified as MP
+import Text.Megaparsec.Char        qualified as MP
+import Data.Attoparsec.ByteString  qualified as AP
+import Data.ByteString.Char8       qualified as BS
+import Control.Monad               (void)
+import Data.Void                   (Void)
+import Data.Text.Encoding          qualified as TSE
 
 -- | Internal properties of holes.
 data HoleProps f
@@ -698,12 +701,6 @@ commitAll (HExp e hprops)
 
 type Parser = MP.Parsec Void Text
 
-parseHoleFilling :: Text -> Parser ()
-parseHoleFilling suffix
-    = void $ (MP.skipManyTill 
-                 MP.anySingle
-                 (MP.string suffix))
-
 match 
     :: TextLike text 
     => HExp text filling 
@@ -726,9 +723,47 @@ imatch (ICompose _prefix@(toText->prefix') _hls exp') hprops
         suffix (IChunk c)       = c
         suffix (ICompose p _ _) = p
 
+        parseHoleFilling :: Text -> Parser ()
+        parseHoleFilling suffix
+            = void $ (MP.skipManyTill 
+                         MP.anySingle
+                         (MP.string suffix))
+
         continue :: (TextLike text) => IHExp text-> Parser ()
         continue (IChunk _) = pure ()
         continue (ICompose _ _ exp'') = imatch exp'' hprops
+
+toBS :: TextLike text => text -> BS.ByteString
+toBS = TSE.encodeUtf8.toText
+
+-- | Incremental parser for holey expressions. Returns the input holey
+-- expression where the hole fillings are extracted from the input 'Text'.
+matchPrefix 
+    :: (TextLike text)
+    => HExp text filling -- ^ Expression to match on
+    -> AP.Parser filling -- ^ Hole filling parser
+    -> Text              -- ^ Input to parse
+    -> AP.Result (HExp text filling)
+matchPrefix (HExp exp hprops) fillingParser (TSE.encodeUtf8->s)
+    = fmap (HExp exp) 
+    $ AP.parse (imatchPrefix exp hprops fillingParser) s
+
+-- TODO: Factor in hprops, like filled and plugged holes.
+imatchPrefix
+    :: (TextLike text)
+    => IHExp text
+    -> HoleProps filling
+    -> AP.Parser filling
+    -> AP.Parser (HoleProps filling)
+imatchPrefix (IChunk (toBS->c)) hprops _
+    = do void $ AP.string c
+         pure hprops
+imatchPrefix (ICompose (toBS->p) (h :| []) exp') hprops fillingParser
+    = do void $ AP.string p 
+         f <- fillingParser
+         let hprops' = emptyHole2Filled hprops h f
+         imatchPrefix exp' hprops' fillingParser
+imatchPrefix _ _ _ = fail "hole run in input expression"
 
 -- | In the simplest form, a type @filling@ is a hole filling if it
 -- can be converted into @text@, because values of type @filling@ will
