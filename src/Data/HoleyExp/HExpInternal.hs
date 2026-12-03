@@ -10,6 +10,7 @@ Maintainer  : harley.eades@gmail.com
 {-# LANGUAGE RankNTypes                   #-}
 {-# LANGUAGE MultiParamTypeClasses        #-}
 {-# LANGUAGE FlexibleInstances            #-}
+{-# LANGUAGE TypeApplications             #-}
 {-# OPTIONS_GHC -Wno-missing-export-lists #-}
 module Data.HoleyExp.HExpInternal where
 import Prelude                     hiding (null)
@@ -228,8 +229,9 @@ instance (TextLike text, HoleFilling text filling)
                                       <> mkHoleText hindex hprops
                         FilledHole  _ -> acc 
                                       <> (mkHoleText hindex hprops) 
-                        PluggedHole _ -> fToS 
-                                       $ (hprops ^. pluggedHolesHP) ! hindex
+                        PluggedHole _ -> acc
+                                      <> (fToS
+                                       $ (hprops ^. pluggedHolesHP) ! hindex)
                         UndefHole     -> error "unrecognized hole index: " 
                                       <> show hindex) 
                   "" 
@@ -764,6 +766,263 @@ imatchPrefix (ICompose (toBS->p) (h :| []) exp') hprops fillingParser
          let hprops' = emptyHole2Filled hprops h f
          imatchPrefix exp' hprops' fillingParser
 imatchPrefix _ _ _ = fail "hole run in input expression"
+
+-- | Feed the incremental result obtained from `matchPrefix`.
+feed :: AP.Result (HExp text filling)
+     -> Text 
+     -> AP.Result (HExp text filling)
+feed r (TSE.encodeUtf8->s) 
+    = AP.feed r s
+
+--------------------------------------------------------------------------------
+-- True incremental parsing
+
+-- | The result of running the incremental parser 'matchIncremental'. Every
+-- result carries the prefix of the schema expression matched so far, with
+-- every hole reached so far filled in.
+data IncResult text filling
+    = -- | More input is needed. Carries the prefix matched so far, and the
+      -- continuation. Feed the empty t'Text' to signal the end of input.
+      IncPartial (HExp text filling) (Text -> IncResult text filling)
+    | -- | The whole schema was matched. Carries the schema with its empty
+      -- holes filled, and the leftover input.
+      IncDone (HExp text filling) Text
+    | -- | Matching failed. Carries the prefix matched before the failure,
+      -- the unconsumed input, and an error message.
+      IncFail (HExp text filling) Text String
+
+instance (TextLike text, HoleFilling text filling)
+    => Show (IncResult text filling) where
+    show :: IncResult text filling -> String
+    show (IncPartial e _)
+        = "IncPartial " <> show (show e)
+    show (IncDone e rest)
+        = "IncDone " <> show (show e) <> " " <> show rest
+    show (IncFail e rest msg)
+        = "IncFail " <> show (show e) <> " " <> show rest <> " " <> show msg
+
+-- | The partially constructed expression carried by an incremental result.
+incPrefix :: IncResult text filling -> HExp text filling
+incPrefix (IncPartial e _) = e
+incPrefix (IncDone e _)    = e
+incPrefix (IncFail e _ _)  = e
+
+-- | Feed more input to an incremental result. Feeding the empty t'Text'
+-- signals the end of input.
+feedIncremental
+    :: IncResult text filling
+    -> Text
+    -> IncResult text filling
+feedIncremental (IncPartial _ k) s = k s
+feedIncremental (IncDone e rest) s = IncDone e (rest <> s)
+feedIncremental r@IncFail{}      _ = r
+
+-- | Signal the end of input to an incremental result.
+finishIncremental :: IncResult text filling -> IncResult text filling
+finishIncremental r = feedIncremental r DT.empty
+
+-- | Like 'matchIncrementalWith', but uses 'parseFilling' to parse hole
+-- fillings. Fails when the 'HoleFilling' instance defines no parser.
+matchIncremental
+    :: forall text filling.
+       (TextLike text, IsString text, HoleFilling text filling)
+    => HExp text filling -- ^ Schema to match on
+    -> Text              -- ^ First chunk of input
+    -> IncResult text filling
+matchIncremental e s
+    = case parseFilling @text @filling of
+        Just fp -> matchIncrementalWith e fp s
+        Nothing -> IncFail emptyExp s
+                     "matchIncremental: no parseFilling for this instance"
+
+-- | Incremental parser for holey expressions. The input expression is used
+-- as a schema: chunks, plugged holes, and filled holes are matched literally,
+-- and the text of each empty hole is parsed by the given filling parser. A
+-- hole's filling ends at the first occurrence of the literal text that
+-- follows it; a hole at the end of the schema extends to the end of input.
+--
+-- Every result carries the prefix of the schema matched so far. When the
+-- schema is fully matched the result is 'IncDone' with the schema whose empty
+-- holes are filled.
+matchIncrementalWith
+    :: forall text filling.
+       (TextLike text, IsString text, HoleFilling text filling)
+    => HExp text filling             -- ^ Schema to match on
+    -> (Text -> Either Text filling) -- ^ Hole filling parser
+    -> Text                          -- ^ First chunk of input
+    -> IncResult text filling
+matchIncrementalWith (HExp schema schemaHP) fillingParser
+    = node id emptyHoleProps schemaHP schema
+  where
+    fromT :: Text -> text
+    fromT = fromString . DT.unpack
+
+    fText :: filling -> Text
+    fText f = toText (fillingToText f :: text)
+
+    cat :: [Text] -> Text
+    cat = DT.concat . reverse
+
+    -- Output whose last node is a (partially matched) chunk.
+    chunkView
+        :: (IHExp text -> IHExp text)
+        -> HoleProps filling
+        -> Text
+        -> HExp text filling
+    chunkView ctx out seen = HExp (ctx (IChunk (fromT seen))) out
+
+    -- Output whose last node is a partially matched hole run.
+    runView
+        :: (IHExp text -> IHExp text)
+        -> text
+        -> [Natural]
+        -> HoleProps filling
+        -> HExp text filling
+    runView ctx p done out
+        = case reverse done of
+            []     -> HExp (ctx (IChunk p)) out
+            (x:xs) -> HExp (ctx (ICompose p (x :| xs) (IChunk mempty))) out
+
+    -- Incrementally match a literal.
+    lit :: Text                            -- Literal to match
+        -> (Text -> HExp text filling)     -- View given the consumed part
+        -> (Text -> IncResult text filling) -- Continuation on the rest
+        -> Text                            -- Input
+        -> IncResult text filling
+    lit want0 view k = go DT.empty want0
+      where
+        go seen want inp
+            | Just rest <- DT.stripPrefix want inp
+                = k rest
+            | inp `DT.isPrefixOf` want
+                = let seen' = seen <> inp
+                      want' = DT.drop (DT.length inp) want
+                   in IncPartial (view seen') $ \more ->
+                        if DT.null more
+                        then IncFail (view seen') DT.empty
+                               $ "unexpected end of input, expecting "
+                              <> show want'
+                        else go seen' want' more
+            | otherwise
+                = IncFail (view seen) inp $ "expected " <> show want
+
+    -- Match a node of the schema.
+    node :: (IHExp text -> IHExp text) -- Output matched so far
+         -> HoleProps filling          -- Props of the holes reached so far
+         -> HoleProps filling          -- Schema props with fillings
+         -> IHExp text                 -- Rest of the schema
+         -> Text
+         -> IncResult text filling
+    node ctx out full (IChunk c)
+        = lit (toText c) (chunkView ctx out) (IncDone (HExp schema full))
+    node ctx out full (ICompose p hs r)
+        = lit (toText p) (chunkView ctx out)
+              (holes ctx p hs [] out full (NL.toList hs) r)
+
+    -- Match the hole run of a node.
+    holes :: (IHExp text -> IHExp text)
+          -> text             -- Prefix of the node
+          -> NonEmpty Natural -- Hole run of the node
+          -> [Natural]        -- Holes of the run matched (reversed)
+          -> HoleProps filling
+          -> HoleProps filling
+          -> [Natural]        -- Holes of the run left to match
+          -> IHExp text       -- Rest of the schema
+          -> Text
+          -> IncResult text filling
+    holes ctx p hs0 _ out full [] r
+        = node (ctx . ICompose p hs0) out full r
+    holes ctx p hs0 done out full (h:hs) r
+        = caseHole (h,schemaHP) onUndef onEmpty onFilled onPlugged
+      where
+        here = runView ctx p done out
+        next out' full' = holes ctx p hs0 (h:done) out' full' hs r
+
+        onUndef inp
+            = IncFail here inp $ "undefined hole index " <> show h
+        onFilled f
+            = lit (fText f) (const here)
+                  (next (filledHolesHP %~ insert h f $ out) full)
+        onPlugged f
+            = lit (fText f) (const here)
+                  (next (pluggedHolesHP %~ insert h f $ out) full)
+        onEmpty inp
+            = case delim hs r of
+                Nothing -> IncFail here inp
+                         $ "ambiguous hole " <> show h
+                        <> ": followed by another empty hole"
+                Just d  -> scan d mid
+                    (\f -> next (filledHolesHP %~ insert h f $ out)
+                                (emptyHole2Filled full h f))
+                    [] inp
+
+        -- Tentatively fill the hole with the text read so far.
+        mid acc
+            = runView ctx p (h:done)
+            $ either (const $ emptyHolesHP %~ (h:) $ out)
+                     (\f -> filledHolesHP %~ insert h f $ out)
+                     (fillingParser acc)
+
+    -- The literal text ending the filling of a hole: the first non-empty
+    -- literal after it. 'Nothing' when an empty hole comes first, and the
+    -- empty text at the end of the schema.
+    delim :: [Natural] -> IHExp text -> Maybe Text
+    delim (i:is) r = caseHole (i,schemaHP) Nothing Nothing litOr litOr
+      where
+        litOr f | DT.null (fText f) = delim is r
+                | otherwise         = Just (fText f)
+    delim [] (IChunk c) = Just (toText c)
+    delim [] (ICompose p hs r)
+        | DT.null (toText p) = delim (NL.toList hs) r
+        | otherwise          = Just (toText p)
+
+    -- Incrementally read a hole filling up to the delimiter. Text known to
+    -- be part of the filling is kept in reverse; text which may be the start
+    -- of the delimiter is held back until more input arrives.
+    scan :: Text                                     -- Delimiter
+         -> (Text -> HExp text filling)              -- Tentative view
+         -> (filling -> Text -> IncResult text filling)
+         -> [Text]                                   -- Filling so far
+         -> Text                                     -- Input
+         -> IncResult text filling
+    scan d mid k = go
+      where
+        go accs t
+            | DT.null d
+                = let accs' = t : accs
+                   in IncPartial (mid (cat accs')) $ \more ->
+                        if DT.null more
+                        then finish (cat accs') DT.empty
+                        else go accs' more
+            | (pre, post) <- DT.breakOn d t, not (DT.null post)
+                = finish (cat (pre : accs)) post
+            | otherwise
+                = let n = overlap t
+                      (sure, pending) = DT.splitAt (DT.length t - n) t
+                      accs' = sure : accs
+                   in IncPartial (mid (cat accs')) $ \more ->
+                        if DT.null more
+                        then IncFail (mid (cat accs')) pending
+                               $ "unexpected end of input, expecting "
+                              <> show d
+                        else go accs' (pending <> more)
+
+        -- Length of the longest suffix of the input that is a proper prefix
+        -- of the delimiter.
+        overlap t
+            = let m = min (DT.length d - 1) (DT.length t)
+               in case filter (\n -> DT.takeEnd n t `DT.isPrefixOf` d)
+                              [m, m - 1 .. 1] of
+                    (n:_) -> n
+                    []    -> 0
+
+        finish filling rest
+            = case fillingParser filling of
+                Left err -> IncFail (mid filling) (filling <> rest)
+                                    (DT.unpack err)
+                Right f  -> k f rest
+
+--------------------------------------------------------------------------------
 
 -- | In the simplest form, a type @filling@ is a hole filling if it
 -- can be converted into @text@, because values of type @filling@ will

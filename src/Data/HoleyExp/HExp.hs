@@ -180,6 +180,7 @@ module  Data.HoleyExp.HExp (-- * Holey Expressions
                            ,place
                            ,match
                            ,matchPrefix
+                           ,feed
                            ,fillingInHole
                            ,holePlug
                            -- __* Hole Properties
