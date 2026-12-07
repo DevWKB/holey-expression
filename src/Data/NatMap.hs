@@ -35,6 +35,7 @@ module Data.NatMap (
     -- ** Lookup
     (!?),
     (!),
+    member,
 
     -- ** Size
     null,
@@ -49,6 +50,9 @@ module Data.NatMap (
 
     -- ** Map
     Data.NatMap.map,
+
+    -- ** Filter
+    filterKeys,
 
     -- * Conversion
     keys,
@@ -90,6 +94,10 @@ m !? (naturalToInt -> k) = m M.!? k
 (!) :: NatMap f -> Natural -> f
 m ! (naturalToInt -> k) = m M.! k
 
+-- | Is the key in the map? See `Data.IntMap.Lazy.member`.
+member :: Natural -> NatMap f -> Bool
+member (naturalToInt -> k) = M.member k
+
 -- | The empty map.
 -- See `Data.IntMap.Lazy.empty`.
 empty :: NatMap f
@@ -126,6 +134,11 @@ union = M.union
 -- | Map a function over all values in the map.
 map :: (f1 -> f2) -> IntMap f1 -> IntMap f2
 map = M.map
+
+-- | The entries whose key satisfies the predicate.
+-- See `Data.IntMap.Lazy.filterWithKey`.
+filterKeys :: (Natural -> Bool) -> NatMap f -> NatMap f
+filterKeys p = M.filterWithKey (\k _ -> p (intToNatural k))
 
 -- | Number of elements in the map.
 -- See `Data.IntMap.Lazy.size`.

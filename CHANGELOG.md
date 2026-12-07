@@ -8,6 +8,27 @@ and this project adheres to the
 
 ## Unreleased    
 
+## [0.4.0.0] - 2026-12-07
+### Added
+    - `render` and `FilledAs`: the text of an expression whose holes are
+      all plugged; `FilledAs` says whether a filled hole gives its filling.
+    - `pluggedHoles` and `numberOfPluggedHoles` are now exported.
+### Changed
+    - `+>`: when both sides share a hole index, the right one decides its
+      kind and filling. Each index is now exactly one of empty, filled or
+      plugged.
+    - `==`: the same chunks and hole runs, up to a one-to-one renaming of
+      hole indices. Filled and plugged holes compare their fillings, and
+      consecutive empty holes count as one. Before, hole positions were
+      ignored.
+    - The rest of an expression matched by `Compose` keeps only its own
+      holes, so `Compose c h (Chunk s)` now matches.
+    - `matchIncrementalWith`: a repeated hole index must match the same
+      text each time.
+### Removed
+    - `match`, `matchPrefix` and `feed`; use `matchIncremental`.
+    - The `attoparsec` and `bytestring` dependencies.
+
 ## [0.3.0.2] - 2026-09-10
 ### Changed
     - Exposed the hole pattern synonyms.

@@ -17,14 +17,11 @@ module Data.HoleyExp.HExpInternal where
 
 import Control.Lens (Lens', lens, (^.))
 import Control.Lens.Setter qualified as L
-import Control.Monad (void)
-import Data.Attoparsec.ByteString qualified as AP
-import Data.ByteString.Char8 qualified as BS
 import Data.Foldable (fold)
 import Data.List qualified as L
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NL
-import Data.Maybe (isNothing)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.NatMap (
     NatMap,
     Natural,
@@ -38,10 +35,6 @@ import Data.NatMap qualified as M
 import Data.String (IsString (..))
 import Data.Text (Text)
 import Data.Text qualified as DT
-import Data.Text.Encoding qualified as TSE
-import Data.Void (Void)
-import Text.Megaparsec qualified as MP
-import Text.Megaparsec.Char qualified as MP
 import Prelude hiding (null)
 
 -- | Internal properties of holes.
@@ -87,20 +80,27 @@ isEmptyHProps hprops =
         && M.null (hprops ^. filledHolesHP)
         && M.null (hprops ^. pluggedHolesHP)
 
--- | Union two `HoleProps`.
+-- | Union two `HoleProps`. A hole index defined in the second wins, in
+-- kind and filling.
 union :: HoleProps f -> HoleProps f -> HoleProps f
 union hprops1 hprops2 =
     emptyHolesHP %~ (L.union $ hprops2 ^. emptyHolesHP)
         $ filledHolesHP %~ (M.union $ hprops2 ^. filledHolesHP)
         $ pluggedHolesHP %~ (M.union $ hprops2 ^. pluggedHolesHP)
-        $ hprops1
+        $ restrictHP (not . inRight) hprops1
+  where
+    inRight :: Natural -> Bool
+    inRight i =
+        i `elem` (hprops2 ^. emptyHolesHP)
+            || M.member i (hprops2 ^. filledHolesHP)
+            || M.member i (hprops2 ^. pluggedHolesHP)
 
--- | Equality for 'HoleProps'.
-eqHProps :: (Eq f) => HoleProps f -> HoleProps f -> Bool
-eqHProps hprops1 hprops2 =
-    (hprops1 ^. emptyHolesHP) == (hprops2 ^. emptyHolesHP)
-        && (hprops1 ^. filledHolesHP) == (hprops2 ^. filledHolesHP)
-        && (hprops1 ^. pluggedHolesHP) == (hprops2 ^. pluggedHolesHP)
+-- | Keep only the holes whose index satisfies the predicate.
+restrictHP :: (Natural -> Bool) -> HoleProps f -> HoleProps f
+restrictHP keep =
+    (emptyHolesHP %~ L.filter keep)
+        . (filledHolesHP %~ M.filterKeys keep)
+        . (pluggedHolesHP %~ M.filterKeys keep)
 
 -- | Moves an empty hole to a filled hole.
 emptyHole2Filled
@@ -146,15 +146,14 @@ filledHole2Plugged
     -> HoleProps f
     -> HoleProps f
 filledHole2Plugged hindex hprops =
-    let filling_ = (hprops ^. filledHolesHP) !? hindex
-     in maybe
-            hprops
-            ( \filling ->
-                filledHolesHP %~ (M.delete hindex)
-                    $ pluggedHolesHP %~ (insert hindex filling)
-                    $ hprops
-            )
-            filling_
+    maybe
+        hprops
+        ( \filling ->
+            filledHolesHP %~ (M.delete hindex)
+                $ pluggedHolesHP %~ (insert hindex filling)
+                $ hprops
+        )
+        ((hprops ^. filledHolesHP) !? hindex)
 
 -- | A hole that can be filled with a filling of type @f@ is essentially a
 -- natural number and a set of hole properties (t`HoleProps`).
@@ -200,19 +199,6 @@ decomposeUndefHole h =
         && isNothing (decomposePluggedHole h)
 
 {-# COMPLETE EmptyHole, FilledHole, PluggedHole, UndefHole #-}
-
--- | Tests to see if a hole index exist in the given hole properties.
-isFreshHoleIndex
-    :: Natural
-    -- ^ Hole index
-    -> HoleProps f
-    -- ^ Hole properties
-    -> Bool
-isFreshHoleIndex h holeProps =
-    not $
-        h `elem` (holeProps ^. emptyHolesHP)
-            && h `elem` (keys $ holeProps ^. filledHolesHP)
-            && h `elem` (keys $ holeProps ^. pluggedHolesHP)
 
 -- | The hole properties with no defined holes.
 emptyHoleProps :: HoleProps f
@@ -279,7 +265,8 @@ instance
 
         mkHoleText :: Natural -> HoleProps filling -> String
         mkHoleText hindex hprops' =
-            let filling = (hprops' ^. filledHolesHP) !? hindex
+            let filling :: Maybe filling
+                filling = (hprops' ^. filledHolesHP) !? hindex
              in "$"
                     <> show hindex
                     <> "("
@@ -354,11 +341,13 @@ compose
 compose c (i, Nothing) t = chunk c +> empty i +> t
 compose c (i, Just f) t = chunk c +> filled i f +> t
 
--- | Decompose an expression into the top-level compose.
+-- | Decompose an expression into the top-level compose. The rest keeps only
+-- the holes it uses.
 decompose
     :: HExp text filling
     -> Maybe (text, NonEmpty Natural, HExp text filling)
-decompose (HExp (ICompose c i t') hprops) = Just (c, i, HExp t' hprops)
+decompose (HExp (ICompose c i t') hprops) =
+    Just (c, i, HExp t' $ restrictHP (`elem` holeIndices t') hprops)
 decompose _ = Nothing
 
 -- | Decide if an element of a monoid is the unit.
@@ -377,30 +366,94 @@ null (HExp (IChunk c) hprops) =
 null _ =
     False
 
--- | Equality of t`IHExp`. Holes are ignored.
-(>==>)
-    :: (Eq text)
-    => IHExp text
-    -> IHExp text
-    -> Bool
-(IChunk chk1) >==> (IChunk chk2) = chk1 == chk2
-(ICompose chk1 _ r1) >==> (ICompose chk2 _ r2) = chk1 == chk2 && r1 >==> r2
-_ >==> _ = False
+-- | The hole runs of an expression, in order.
+holeRuns :: IHExp text -> [NonEmpty Natural]
+holeRuns (IChunk _) = []
+holeRuns (ICompose _ hs r) = hs : holeRuns r
+
+-- | The hole indices of an expression, in order.
+holeIndices :: IHExp text -> [Natural]
+holeIndices = concatMap NL.toList . holeRuns
+
+-- | A hole as '==' sees it.
+data NHole f
+    = NEmpty Natural
+    | NFilled Natural f
+    | NPlugged Natural f
+    | NUndef Natural
+    deriving (Eq)
+
+-- | An expression as '==' sees it.
+data NExp text f
+    = NChunk text
+    | NCompose text [NHole f] (NExp text f)
+    deriving (Eq)
+
+-- | The normal form of an expression: consecutive empty holes in a run are
+-- merged, and indices are renumbered by first occurrence.
+normalForm
+    :: forall text filling
+     . HExp text filling
+    -> NExp text filling
+normalForm (HExp e hprops) = go e
+  where
+    go :: IHExp text -> NExp text filling
+    go (IChunk c) = NChunk c
+    go (ICompose p hs r) = NCompose p (map relabel (run hs)) (go r)
+
+    run :: NonEmpty Natural -> [NHole filling]
+    run = merge . map kind . NL.toList
+
+    kind :: Natural -> NHole filling
+    kind i =
+        caseHole
+            (i, hprops)
+            (NUndef i)
+            (NEmpty i)
+            (NFilled i)
+            (NPlugged i)
+
+    merge :: [NHole filling] -> [NHole filling]
+    merge (NEmpty i : NEmpty _ : hs) = merge (NEmpty i : hs)
+    merge (h : hs) = h : merge hs
+    merge [] = []
+
+    index :: NHole filling -> Natural
+    index (NEmpty i) = i
+    index (NFilled i _) = i
+    index (NPlugged i _) = i
+    index (NUndef i) = i
+
+    table :: NatMap Natural
+    table = L.foldl' add M.empty $ concatMap (map index . run) (holeRuns e)
+
+    add :: NatMap Natural -> Natural -> NatMap Natural
+    add m i
+        | M.member i m = m
+        | otherwise = insert i (M.intToNatural (M.size m)) m
+
+    new :: Natural -> Natural
+    new i = fromMaybe i (table !? i)
+
+    relabel :: NHole filling -> NHole filling
+    relabel (NEmpty i) = NEmpty (new i)
+    relabel (NFilled i f) = NFilled (new i) f
+    relabel (NPlugged i f) = NPlugged (new i) f
+    relabel (NUndef i) = NUndef (new i)
 
 instance (Eq text, Eq filling) => Eq (HExp text filling) where
     (==) :: HExp text filling -> HExp text filling -> Bool
     (==) = (==>)
 
--- | Equality of holey expressions. Two holey expressions are considered
--- equivalent if and only if they differ by hole labels only. The contents of
--- filled holes are included in the decision.
+-- | Equality of holey expressions: the same chunks and hole runs, up to a
+-- one-to-one renaming of hole indices. Filled and plugged holes compare
+-- their fillings, and consecutive empty holes count as one.
 (==>)
     :: (Eq text, Eq filling)
     => HExp text filling
     -> HExp text filling
     -> Bool
-(HExp t1 hprops1) ==> (HExp t2 hprops2) =
-    t1 >==> t2 && (hprops1 `eqHProps` hprops2)
+e1 ==> e2 = normalForm e1 == normalForm e2
 
 -- | An empty hole.
 empty
@@ -457,15 +510,18 @@ emptyExp = chunk mempty
             | p' == mempty -> ICompose p (NL.append h h') t'
         exp -> ICompose p h exp
 
--- | Composition of holey expressions.
+-- | Composition of holey expressions. When both share a hole index, the
+-- right one decides its kind and filling.
 (+>)
-    :: (Monoid text, Eq text)
+    :: forall text filling
+     . (Monoid text, Eq text)
     => HExp text filling
     -> HExp text filling
     -> HExp text filling
-(HExp t1 hprops1) +> (HExp t2 hprops2) =
-    let hprops = hprops1 `union` hprops2
-     in HExp (t1 >+> t2 $ hprops) hprops
+(HExp t1 hprops1) +> (HExp t2 hprops2) = HExp (t1 >+> t2 $ hprops) hprops
+  where
+    hprops :: HoleProps filling
+    hprops = hprops1 `union` hprops2
 
 instance (Monoid text, Eq text) => Semigroup (HExp text filling) where
     (<>) :: HExp text filling -> HExp text filling -> HExp text filling
@@ -750,7 +806,8 @@ commit (HExp e hprops) i =
 -- 'Nothing' if the hole function yields 'Nothing' on any hole index. Use
 -- 'plugSome' if this is undesirable.
 plugAll
-    :: HExp text filling
+    :: forall text filling
+     . HExp text filling
     -- ^ HExp to plug
     -> ([Natural] -> (Natural -> Maybe filling))
     -- ^ Plug function
@@ -758,7 +815,11 @@ plugAll
 plugAll (HExp e hprops) plugFun'
     | M.null (hprops ^. filledHolesHP) =
         do
-            let pf acc hindex =
+            let pf
+                    :: Maybe (HoleProps filling)
+                    -> Natural
+                    -> Maybe (HoleProps filling)
+                pf acc hindex =
                     do
                         hprops' <- acc
                         filling <- plugFun hindex
@@ -767,20 +828,28 @@ plugAll (HExp e hprops) plugFun'
             pure $ HExp e hprops'
     | otherwise = Nothing
   where
+    eHP :: [Natural]
     eHP = hprops ^. emptyHolesHP
+
+    plugFun :: Natural -> Maybe filling
     plugFun = plugFun' eHP
 
 -- | Plugs every empty hole defined by the given plug function. Filled holes are
 -- left untouched.
 plugSome
-    :: HExp text filling
+    :: forall text filling
+     . HExp text filling
     -- ^ HExp to plug
     -> ([Natural] -> (Natural -> Maybe filling))
     -- ^ Plug function
     -> Maybe (HExp text filling)
 plugSome (HExp e hprops) plugFun' =
     do
-        let pf acc hindex =
+        let pf
+                :: Maybe (HoleProps filling)
+                -> Natural
+                -> Maybe (HoleProps filling)
+            pf acc hindex =
                 do
                     -- Just to 'Nothing' if we have a problem with the hole
                     -- props.
@@ -796,19 +865,25 @@ plugSome (HExp e hprops) plugFun' =
         hprops' <- foldl pf (Just hprops) eHP
         pure $ HExp e hprops'
   where
+    eHP :: [Natural]
     eHP = hprops ^. emptyHolesHP
+
+    plugFun :: Natural -> Maybe filling
     plugFun = plugFun' eHP
 
 -- | Commits every filled hole in the given expression.
 -- Empty holes are left untouched.
 commitAll
-    :: HExp text filling
+    :: forall text filling
+     . HExp text filling
     -- ^ HExp to commit
     -> HExp text filling
-commitAll (HExp e hprops) =
-    let pf acc hindex = filledHole2Plugged hindex acc
-     in HExp e $ foldl pf hprops fHP
+commitAll (HExp e hprops) = HExp e $ foldl pf hprops fHP
   where
+    pf :: HoleProps filling -> Natural -> HoleProps filling
+    pf acc hindex = filledHole2Plugged hindex acc
+
+    fHP :: [Natural]
     fHP = keys (hprops ^. filledHolesHP)
 
 -- | How 'render' treats a filled hole.
@@ -854,87 +929,6 @@ render mode (HExp e hprops) = go e
 
     txt :: filling -> Maybe text
     txt = Just . fillingToText
-
-type Parser = MP.Parsec Void Text
-
-match
-    :: (TextLike text)
-    => HExp text filling
-    -> Text
-    -> Maybe ()
-match (HExp exp hprops) = MP.parseMaybe $ imatch exp hprops
-
-imatch
-    :: (TextLike text)
-    => IHExp text
-    -> HoleProps filling
-    -> Parser ()
-imatch (IChunk _c@(toText -> c')) _ =
-    void $ MP.string c'
-imatch (ICompose _prefix@(toText -> prefix') _hls exp') hprops =
-    MP.string prefix'
-        *> (parseHoleFilling . toText $ suffix exp')
-        *> continue exp'
-  where
-    suffix (IChunk c) = c
-    suffix (ICompose p _ _) = p
-
-    parseHoleFilling :: Text -> Parser ()
-    parseHoleFilling suffix =
-        void $
-            ( MP.skipManyTill
-                MP.anySingle
-                (MP.string suffix)
-            )
-
-    continue :: (TextLike text) => IHExp text -> Parser ()
-    continue (IChunk _) = pure ()
-    continue (ICompose _ _ exp'') = imatch exp'' hprops
-
-toBS :: (TextLike text) => text -> BS.ByteString
-toBS = TSE.encodeUtf8 . toText
-
--- | Incremental parser for holey expressions. Returns the input holey
--- expression where the hole fillings are extracted from the input 'Text'.
-matchPrefix
-    :: (TextLike text)
-    => HExp text filling
-    -- ^ Expression to match on
-    -> AP.Parser filling
-    -- ^ Hole filling parser
-    -> Text
-    -- ^ Input to parse
-    -> AP.Result (HExp text filling)
-matchPrefix (HExp exp hprops) fillingParser (TSE.encodeUtf8 -> s) =
-    fmap (HExp exp) $
-        AP.parse (imatchPrefix exp hprops fillingParser) s
-
--- TODO: Factor in hprops, like filled and plugged holes.
-imatchPrefix
-    :: (TextLike text)
-    => IHExp text
-    -> HoleProps filling
-    -> AP.Parser filling
-    -> AP.Parser (HoleProps filling)
-imatchPrefix (IChunk (toBS -> c)) hprops _ =
-    do
-        void $ AP.string c
-        pure hprops
-imatchPrefix (ICompose (toBS -> p) (h :| []) exp') hprops fillingParser =
-    do
-        void $ AP.string p
-        f <- fillingParser
-        let hprops' = emptyHole2Filled hprops h f
-        imatchPrefix exp' hprops' fillingParser
-imatchPrefix _ _ _ = fail "hole run in input expression"
-
--- | Feed the incremental result obtained from `matchPrefix`.
-feed
-    :: AP.Result (HExp text filling)
-    -> Text
-    -> AP.Result (HExp text filling)
-feed r (TSE.encodeUtf8 -> s) =
-    AP.feed r s
 
 --------------------------------------------------------------------------------
 -- True incremental parsing
@@ -1064,11 +1058,13 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
         -> IncResult text filling
     lit want0 view k = go DT.empty want0
       where
+        go :: Text -> Text -> Text -> IncResult text filling
         go seen want inp
             | Just rest <- DT.stripPrefix want inp =
                 k rest
             | inp `DT.isPrefixOf` want =
-                let seen' = seen <> inp
+                let seen', want' :: Text
+                    seen' = seen <> inp
                     want' = DT.drop (DT.length inp) want
                  in IncPartial (view seen') $ \more ->
                         if DT.null more
@@ -1111,25 +1107,39 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
     holes ctx p hs0 _ out full [] r =
         node (ctx . ICompose p hs0) out full r
     holes ctx p hs0 done out full (h : hs) r =
-        caseHole (h, schemaHP) onUndef onEmpty onFilled onPlugged
+        caseHole (h, full) onUndef onEmpty onFilled onPlugged
       where
+        here :: HExp text filling
         here = runView ctx p done out
+
+        next
+            :: HoleProps filling
+            -> HoleProps filling
+            -> Text
+            -> IncResult text filling
         next out' full' = holes ctx p hs0 (h : done) out' full' hs r
 
+        onUndef :: Text -> IncResult text filling
         onUndef inp =
             IncFail here inp $ "undefined hole index " <> show h
+
+        onFilled :: filling -> Text -> IncResult text filling
         onFilled f =
             lit
                 (fText f)
                 (const here)
                 (next (filledHolesHP %~ insert h f $ out) full)
+
+        onPlugged :: filling -> Text -> IncResult text filling
         onPlugged f =
             lit
                 (fText f)
                 (const here)
                 (next (pluggedHolesHP %~ insert h f $ out) full)
+
+        onEmpty :: Text -> IncResult text filling
         onEmpty inp =
-            case delim hs r of
+            case delim full hs r of
                 Nothing ->
                     IncFail here inp $
                         "ambiguous hole "
@@ -1148,6 +1158,7 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
                         inp
 
         -- Tentatively fill the hole with the text read so far.
+        mid :: Text -> HExp text filling
         mid acc =
             runView ctx p (h : done) $
                 either
@@ -1156,17 +1167,18 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
                     (fillingParser acc)
 
     -- The literal text ending the filling of a hole: the first non-empty
-    -- literal after it. 'Nothing' when an empty hole comes first, and the
-    -- empty text at the end of the schema.
-    delim :: [Natural] -> IHExp text -> Maybe Text
-    delim (i : is) r = caseHole (i, schemaHP) Nothing Nothing litOr litOr
+    -- literal after it, given the props filled so far. 'Nothing' when an
+    -- empty hole comes first, and the empty text at the end of the schema.
+    delim :: HoleProps filling -> [Natural] -> IHExp text -> Maybe Text
+    delim hp (i : is) r = caseHole (i, hp) Nothing Nothing litOr litOr
       where
+        litOr :: filling -> Maybe Text
         litOr f
-            | DT.null (fText f) = delim is r
+            | DT.null (fText f) = delim hp is r
             | otherwise = Just (fText f)
-    delim [] (IChunk c) = Just (toText c)
-    delim [] (ICompose p hs r)
-        | DT.null (toText p) = delim (NL.toList hs) r
+    delim _ [] (IChunk c) = Just (toText c)
+    delim hp [] (ICompose p hs r)
+        | DT.null (toText p) = delim hp (NL.toList hs) r
         | otherwise = Just (toText p)
 
     -- Incrementally read a hole filling up to the delimiter. Text known to
@@ -1181,9 +1193,11 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
         -> IncResult text filling
     scan d mid k = go
       where
+        go :: [Text] -> Text -> IncResult text filling
         go accs t
             | DT.null d =
-                let accs' = t : accs
+                let accs' :: [Text]
+                    accs' = t : accs
                  in IncPartial (mid (cat accs')) $ \more ->
                         if DT.null more
                             then finish (cat accs') DT.empty
@@ -1192,8 +1206,13 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
             , not (DT.null post) =
                 finish (cat (pre : accs)) post
             | otherwise =
-                let n = overlap t
+                let n :: Int
+                    n = overlap t
+
+                    sure, pending :: Text
                     (sure, pending) = DT.splitAt (DT.length t - n) t
+
+                    accs' :: [Text]
                     accs' = sure : accs
                  in IncPartial (mid (cat accs')) $ \more ->
                         if DT.null more
@@ -1205,14 +1224,17 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
 
         -- Length of the longest suffix of the input that is a proper prefix
         -- of the delimiter.
+        overlap :: Text -> Int
         overlap t =
-            let m = min (DT.length d - 1) (DT.length t)
+            let m :: Int
+                m = min (DT.length d - 1) (DT.length t)
              in case filter
                     (\n -> DT.takeEnd n t `DT.isPrefixOf` d)
                     [m, m - 1 .. 1] of
                     (n : _) -> n
                     [] -> 0
 
+        finish :: Text -> Text -> IncResult text filling
         finish filling rest =
             case fillingParser filling of
                 Left err ->

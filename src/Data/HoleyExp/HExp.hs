@@ -160,9 +160,10 @@ module Data.HoleyExp.HExp (
     -- >>> filled 1 f
     --
     -- where @f@ is some hole filling of type @filling@.
-    -- There are no constraints on how many times a hole
-    -- index can occur. However, a hole is either filled
-    -- or empty, but not both.
+    -- A hole index can occur any number of times, and
+    -- each index is exactly one of empty, filled or
+    -- plugged. When composed expressions share an
+    -- index, the right one decides its kind and filling.
     --
     -- Secondly, we have a combinator for chunks of
     -- @text@:
@@ -204,9 +205,6 @@ module Data.HoleyExp.HExp (
     commitAll,
     update,
     place,
-    match,
-    matchPrefix,
-    feed,
     fillingInHole,
     holePlug,
     -- __* Rendering
@@ -238,8 +236,10 @@ module Data.HoleyExp.HExp (
     -- __* Hole Properties
     unfilledHoles,
     filledHoles,
+    pluggedHoles,
     numberOfUnfilledHoles,
     numberOfFilledHoles,
+    numberOfPluggedHoles,
     -- __* Equality
     (==>),
     -- __* Useful Helpers
