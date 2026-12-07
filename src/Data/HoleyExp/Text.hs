@@ -27,7 +27,7 @@ Today's Temperature: $1() high/$2() low
 
 >>> let low i = if i == 2 then Just 87.0 else Nothing
 >>> let temp i = if i == 1 then Just 91.2 else low i
->>> plugAll t $ \_ -> temp
+>>> plugAll t (\_ -> temp) >>= render FilledAsHole
 Just "Today's Temperature: 91.2 high/87.0 low"
 
 The above is an example of an expression of type @HExp Text Double@ where

@@ -20,6 +20,7 @@ import Control.Lens.Setter qualified as L
 import Control.Monad (void)
 import Data.Attoparsec.ByteString qualified as AP
 import Data.ByteString.Char8 qualified as BS
+import Data.Foldable (fold)
 import Data.List qualified as L
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NL
@@ -809,6 +810,50 @@ commitAll (HExp e hprops) =
      in HExp e $ foldl pf hprops fHP
   where
     fHP = keys (hprops ^. filledHolesHP)
+
+-- | How 'render' treats a filled hole.
+data FilledAs
+    = -- | A filled hole has no text yet, so 'render' gives 'Nothing'.
+      FilledAsHole
+    | -- | A filled hole gives the text of its filling. The hole stays
+      -- filled.
+      FilledAsPlugged
+    deriving (Eq, Show)
+
+-- | The text of an expression: its chunks and the text of its plugged
+-- holes, in order. 'Nothing' if any hole is empty or undefined, or filled
+-- under 'FilledAsHole'.
+render
+    :: forall text filling
+     . (HoleFilling text filling)
+    => FilledAs
+    -> HExp text filling
+    -> Maybe text
+render mode (HExp e hprops) = go e
+  where
+    go :: IHExp text -> Maybe text
+    go (IChunk c) = Just c
+    go (ICompose p hs r) = do
+        hts <- traverse hole hs
+        rt <- go r
+        pure $ p <> fold hts <> rt
+
+    hole :: Natural -> Maybe text
+    hole i =
+        caseHole
+            (i, hprops)
+            Nothing
+            Nothing
+            onFilled
+            txt
+
+    onFilled :: filling -> Maybe text
+    onFilled = case mode of
+        FilledAsHole -> const Nothing
+        FilledAsPlugged -> txt
+
+    txt :: filling -> Maybe text
+    txt = Just . fillingToText
 
 type Parser = MP.Parsec Void Text
 

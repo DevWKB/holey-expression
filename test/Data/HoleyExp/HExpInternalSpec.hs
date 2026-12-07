@@ -10,7 +10,9 @@ Various properties of the holey-expressions API.
 module Data.HoleyExp.HExpInternalSpec (spec) where
 
 import Data.HoleyExp.Text
-import Test.QuickCheck.HExp ()
+import Data.Maybe (isJust, isNothing)
+import Data.Text qualified as DT
+import Test.QuickCheck.HExp (genPluggedHExp, genSomePluggedHExp)
 
 import Test.Helpers (
     UnitTest (..),
@@ -22,6 +24,11 @@ import Test.Hspec.QuickCheck (prop)
 import Test.QuickCheck (
     Property,
     Testable (property),
+    checkCoverage,
+    cover,
+    forAll,
+    (.&&.),
+    (===),
  )
 
 spec :: Spec
@@ -32,6 +39,13 @@ spec = do
                 prop_associativeCompose
             prop "identity" $
                 prop_identityCompose
+        describe "render" $ do
+            prop "agrees with show when every hole is plugged" $
+                forAll genPluggedHExp prop_renderShow
+            prop "FilledAsHole: Just iff no empty or filled holes" $
+                forAll genSomePluggedHExp prop_renderFilledAsHole
+            prop "FilledAsPlugged: Just iff no empty holes" $
+                forAll genSomePluggedHExp prop_renderFilledAsPlugged
     describe "Unit Tests:" $ do
         describe "Parsing:" $ do
             describe "Holes:" $ do
@@ -58,6 +72,31 @@ prop_identityCompose
 prop_identityCompose t =
     property $
         (mempty +> t) == t && (t +> mempty) == t
+
+prop_renderShow :: HExp Text Text -> Property
+prop_renderShow e =
+    agrees FilledAsHole .&&. agrees FilledAsPlugged
+  where
+    agrees :: FilledAs -> Property
+    agrees m = (toText <$> render m e) === Just (DT.pack (show e))
+
+-- | Checks that both outcomes of 'render' are exercised.
+coverRender :: Maybe Text -> Bool -> Property
+coverRender r p =
+    checkCoverage
+        . cover 5 (isJust r) "renders"
+        . cover 5 (isNothing r) "does not render"
+        $ isJust r === p
+
+prop_renderFilledAsHole :: HExp Text Text -> Property
+prop_renderFilledAsHole e =
+    coverRender (render FilledAsHole e) $
+        null (unfilledHoles e) && null (filledHoles e)
+
+prop_renderFilledAsPlugged :: HExp Text Text -> Property
+prop_renderFilledAsPlugged e =
+    coverRender (render FilledAsPlugged e) $
+        null (unfilledHoles e)
 
 testParseHExp :: Parser (HExp Text Text)
 testParseHExp = hExpParser
