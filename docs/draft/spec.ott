@@ -3,51 +3,27 @@ embed
                  \usepackage{stmaryrd}
                  \usepackage{relsize} }}
 
-metavar n, t, f          ::=
-indexvar i , j        ::=
+metavar t, p                        ::=
+metavar holevar, ehls, fhls, phls   ::=
+indexvar i, j                       ::=
 
 grammar
-typ, T :: 'T_' ::=            {{ com types }}
-  | nat                         ::   :: nat
-  | text                        ::   :: text
-  | H                           ::   :: Hole
-  | hp                          ::   :: HoleProps
-  | natmap                      ::   :: NatMap
-  | [ nat ]                     ::   :: ListOfNat
-  | Empty                       ::   :: Empty   {{ com hole type }}
-  | Filled                      ::   :: Filled  {{ com hole type }}
-  | Plugged                     ::   :: Plugged {{ com hole type }}
-
-v :: 'V_' ::=                 {{ com values }}
-  | n                           ::   :: variable  {{ com variable }}
-  | i                           ::   :: index     {{ com index }}
-  | h                           ::   :: Holes     {{ com hole list }}
-  | ehls                        ::   :: EmptyHoles    {{ com empty hole set }}
-  | fhls                        ::   :: FilledHoles   {{ com filled hole set }}
-  | phls                        ::   :: PluggedHoles  {{ com plugged hole set }}
-  | emptySet                    ::   :: EmptySet      {{ tex \emptyset }} 
-    {{ com empty set }}
-
-hexp, e :: 'e_' ::=           {{ com holey expressions }}
+hexp, e, s :: 'e_' ::=           {{ com holey expressions }}
   | chunk t                     ::   :: Chunk
-  | compose t h e               ::   :: Compose
+  | compose p h s               ::   :: Compose
   | ( e )                       :: S :: Parens
 
 holeprops, hp :: 'hp_' ::=
-  | ( ehls , fhls , phls )      ::   :: Lens
-  | hprops f                    ::   :: App     {{ com application }}
+  | ( ehls , fhls , phls )      ::   :: Props {{ com hole properties }}
 
 holelist, h :: 'h_' ::=
   | i : h                       ::   :: Cons
   | [i]                         ::   :: Singleton
 
-natmap, m :: 'm_' ::=
-  | ( n , f )                   ::   :: NatFill
-
-c :: 'c_' ::=                                   {{ com chunk subgrammar}}
+c :: 'c_' ::=                    {{ com chunk subgrammar}}
   | chunk t                     ::   :: Chunk
 
-H :: 'H_' ::=                                   {{ com hole type subgrammar }}
+H :: 'H_' ::=                         {{ com hole grammar }}
   | Empty                       ::   :: Empty
   | Filled                      ::   :: Filled
   | Plugged                     ::   :: Plugged
@@ -59,30 +35,31 @@ terminals :: 'terminals_' ::=
   | nin           ::  :: notIn        {{ tex \notin }}
   | and           ::  :: andSymbol    {{ tex \cap }}
   | !             ::  :: not          {{ tex \neg }}
+  | emptyset      ::  :: emptySymbol  {{ tex \emptyset }}
+  | .:            ::  :: typeOp       {{ tex \text{ :: } }}
 
 formula :: formula_ ::=
-  | v                             ::   :: value
+  | i                             ::   :: index
+  | terminals                     ::   :: terminals
+  | holevar                       ::   :: holevars
+  | h                             ::   :: holelist
   | judgement                     ::   :: judgement
   | ( formula1 ) && ( formula2 )  ::   :: formulae
         {{ tex [[formula1]] \quad [[formula2]] }}
   | formula1 in formula2          ::   :: eleminset
         {{ tex [[formula1]] \in [[formula2]] }}
   | | formula |                   ::   :: size
-  | [ formula ]                   ::   :: inlist
   | formula > 0                   ::   :: positive
   | ( formula1 ) and ( formula2 ) ::   :: intersect
         {{ tex [[formula1]] \cap [[formula2]] }}
   | ( formula1 ) = ( formula2 )   ::   :: equality
         {{ tex [[formula1]] = [[formula2]] }}
-  | formula : T                   ::   :: typing
   | ( formula )                   :: S :: parens
 
 subrules
   c <:: hexp
-  H <:: typ
 
 defns
-
 Jop :: '' ::=
 
   defn
@@ -91,35 +68,39 @@ Jop :: '' ::=
     ------------------- :: Chunk
     hp |- c
 
-    ((t : text) && (hp |- h)) && (hp |- e)
-    -------------------------------- :: Compose
-    hp |- compose t h e
+    (hp |- h) && (hp |- e)
+    -------------------------------------- :: Compose
+    hp |- compose p h s
 
   defn
   |- hp :: :: validHole :: '' {{ com holeProps is valid }} by
 
-    (((|ehls|) and (|fhls|)) and (|phls|)) = (emptySet)
+    (((|ehls|) and (|fhls|)) and (|phls|)) = (emptyset)
     --------------------------------------------------- :: vhp
     |- (ehls, fhls, phls)
 
   defn
   hp |- h ::  :: hprops :: '' {{ com given hprops, h }} by
 
-    i in fhls
-    ------------------------ :: singleton
+    |- (ehls, fhls, phls)
+    ------------------------- :: singleton
     (ehls, fhls, phls) |- [i]
 
-    ((i in ehls) && (hp |- h)) && (|h| > 0) 
-    --------------------------------------- :: extend
+    ((|- hp) && (hp |- h)) && (|h| > 0) 
+    --------------------------------------------------- :: extend
     (ehls, fhls, phls) |- i:h
 
   defn
-  hp |- i : H ::  :: holeType :: '' {{ com hole type of i }} by
+  hp |- i .: H ::  :: holeType :: '' {{ com hole type of i }} by
 
-    i in |ehls|
-    ------------------------------- :: E
-    (ehls, fhls, phls) |- i : Empty
+    (hp |- h) && (i in |ehls|)
+    -------------------------------- :: E
+    (ehls, fhls, phls) |- i .: Empty
 
-    i in |fhls|
-    -------------------------------- :: F
-    (ehls, fhls, phls) |- i : Filled
+    (hp |- h) && (i in |fhls|)
+    --------------------------------- :: F
+    (ehls, fhls, phls) |- i .: Filled
+
+    (hp |- h) && (i in |phls|)
+    ---------------------------------- :: P
+    (ehls, fhls, phls) |- i .: Plugged
