@@ -24,7 +24,7 @@ import Test.QuickCheck.Instances.Text       ()
 import Test.QuickCheck.Instances.Natural    ()
 import Data.Functor.Identity                (Identity)
 
-import Data.HoleyExp.HExpInternal
+import Data.HoleyExp.HExp
 import Data.Text (Text)
 import qualified Data.IntMap as M
 import Data.Maybe (isJust, isNothing)
@@ -40,7 +40,7 @@ genHoleFilling = sized $ \n ->
           (n, (arbitrary) >>= (pure . Just))
         ]
 
-genHExpNat :: (Monoid text, Arbitrary text, Arbitrary filling) => Natural -> Gen (HExp text filling)
+genHExpNat :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling) => Natural -> Gen (HExp text filling)
 genHExpNat 0 = genChunk
 genHExpNat n = do t <- genHExpNat $ n - 1
                   h <- arbitrary :: Gen Natural
@@ -48,9 +48,9 @@ genHExpNat n = do t <- genHExpNat $ n - 1
                   c <- genChunk
                   pure $ c <> (maybe (empty h) (filled h) f) <> t
 
-genHExp :: (Monoid text, Arbitrary text, Arbitrary filling) => Gen (HExp text filling)
+genHExp :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling) => Gen (HExp text filling)
 genHExp = arbitrary >>= genHExpNat 
 
-instance (Monoid text, Arbitrary text, Arbitrary filling) => Arbitrary (HExp text filling) where
+instance (Monoid text, Eq text, Arbitrary text, Arbitrary filling) => Arbitrary (HExp text filling) where
     arbitrary :: Gen (HExp text filling)
     arbitrary = genHExp

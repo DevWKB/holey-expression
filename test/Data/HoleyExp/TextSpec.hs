@@ -9,16 +9,11 @@ Various properties of the holey-expressions API.
 -}
 module  Data.HoleyExp.TextSpec (spec) where
 
-import Data.HoleyExp.HExpInternal
 import Data.HoleyExp.Text
-import Test.QuickCheck.HExp                ()
 
-import Test.Hspec            
-import Test.Helpers                        (parseTest)
-import Test.QuickCheck                     (Property
-                                           ,Testable (property))
-import Test.Hspec.QuickCheck               (prop)
+import Test.Hspec
 import Test.Helpers                        (UnitTest(..)
+                                           ,parseTest
                                            ,test_case)
 
 spec :: Spec 

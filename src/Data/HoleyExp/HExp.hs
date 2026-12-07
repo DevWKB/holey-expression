@@ -174,8 +174,16 @@ module  Data.HoleyExp.HExp (-- * Holey Expressions
                            -- hole: a destructive one @update@, and a
                            -- non-destructive one @place@. Finally,
                            -- @plugAll@ plugs every hole the function is defined for.
+                           -- @plugSome@ is like @plugAll@, but leaves a hole
+                           -- empty where the function is undefined instead of
+                           -- failing. @commit@ plugs a filled hole with the
+                           -- filling already in it, and @commitAll@ does this
+                           -- for every filled hole.
                            ,plug
                            ,plugAll
+                           ,plugSome
+                           ,commit
+                           ,commitAll
                            ,update
                            ,place
                            ,match
@@ -183,6 +191,23 @@ module  Data.HoleyExp.HExp (-- * Holey Expressions
                            ,feed
                            ,fillingInHole
                            ,holePlug
+                           -- __* Incremental Matching
+                           -- | @matchIncremental@ matches input against an
+                           -- expression used as a schema, one chunk of input
+                           -- at a time. Each step gives an @IncResult@: more
+                           -- input is needed, the schema is matched, or the
+                           -- match failed. Use @feedIncremental@ to give it
+                           -- more input, and @finishIncremental@ to signal the
+                           -- end of input. @incPrefix@ gives the part of the
+                           -- schema matched so far. @matchIncrementalWith@
+                           -- takes the hole filling parser explicitly instead
+                           -- of using @parseFilling@.
+                           ,IncResult(..)
+                           ,matchIncremental
+                           ,matchIncrementalWith
+                           ,feedIncremental
+                           ,finishIncremental
+                           ,incPrefix
                            -- __* Hole Properties
                            ,unfilledHoles
                            ,filledHoles
@@ -197,4 +222,3 @@ module  Data.HoleyExp.HExp (-- * Holey Expressions
                            ,chunkToText) where
 
 import Data.HoleyExp.HExpInternal
-import Data.HoleyExp.HExpInternal (holePlug)

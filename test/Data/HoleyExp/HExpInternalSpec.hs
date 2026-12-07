@@ -9,16 +9,15 @@ Various properties of the holey-expressions API.
 -}
 module  Data.HoleyExp.HExpInternalSpec (spec) where
 
-import Data.HoleyExp.HExpInternal
 import Data.HoleyExp.Text
 import Test.QuickCheck.HExp                ()
 
-import Test.Hspec            
-import Test.Helpers                        (parseTest)
+import Test.Hspec
 import Test.QuickCheck                     (Property
                                            ,Testable (property))
 import Test.Hspec.QuickCheck               (prop)
 import Test.Helpers                        (UnitTest(..)
+                                           ,parseTest
                                            ,test_case)
 
 spec :: Spec 
@@ -52,7 +51,7 @@ prop_identityCompose
     :: HExp Text Text
     -> Property
 prop_identityCompose t = property $ 
-    (emptyExp +> t) == t && (t +> emptyExp) == t
+    (mempty +> t) == t && (t +> mempty) == t
 
 testParseHExp :: Parser (HExp Text Text)
 testParseHExp = hExpParser
