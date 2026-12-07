@@ -1,4 +1,4 @@
-{-|
+{- |
 Module      : NatMap
 Description : Map with natural number keys
 Copyright   : (c) Harley Eades, 2026
@@ -8,44 +8,60 @@ Maintainer  : harley.eades@gmail.com
 This is a simple wrapper around `Data.IntMap.Lazy.IntMap` restricting the keys to the
 natural numbers.
 -}
-module  Data.NatMap (-- * Map type                     
-                     NatMap
-                     -- * Natural numbers
-                    ,Natural
-                    ,naturalToInt
-                    ,intToNatural
-                    -- * Construction
-                    ,empty
-                    ,singleton
-                    -- ** From unordered lists
-                    ,fromList
-                    -- * Insertion
-                    ,insert
-                    -- * Deletion and updating
-                    ,delete
-                    -- * Query
-                    -- ** Lookup
-                    ,(!?)
-                    ,(!)
-                    -- ** Size
-                    ,null
-                    ,size
-                    -- * Combine
-                    -- ** Union
-                    ,union
-                    -- * Traversal
-                    -- ** Map
-                    ,Data.NatMap.map
-                    -- * Conversion        
-                    ,keys
-                    -- * Comparison
-                    ,subset
-                    ,diff) where
+module Data.NatMap (
+    -- * Map type
+    NatMap,
 
-import GHC.Natural      (Natural)
+    -- * Natural numbers
+    Natural,
+    naturalToInt,
+    intToNatural,
+
+    -- * Construction
+    empty,
+    singleton,
+
+    -- ** From unordered lists
+    fromList,
+
+    -- * Insertion
+    insert,
+
+    -- * Deletion and updating
+    delete,
+
+    -- * Query
+
+    -- ** Lookup
+    (!?),
+    (!),
+
+    -- ** Size
+    null,
+    size,
+
+    -- * Combine
+
+    -- ** Union
+    union,
+
+    -- * Traversal
+
+    -- ** Map
+    Data.NatMap.map,
+
+    -- * Conversion
+    keys,
+
+    -- * Comparison
+    subset,
+    diff,
+) where
+
 import Data.IntMap.Lazy (IntMap)
 import Data.IntMap.Lazy qualified as M
-import Prelude          hiding (filter, null)
+import GHC.Natural (Natural)
+import Prelude hiding (filter, null)
 
 -- | A map of natural numbers to values @f@.
 type NatMap f = IntMap f
@@ -62,44 +78,44 @@ intToNatural = fromInteger . toInteger
 -- the map, the associated value is replaced with the supplied value. See
 -- `Data.IntMap.Lazy.insert`.
 insert :: Natural -> f -> NatMap f -> NatMap f
-insert (naturalToInt->k) = M.insert k
+insert (naturalToInt -> k) = M.insert k
 
 -- | Find the value at a key. Returns Nothing when the element can not be found.
 -- See `(Data.IntMap.Lazy.!?)`.
 (!?) :: NatMap f -> Natural -> Maybe f
-m !? (naturalToInt->k) =  m M.!? k
+m !? (naturalToInt -> k) = m M.!? k
 
 -- | Find the value at a key. Calls error when the element can not be found. See
 -- `(Data.IntMap.Lazy.!)`.
 (!) :: NatMap f -> Natural -> f
-m ! (naturalToInt->k) = m M.! k
+m ! (naturalToInt -> k) = m M.! k
 
--- | The empty map. 
+-- | The empty map.
 -- See `Data.IntMap.Lazy.empty`.
 empty :: NatMap f
 empty = M.empty
 
--- | Is the map empty? 
+-- | Is the map empty?
 -- See `Data.IntMap.Lazy.null`.
 null :: NatMap f -> Bool
 null = M.null
 
 -- | A map of one element. See `Data.IntMap.Lazy.singleton`.
 singleton :: Natural -> f -> NatMap f
-singleton (naturalToInt->k)= M.singleton k
+singleton (naturalToInt -> k) = M.singleton k
 
 -- | Delete a key and its value from the map. When the key is not a member of
 -- the map, the original map is returned. See `Data.IntMap.Lazy.delete`.
 delete :: Natural -> NatMap f -> NatMap f
-delete (naturalToInt->k) = M.delete k
+delete (naturalToInt -> k) = M.delete k
 
--- | Return all keys of the map in ascending order. 
+-- | Return all keys of the map in ascending order.
 keys :: NatMap f -> [Natural]
 keys = M.foldrWithKey (\k _ r -> intToNatural k : r) []
 
 -- | Create a map from a list of key/value pairs.
 fromList :: [(Natural, a)] -> IntMap a
-fromList = M.fromList . Prelude.map (\(k,v) -> (naturalToInt k,v))
+fromList = M.fromList . Prelude.map (\(k, v) -> (naturalToInt k, v))
 
 -- | The (left-biased) union of two maps. It prefers the first map when
 -- duplicate keys are encountered.
@@ -120,8 +136,8 @@ size = M.size
 subset :: (Foldable t1, Foldable t2, Eq a) => t1 a -> t2 a -> Bool
 subset l = all (flip elem l)
 
-diff :: (Applicative t,Foldable t,Monoid (t a),Eq a) => t a -> t a -> t a
+diff :: (Applicative t, Foldable t, Monoid (t a), Eq a) => t a -> t a -> t a
 diff l1 l2 = filter (\i -> not (i `elem` l2)) l1
 
-filter :: (Applicative t,Foldable t,Monoid (t a)) => (a -> Bool) -> t a -> t a
-filter p = foldl (\acc r -> if p r then ((pure r) <> acc) else acc) mempty 
+filter :: (Applicative t, Foldable t, Monoid (t a)) => (a -> Bool) -> t a -> t a
+filter p = foldl (\acc r -> if p r then ((pure r) <> acc) else acc) mempty

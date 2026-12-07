@@ -1,4 +1,4 @@
-{-|
+{- |
 Module      : HExpInternalSpec
 Description : Testing spec for the holey expressions API
 Copyright   : (c) Harley Eades, 2026
@@ -7,16 +7,18 @@ Maintainer  : harley.eades@gmail.com
 
 Various properties of the holey-expressions API.
 -}
-module  Data.HoleyExp.TextSpec (spec) where
+module Data.HoleyExp.TextSpec (spec) where
 
 import Data.HoleyExp.Text
 
+import Test.Helpers (
+    UnitTest (..),
+    parseTest,
+    test_case,
+ )
 import Test.Hspec
-import Test.Helpers                        (UnitTest(..)
-                                           ,parseTest
-                                           ,test_case)
 
-spec :: Spec 
+spec :: Spec
 spec = do
     describe "Unit Tests:" $ do
         test_case "example test case" test_example
@@ -25,8 +27,8 @@ testParseHExp :: Parser (HExp Text Text)
 testParseHExp = hExpParser
 
 test_example :: UnitTest (Maybe (HExp Text Text))
-test_example = UnitTest {
-         test_result=parseTest testParseHExp "foo$1(aabar"
-        ,test_output=Nothing
-    }
-
+test_example =
+    UnitTest
+        { test_result = parseTest testParseHExp "foo$1(aabar"
+        , test_output = Nothing
+        }
