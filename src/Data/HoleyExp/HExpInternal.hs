@@ -261,8 +261,9 @@ instance
                                             (hprops ^. pluggedHolesHP) ! hindex
                                        )
                             UndefHole ->
-                                error "unrecognized hole index: "
-                                    <> show hindex
+                                error $
+                                    "unrecognized hole index: "
+                                        <> show hindex
                     )
                     ""
                     holeIndexList
@@ -272,6 +273,7 @@ instance
         fToT :: filling -> text
         fToT = fillingToText
 
+        fToS :: filling -> String
         fToS = DT.unpack . toText . fToT
 
         mkHoleText :: Natural -> HoleProps filling -> String
@@ -533,15 +535,18 @@ showAST (HExp (ICompose p i r) hls@(_,fhls)) = "ICompose "
     where
         showHole :: NonEmpty Natural -> HoleProps filling -> Text
         showHole i hls | emptyHole i hls = DT.show . NE.toList $ i
-                       | not (emptyHole i hls) && NE.length i == 1 = let h = NE.head i
-                                                                         f = toText $ fhls ! h
-                                                                      in parens $ (DT.show h) <> ", " <> f
+                       | not (emptyHole i hls) && NE.length i == 1 =
+                            let h = NE.head i
+                                f = toText $ fhls ! h
+                             in parens $ (DT.show h) <> ", " <> f
                        | otherwise = error
                                    $ "[showAST] hole index list "
                                   <> (show i)
-                                  <> " contains one or more index with one of them being filled."
+                                  <> " contains one or more index with one of"
+                                  <> " them being filled."
 
--- \| Prints the AST of an expression to the terminal. This is useful for debugging.
+-- \| Prints the AST of an expression to the terminal. This is useful for
+-- debugging.
 printAST :: (TextLike text, TextLike filling) => HExp text filling -> IO ()
 printAST = putStrLn . DT.unpack . showAST
 -}

@@ -16,7 +16,10 @@ elements of \(\mathsf{Txt}\) __text__. Furthermore, suppose we have a set
 
 We define the collection of __holey expressions__ to be:
 
-\( \mathsf{HExp}(\mathsf{Txt},\mathsf{Fill}) = \Pi(\mathsf{Txt} + (\mathbb{N} \times \mathsf{Fill}_{\mathsf{?}}))  \)
+\[
+\mathsf{HExp}(\mathsf{Txt},\mathsf{Fill}) =
+\Pi(\mathsf{Txt} + (\mathbb{N} \times \mathsf{Fill}_{\mathsf{?}}))
+\]
 
 We call elements of \( \mathbb{N} \times \mathsf{Fill}_{\mathsf{?}} \)
 __holes__, and denote __filled holes__ by \($(i,f)\) and __empty holes__ by
@@ -35,18 +38,22 @@ Let's consider a few abstract example expressions:
 1. \( t_1 * $(1,\mathsf{?}) * t_2 * $(2,\mathsf{?}) \), has chunks
    \(\{t_1,t_2\}\) and two empty holes indexed by \(1\) and \(2\).
 2. \( t_1 * $(5,f_5) * $(3,\mathsf{?}) * t_2 * $(7,f_7) \), has chunks
-   \(\{t_1,t_2\}\) and one empty holes indexed by \(3\) and two filled holes index
-   by \(5\) whose filling is \(f_5\) and \(7\) whose filling is \(f_7\).
+   \(\{t_1,t_2\}\) and one empty holes indexed by \(3\) and two filled holes
+   index by \(5\) whose filling is \(f_5\) and \(7\) whose filling is
+   \(f_7\).
 
 Now if we choose some concrete sets for \(\mathsf{Txt}\) and \(\mathsf{Fill}\)
 then we can create more interesting expressions:
 
 1. \(123 * $(1,?) * 456 * $(2,5) : \mathsf{HExp}(\mathbb{N},\mathbb{N})\), where
     \((\mathbb{N},0,+)\) is the monoid for \(\mathsf{Txt}\)
-2. \(\text{"Hi, my name is "} * $(1,?) : \mathsf{HExp}(\Sigma^*,\Sigma^*)\), where
-   \((\Sigma^*,\circ)\) is the monoid of words over the English alphabet.
-3. \($(1,?) * \text{":"} * $(2,?) * \text{":"} * $(3,?) : \mathsf{HExp}(\Sigma^*,\mathbb{N})\), where
-   \((\Sigma^*,\circ)\) is the monoid of words over \(\Sigma = \mathbb{N} \cup \{\text{":"}\}\).
+2. \(\text{"Hi, my name is "} * $(1,?) : \mathsf{HExp}(\Sigma^*,\Sigma^*)\),
+   where \((\Sigma^*,\circ)\) is the monoid of words over the English
+   alphabet.
+3. \($(1,?) * \text{":"} * $(2,?) * \text{":"} * $(3,?)\)
+   \(: \mathsf{HExp}(\Sigma^*,\mathbb{N})\), where
+   \((\Sigma^*,\circ)\) is the monoid of words over
+   \(\Sigma = \mathbb{N} \cup \{\text{":"}\}\).
     This could represent time.
 
 Holey expressions are ultimately meant to be translated into \(\mathsf{Txt}\) by
@@ -56,19 +63,27 @@ on holes: i. plugging a hole (replacing it with a filling) and ii. filling a
 hole (placing a filling inside the hole).
 
 Plugging a hole amounts to defining a function
-\(\mathsf{plug} : \mathbb{N} \times \mathsf{Fill}_\mathsf{?} \to \mathsf{Fill}_\perp\)
+\(\mathsf{plug} : \mathbb{N} \times \mathsf{Fill}_\mathsf{?}\)
+\(\to \mathsf{Fill}_\perp\)
 that chooses which filling to replace the hole with; note that this is a partial
-function, and is defined per-expression. Then plugging an expression corresponds to
-the function:
-\( \Pi(\mathsf{id} + (\mathsf{plug};p_\perp)) : \mathsf{HExp}(\mathsf{Txt},\mathsf{Fill}) \to \mathsf{Txt}_\perp \).
+function, and is defined per-expression. Then plugging an expression corresponds
+to the function:
+\[
+\Pi(\mathsf{id} + (\mathsf{plug};p_\perp)) :
+\mathsf{HExp}(\mathsf{Txt},\mathsf{Fill}) \to \mathsf{Txt}_\perp.
+\]
 If the plug function is defined for all holes in the input expression, then the
 above composition will indeed yield a text (an element of \(\mathsf{Txt}\)).
 
 Filling a hole is a bit more simple, and requires the definition of a function
 \(\mathsf{place} : \mathsf{Fill}_\mathsf{?} \to \mathsf{Fill}_\mathsf{?}\)
-that simply updates the filling in the hole. Then filling an expression corresponds to
-the function:
-\( \Pi(\mathsf{id} + (\mathsf{id} \times \mathsf{place})) : \mathsf{HExp}(\mathsf{Txt},\mathsf{Fill}) \to \mathsf{HExp}(\mathsf{Txt},\mathsf{Fill}) \).
+that simply updates the filling in the hole. Then filling an expression
+corresponds to the function:
+\[
+\Pi(\mathsf{id} + (\mathsf{id} \times \mathsf{place})) :
+\mathsf{HExp}(\mathsf{Txt},\mathsf{Fill}) \to
+\mathsf{HExp}(\mathsf{Txt},\mathsf{Fill}).
+\]
 
 Each one of these concepts map to a corresponding item in this module.
 
@@ -83,10 +98,12 @@ There are three main combinators for creating holey expressions:
 1. @`chunk` :: text -> t`HExp` text filling@ is a piece of @text@ that
 sits between the holes in an expression;
 2. An empty hole, @`empty` :: t`GHC.Num.Natural` -> t`HExp` text filling@,
-   informally denoted @$i()@, simply corresponds to a natural number that acts as its index; and
-3. a filled hole, @`filled` :: t`GHC.Num.Natural` -> filling -> t`HExp` text filling@, are also indexed by a
-natural number, but now contain a filling that /may/ replace the hole when it's
-converted into a @text@.
+   informally denoted @$i()@, simply corresponds to a natural number that acts
+   as its index; and
+3. a filled hole,
+   @`filled` :: t`GHC.Num.Natural` -> filling -> t`HExp` text filling@, are
+   also indexed by a natural number, but now contain a filling that /may/
+   replace the hole when it's converted into a @text@.
 
 When @text@ is a monoid, then we can compose chunks and holes together using the
 sequential composition @`(+>)` :: t`HExp` text filling -> t`HExp` text filling
@@ -107,8 +124,8 @@ module Data.HoleyExp.HExp (
     HoleProps,
     -- __* Patterns
 
-    -- | Patterns make it easier to decide if a hole is empty, filled, or neither.
-    -- For example:
+    -- | Patterns make it easier to decide if a hole is empty, filled, or
+    -- neither. For example:
     --
     -- @
     -- holeIndex :: Hole f -> Maybe Natural

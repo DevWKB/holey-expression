@@ -20,27 +20,32 @@ Here we give a number of example holey-expressions.
 
 A simple example:
 
->>> let t = (chunk "Today's Temperature: ") +> (hole 1) +> (chunk " high/") +> (hole 2) +> (chunk " low") :: HExp Text Double
+>>> let pre = (chunk "Today's Temperature: ") +> (empty 1) :: HExp Text Double
+>>> let t = pre +> (chunk " high/") +> (empty 2) +> (chunk " low")
 >>> t
 Today's Temperature: $1() high/$2() low
 
->>> plugAll t $ \_ -> \i -> if i == 1 then Just 91.2 else if i == 2 then Just 87.0 else Nothing
+>>> let low i = if i == 2 then Just 87.0 else Nothing
+>>> let temp i = if i == 1 then Just 91.2 else low i
+>>> plugAll t $ \_ -> temp
 Just "Today's Temperature: 91.2 high/87.0 low"
 
 The above is an example of an expression of type @HExp Text Double@ where
-the first type is the type of constants which is what we are ultimately constructing a value of when all
-holes are plugged, and the second type is the type of the filling we place in
-the holes.
+the first type is the type of constants which is what we are ultimately
+constructing a value of when all holes are plugged, and the second type is the
+type of the filling we place in the holes.
 
 A second way we can write the same expression using @OverloadedStrings@ is:
 
->>> let t'' = "Today's Temperature: " <> (hole 1) <> " high/" <> (hole 2) <> " low" :: HExp Text Double
+>>> let pre'' = "Today's Temperature: " <> (empty 1) :: HExp Text Double
+>>> let t'' = pre'' <> " high/" <> (empty 2) <> " low"
 >>> t ==> t''
 True
 
 We can also add a filling to holes in an expression:
 
->>> "Today's Temperature: " <> (filled 1 92.2) <> " high/" <> (filled 2 91.2) <> " low" :: HExp Text Double
+>>> let pre' = "Today's Temperature: " <> (filled 1 92.2) :: HExp Text Double
+>>> pre' <> " high/" <> (filled 2 91.2) <> " low"
 Today's Temperature: $1(92.2) high/$2(91.2) low
 -}
 module Data.HoleyExp.Text (
@@ -119,7 +124,9 @@ runParsec p s = case parse p "holey-expression" s of
 -- custom error messages.
 runParsecT
     :: (Monad m, ShowErrorComponent e)
-    => (m (Either (ParseErrorBundle Text e) a) -> (Either (ParseErrorBundle Text e) a))
+    => ( m (Either (ParseErrorBundle Text e) a)
+         -> (Either (ParseErrorBundle Text e) a)
+       )
     -> ParsecT e Text m a
     -> Text
     -> Either Text a
@@ -177,7 +184,9 @@ varParser = do
     -- Make sure we start with a lower-case ascii letter.
     c <- maybeParser . lookAhead $ takeWhile1P Nothing isAsciiLower
     if isNothing c
-        then customFailure $ HFExpParseError "variables must begin with a lower-case letter"
+        then
+            customFailure $
+                HFExpParseError "variables must begin with a lower-case letter"
         else DT.unpack <$> takeWhile1P Nothing (\c -> isAlphaNum c && isAscii c)
 
 -- | Add brackets `[]` around the input expressions.
@@ -189,7 +198,10 @@ braceHExp :: (ToHExp Text filling a) => a -> HExp Text filling
 braceHExp = betweenHExp (chunk "{") (chunk "}")
 
 -- | Parse a holey expression in t`Text`.
-parseHExp :: (HoleFilling Text filling) => Text -> Either Text (HExp Text filling)
+parseHExp
+    :: (HoleFilling Text filling)
+    => Text
+    -> Either Text (HExp Text filling)
 parseHExp s =
     case parse hExpParser "holey-expression" s of
         Left bundle -> Left . DT.pack $ errorBundlePretty bundle
@@ -202,7 +214,8 @@ data TParseError
 
 instance ShowErrorComponent TParseError where
     showErrorComponent :: TParseError -> String
-    showErrorComponent err = "holy-expression-parser: " <> showErrorComponent' err
+    showErrorComponent err =
+        "holy-expression-parser: " <> showErrorComponent' err
       where
         showErrorComponent' (HFExpParseError err) = DT.unpack err
 
@@ -270,7 +283,13 @@ hExpParser = do
 hExpCharParser :: Bool -> Parser Char
 hExpCharParser filling =
     choice
-        [ satisfy (\c -> c /= '$' && c /= '\'' && (if filling then c /= '(' && c /= ')' else True) && c /= '\\')
+        [ satisfy
+            ( \c ->
+                c /= '$'
+                    && c /= '\''
+                    && (if filling then c /= '(' && c /= ')' else True)
+                    && c /= '\\'
+            )
         , escapedHExpCharParser
         ]
 

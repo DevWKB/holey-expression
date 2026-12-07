@@ -5,8 +5,8 @@ Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
 Maintainer  : harley.eades@gmail.com
 
-This is a simple wrapper around `Data.IntMap.Lazy.IntMap` restricting the keys to the
-natural numbers.
+This is a simple wrapper around `Data.IntMap.Lazy.IntMap` restricting the keys
+to the natural numbers.
 -}
 module Data.NatMap (
     -- * Map type
