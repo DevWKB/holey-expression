@@ -10,11 +10,14 @@ indexvar i, j                       ::=
 grammar
 hexp, e, s :: 'e_' ::=           {{ com holey expressions }}
   | chunk t                     ::   :: Chunk
-  | compose p h s               ::   :: Compose
+        {{ tex \text{chunk}~[[t]] }}
+  | compose p h s               ::   :: Compose 
+        {{ tex \text{compose}~[[p]]~[[h]]~[[s]] }}
   | ( e )                       :: S :: Parens
 
 holeprops, hp :: 'hp_' ::=
   | ( ehls , fhls , phls )      ::   :: Props {{ com hole properties }}
+        {{ tex ([[ehls]],~[[fhls]],~[[phls]]) }}
 
 holelist, h :: 'h_' ::=
   | i : h                       ::   :: Cons
