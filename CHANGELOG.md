@@ -61,6 +61,7 @@ and this project adheres to the
   escapes belong to the `$i(f)` syntax. `matchIncremental` now accepts
   `(`, `)`, `\`, `{` and `}` in a `Text` filling.
 - `cabal-version: 3.0`, the new dependency `lens`, and `containers < 0.9`.
+- `tested-with`: GHC 9.10.3 and 9.14.1.
 
 ### Deprecated
 - `unfilledHoles` and `numberOfUnfilledHoles`: use `emptyHoles` and
