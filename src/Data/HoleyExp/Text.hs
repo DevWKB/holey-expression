@@ -1,4 +1,3 @@
-{-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE TypeApplications #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
@@ -96,6 +95,7 @@ import Text.Megaparsec            (MonadParsec (..),
                                    customFailure,
                                    errorBundlePretty,
                                    many,
+                                   option,
                                    parse,
                                    runParserT,
                                    satisfy,
@@ -108,12 +108,14 @@ import Text.Megaparsec.Char       (char,
                                    digitChar,
                                    space,
                                    string)
+import Text.Megaparsec.Char.Lexer (decimal,
+                                   float)
 {- FOURMOLU_ENABLE -}
 
--- | Combinator for running a `Parsec` parser with a `Text` input stream and
--- custom error messages.
+-- | Combinator for running a `Parsec` parser on all of a `Text` input stream,
+-- with custom error messages.
 runParsec :: (ShowErrorComponent e) => Parsec e Text b -> Text -> Either Text b
-runParsec p s = case parse p "holey-expression" s of
+runParsec p s = case parse (p <* eof) "holey-expression" s of
     Left bundle -> Left . DT.pack $ errorBundlePretty bundle
     Right t -> Right t
 
@@ -139,26 +141,39 @@ instance HoleFilling Text Text where
     parseFilling :: Maybe (Text -> Either Text Text)
     parseFilling = Just Right
 
+-- | An optional @-@, as the function to apply to the number that follows.
+negative :: (Num a) => Parsec Void Text (a -> a)
+negative = option id (negate <$ char '-')
+
+-- | A filling is an optional @-@ and decimal digits, within the range of
+-- 'Int'.
 instance HoleFilling Text Int where
     fillingToText :: Int -> Text
     fillingToText = DT.show
 
     parseFilling :: Maybe (Text -> Either Text Int)
-    parseFilling = Just . runParsec @Void $ read <$> many digitChar
+    parseFilling = Just $ \t -> runParsec (negative <*> decimal) t >>= inRange
+      where
+        inRange :: Integer -> Either Text Int
+        inRange n
+            | n < bound minBound || n > bound maxBound =
+                Left $ "out of range for Int: " <> DT.show n
+            | otherwise = Right (fromInteger n)
 
+        bound :: Int -> Integer
+        bound = toInteger
+
+-- | A filling is what 'show' prints for a finite 'Double': an optional @-@,
+-- decimal digits, an optional fraction and an optional exponent.
 instance HoleFilling Text Double where
     fillingToText :: Double -> Text
     fillingToText = toText
 
     parseFilling :: Maybe (Text -> Either Text Double)
-    parseFilling = Just . runParsec @Void $ p
+    parseFilling = Just $ runParsec (negative <*> unsigned)
       where
-        p :: Parsec Void Text Double
-        p = do
-            d1 <- many digitChar
-            c <- string "." >>= pure . DT.unpack
-            d2 <- many digitChar
-            pure . read $ d1 <> c <> d2
+        unsigned :: Parsec Void Text Double
+        unsigned = try float <|> fromInteger <$> decimal
 
 -- | Parses a variable as a string. Variables must begin with a lower-case ascii
 -- letter, and then contain ascii alpha-numeric characters.
