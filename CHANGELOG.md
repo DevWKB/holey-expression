@@ -111,7 +111,7 @@ and this project adheres to the
   continue building we had to add new constraints to the genHExpNat,
   genHExp, and the Arbitrary instance for HExp.
 
-## [0.2.0.0] - 2026-08-28
+## [0.2.0.0] - 2026-09-02
 
 ### Added
 - New documentation and complete Haddock docs on all definitions.

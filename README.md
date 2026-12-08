@@ -179,7 +179,7 @@ ghci> quickCheck (\x -> x <> mempty == (x :: HExp Text Text))
 ## Documentation
 
 The full API documentation is on [Hackage](https://hackage.haskell.org/package/holeyexp).
-The source is on [GitHub](https://github.com/heades/holey-expression).
+The source is on [GitHub](https://github.com/DevWKB/holey-expression).
 
 ## License
 

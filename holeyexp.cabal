@@ -12,8 +12,8 @@ tested-with:
     GHC == 9.12.*
     GHC == 9.14.1
 
-homepage:       https://github.com/heades/holey-expression
-bug-reports:    https://github.com/heades/holey-expression/issues
+homepage:       https://github.com/DevWKB/holey-expression
+bug-reports:    https://github.com/DevWKB/holey-expression/issues
 synopsis:       Add, fill, plug holes in monoids
 description:
     Adds placeholders called holes to any monoid. A hole has a natural
@@ -40,7 +40,12 @@ extra-doc-files:
 
 source-repository head
   type: git
-  location: https://github.com/heades/holey-expression
+  location: https://github.com/DevWKB/holey-expression
+
+source-repository this
+  type:     git
+  location: https://github.com/DevWKB/holey-expression
+  tag:      v0.4.0.0
 
 common depends
     build-depends:
