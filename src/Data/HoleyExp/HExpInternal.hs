@@ -10,7 +10,7 @@
 Module      : HExpInternal
 Description : Internal framework for creating holey expressions
 Copyright   : (c) Harley Eades, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 -}
 module Data.HoleyExp.HExpInternal where
 

@@ -3,7 +3,7 @@ Module      : NatMapSpec
 Description : Testing spec for the list comparisons in Data.NatMap
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 `subset` and `diff`, checked against a model.
 -}

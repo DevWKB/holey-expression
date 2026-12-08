@@ -3,7 +3,7 @@ Module      : HExpInternalSpec
 Description : Testing spec for the holey expressions API
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 Various properties of the holey-expressions API.
 -}

@@ -3,7 +3,7 @@ Module      : TextSpec
 Description : Testing spec for the @$i(f)@ syntax
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 The parser and 'show' agree on the @$i(f)@ syntax, its escapes and the
 filling parsers.

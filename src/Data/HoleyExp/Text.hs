@@ -7,7 +7,7 @@ Module      : Text
 Description : Holey Expressions in Text
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 This is the library for working with holey expressions in "Data.Text".
 

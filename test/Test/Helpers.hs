@@ -3,7 +3,7 @@ Module      : Helpers
 Description : Useful helpers for unit testing
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 -}
 module Test.Helpers (
     UnitTest (..),

@@ -3,7 +3,7 @@ Module      : GeneratorsSpec
 Description : The generators make non-trivial expressions
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 Coverage checks on each generator's own output, so that a generator that
 drifts towards trivial data fails the test run.

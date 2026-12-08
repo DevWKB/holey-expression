@@ -3,7 +3,7 @@ Module      : NatMap
 Description : Map with natural number keys
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 This is a simple wrapper around `Data.IntMap.Lazy.IntMap` restricting the keys
 to the natural numbers.

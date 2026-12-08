@@ -3,7 +3,7 @@ Module      : NormalFormSpec
 Description : Soundness of the normal form of holey expressions
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 The normal form of every expression has no run of empty holes. This rests
 on an invariant of the internal structure, so this spec, unlike the

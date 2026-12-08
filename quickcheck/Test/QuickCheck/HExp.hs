@@ -5,7 +5,7 @@ Module      : HExp
 Description : Generation of random holey expressions
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 Includes a generator for QuickCheck to randomly generate holey expressions to be
 used for property-based testing.

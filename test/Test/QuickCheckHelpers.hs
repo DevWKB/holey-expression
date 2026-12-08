@@ -3,7 +3,7 @@ Module      : QuickCheckHelpers
 Description : General QuickCheck helpers for the specs
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 QuickCheck code that is not about holey expressions: coverage checks and
 general generators.

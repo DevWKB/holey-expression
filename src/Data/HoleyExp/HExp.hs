@@ -3,7 +3,7 @@ Module      : HExp
 Description : Holey Expressions
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 
 Holey expressions correspond to a monoid with two kinds of elements: i. chunks
 and ii. holes. The former correspond to chunks of "text" which we leave

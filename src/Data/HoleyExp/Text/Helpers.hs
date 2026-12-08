@@ -2,7 +2,7 @@
 Module      : Helpers
 Description : Useful `Text` helper functions.
 Copyright   : (c) Harley Eades, 2026
-Maintainer  : harley.eades@gmail.com
+Maintainer  : harley@harleyeades.com
 -}
 module Data.HoleyExp.Text.Helpers (
     -- * Text Helpers
