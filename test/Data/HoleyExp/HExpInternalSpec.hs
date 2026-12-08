@@ -10,48 +10,51 @@ Various properties of the holey-expressions API.
 module Data.HoleyExp.HExpInternalSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
-import Data.Either           (isRight)
-import Data.Foldable         (toList)
+import Data.Either            (isRight)
+import Data.Foldable          (toList)
 import Data.HoleyExp.Text
-import Data.List             (group,
-                              nub,
-                              sort)
-import Data.Maybe            (fromMaybe,
-                              isJust,
-                              isNothing,
-                              listToMaybe)
-import Data.Text             qualified as DT
-import Numeric.Natural       (Natural)
-import Test.QuickCheck.HExp  (genHExp,
-                              genLinear,
-                              genLinearDelimited,
-                              genPluggedHExp,
-                              genReachable,
-                              genSomePluggedHExp)
-import Test.Helpers          (UnitTest (..),
-                              occurrences,
-                              parseTest,
-                              testParseHExp,
-                              test_case)
+import Data.List              (group,
+                               nub,
+                               sort)
+import Data.Maybe             (fromMaybe,
+                               isJust,
+                               isNothing,
+                               listToMaybe)
+import Data.Text              qualified as DT
+import Numeric.Natural        (Natural)
+import Test.QuickCheck.HExp   (genHExp,
+                               genLinear,
+                               genLinearDelimited,
+                               genPluggedHExp,
+                               genReachable,
+                               genSomePluggedHExp)
+import Test.Helpers           (UnitTest (..),
+                               occurrences,
+                               parseTest,
+                               testParseHExp,
+                               test_case)
 import Test.Hspec
-import Test.Hspec.QuickCheck (prop)
-import Test.QuickCheck       (Arbitrary (arbitrary),
-                              Gen,
-                              Property,
-                              Testable (property),
-                              checkCoverage,
-                              choose,
-                              conjoin,
-                              counterexample,
-                              cover,
-                              elements,
-                              forAll,
-                              frequency,
-                              listOf,
-                              shuffle,
-                              suchThatMaybe,
-                              (.&&.),
-                              (===))
+import Test.Hspec.QuickCheck  (prop)
+import Test.QuickCheck        (Arbitrary (arbitrary),
+                               Gen,
+                               Property,
+                               Testable (property),
+                               checkCoverage,
+                               choose,
+                               conjoin,
+                               counterexample,
+                               cover,
+                               elements,
+                               forAll,
+                               frequency,
+                               listOf,
+                               shuffle,
+                               suchThatMaybe,
+                               total,
+                               (.&&.),
+                               (===))
+import Test.QuickCheckHelpers (atLeast,
+                               covering)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -112,6 +115,9 @@ spec = do
             prop "matching respects == on linear, delimited schemas" $
                 prop_matchRespectsEq
             prop "genFilledInput is non-trivial" prop_filledInputNonTrivial
+        describe "showAST" $ do
+            prop "showAST is total" $
+                forAll genReachable prop_showASTTotal
     describe "Unit Tests:" $ do
         describe "Parsing:" $ do
             describe "Holes:" $ do
@@ -156,6 +162,10 @@ spec = do
             test_case "a rejected filling names hole 2" test_matchRejectSecond
             test_case "a rejected filling names hole 1" test_matchRejectFirst
             test_case "finished too early names no hole" test_matchEndEarly
+        describe "showAST:" $ do
+            test_case "a chunk, escaped" test_showASTChunk
+            test_case "every kind of hole" test_showASTKinds
+            test_case "a run is shown unmerged" test_showASTRun
 
 prop_associativeCompose
     :: HExp Text Text
@@ -917,4 +927,70 @@ test_parseFail7 =
     UnitTest
         { test_result = parseTest testParseUnitHExp "foo$1(aa)bar"
         , test_output = Nothing
+        }
+
+prop_showASTTotal :: HExp Text Text -> Property
+prop_showASTTotal e =
+    covering
+        [ atLeast 25 "a filled hole" ((> 0) . numberOfFilledHoles)
+        , atLeast 20 "a plugged hole" ((> 0) . numberOfPluggedHoles)
+        ]
+        e
+        (total (showAST e))
+
+test_showASTChunk :: UnitTest Text
+test_showASTChunk =
+    UnitTest
+        { test_output = showAST (chunk "a\"b\n" :: HExp Text Text)
+        , test_result =
+            DT.intercalate
+                "\n"
+                [ "HExp"
+                , "  (IChunk \"a\\\"b\\n\")"
+                , "  (MkHProps"
+                , "    { _emptyHolesHP = []"
+                , "    , _filledHolesHP = fromList []"
+                , "    , _pluggedHoleHP = fromList []"
+                , "    })"
+                ]
+        }
+
+test_showASTKinds :: UnitTest Text
+test_showASTKinds =
+    UnitTest
+        { test_output = showAST e
+        , test_result =
+            DT.intercalate
+                "\n"
+                [ "HExp"
+                , "  (ICompose \"a\" (0 :| [1])"
+                , "    (ICompose \"b\" (2 :| [])"
+                , "      (IChunk \"c\")))"
+                , "  (MkHProps"
+                , "    { _emptyHolesHP = [0]"
+                , "    , _filledHolesHP = fromList [(1,\"x\")]"
+                , "    , _pluggedHoleHP = fromList [(2,\"y\")]"
+                , "    })"
+                ]
+        }
+  where
+    e :: HExp Text Text
+    e = "a" +> empty 0 +> filled 1 "x" +> "b" +> plugged 2 "y" +> "c"
+
+test_showASTRun :: UnitTest Text
+test_showASTRun =
+    UnitTest
+        { test_output = showAST (empty 0 +> empty 1 :: HExp Text Text)
+        , test_result =
+            DT.intercalate
+                "\n"
+                [ "HExp"
+                , "  (ICompose \"\" (0 :| [1])"
+                , "    (IChunk \"\"))"
+                , "  (MkHProps"
+                , "    { _emptyHolesHP = [1,0]"
+                , "    , _filledHolesHP = fromList []"
+                , "    , _pluggedHoleHP = fromList []"
+                , "    })"
+                ]
         }

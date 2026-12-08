@@ -15,28 +15,33 @@ Maintainer  : harley.eades@gmail.com
 -}
 module Data.HoleyExp.HExpInternal where
 
-import Control.Lens (Lens', lens, (^.))
-import Control.Lens.Setter qualified as L
-import Data.Foldable (fold)
-import Data.Functor.Identity (Identity (..))
-import Data.List qualified as L
-import Data.List.NonEmpty (NonEmpty (..))
-import Data.List.NonEmpty qualified as NL
-import Data.Maybe (fromMaybe, isNothing)
-import Data.NatMap (
-    NatMap,
-    Natural,
-    delete,
-    insert,
-    keys,
-    (!),
-    (!?),
- )
-import Data.NatMap qualified as M
-import Data.String (IsString (..))
-import Data.Text (Text)
-import Data.Text qualified as DT
-import Prelude hiding (null)
+{- FOURMOLU_DISABLE -}
+import Control.Lens               (Lens',
+                                   lens,
+                                   (^.))
+import Control.Lens.Setter        qualified as L
+import Data.Foldable              (fold)
+import Data.Functor.Identity      (Identity (..))
+import Data.HoleyExp.Text.Helpers (parens)
+import Data.List                  qualified as L
+import Data.List.NonEmpty         (NonEmpty (..))
+import Data.List.NonEmpty         qualified as NL
+import Data.Maybe                 (fromMaybe,
+                                   isNothing)
+import Data.NatMap                (NatMap,
+                                   Natural,
+                                   delete,
+                                   insert,
+                                   keys,
+                                   (!),
+                                   (!?))
+import Data.NatMap                qualified as M
+import Data.String                (IsString (..))
+import Data.Text                  (Text)
+import Data.Text                  qualified as DT
+import Data.Text.IO               qualified as DT
+import Prelude                    hiding (null)
+{- FOURMOLU_ENABLE -}
 
 -- | Internal properties of holes.
 data HoleProps f
@@ -574,37 +579,53 @@ instance TextLike () where
     toText :: () -> Text
     toText = DT.show
 
-{-
--- \| Convert a holey expression's AST into a `Text`. The `Show` instance for
--- t`HExp` is set to pretty print, but for debugging it is sometimes useful to
--- see the raw AST.
-showAST :: (TextLike text, TextLike filling) => HExp text filling -> Text
-showAST (HExp (IChunk x) _)                  = "IChunk "
-                                            <> quotes (toText x)
-showAST (HExp (ICompose p i r) hls@(_,fhls)) = "ICompose "
-                                            <> quotes (toText p)
-                                            <> " "
-                                            <> showHole i hls
-                                            <> " "
-                                            <> parens (showAST (HExp r hls))
-    where
-        showHole :: NonEmpty Natural -> HoleProps filling -> Text
-        showHole i hls | emptyHole i hls = DT.show . NE.toList $ i
-                       | not (emptyHole i hls) && NE.length i == 1 =
-                            let h = NE.head i
-                                f = toText $ fhls ! h
-                             in parens $ (DT.show h) <> ", " <> f
-                       | otherwise = error
-                                   $ "[showAST] hole index list "
-                                  <> (show i)
-                                  <> " contains one or more index with one of"
-                                  <> " them being filled."
+-- | The raw structure of an expression and its hole properties, in the
+-- style of a derived @Show@, one indent level per nesting. Nothing is
+-- normalized. This is for debugging; @show@ renders the expression.
+--
+-- For @"a" +> empty 0 +> filled 1 "x" +> "b" +> plugged 2 "y" +> "c"@:
+--
+-- > HExp
+-- >   (ICompose "a" (0 :| [1])
+-- >     (ICompose "b" (2 :| [])
+-- >       (IChunk "c")))
+-- >   (MkHProps
+-- >     { _emptyHolesHP = [0]
+-- >     , _filledHolesHP = fromList [(1,"x")]
+-- >     , _pluggedHoleHP = fromList [(2,"y")]
+-- >     })
+showAST
+    :: forall text filling
+     . (Show text, Show filling)
+    => HExp text filling
+    -> Text
+showAST (HExp e hprops) =
+    DT.intercalate "\n" $ "HExp" : map indent (structure "" e <> props)
+  where
+    structure :: Text -> IHExp text -> [Text]
+    structure close (IChunk c) = [parens ("IChunk " <> arg c) <> close]
+    structure close (ICompose p hs r) =
+        ("(ICompose " <> arg p <> " " <> arg hs)
+            : map indent (structure (")" <> close) r)
 
--- \| Prints the AST of an expression to the terminal. This is useful for
--- debugging.
-printAST :: (TextLike text, TextLike filling) => HExp text filling -> IO ()
-printAST = putStrLn . DT.unpack . showAST
--}
+    props :: [Text]
+    props =
+        [ "(MkHProps"
+        , "  { _emptyHolesHP = " <> DT.show (hprops ^. emptyHolesHP)
+        , "  , _filledHolesHP = " <> DT.show (hprops ^. filledHolesHP)
+        , "  , _pluggedHoleHP = " <> DT.show (hprops ^. pluggedHolesHP)
+        , "  })"
+        ]
+
+    indent :: Text -> Text
+    indent = ("  " <>)
+
+    arg :: forall a. (Show a) => a -> Text
+    arg x = DT.pack $ showsPrec 11 x ""
+
+-- | Print 'showAST' of an expression.
+printAST :: (Show text, Show filling) => HExp text filling -> IO ()
+printAST = DT.putStrLn . showAST
 
 -- | Get every hole index of an expression, of any kind, each once.
 -- Time complexity: \( \mathcal{O}(n) \)

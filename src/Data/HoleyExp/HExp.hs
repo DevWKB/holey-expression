@@ -238,10 +238,12 @@ module Data.HoleyExp.HExp (
     -- __* Equality
     (==>),
     -- __* Useful Helpers
-    -- ,showAST
     sepHExpsBy,
     betweenHExp,
     chunkToText,
+    -- __* Debugging
+    showAST,
+    printAST,
 ) where
 
 import Data.HoleyExp.HExpInternal
