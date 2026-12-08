@@ -93,7 +93,7 @@ over \(\mathsf{Txt}\) and \(\mathsf{Fill}\) using type variables @text@ and
 class @`HoleFilling` text filling@. This requires that there is a function
 @`fillingToText` :: filling -> text@.
 
-There are three main combinators for creating holey expressions:
+There are four main combinators for creating holey expressions:
 
 1. @`chunk` :: text -> t`HExp` text filling@ is a piece of @text@ that
 sits between the holes in an expression;
@@ -103,11 +103,44 @@ sits between the holes in an expression;
 3. a filled hole,
    @`filled` :: t`GHC.Num.Natural` -> filling -> t`HExp` text filling@, are
    also indexed by a natural number, but now contain a filling that /may/
-   replace the hole when it's converted into a @text@.
+   replace the hole when it's converted into a @text@; and
+4. a plugged hole,
+   @`plugged` :: t`GHC.Num.Natural` -> filling -> t`HExp` text filling@, has
+   been replaced by the text of its filling, but keeps its index.
 
 When @text@ is a monoid, then we can compose chunks and holes together using the
 sequential composition @`(+>)` :: t`HExp` text filling -> t`HExp` text filling
 -> t`HExp` text filling@.
+
+== Kinds of holes
+
+An index can occur any number of times in an expression, and it is exactly
+one kind of hole: empty, filled or plugged. When two composed expressions
+share an index, the right one decides its kind and filling. 'plug' plugs an
+empty hole, and 'commit' plugs a filled hole with the filling already in it.
+
+== Equality
+
+'==' compares normal forms: consecutive empty holes in a run are merged, and
+hole indices are equal up to a one-to-one renaming.
+
+== Rendering
+
+'render' gives the text of an expression once every hole has text, and
+'FilledAs' says whether a filled hole has the text of its filling.
+'renderWith' is total: the caller gives a text for each hole that has none.
+
+== Matching
+
+An expression is also a schema. 'matchIncremental' reads text against it, a
+piece at a time: chunks, filled holes and plugged holes are matched
+literally, and the text of each empty hole is read by 'parseFilling'. A
+hole's filling ends at the first occurrence of the literal that follows it.
+
+Matching is structural, so it respects '==' exactly on schemas where
+'isLinearDelimited' holds: no index is repeated, and a non-empty literal
+comes between any two empty holes. 'repeatedHoles' and 'ambiguousHoles' name
+the holes that break this.
 
 Concrete examples are more interesting when we actually instantiate @text@ and
 @filling@. For several using t`Data.Text.Text` as the @text@, see
@@ -122,7 +155,8 @@ module Data.HoleyExp.HExp (
     TextLike (..),
     HoleFilling (..),
     ToHExp (..),
-    -- __ Combinators
+
+    -- * Combinators
 
     -- | The following combinators are the interface to
     -- holey expressions. First, there are three
@@ -130,15 +164,15 @@ module Data.HoleyExp.HExp (
     --
     -- 1. Empty holes:
     --
-    -- >>> empty 1
+    -- > empty 1
     --
     -- 2. Filled holes:
     --
-    -- >>> filled 1 f
+    -- > filled 1 f
     --
     -- 3. Plugged holes:
     --
-    -- >>> plugged 1 f
+    -- > plugged 1 f
     --
     -- where @f@ is some hole filling of type @filling@.
     -- A hole index can occur any number of times, and
@@ -149,14 +183,14 @@ module Data.HoleyExp.HExp (
     -- Secondly, we have a combinator for chunks of
     -- @text@:
     --
-    -- >>> chunk t
+    -- > chunk t
     --
     -- where @t@ is some element of @text@.
     --
     -- Then we build larger expressions using
     -- composition:
     --
-    -- >>> e1 +> e2 +> ... +> ei
+    -- > e1 +> e2 +> ... +> ei
     --
     -- for some expressions @e1,e2,...,ei@. This
     -- composition is associative, but non-commutative.
@@ -165,20 +199,21 @@ module Data.HoleyExp.HExp (
     plugged,
     chunk,
     (+>),
-    -- __* Plugging Holes
+
+    -- * Plugging Holes
 
     -- | Holes can be either filled or plugged. The
     -- former simply places a value of type @filling@
     -- into the hole, but doesn't replace the hole. The
     -- latter, replaces the hole altogether with the
     -- value. There are two combinators for filling a
-    -- hole: a destructive one @update@, and a
-    -- non-destructive one @place@. Finally,
-    -- @plugAll@ plugs every hole the function is defined for.
-    -- @plugSome@ is like @plugAll@, but leaves a hole
+    -- hole: a destructive one 'update', and a
+    -- non-destructive one 'place'. Finally,
+    -- 'plugAll' plugs every hole the function is defined for.
+    -- 'plugSome' is like 'plugAll', but leaves a hole
     -- empty where the function is undefined instead of
-    -- failing. @commit@ plugs a filled hole with the
-    -- filling already in it, and @commitAll@ does this
+    -- failing. 'commit' plugs a filled hole with the
+    -- filling already in it, and 'commitAll' does this
     -- for every filled hole.
     plug,
     plugAll,
@@ -189,31 +224,33 @@ module Data.HoleyExp.HExp (
     place,
     fillingInHole,
     holePlug,
-    -- __* Rendering
 
-    -- | @render@ gives the text of an expression whose
+    -- * Rendering
+
+    -- | 'render' gives the text of an expression whose
     -- holes are all plugged, and 'Nothing' otherwise.
-    -- @FilledAs@ says whether a filled hole gives the
-    -- text of its filling. @renderWith@ is total: it
+    -- 'FilledAs' says whether a filled hole gives the
+    -- text of its filling. 'renderWith' is total: it
     -- shows a text chosen by the caller for each hole
-    -- @render@ would give no text for.
+    -- 'render' would give no text for.
     FilledAs (..),
     render,
     renderWith,
-    -- __* Incremental Matching
 
-    -- | @matchIncremental@ matches input against an
+    -- * Incremental Matching
+
+    -- | 'matchIncremental' matches input against an
     -- expression used as a schema, one chunk of input
-    -- at a time. Each step gives an @IncResult@: more
+    -- at a time. Each step gives an 'IncResult': more
     -- input is needed, the schema is matched, or the
-    -- match failed. Use @feedIncremental@ to give it
-    -- more input, and @finishIncremental@ to signal the
-    -- end of input. @incPrefix@ gives the part of the
-    -- schema matched so far. @matchIncrementalWith@
+    -- match failed. Use 'feedIncremental' to give it
+    -- more input, and 'finishIncremental' to signal the
+    -- end of input. 'incPrefix' gives the part of the
+    -- schema matched so far. 'matchIncrementalWith'
     -- takes the hole filling parser explicitly instead
-    -- of using @parseFilling@. @isLinearDelimited@ says a
+    -- of using 'parseFilling'. 'isLinearDelimited' says a
     -- schema has no repeated hole index and no ambiguous
-    -- empty hole; @repeatedHoles@ and @ambiguousHoles@
+    -- empty hole; 'repeatedHoles' and 'ambiguousHoles'
     -- name the offending holes.
     IncResult (..),
     matchIncremental,
@@ -224,7 +261,8 @@ module Data.HoleyExp.HExp (
     repeatedHoles,
     ambiguousHoles,
     isLinearDelimited,
-    -- __* Hole Properties
+
+    -- * Hole Properties
     allHoles,
     emptyHoles,
     filledHoles,
@@ -232,16 +270,20 @@ module Data.HoleyExp.HExp (
     numberOfEmptyHoles,
     numberOfFilledHoles,
     numberOfPluggedHoles,
-    -- __** Deprecated
+
+    -- ** Deprecated
     unfilledHoles,
     numberOfUnfilledHoles,
-    -- __* Equality
+
+    -- * Equality
     (==>),
-    -- __* Useful Helpers
+
+    -- * Useful Helpers
     sepHExpsBy,
     betweenHExp,
     chunkToText,
-    -- __* Debugging
+
+    -- * Debugging
     showAST,
     printAST,
 ) where

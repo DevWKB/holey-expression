@@ -66,6 +66,7 @@ genFilling = frequency [(2, resize 3 arbitrary), (1, arbitrary)]
 genHoleFilling :: (Arbitrary filling) => Gen (Maybe filling)
 genHoleFilling = frequency [(1, pure Nothing), (2, Just <$> genFilling)]
 
+-- | @n@ holes, each between two chunks.
 genHExpNat
     :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => [text]
@@ -79,6 +80,9 @@ genHExpNat pool n = do
     c <- genChunkText pool
     pure $ chunk c <> (maybe (empty h) (filled h) f) <> t
 
+-- | A random expression with empty and filled holes, and no plugged holes.
+-- Its chunks come from one small pool, so they repeat and overlap, and its
+-- hole indices are small, so they repeat too.
 genHExp
     :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => Gen (HExp text filling)

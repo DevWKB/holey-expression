@@ -46,6 +46,31 @@ We can also add a filling to holes in an expression:
 >>> let pre' = "Today's Temperature: " <> (filled 1 92.2) :: HExp Text Double
 >>> pre' <> " high/" <> (filled 2 91.2) <> " low"
 Today's Temperature: $1(92.2) high/$2(91.2) low
+
+== The @$i(f)@ syntax
+
+'show' prints an expression in the @$i(f)@ syntax, and 'parseHExp' reads it
+back. A chunk is its text, an empty hole is @$i()@ and a filled hole is
+@$i(f)@, where @f@ is the text of its filling. A plugged hole prints as the
+text of its filling, so it reads back as a chunk.
+
+In a chunk, @$@ and @\\@ are escaped with @\\@; in a filling, @$@, @(@,
+@)@ and @\\@ are. No other character can follow @\\@.
+
+>>> "a$b" +> filled 1 "x)y" :: HExp Text Text
+a\$b$1(x\)y)
+>>> parseHExp "a\\$b$1(x\\)y)" :: Either Text (HExp Text Text)
+Right a\$b$1(x\)y)
+
+A filling is unescaped, then read whole by 'parseFilling'. A t'Text' filling
+is the text itself, an 'Int' is an optional @-@ and digits, and a 'Double' is
+what 'show' prints for a finite value. @$i()@ is always an empty hole, so a
+filled hole whose filling prints as empty reads back as empty.
+
+>>> parseHExp "$1(-3)" :: Either Text (HExp Text Int)
+Right $1(-3)
+>>> parseHExp "$1(1.0e-2)" :: Either Text (HExp Text Double)
+Right $1(1.0e-2)
 -}
 module Data.HoleyExp.Text (
     -- * Holey Expressions

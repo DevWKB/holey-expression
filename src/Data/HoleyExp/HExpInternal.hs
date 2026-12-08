@@ -319,7 +319,7 @@ pattern Chunk s <- (isChunk -> Just s)
   where
     Chunk = chunk
 
--- | Construct an `HExp` from a hole-index list.
+-- | Construct an t'HExp' from a hole-index list.
 fromHoleIndexList
     :: (HoleFilling t f)
     => NonEmpty Natural

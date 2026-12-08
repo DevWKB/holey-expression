@@ -16,8 +16,19 @@ homepage:       https://github.com/DevWKB/holey-expression
 bug-reports:    https://github.com/DevWKB/holey-expression/issues
 synopsis:       Add, fill, plug holes in monoids
 description:
-    This is a library that allows you to add placeholders we call "holes"
-    to any monoid. Then these holes can be filled or plugged.
+    Adds placeholders called holes to any monoid. A hole has a natural
+    number index and is empty, filled (it holds a value) or plugged (it
+    has been replaced by its value's text). Expressions compose, render to
+    text once every hole has text, and are equal up to a renaming of hole
+    indices.
+
+    An expression is also a schema: an incremental matcher reads text
+    against it, a piece at a time, and recovers the values of its empty
+    holes.
+
+    "Data.HoleyExp.HExp" is the core API. "Data.HoleyExp.Text" adds a
+    parser for the @$i(f)@ syntax that @show@ prints. The public
+    sublibrary @holeyexp:quickcheck@ has QuickCheck generators.
 
 category:       Language
 build-type:     Simple
@@ -42,7 +53,7 @@ common depends
 
 common quickcheck-depends
     build-depends:
-       QuickCheck           >  2.15.0  && < 2.19
+       QuickCheck           >= 2.15.0  && < 2.19
       ,quickcheck-instances >= 0.3.33  && < 0.5
 
 common test-depends
