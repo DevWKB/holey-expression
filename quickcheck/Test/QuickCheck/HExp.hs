@@ -1,7 +1,8 @@
+{-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
-{-# OPTIONS_GHC -Wno-unused-imports #-}
 
 {- |
 Module      : HExp
@@ -17,27 +18,26 @@ module Test.QuickCheck.HExp (
     genHExp,
     genPluggedHExp,
     genSomePluggedHExp,
+    genLinear,
+    genLinearDelimited,
 ) where
 
 import Control.Monad (join)
-import Data.Functor.Identity (Identity)
-import GHC.TypeLits (Natural)
+import Data.HoleyExp.HExp
+import Data.Maybe (fromMaybe)
+import Numeric.Natural (Natural)
 import Test.QuickCheck (
     Arbitrary (arbitrary),
     Gen,
+    choose,
     frequency,
-    generate,
     oneof,
+    shuffle,
     sized,
+    suchThat,
  )
 import Test.QuickCheck.Instances.Natural ()
 import Test.QuickCheck.Instances.Text ()
-
-import Data.HoleyExp.HExp
-import Data.IntMap (IntMap, keys)
-import Data.IntMap qualified as M
-import Data.Maybe (fromMaybe, isJust, isNothing)
-import Data.Text (Text)
 
 genChunk :: (Arbitrary text) => Gen (HExp text filling)
 genChunk = chunk <$> arbitrary
@@ -98,6 +98,73 @@ genSomePluggedHExp = do
   where
     some :: (Arbitrary filling) => Gen (Maybe filling)
     some = oneof [pure Nothing, Just <$> arbitrary]
+
+-- | A schema with distinct hole indices, mixing chunks with empty, filled
+-- and plugged holes. Empty holes may be ambiguous.
+genLinear
+    :: (HoleFilling text filling, Arbitrary text, Arbitrary filling)
+    => Gen (HExp text filling)
+genLinear = genSchema False
+
+-- | Like 'genLinear', but every empty hole has a delimiter. Needs a @text@
+-- with a non-empty value.
+genLinearDelimited
+    :: (HoleFilling text filling, Arbitrary text, Arbitrary filling)
+    => Gen (HExp text filling)
+genLinearDelimited = genSchema True
+
+-- | A linear schema. When @delimit@ is set, a non-empty chunk goes before
+-- any empty hole that would otherwise be ambiguous.
+genSchema
+    :: forall text filling
+     . (HoleFilling text filling, Arbitrary text, Arbitrary filling)
+    => Bool
+    -> Gen (HExp text filling)
+genSchema delimit = do
+    n <- sized $ \s -> choose (0, s)
+    is <- shuffle [1 .. fromIntegral n]
+    c <- maybeEmpty
+    (chunk c <>) <$> go False is
+  where
+    -- The flag: an empty hole is still waiting for a delimiter.
+    go :: Bool -> [Natural] -> Gen (HExp text filling)
+    go _ [] = pure mempty
+    go waiting (i : is) =
+        frequency
+            [ (2, emptyHole waiting i is)
+            , (1, literalHole waiting (filled i) is)
+            , (1, literalHole waiting (plugged i) is)
+            ]
+
+    emptyHole :: Bool -> Natural -> [Natural] -> Gen (HExp text filling)
+    emptyHole waiting i is = do
+        pre <-
+            if delimit && waiting
+                then chunk <$> arbitrary `suchThat` (/= mempty)
+                else pure mempty
+        c <- maybeEmpty
+        rest <- go (c == mempty) is
+        pure $ pre <> empty i <> chunk c <> rest
+
+    literalHole
+        :: Bool
+        -> (filling -> HExp text filling)
+        -> [Natural]
+        -> Gen (HExp text filling)
+    literalHole waiting mk is = do
+        f <- arbitrary
+        c <- maybeEmpty
+        let waiting' :: Bool
+            waiting' =
+                waiting && fillingToText f == (mempty :: text) && c == mempty
+        rest <- go waiting' is
+        pure $ mk f <> chunk c <> rest
+
+    plugged :: Natural -> filling -> HExp text filling
+    plugged i f = fromMaybe (filled i f) (commit (filled i f) i)
+
+    maybeEmpty :: Gen text
+    maybeEmpty = frequency [(1, pure mempty), (3, arbitrary)]
 
 instance
     (Monoid text, Eq text, Arbitrary text, Arbitrary filling)

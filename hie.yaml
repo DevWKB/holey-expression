@@ -3,5 +3,8 @@ cradle:
     - path: "src"
       component: "lib:holeyexp"
 
+    - path: "quickcheck"
+      component: "holeyexp:lib:quickcheck"
+
     - path: "test"
       component: "holeyexp:test:holey-expression-test"

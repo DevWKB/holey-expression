@@ -9,12 +9,19 @@ Various properties of the holey-expressions API.
 -}
 module Data.HoleyExp.HExpInternalSpec (spec) where
 
+import Data.Foldable (toList)
 import Data.HoleyExp.Text
-import Data.List (nub)
-import Data.Maybe (fromMaybe, isJust, isNothing)
+import Data.List (group, nub, sort)
+import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
 import Data.Text qualified as DT
 import Numeric.Natural (Natural)
-import Test.QuickCheck.HExp (genHExp, genPluggedHExp, genSomePluggedHExp)
+import Test.QuickCheck.HExp (
+    genHExp,
+    genLinear,
+    genLinearDelimited,
+    genPluggedHExp,
+    genSomePluggedHExp,
+ )
 
 import Test.Helpers (
     UnitTest (..),
@@ -31,8 +38,11 @@ import Test.QuickCheck (
     checkCoverage,
     choose,
     conjoin,
+    counterexample,
     cover,
     forAll,
+    listOf,
+    suchThat,
     (.&&.),
     (===),
  )
@@ -73,6 +83,21 @@ spec = do
         describe "incremental matching" $ do
             prop "each index has one kind along the way" $
                 forAll genHExp prop_matchKindsDisjoint
+        describe "schemas" $ do
+            prop "repeatedHoles agrees with the hole occurrences" $
+                forAll genHExp prop_repeatedOracle
+            prop "genLinear is linear" $
+                forAll genLinear prop_genLinear
+            prop "ambiguousHoles agrees with the matcher" $
+                forAll genLinear prop_ambiguousMatcher
+            prop "a delimited schema matches with no ambiguous hole" $
+                forAll genLinearDelimited prop_delimitedMatches
+            prop "the matcher recovers fillings, however input is split" $
+                prop_roundTrip
+            prop "every proper prefix of an input is partial" $
+                prop_prefixPartial
+            prop "repeated holes of a composition" $
+                forAllPairs prop_repeatedCompose
     describe "Unit Tests:" $ do
         describe "Parsing:" $ do
             describe "Holes:" $ do
@@ -87,6 +112,12 @@ spec = do
             test_case "an empty hole" test_renderWithEmpty
             test_case "a filled hole, in both modes" test_renderWithFilled
             test_case "the placeholder gets the index" test_renderWithIndex
+        describe "Schemas:" $ do
+            test_case "a plugged hole delimits" test_schemaPlugged
+            test_case "an empty-text filled hole is skipped" test_schemaSkip
+            test_case "one ambiguous hole in the middle" test_schemaMiddle
+            test_case "two ambiguous holes, in order" test_schemaTwo
+            test_case "repeats across kinds" test_schemaRepeats
         describe "Composition:" $ do
             test_case "empty then filled" test_emptyThenFilled
             test_case "filled then empty" test_filledThenEmpty
@@ -457,6 +488,202 @@ test_matchEndEarly =
   where
     r :: IncResult Text Text
     r = matchIncrementalWith twoHoles Right "a1bx"
+
+-- | Every hole index of an expression, in order.
+occurrences :: HExp Text Text -> [Natural]
+occurrences (Compose _ hs t) = toList hs <> occurrences t
+occurrences _ = []
+
+-- | The text of a schema with every empty hole given the empty filling.
+emptyFilled :: HExp Text Text -> Text
+emptyFilled = renderWith FilledAsPlugged (const "")
+
+-- | The matcher's message for an ambiguous hole.
+ambiguousMsg :: Natural -> String
+ambiguousMsg i =
+    "ambiguous hole " <> show i <> ": followed by another empty hole"
+
+-- | A plugged hole.
+plugged :: Natural -> Text -> HExp Text Text
+plugged i t = fromMaybe (filled i t) (commit (filled i t) i)
+
+-- | The fillings of the given holes after a complete match.
+fillingsOf :: [Natural] -> IncResult Text Text -> Maybe [Text]
+fillingsOf is (IncDone e "") = traverse (fillingInHole e) is
+fillingsOf _ _ = Nothing
+
+-- | Match the pieces in turn, then end the input.
+feedAll :: HExp Text Text -> [Text] -> IncResult Text Text
+feedAll e [] = finishIncremental (matchIncrementalWith e Right "")
+feedAll e (p : ps) = finishIncremental (foldl feedIncremental start ps)
+  where
+    start :: IncResult Text Text
+    start = matchIncrementalWith e Right p
+
+-- | A delimited schema, fillings for its empty holes that share no
+-- character with its literals, and the schema's text with them.
+genFilledInput :: Gen (HExp Text Text, [(Natural, Text)], Text)
+genFilledInput = do
+    e <- genLinearDelimited
+    let lits :: Text
+        lits = emptyFilled e
+
+        free :: Char -> Bool
+        free c = not (DT.elem c lits)
+
+        fill :: Gen Text
+        fill = DT.pack <$> listOf (arbitrary `suchThat` free)
+    fs <- traverse (\i -> (,) i <$> fill) (unfilledHoles e)
+    let t :: Text
+        t = renderWith FilledAsPlugged (\i -> fromMaybe "" (lookup i fs)) e
+    pure (e, fs, t)
+
+prop_repeatedOracle :: HExp Text Text -> Property
+prop_repeatedOracle e =
+    checkCoverage
+        . cover 10 (not (null r)) "has a repeat"
+        $ r === [i | (i : _ : _) <- group (sort (occurrences e))]
+  where
+    r :: [Natural]
+    r = repeatedHoles e
+
+prop_genLinear :: HExp Text Text -> Property
+prop_genLinear e = nub os === os .&&. repeatedHoles e === []
+  where
+    os :: [Natural]
+    os = occurrences e
+
+prop_ambiguousMatcher :: HExp Text Text -> Property
+prop_ambiguousMatcher e =
+    checkCoverage
+        . cover 10 (null as) "unambiguous"
+        . cover 10 (not (null as)) "ambiguous"
+        $ failMsg r === (ambiguousMsg <$> listToMaybe as)
+  where
+    as :: [Natural]
+    as = ambiguousHoles e
+
+    r :: IncResult Text Text
+    r = finishIncremental (matchIncremental e (emptyFilled e))
+
+prop_delimitedMatches :: HExp Text Text -> Property
+prop_delimitedMatches e =
+    checkCoverage
+        . cover 10 (length (unfilledHoles e) >= 2) "2+ empty holes"
+        . cover 10 (not (null (filledHoles e))) "has a filled hole"
+        . cover 10 (not (null (pluggedHoles e))) "has a plugged hole"
+        $ isLinearDelimited e .&&. done r
+  where
+    r :: IncResult Text Text
+    r = finishIncremental (matchIncremental e (emptyFilled e))
+
+    done :: IncResult Text Text -> Property
+    done (IncDone _ "") = property True
+    done x = counterexample (show x) False
+
+prop_roundTrip :: Property
+prop_roundTrip = forAll genFilledInput $ \(e, fs, t) ->
+    forAll (choose (1, max 1 (DT.length t))) $ \n ->
+        checkCoverage
+            . cover 10 (length fs >= 2) "2+ empty holes"
+            . cover 10 (any (not . DT.null . snd) fs) "a non-empty filling"
+            $ fillingsOf (map fst fs) (feedAll e (DT.chunksOf n t))
+                === Just (map snd fs)
+
+prop_prefixPartial :: Property
+prop_prefixPartial = forAll genFilledInput $ \(e, _, t) ->
+    if DT.null t
+        then property True
+        else forAll (choose (0, DT.length t - 1)) $ \k ->
+            partial (matchIncrementalWith e Right (DT.take k t))
+  where
+    partial :: IncResult Text Text -> Property
+    partial IncPartial{} = property True
+    partial x = counterexample (show x) False
+
+prop_repeatedCompose :: HExp Text Text -> HExp Text Text -> Property
+prop_repeatedCompose e1 e2 =
+    repeatedHoles (e1 +> e2)
+        === sort (nub (repeatedHoles e1 <> repeatedHoles e2 <> shared))
+  where
+    shared :: [Natural]
+    shared = filter (`elem` indices e2) (indices e1)
+
+test_schemaPlugged :: UnitTest ([Natural], Maybe [Text])
+test_schemaPlugged =
+    UnitTest
+        { test_output =
+            ( ambiguousHoles s
+            , fillingsOf [1, 3] . finishIncremental $
+                matchIncremental s "set reps to 5"
+            )
+        , test_result = ([], Just ["reps", "5"])
+        }
+  where
+    s :: HExp Text Text
+    s = "set " +> empty 1 +> plugged 2 " to " +> empty 3
+
+test_schemaSkip :: UnitTest ([Natural], Maybe [Text])
+test_schemaSkip =
+    UnitTest
+        { test_output =
+            ( ambiguousHoles s
+            , fillingsOf [1, 4] . finishIncremental $ matchIncremental s "a-b"
+            )
+        , test_result = ([], Just ["a", "b"])
+        }
+  where
+    s :: HExp Text Text
+    s = empty 1 +> filled 2 "" +> plugged 3 "-" +> empty 4
+
+test_schemaMiddle :: UnitTest ([Natural], Bool, Text, Maybe String)
+test_schemaMiddle =
+    UnitTest
+        { test_output =
+            ( ambiguousHoles s
+            , isLinearDelimited s
+            , emptyFilled s
+            , failMsg . finishIncremental $ matchIncremental s (emptyFilled s)
+            )
+        , test_result = ([3], False, "x:y", Just (ambiguousMsg 3))
+        }
+  where
+    s :: HExp Text Text
+    s =
+        "x"
+            +> empty 1
+            +> filled 2 ":"
+            +> empty 3
+            +> filled 4 ""
+            +> empty 5
+            +> "y"
+
+test_schemaTwo :: UnitTest [Natural]
+test_schemaTwo =
+    UnitTest
+        { test_output = ambiguousHoles s
+        , test_result = [1, 3]
+        }
+  where
+    s :: HExp Text Text
+    s = empty 1 +> plugged 2 "" +> empty 3 +> empty 4 +> "z"
+
+test_schemaRepeats :: UnitTest ([Natural], Bool)
+test_schemaRepeats =
+    UnitTest
+        { test_output = (repeatedHoles s, isLinearDelimited s)
+        , test_result = ([1, 2], False)
+        }
+  where
+    s :: HExp Text Text
+    s =
+        empty 1
+            +> ","
+            +> plugged 2 "p"
+            +> ","
+            +> filled 1 "f"
+            +> ","
+            +> plugged 2 "p"
 
 testParseHExp :: Parser (HExp Text Text)
 testParseHExp = hExpParser

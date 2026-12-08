@@ -229,13 +229,19 @@ module Data.HoleyExp.HExp (
     -- end of input. @incPrefix@ gives the part of the
     -- schema matched so far. @matchIncrementalWith@
     -- takes the hole filling parser explicitly instead
-    -- of using @parseFilling@.
+    -- of using @parseFilling@. @isLinearDelimited@ says a
+    -- schema has no repeated hole index and no ambiguous
+    -- empty hole; @repeatedHoles@ and @ambiguousHoles@
+    -- name the offending holes.
     IncResult (..),
     matchIncremental,
     matchIncrementalWith,
     feedIncremental,
     finishIncremental,
     incPrefix,
+    repeatedHoles,
+    ambiguousHoles,
+    isLinearDelimited,
     -- __* Hole Properties
     unfilledHoles,
     filledHoles,

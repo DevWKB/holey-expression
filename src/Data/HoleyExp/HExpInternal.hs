@@ -1160,7 +1160,7 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
 
         onEmpty :: Text -> IncResult text filling
         onEmpty inp =
-            case delim full hs r of
+            case toText <$> delimiter full hs r of
                 Nothing ->
                     IncFail here inp $
                         "ambiguous hole "
@@ -1187,21 +1187,6 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
                     (const $ emptyHolesHP %~ (h :) $ out)
                     (\f -> filledHolesHP %~ insert h f $ out)
                     (fillingParser acc)
-
-    -- The literal text ending the filling of a hole: the first non-empty
-    -- literal after it, given the props filled so far. 'Nothing' when an
-    -- empty hole comes first, and the empty text at the end of the schema.
-    delim :: HoleProps filling -> [Natural] -> IHExp text -> Maybe Text
-    delim hp (i : is) r = caseHole (i, hp) Nothing Nothing litOr litOr
-      where
-        litOr :: filling -> Maybe Text
-        litOr f
-            | DT.null (fText f) = delim hp is r
-            | otherwise = Just (fText f)
-    delim _ [] (IChunk c) = Just (toText c)
-    delim hp [] (ICompose p hs r)
-        | DT.null (toText p) = delim hp (NL.toList hs) r
-        | otherwise = Just (toText p)
 
     -- Incrementally read a hole filling up to the delimiter. Text known to
     -- be part of the filling is kept in reverse; text which may be the start
@@ -1266,6 +1251,60 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
                         (filling <> rest)
                         ("hole " <> show h <> ": " <> DT.unpack err)
                 Right f -> k f rest
+
+-- | The literal ending the filling of an empty hole followed by the given
+-- holes and rest: the first non-empty literal. 'Nothing' if an empty or
+-- undefined hole comes first; 'mempty' at the end of the expression.
+delimiter
+    :: forall text filling
+     . (HoleFilling text filling)
+    => HoleProps filling
+    -> [Natural]
+    -> IHExp text
+    -> Maybe text
+delimiter hp (i : is) r = caseHole (i, hp) Nothing Nothing litOr litOr
+  where
+    litOr :: filling -> Maybe text
+    litOr f
+        | isUnit (fillingToText f :: text) = delimiter hp is r
+        | otherwise = Just (fillingToText f)
+delimiter _ [] (IChunk c) = Just c
+delimiter hp [] (ICompose p hs r)
+    | isUnit p = delimiter hp (NL.toList hs) r
+    | otherwise = Just p
+
+-- | Hole indices that occur more than once, ascending.
+repeatedHoles :: HExp text filling -> [Natural]
+repeatedHoles (HExp e _) =
+    [i | (i : _ : _) <- L.group (L.sort (holeIndices e))]
+
+-- | Empty holes, in order, that 'matchIncremental' reports as ambiguous:
+-- no non-empty literal comes before the next empty hole. Exact when
+-- 'repeatedHoles' is empty.
+ambiguousHoles
+    :: forall text filling
+     . (HoleFilling text filling)
+    => HExp text filling
+    -> [Natural]
+ambiguousHoles (HExp e hp) = go e
+  where
+    go :: IHExp text -> [Natural]
+    go (IChunk _) = []
+    go (ICompose _ hs r) = run (NL.toList hs) r <> go r
+
+    run :: [Natural] -> IHExp text -> [Natural]
+    run [] _ = []
+    run (h : hs) r
+        | isEmpty h && isNothing (delimiter hp hs r) = h : run hs r
+        | otherwise = run hs r
+
+    isEmpty :: Natural -> Bool
+    isEmpty h = caseHole (h, hp) False True (const False) (const False)
+
+-- | No repeated and no ambiguous holes.
+isLinearDelimited
+    :: (HoleFilling text filling) => HExp text filling -> Bool
+isLinearDelimited e = L.null (repeatedHoles e) && L.null (ambiguousHoles e)
 
 --------------------------------------------------------------------------------
 
