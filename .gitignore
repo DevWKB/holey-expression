@@ -8,3 +8,5 @@ introduction-ottput.tex
 *.log
 *.out
 spec-inc.tex
+.claude
+CLAUDE.md

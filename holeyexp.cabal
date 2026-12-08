@@ -52,8 +52,19 @@ common test-depends
     build-tool-depends: 
         hspec-discover:hspec-discover
 
+common extensions
+    default-extensions:
+        ImportQualifiedPost
+        OverloadedStrings
+        InstanceSigs
+        LambdaCase
+        ViewPatterns
+        PatternSynonyms
+        GADTs
+    default-language: Haskell2010
+
 library
-  import: depends  
+  import: depends, extensions
   exposed-modules:
       Data.HoleyExp.HExp
       Data.HoleyExp.HExpInternal
@@ -76,18 +87,9 @@ library
                -Wpartial-fields 
                -Wredundant-constraints
                -Wno-name-shadowing 
-  default-extensions:     
-    ImportQualifiedPost
-    OverloadedStrings
-    InstanceSigs
-    LambdaCase
-    ViewPatterns
-    PatternSynonyms
-    GADTs
-  default-language: Haskell2010
 
 library quickcheck
-  import: depends, quickcheck-depends
+  import: depends, extensions, quickcheck-depends
   visibility: public
   exposed-modules:
       Test.QuickCheck.HExp
@@ -105,18 +107,9 @@ library quickcheck
                -Wpartial-fields 
                -Wredundant-constraints
                -Wno-name-shadowing 
-  default-extensions:     
-    ImportQualifiedPost
-    OverloadedStrings
-    InstanceSigs
-    LambdaCase
-    ViewPatterns
-    PatternSynonyms
-    GADTs
-  default-language: Haskell2010
 
 test-suite holey-expression-test
-  import: depends, test-depends  
+  import: depends, extensions, test-depends
   type: exitcode-stdio-1.0
   main-is: Spec.hs
   other-modules:
@@ -131,14 +124,6 @@ test-suite holey-expression-test
   hs-source-dirs:
       test
   ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
-  default-extensions: 
-    ImportQualifiedPost
-    OverloadedStrings
-    InstanceSigs
-    LambdaCase
-    ViewPatterns
-    GADTs
   build-depends:     
     ,holeyexp  
     ,holeyexp:quickcheck
-  default-language: Haskell2010
