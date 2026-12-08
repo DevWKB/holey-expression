@@ -1026,7 +1026,8 @@ matchIncremental e s =
 --
 -- Every result carries the prefix of the schema matched so far. When the
 -- schema is fully matched the result is 'IncDone' with the schema whose empty
--- holes are filled.
+-- holes are filled. When the parser rejects the filling of hole @n@, the
+-- 'IncFail' message is the parser's error prefixed with @hole n: @.
 matchIncrementalWith
     :: forall text filling
      . (TextLike text, IsString text, HoleFilling text filling)
@@ -1167,6 +1168,7 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
                             <> ": followed by another empty hole"
                 Just d ->
                     scan
+                        h
                         d
                         mid
                         ( \f ->
@@ -1205,13 +1207,14 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
     -- be part of the filling is kept in reverse; text which may be the start
     -- of the delimiter is held back until more input arrives.
     scan
-        :: Text -- Delimiter
+        :: Natural -- Hole being filled
+        -> Text -- Delimiter
         -> (Text -> HExp text filling) -- Tentative view
         -> (filling -> Text -> IncResult text filling)
         -> [Text] -- Filling so far
         -> Text -- Input
         -> IncResult text filling
-    scan d mid k = go
+    scan h d mid k = go
       where
         go :: [Text] -> Text -> IncResult text filling
         go accs t
@@ -1261,7 +1264,7 @@ matchIncrementalWith (HExp schema schemaHP) fillingParser =
                     IncFail
                         (mid filling)
                         (filling <> rest)
-                        (DT.unpack err)
+                        ("hole " <> show h <> ": " <> DT.unpack err)
                 Right f -> k f rest
 
 --------------------------------------------------------------------------------

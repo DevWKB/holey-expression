@@ -103,6 +103,9 @@ spec = do
             test_case "a repeated index, other text" test_matchRepeatOther
             test_case "a repeated index after a failure" test_matchRepeatPartial
             test_case "a repeated index as delimiter" test_matchRepeatDelim
+            test_case "a rejected filling names hole 2" test_matchRejectSecond
+            test_case "a rejected filling names hole 1" test_matchRejectFirst
+            test_case "finished too early names no hole" test_matchEndEarly
 
 prop_associativeCompose
     :: HExp Text Text
@@ -416,6 +419,44 @@ test_matchRepeatDelim =
   where
     s :: HExp Text Text
     s = chunk "a" +> empty 1 +> chunk "b" +> empty 2 +> empty 1 +> chunk "c"
+
+-- | The message of a failed match.
+failMsg :: IncResult Text Text -> Maybe String
+failMsg (IncFail _ _ m) = Just m
+failMsg _ = Nothing
+
+-- | A schema with two holes, each followed by a literal.
+twoHoles :: HExp Text Text
+twoHoles = "a" +> empty 1 +> "b" +> empty 2 +> "c"
+
+-- | A filling parser that rejects only @x@.
+bad :: Text -> Either Text Text
+bad t = if t == "x" then Left "bad" else Right t
+
+test_matchRejectSecond :: UnitTest (Maybe String)
+test_matchRejectSecond =
+    UnitTest
+        { test_output = failMsg $ matchIncrementalWith twoHoles bad "a1bxc"
+        , test_result = Just "hole 2: bad"
+        }
+
+test_matchRejectFirst :: UnitTest (Maybe String)
+test_matchRejectFirst =
+    UnitTest
+        { test_output = failMsg $ matchIncrementalWith twoHoles bad "axb1c"
+        , test_result = Just "hole 1: bad"
+        }
+
+test_matchEndEarly :: UnitTest (Maybe String, Maybe String)
+test_matchEndEarly =
+    UnitTest
+        { test_output = (failMsg r, failMsg (finishIncremental r))
+        , test_result =
+            (Nothing, Just "unexpected end of input, expecting \"c\"")
+        }
+  where
+    r :: IncResult Text Text
+    r = matchIncrementalWith twoHoles Right "a1bx"
 
 testParseHExp :: Parser (HExp Text Text)
 testParseHExp = hExpParser
