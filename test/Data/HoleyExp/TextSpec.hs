@@ -9,22 +9,19 @@ Various properties of the holey-expressions API.
 -}
 module Data.HoleyExp.TextSpec (spec) where
 
+{- FOURMOLU_DISABLE -}
 import Data.HoleyExp.Text
-
-import Test.Helpers (
-    UnitTest (..),
-    parseTest,
-    test_case,
- )
+import Test.Helpers       (UnitTest (..),
+                           parseTest,
+                           testParseHExp,
+                           test_case)
 import Test.Hspec
+{- FOURMOLU_ENABLE -}
 
 spec :: Spec
 spec = do
     describe "Unit Tests:" $ do
         test_case "example test case" test_example
-
-testParseHExp :: Parser (HExp Text Text)
-testParseHExp = hExpParser
 
 test_example :: UnitTest (Maybe (HExp Text Text))
 test_example =

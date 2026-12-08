@@ -81,7 +81,7 @@ hasEmptyRun e@(I.HExp ie _) = any (pairs . NE.toList) (I.holeRuns ie)
     pairs hs = or (zipWith both hs (drop 1 hs))
 
     both :: Natural -> Natural -> Bool
-    both i j = i `elem` unfilledHoles e && j `elem` unfilledHoles e
+    both i j = i `elem` emptyHoles e && j `elem` emptyHoles e
 
 prop_runsMaximal :: HExp Text Text -> Property
 prop_runsMaximal (I.HExp ie _) = case ie of
@@ -98,7 +98,7 @@ prop_propsAgree e@(I.HExp ie _) =
   where
     structure, props :: [Natural]
     structure = I.holeIndices ie
-    props = unfilledHoles e <> filledHoles e <> pluggedHoles e
+    props = allHoles e
 
     defined :: Natural -> Bool
     defined i = length (filter (== i) props) == 1

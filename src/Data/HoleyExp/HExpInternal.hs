@@ -325,23 +325,6 @@ pattern Compose c h t <- (decompose -> Just (c, h, t))
 
 {-# COMPLETE Chunk, Compose #-}
 
--- | Explicitly create a top-level composition expression.
-{-# DEPRECATED
-    compose
-    "compose has bad performance, \ 
-                       \use (+>) instead."
-    #-}
-compose
-    :: (Monoid text, Eq text)
-    => text
-    -- ^ Prefix chunk
-    -> (Natural, Maybe filling)
-    -> HExp text filling
-    -- ^ HExp branch
-    -> HExp text filling
-compose c (i, Nothing) t = chunk c +> empty i +> t
-compose c (i, Just f) t = chunk c +> filled i f +> t
-
 -- | Decompose an expression into the top-level compose. The rest keeps only
 -- the holes it uses.
 decompose
@@ -481,6 +464,19 @@ filled i f =
         $ filledHolesHP %~ (insert i f)
         $ emptyHoleProps
 
+-- | A plugged hole: the hole is replaced by the filling.
+plugged
+    :: (Monoid text)
+    => Natural
+    -- ^ Hole index
+    -> filling
+    -- ^ Hole filling
+    -> HExp text filling
+plugged i f =
+    HExp (ICompose mempty (NL.singleton i) (IChunk mempty))
+        $ pluggedHolesHP %~ (insert i f)
+        $ emptyHoleProps
+
 -- | A chunk is a constant; it's helpful to think of these as a piece of
 -- subtext.
 chunk
@@ -610,13 +606,29 @@ printAST :: (TextLike text, TextLike filling) => HExp text filling -> IO ()
 printAST = putStrLn . DT.unpack . showAST
 -}
 
+-- | Get every hole index of an expression, of any kind, each once.
+-- Time complexity: \( \mathcal{O}(n) \)
+allHoles
+    :: HExp text filling
+    -- ^ HExp
+    -> [Natural]
+allHoles e = emptyHoles e <> filledHoles e <> pluggedHoles e
+
 -- | Get the list of empty-hole indices present in an expression.
--- Time complexity: \( \mathcal{O}(0) \)
+-- Time complexity: \( \mathcal{O}(1) \)
+emptyHoles
+    :: HExp text filling
+    -- ^ HExp
+    -> [Natural]
+emptyHoles (HExp _ hprops) = hprops ^. emptyHolesHP
+
+-- | Get the list of empty-hole indices present in an expression.
+{-# DEPRECATED unfilledHoles "renamed to emptyHoles." #-}
 unfilledHoles
     :: HExp text filling
     -- ^ HExp
     -> [Natural]
-unfilledHoles (HExp _ hprops) = hprops ^. emptyHolesHP
+unfilledHoles = emptyHoles
 
 -- | Get the list of filled-hole indices present in an expression.
 -- Time complexity: \( \mathcal{O}(n) \)

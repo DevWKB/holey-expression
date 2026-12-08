@@ -145,12 +145,17 @@ filterKeys p = M.filterWithKey (\k _ -> p (intToNatural k))
 size :: NatMap f -> Int
 size = M.size
 
--- | @True@ when the first container is a subset of the second.
+-- | @subset xs ys@ is @True@ when every element of @xs@ is in @ys@.
+-- Time complexity: \( \mathcal{O}(n \cdot m) \)
 subset :: (Foldable t1, Foldable t2, Eq a) => t1 a -> t2 a -> Bool
-subset l = all (flip elem l)
+subset xs ys = all (`elem` ys) xs
 
+-- | @diff xs ys@ is the elements of @xs@ that are not in @ys@, in the order
+-- of @xs@.
+-- Time complexity: \( \mathcal{O}(n \cdot m) \)
 diff :: (Applicative t, Foldable t, Monoid (t a), Eq a) => t a -> t a -> t a
-diff l1 l2 = filter (\i -> not (i `elem` l2)) l1
+diff xs ys = filter (`notElem` ys) xs
 
+-- | The elements that satisfy the predicate, in their original order.
 filter :: (Applicative t, Foldable t, Monoid (t a)) => (a -> Bool) -> t a -> t a
-filter p = foldl (\acc r -> if p r then ((pure r) <> acc) else acc) mempty
+filter p = foldr (\r acc -> if p r then pure r <> acc else acc) mempty

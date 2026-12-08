@@ -11,22 +11,26 @@ module Test.Helpers (
     testParser,
     testParseFile,
     parseTest,
+    testParseHExp,
     occurrences,
     chunkTexts,
 ) where
 
-import Data.Either.Extra (eitherToMaybe)
-import Data.Foldable (toList)
-import Data.HoleyExp.Text (HExp, Text, pattern Chunk, pattern Compose)
-import Data.Maybe (isJust)
-import Numeric.Natural (Natural)
+{- FOURMOLU_DISABLE -}
+import Data.Either.Extra  (eitherToMaybe)
+import Data.Foldable      (toList)
+import Data.HoleyExp.Text (HExp (Chunk, Compose),
+                           Parser,
+                           Text,
+                           hExpParser)
+import Data.Maybe         (isJust)
+import Numeric.Natural    (Natural)
 import Test.Hspec
-import Text.Megaparsec (
-    ParseErrorBundle,
-    Parsec,
-    ParsecT,
-    parse,
- )
+import Text.Megaparsec    (ParseErrorBundle,
+                           Parsec,
+                           ParsecT,
+                           parse)
+{- FOURMOLU_ENABLE -}
 
 -- | The type of a unit test corresponds to a pair of an output value and an
 -- expected result.
@@ -39,6 +43,10 @@ data UnitTest a = UnitTest
 
 parseTest :: Parsec e t a -> t -> Maybe a
 parseTest p = eitherToMaybe . flip parse "" p
+
+-- | The parser of expressions with t'Text' fillings.
+testParseHExp :: Parser (HExp Text Text)
+testParseHExp = hExpParser
 
 testParser
     :: (ParsecT e t m a -> t -> Either (ParseErrorBundle t e) a)

@@ -99,7 +99,7 @@ plugRandomly
     -> HExp text filling
     -> Gen (HExp text filling)
 plugRandomly c gf e = do
-    fs <- traverse (\i -> (,) i <$> gf) (unfilledHoles e')
+    fs <- traverse (\i -> (,) i <$> gf) (emptyHoles e')
     pure . fromMaybe e' $ plugSome e' (\_ i -> join (lookup i fs))
   where
     e' :: HExp text filling
@@ -187,9 +187,6 @@ genSchema delimit = do
         rest <- go pool waiting' is
         pure $ mk f <> chunk c <> rest
 
-    plugged :: Natural -> filling -> HExp text filling
-    plugged i f = fromMaybe (filled i f) (commit (filled i f) i)
-
 -- | An expression built by any public operation: composition, updating,
 -- placing, plugging and committing holes, and the rest of a 'Compose'.
 genReachable
@@ -230,7 +227,7 @@ genReachable = do
 
     -- One operation, at an index the expression has.
     step :: HExp text filling -> Gen (HExp text filling)
-    step e = case unfilledHoles e <> filledHoles e <> pluggedHoles e of
+    step e = case allHoles e of
         [] -> pure e
         is -> do
             i <- elements is

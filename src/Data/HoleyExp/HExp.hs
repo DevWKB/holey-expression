@@ -115,40 +115,17 @@ Concrete examples are more interesting when we actually instantiate @text@ and
 -}
 module Data.HoleyExp.HExp (
     -- * Holey Expressions
-    HExp,
+
+    -- | The patterns 'Empty', 'Chunk' and 'Compose'
+    -- match an expression's first chunk and hole run.
+    HExp (Empty, Chunk, Compose),
     TextLike (..),
     HoleFilling (..),
     ToHExp (..),
-    -- __ Holes
-    Hole,
-    HoleProps,
-    -- __* Patterns
-
-    -- | Patterns make it easier to decide if a hole is empty, filled, or
-    -- neither. For example:
-    --
-    -- @
-    -- holeIndex :: Hole f -> Maybe Natural
-    -- holeIndex (EmptyHole i _)  = Just i
-    -- holeIndex (FilledHole i _) = Just i
-    -- holeIndex (UndefHole i _)  = Nothing
-    -- @
-    -- Each pattern uses the hole's properties
-    -- ('HoleProps') to decide if the hole's index is in
-    -- the required is location within the hole
-    -- properties, if not then it's considered
-    -- undefined. This prevents a lot of boilerplate
-    -- pattern matching.
-    pattern EmptyHole,
-    pattern FilledHole,
-    pattern UndefHole,
-    pattern Empty,
-    pattern Chunk,
-    pattern Compose,
     -- __ Combinators
 
     -- | The following combinators are the interface to
-    -- holey expressions. First, there are two
+    -- holey expressions. First, there are three
     -- combinators for holes:
     --
     -- 1. Empty holes:
@@ -158,6 +135,10 @@ module Data.HoleyExp.HExp (
     -- 2. Filled holes:
     --
     -- >>> filled 1 f
+    --
+    -- 3. Plugged holes:
+    --
+    -- >>> plugged 1 f
     --
     -- where @f@ is some hole filling of type @filling@.
     -- A hole index can occur any number of times, and
@@ -181,6 +162,7 @@ module Data.HoleyExp.HExp (
     -- composition is associative, but non-commutative.
     empty,
     filled,
+    plugged,
     chunk,
     (+>),
     -- __* Plugging Holes
@@ -243,12 +225,16 @@ module Data.HoleyExp.HExp (
     ambiguousHoles,
     isLinearDelimited,
     -- __* Hole Properties
-    unfilledHoles,
+    allHoles,
+    emptyHoles,
     filledHoles,
     pluggedHoles,
-    numberOfUnfilledHoles,
+    numberOfEmptyHoles,
     numberOfFilledHoles,
     numberOfPluggedHoles,
+    -- __** Deprecated
+    unfilledHoles,
+    numberOfUnfilledHoles,
     -- __* Equality
     (==>),
     -- __* Useful Helpers

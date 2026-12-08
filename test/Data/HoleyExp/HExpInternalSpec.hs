@@ -9,48 +9,50 @@ Various properties of the holey-expressions API.
 -}
 module Data.HoleyExp.HExpInternalSpec (spec) where
 
-import Data.Either (isRight)
-import Data.Foldable (toList)
+{- FOURMOLU_DISABLE -}
+import Data.Either           (isRight)
+import Data.Foldable         (toList)
 import Data.HoleyExp.Text
-import Data.List (group, nub, sort)
-import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe)
-import Data.Text qualified as DT
-import Numeric.Natural (Natural)
-import Test.QuickCheck.HExp (
-    genHExp,
-    genLinear,
-    genLinearDelimited,
-    genPluggedHExp,
-    genSomePluggedHExp,
- )
-
-import Test.Helpers (
-    UnitTest (..),
-    occurrences,
-    parseTest,
-    test_case,
- )
+import Data.List             (group,
+                              nub,
+                              sort)
+import Data.Maybe            (fromMaybe,
+                              isJust,
+                              isNothing,
+                              listToMaybe)
+import Data.Text             qualified as DT
+import Numeric.Natural       (Natural)
+import Test.QuickCheck.HExp  (genHExp,
+                              genLinear,
+                              genLinearDelimited,
+                              genPluggedHExp,
+                              genReachable,
+                              genSomePluggedHExp)
+import Test.Helpers          (UnitTest (..),
+                              occurrences,
+                              parseTest,
+                              testParseHExp,
+                              test_case)
 import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
-import Test.QuickCheck (
-    Arbitrary (arbitrary),
-    Gen,
-    Property,
-    Testable (property),
-    checkCoverage,
-    choose,
-    conjoin,
-    counterexample,
-    cover,
-    elements,
-    forAll,
-    frequency,
-    listOf,
-    shuffle,
-    suchThatMaybe,
-    (.&&.),
-    (===),
- )
+import Test.QuickCheck       (Arbitrary (arbitrary),
+                              Gen,
+                              Property,
+                              Testable (property),
+                              checkCoverage,
+                              choose,
+                              conjoin,
+                              counterexample,
+                              cover,
+                              elements,
+                              forAll,
+                              frequency,
+                              listOf,
+                              shuffle,
+                              suchThatMaybe,
+                              (.&&.),
+                              (===))
+{- FOURMOLU_ENABLE -}
 
 spec :: Spec
 spec = do
@@ -79,6 +81,10 @@ spec = do
                 forAllPairs prop_rightWins
             prop "the left side keeps an index the right lacks" $
                 forAllPairs prop_leftSurvives
+            prop "a plugged hole is a committed filled hole" $
+                prop_pluggedCommit
+            prop "allHoles is every index in the structure, each once" $
+                forAll genReachable prop_allHoles
         describe "equality" $ do
             prop "filling then emptying a hole changes nothing" $
                 forAll genHExp prop_updateRoundTrip
@@ -128,6 +134,9 @@ spec = do
             test_case "repeats across kinds" test_schemaRepeats
             test_case "an empty run is one hole for ==, not the matcher" $
                 test_eqMatchBoundary
+        describe "Plugged holes:" $ do
+            test_case "plugged gives one plugged hole" test_pluggedHole
+            test_case "a plugged hole renders" test_pluggedRender
         describe "Composition:" $ do
             test_case "empty then filled" test_emptyThenFilled
             test_case "filled then empty" test_filledThenEmpty
@@ -182,12 +191,12 @@ coverRender r p =
 prop_renderFilledAsHole :: HExp Text Text -> Property
 prop_renderFilledAsHole e =
     coverRender (render FilledAsHole e) $
-        null (unfilledHoles e) && null (filledHoles e)
+        null (emptyHoles e) && null (filledHoles e)
 
 prop_renderFilledAsPlugged :: HExp Text Text -> Property
 prop_renderFilledAsPlugged e =
     coverRender (render FilledAsPlugged e) $
-        null (unfilledHoles e)
+        null (emptyHoles e)
 
 -- | Where 'render' gives text, 'renderWith' gives the same text.
 prop_renderWithAgrees :: FilledAs -> HExp Text Text -> Text -> Property
@@ -245,14 +254,10 @@ data Kind = KEmpty | KFilled Text | KPlugged Text | KUndef
 
 kindOf :: HExp Text Text -> Natural -> Kind
 kindOf e i
-    | i `elem` unfilledHoles e = KEmpty
+    | i `elem` emptyHoles e = KEmpty
     | Just f <- fillingInHole e i = KFilled f
     | Just f <- holePlug e i = KPlugged f
     | otherwise = KUndef
-
--- | Every hole index an expression uses.
-indices :: HExp Text Text -> [Natural]
-indices e = unfilledHoles e <> filledHoles e <> pluggedHoles e
 
 -- | Runs a property over two expressions that often share an index.
 forAllPairs :: (HExp Text Text -> HExp Text Text -> Property) -> Property
@@ -260,7 +265,7 @@ forAllPairs p =
     forAll genSomePluggedHExp $ \e1 ->
         forAll genSomePluggedHExp $ \e2 ->
             checkCoverage
-                . cover 10 (any (`elem` indices e1) (indices e2)) "shared"
+                . cover 10 (any (`elem` allHoles e1) (allHoles e2)) "shared"
                 $ p e1 e2
 
 prop_kindsDisjoint :: HExp Text Text -> HExp Text Text -> Property
@@ -269,19 +274,61 @@ prop_kindsDisjoint e1 e2 =
 
 prop_rightWins :: HExp Text Text -> HExp Text Text -> Property
 prop_rightWins e1 e2 =
-    conjoin [kindOf (e1 +> e2) i === kindOf e2 i | i <- indices e2]
+    conjoin [kindOf (e1 +> e2) i === kindOf e2 i | i <- allHoles e2]
 
 prop_leftSurvives :: HExp Text Text -> HExp Text Text -> Property
 prop_leftSurvives e1 e2 =
     conjoin
         [ kindOf (e1 +> e2) i === kindOf e1 i
-        | i <- indices e1
-        , i `notElem` indices e2
+        | i <- allHoles e1
+        , i `notElem` allHoles e2
         ]
+
+-- | A plugged hole is a committed filled hole, also after an expression
+-- that may share its index.
+prop_pluggedCommit :: Property
+prop_pluggedCommit =
+    forAll (genSomePluggedHExp :: Gen (HExp Text Text)) $ \e ->
+        forAll (elements (allHoles e <> [0 .. 3])) $ \i ->
+            forAll (arbitrary :: Gen Text) $ \f ->
+                checkCoverage
+                    . cover 20 (i `elem` allHoles e) "shared index"
+                    $ commit (e +> filled i f) i === Just (e +> plugged i f)
+
+-- | Every index in the structure, each once.
+prop_allHoles :: HExp Text Text -> Property
+prop_allHoles e =
+    checkCoverage
+        . cover 20 (length (allHoles e) >= 3) "3+ holes"
+        $ sort (allHoles e) === sort (nub (occurrences e))
+            .&&. nub (allHoles e) === allHoles e
+
+test_pluggedHole :: UnitTest ([Natural], Maybe Text, [Natural], [Natural])
+test_pluggedHole =
+    UnitTest
+        { test_output = (pluggedHoles e, holePlug e 1, emptyHoles e, filled')
+        , test_result = ([1], Just "a", [], [])
+        }
+  where
+    e :: HExp Text Text
+    e = plugged 1 "a"
+
+    filled' :: [Natural]
+    filled' = filledHoles e
+
+test_pluggedRender :: UnitTest (Maybe Text)
+test_pluggedRender =
+    UnitTest
+        { test_output = render FilledAsHole e
+        , test_result = Just "xay"
+        }
+  where
+    e :: HExp Text Text
+    e = "x" +> plugged 1 "a" +> "y"
 
 -- | The holes of index 1: empty indices, filled indices, and its filling.
 holeView :: HExp Text Text -> ([Natural], [Natural], Maybe Text)
-holeView e = (unfilledHoles e, filledHoles e, fillingInHole e 1)
+holeView e = (emptyHoles e, filledHoles e, fillingInHole e 1)
 
 test_emptyThenFilled :: UnitTest ([Natural], [Natural], Maybe Text)
 test_emptyThenFilled =
@@ -299,22 +346,22 @@ test_filledThenEmpty =
 
 -- | Holds when no index has two kinds.
 disjointKinds :: HExp Text Text -> Property
-disjointKinds e = nub (indices e) === indices e
+disjointKinds e = nub (allHoles e) === allHoles e
 
 prop_updateRoundTrip :: HExp Text Text -> Property
 prop_updateRoundTrip e =
     forAll arbitrary $ \f ->
         checkCoverage
-            . cover 10 (not (null (unfilledHoles e))) "has empty holes"
+            . cover 10 (not (null (emptyHoles e))) "has empty holes"
             $ conjoin
                 [ (update e i (Just f) >>= \e' -> update e' i Nothing)
                     === Just e
-                | i <- unfilledHoles e
+                | i <- emptyHoles e
                 ]
 
 prop_decomposeKinds :: HExp Text Text -> Property
 prop_decomposeKinds e = case e of
-    Compose _ _ t -> conjoin [kindOf t i === kindOf e i | i <- indices t]
+    Compose _ _ t -> conjoin [kindOf t i === kindOf e i | i <- allHoles t]
     _ -> property True
 
 -- | Each result of feeding the pieces in turn, then ending the input.
@@ -341,10 +388,10 @@ prop_matchKindsDisjoint e = forAll input $ \t ->
   where
     input :: Gen Text
     input = do
-        fs <- traverse (\i -> (,) i <$> arbitrary) (unfilledHoles e)
-        let plugged :: Maybe (HExp Text Text)
-            plugged = plugAll (commitAll e) (\_ i -> lookup i fs)
-        pure $ fromMaybe "" (plugged >>= render FilledAsPlugged)
+        fs <- traverse (\i -> (,) i <$> arbitrary) (emptyHoles e)
+        let result :: Maybe (HExp Text Text)
+            result = plugAll (commitAll e) (\_ i -> lookup i fs)
+        pure $ fromMaybe "" (result >>= render FilledAsPlugged)
 
 test_eqOrder :: UnitTest Bool
 test_eqOrder =
@@ -439,7 +486,7 @@ test_matchRepeatOther =
 test_matchRepeatPartial :: UnitTest ([Natural], [Natural])
 test_matchRepeatPartial =
     UnitTest
-        { test_output = (unfilledHoles e, filledHoles e)
+        { test_output = (emptyHoles e, filledHoles e)
         , test_result = ([], [1])
         }
   where
@@ -507,10 +554,6 @@ emptyFilled = renderWith FilledAsPlugged (const "")
 ambiguousMsg :: Natural -> String
 ambiguousMsg i =
     "ambiguous hole " <> show i <> ": followed by another empty hole"
-
--- | A plugged hole.
-pluggedHole :: Natural -> Text -> HExp Text Text
-pluggedHole i t = fromMaybe (filled i t) (commit (filled i t) i)
 
 -- | The fillings of the given holes after a complete match.
 fillingsOf :: [Natural] -> IncResult Text Text -> Maybe [Text]
@@ -638,7 +681,7 @@ prop_ambiguousMatcher e =
 prop_delimitedMatches :: HExp Text Text -> Property
 prop_delimitedMatches e =
     checkCoverage
-        . cover 10 (length (unfilledHoles e) >= 2) "2+ empty holes"
+        . cover 10 (length (emptyHoles e) >= 2) "2+ empty holes"
         . cover 10 (not (null (filledHoles e))) "has a filled hole"
         . cover 10 (not (null (pluggedHoles e))) "has a plugged hole"
         $ isLinearDelimited e .&&. done r
@@ -676,7 +719,7 @@ prop_repeatedCompose e1 e2 =
         === sort (nub (repeatedHoles e1 <> repeatedHoles e2 <> shared))
   where
     shared :: [Natural]
-    shared = filter (`elem` indices e2) (indices e1)
+    shared = filter (`elem` allHoles e2) (allHoles e1)
 
 test_schemaPlugged :: UnitTest ([Natural], Maybe [Text])
 test_schemaPlugged =
@@ -690,7 +733,7 @@ test_schemaPlugged =
         }
   where
     s :: HExp Text Text
-    s = "set " +> empty 1 +> pluggedHole 2 " to " +> empty 3
+    s = "set " +> empty 1 +> plugged 2 " to " +> empty 3
 
 test_schemaSkip :: UnitTest ([Natural], Maybe [Text])
 test_schemaSkip =
@@ -703,7 +746,7 @@ test_schemaSkip =
         }
   where
     s :: HExp Text Text
-    s = empty 1 +> filled 2 "" +> pluggedHole 3 "-" +> empty 4
+    s = empty 1 +> filled 2 "" +> plugged 3 "-" +> empty 4
 
 test_schemaMiddle :: UnitTest ([Natural], Bool, Text, Maybe String)
 test_schemaMiddle =
@@ -735,7 +778,7 @@ test_schemaTwo =
         }
   where
     s :: HExp Text Text
-    s = empty 1 +> pluggedHole 2 "" +> empty 3 +> empty 4 +> "z"
+    s = empty 1 +> plugged 2 "" +> empty 3 +> empty 4 +> "z"
 
 test_schemaRepeats :: UnitTest ([Natural], Bool)
 test_schemaRepeats =
@@ -748,11 +791,11 @@ test_schemaRepeats =
     s =
         empty 1
             +> ","
-            +> pluggedHole 2 "p"
+            +> plugged 2 "p"
             +> ","
             +> filled 1 "f"
             +> ","
-            +> pluggedHole 2 "p"
+            +> plugged 2 "p"
 
 -- | Rebuild an expression with its hole indices renamed.
 rename :: (Natural -> Natural) -> HExp Text Text -> HExp Text Text
@@ -766,7 +809,7 @@ rename f e = go e
     hole i = case kindOf e i of
         KEmpty -> empty (f i)
         KFilled t -> filled (f i) t
-        KPlugged t -> pluggedHole (f i) t
+        KPlugged t -> plugged (f i) t
         KUndef -> mempty
 
 -- | The outcome of a match, without the prefix or the message.
@@ -786,10 +829,10 @@ alike r1 r2 =
 
 prop_matchRespectsEq :: Property
 prop_matchRespectsEq = forAll genFilledInput $ \(e, _, t) ->
-    forAll (shuffle (indices e)) $ \perm ->
+    forAll (shuffle (allHoles e)) $ \perm ->
         forAll (choose (0, DT.length t)) $ \k ->
             let f :: Natural -> Natural
-                f i = fromMaybe i (lookup i (zip (indices e) perm))
+                f i = fromMaybe i (lookup i (zip (allHoles e) perm))
 
                 e' :: HExp Text Text
                 e' = rename f e
@@ -800,7 +843,7 @@ prop_matchRespectsEq = forAll genFilledInput $ \(e, _, t) ->
                 both :: (HExp Text Text -> IncResult Text Text) -> Property
                 both m = alike (m e) (m e')
              in checkCoverage
-                    . cover 10 (perm /= indices e) "indices renamed"
+                    . cover 10 (perm /= allHoles e) "indices renamed"
                     $ e === e'
                         .&&. both (run cut)
                         .&&. both (finishIncremental . run cut)
@@ -823,9 +866,6 @@ test_eqMatchBoundary =
     s1, s2 :: HExp Text Text
     s1 = empty 1 +> empty 2 +> "a"
     s2 = empty 1 +> "a"
-
-testParseHExp :: Parser (HExp Text Text)
-testParseHExp = hExpParser
 
 testParseUnitHExp :: Parser (HExp Text ())
 testParseUnitHExp = hExpParser
