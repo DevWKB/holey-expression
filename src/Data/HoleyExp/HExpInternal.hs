@@ -448,7 +448,8 @@ instance (Eq text, Eq filling) => Eq (HExp text filling) where
 
 -- | Equality of holey expressions: the same chunks and hole runs, up to a
 -- one-to-one renaming of hole indices. Filled and plugged holes compare
--- their fillings, and consecutive empty holes count as one.
+-- their fillings, and consecutive empty holes count as one. The matcher
+-- does not merge them: see 'matchIncrementalWith'.
 (==>)
     :: (Eq text, Eq filling)
     => HExp text filling
@@ -1028,6 +1029,10 @@ matchIncremental e s =
 -- schema is fully matched the result is 'IncDone' with the schema whose empty
 -- holes are filled. When the parser rejects the filling of hole @n@, the
 -- 'IncFail' message is the parser's error prefixed with @hole n: @.
+--
+-- Matching is structural. Schemas equal under '==' match alike when
+-- 'isLinearDelimited' holds, but not always otherwise: @$1()$2()a@ is
+-- ambiguous here, though '==' to @$1()a@.
 matchIncrementalWith
     :: forall text filling
      . (TextLike text, IsString text, HoleFilling text filling)

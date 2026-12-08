@@ -121,7 +121,9 @@ test-suite holey-expression-test
   main-is: Spec.hs
   other-modules:
       Paths_holeyexp
+      Data.HoleyExp.GeneratorsSpec
       Data.HoleyExp.HExpInternalSpec
+      Data.HoleyExp.NormalFormSpec
       Data.HoleyExp.TextSpec
       Test.Helpers
   autogen-modules:

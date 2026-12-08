@@ -9,6 +9,7 @@ Various properties of the holey-expressions API.
 -}
 module Data.HoleyExp.HExpInternalSpec (spec) where
 
+import Data.Either (isRight)
 import Data.Foldable (toList)
 import Data.HoleyExp.Text
 import Data.List (group, nub, sort)
@@ -25,6 +26,7 @@ import Test.QuickCheck.HExp (
 
 import Test.Helpers (
     UnitTest (..),
+    occurrences,
     parseTest,
     test_case,
  )
@@ -40,9 +42,12 @@ import Test.QuickCheck (
     conjoin,
     counterexample,
     cover,
+    elements,
     forAll,
+    frequency,
     listOf,
-    suchThat,
+    shuffle,
+    suchThatMaybe,
     (.&&.),
     (===),
  )
@@ -98,6 +103,9 @@ spec = do
                 prop_prefixPartial
             prop "repeated holes of a composition" $
                 forAllPairs prop_repeatedCompose
+            prop "matching respects == on linear, delimited schemas" $
+                prop_matchRespectsEq
+            prop "genFilledInput is non-trivial" prop_filledInputNonTrivial
     describe "Unit Tests:" $ do
         describe "Parsing:" $ do
             describe "Holes:" $ do
@@ -118,6 +126,8 @@ spec = do
             test_case "one ambiguous hole in the middle" test_schemaMiddle
             test_case "two ambiguous holes, in order" test_schemaTwo
             test_case "repeats across kinds" test_schemaRepeats
+            test_case "an empty run is one hole for ==, not the matcher" $
+                test_eqMatchBoundary
         describe "Composition:" $ do
             test_case "empty then filled" test_emptyThenFilled
             test_case "filled then empty" test_filledThenEmpty
@@ -165,8 +175,8 @@ prop_renderShow e =
 coverRender :: Maybe Text -> Bool -> Property
 coverRender r p =
     checkCoverage
-        . cover 5 (isJust r) "renders"
-        . cover 5 (isNothing r) "does not render"
+        . cover 20 (isJust r) "renders"
+        . cover 20 (isNothing r) "does not render"
         $ isJust r === p
 
 prop_renderFilledAsHole :: HExp Text Text -> Property
@@ -183,7 +193,7 @@ prop_renderFilledAsPlugged e =
 prop_renderWithAgrees :: FilledAs -> HExp Text Text -> Text -> Property
 prop_renderWithAgrees m e x =
     checkCoverage
-        . cover 5 (isJust r) "renders"
+        . cover 20 (isJust r) "renders"
         $ maybe (property True) (renderWith m ph e ===) r
   where
     r :: Maybe Text
@@ -489,11 +499,6 @@ test_matchEndEarly =
     r :: IncResult Text Text
     r = matchIncrementalWith twoHoles Right "a1bx"
 
--- | Every hole index of an expression, in order.
-occurrences :: HExp Text Text -> [Natural]
-occurrences (Compose _ hs t) = toList hs <> occurrences t
-occurrences _ = []
-
 -- | The text of a schema with every empty hole given the empty filling.
 emptyFilled :: HExp Text Text -> Text
 emptyFilled = renderWith FilledAsPlugged (const "")
@@ -504,8 +509,8 @@ ambiguousMsg i =
     "ambiguous hole " <> show i <> ": followed by another empty hole"
 
 -- | A plugged hole.
-plugged :: Natural -> Text -> HExp Text Text
-plugged i t = fromMaybe (filled i t) (commit (filled i t) i)
+pluggedHole :: Natural -> Text -> HExp Text Text
+pluggedHole i t = fromMaybe (filled i t) (commit (filled i t) i)
 
 -- | The fillings of the given holes after a complete match.
 fillingsOf :: [Natural] -> IncResult Text Text -> Maybe [Text]
@@ -520,23 +525,87 @@ feedAll e (p : ps) = finishIncremental (foldl feedIncremental start ps)
     start :: IncResult Text Text
     start = matchIncrementalWith e Right p
 
--- | A delimited schema, fillings for its empty holes that share no
--- character with its literals, and the schema's text with them.
+-- | Each empty hole with its delimiter: the first non-empty literal after
+-- it, or the empty text at the end. Independent of the library's own.
+delimiters :: HExp Text Text -> [(Natural, Text)]
+delimiters e = go (pieces e)
+  where
+    pieces :: HExp Text Text -> [Either Natural Text]
+    pieces (Compose c hs t) = Right c : map piece (toList hs) <> pieces t
+    pieces (Chunk c) = [Right c]
+
+    piece :: Natural -> Either Natural Text
+    piece i = case kindOf e i of
+        KEmpty -> Left i
+        KFilled f -> Right f
+        KPlugged f -> Right f
+        KUndef -> Right ""
+
+    go :: [Either Natural Text] -> [(Natural, Text)]
+    go (Left i : ps) = (i, next ps) : go ps
+    go (Right _ : ps) = go ps
+    go [] = []
+
+    next :: [Either Natural Text] -> Text
+    next ps = case [t | Right t <- takeWhile isRight ps, not (DT.null t)] of
+        (t : _) -> t
+        [] -> ""
+
+-- | The first occurrence of the delimiter in @f <> d@ is right after @f@,
+-- so the matcher ends the filling exactly there.
+endsAt :: Text -> Text -> Bool
+endsAt d f =
+    DT.null d || DT.length (fst (DT.breakOn d (f <> d))) == DT.length f
+
+-- | The non-empty proper prefixes of a text.
+prefixes :: Text -> [Text]
+prefixes d = [DT.take k d | k <- [1 .. DT.length d - 1]]
+
+-- | A delimited schema, fillings for its empty holes, and the schema's
+-- text with them. Fillings use the literals' own characters, so they may
+-- hold part of a delimiter, but each ends where its delimiter starts.
 genFilledInput :: Gen (HExp Text Text, [(Natural, Text)], Text)
 genFilledInput = do
     e <- genLinearDelimited
-    let lits :: Text
-        lits = emptyFilled e
+    let alphabet :: [Char]
+        alphabet = nub (DT.unpack (emptyFilled e)) <> "xyz"
 
-        free :: Char -> Bool
-        free c = not (DT.elem c lits)
+        -- Sometimes ends in part of the delimiter, which the matcher
+        -- must hold back and then give back to the filling.
+        candidate :: Text -> Gen Text
+        candidate d = do
+            base <- DT.pack <$> listOf (elements alphabet)
+            end <- frequency $ (2, pure "") : [(1, part) | DT.length d > 1]
+            pure (base <> end)
+          where
+            part :: Gen Text
+            part = elements (prefixes d)
 
-        fill :: Gen Text
-        fill = DT.pack <$> listOf (arbitrary `suchThat` free)
-    fs <- traverse (\i -> (,) i <$> fill) (unfilledHoles e)
+        fill :: Text -> Gen Text
+        fill d = fromMaybe "" <$> candidate d `suchThatMaybe` endsAt d
+    fs <- traverse (\(i, d) -> (,) i <$> fill d) (delimiters e)
     let t :: Text
         t = renderWith FilledAsPlugged (\i -> fromMaybe "" (lookup i fs)) e
     pure (e, fs, t)
+
+prop_filledInputNonTrivial :: Property
+prop_filledInputNonTrivial = forAll genFilledInput $ \(e, fs, _) ->
+    let ds :: [(Text, Text)]
+        ds = [(d, f) | (i, f) <- fs, Just d <- [lookup i (delimiters e)]]
+     in checkCoverage
+            . cover 50 (length fs >= 2) "2+ empty holes"
+            . cover 20 (any (\(_, f) -> DT.length f >= 4) ds) "a long filling"
+            . cover 20 (any startsInside ds) "a filling holds a delimiter start"
+            . cover 10 (any heldBack ds) "a filling ends in part of a delimiter"
+            $ property True
+  where
+    -- The filling holds the delimiter's first character.
+    startsInside :: (Text, Text) -> Bool
+    startsInside (d, f) = not (DT.null d) && DT.take 1 d `DT.isInfixOf` f
+
+    -- The filling ends with a proper prefix of its delimiter.
+    heldBack :: (Text, Text) -> Bool
+    heldBack (d, f) = any (`DT.isSuffixOf` f) (prefixes d)
 
 prop_repeatedOracle :: HExp Text Text -> Property
 prop_repeatedOracle e =
@@ -621,7 +690,7 @@ test_schemaPlugged =
         }
   where
     s :: HExp Text Text
-    s = "set " +> empty 1 +> plugged 2 " to " +> empty 3
+    s = "set " +> empty 1 +> pluggedHole 2 " to " +> empty 3
 
 test_schemaSkip :: UnitTest ([Natural], Maybe [Text])
 test_schemaSkip =
@@ -634,7 +703,7 @@ test_schemaSkip =
         }
   where
     s :: HExp Text Text
-    s = empty 1 +> filled 2 "" +> plugged 3 "-" +> empty 4
+    s = empty 1 +> filled 2 "" +> pluggedHole 3 "-" +> empty 4
 
 test_schemaMiddle :: UnitTest ([Natural], Bool, Text, Maybe String)
 test_schemaMiddle =
@@ -666,7 +735,7 @@ test_schemaTwo =
         }
   where
     s :: HExp Text Text
-    s = empty 1 +> plugged 2 "" +> empty 3 +> empty 4 +> "z"
+    s = empty 1 +> pluggedHole 2 "" +> empty 3 +> empty 4 +> "z"
 
 test_schemaRepeats :: UnitTest ([Natural], Bool)
 test_schemaRepeats =
@@ -679,11 +748,81 @@ test_schemaRepeats =
     s =
         empty 1
             +> ","
-            +> plugged 2 "p"
+            +> pluggedHole 2 "p"
             +> ","
             +> filled 1 "f"
             +> ","
-            +> plugged 2 "p"
+            +> pluggedHole 2 "p"
+
+-- | Rebuild an expression with its hole indices renamed.
+rename :: (Natural -> Natural) -> HExp Text Text -> HExp Text Text
+rename f e = go e
+  where
+    go :: HExp Text Text -> HExp Text Text
+    go (Compose c hs t) = chunk c +> foldMap hole hs +> go t
+    go (Chunk c) = chunk c
+
+    hole :: Natural -> HExp Text Text
+    hole i = case kindOf e i of
+        KEmpty -> empty (f i)
+        KFilled t -> filled (f i) t
+        KPlugged t -> pluggedHole (f i) t
+        KUndef -> mempty
+
+-- | The outcome of a match, without the prefix or the message.
+data Outcome = OPartial | ODone Text | OFail Text
+    deriving (Eq, Show)
+
+outcome :: IncResult Text Text -> Outcome
+outcome IncPartial{} = OPartial
+outcome (IncDone _ rest) = ODone rest
+outcome (IncFail _ rest _) = OFail rest
+
+-- | The same outcome, and prefixes equal under '=='.
+alike :: IncResult Text Text -> IncResult Text Text -> Property
+alike r1 r2 =
+    counterexample (show (r1, r2)) $
+        outcome r1 == outcome r2 && incPrefix r1 == incPrefix r2
+
+prop_matchRespectsEq :: Property
+prop_matchRespectsEq = forAll genFilledInput $ \(e, _, t) ->
+    forAll (shuffle (indices e)) $ \perm ->
+        forAll (choose (0, DT.length t)) $ \k ->
+            let f :: Natural -> Natural
+                f i = fromMaybe i (lookup i (zip (indices e) perm))
+
+                e' :: HExp Text Text
+                e' = rename f e
+
+                cut :: Text
+                cut = DT.take k t
+
+                both :: (HExp Text Text -> IncResult Text Text) -> Property
+                both m = alike (m e) (m e')
+             in checkCoverage
+                    . cover 10 (perm /= indices e) "indices renamed"
+                    $ e === e'
+                        .&&. both (run cut)
+                        .&&. both (finishIncremental . run cut)
+                        .&&. both (finishIncremental . run t)
+  where
+    run :: Text -> HExp Text Text -> IncResult Text Text
+    run s x = matchIncrementalWith x Right s
+
+test_eqMatchBoundary :: UnitTest (Bool, Maybe String, Maybe [Text])
+test_eqMatchBoundary =
+    UnitTest
+        { test_output =
+            ( s1 == s2
+            , failMsg . finishIncremental $ matchIncremental s1 "xa"
+            , fillingsOf [1] . finishIncremental $ matchIncremental s2 "xa"
+            )
+        , test_result = (True, Just (ambiguousMsg 1), Just ["x"])
+        }
+  where
+    s1, s2 :: HExp Text Text
+    s1 = empty 1 +> empty 2 +> "a"
+    s2 = empty 1 +> "a"
 
 testParseHExp :: Parser (HExp Text Text)
 testParseHExp = hExpParser

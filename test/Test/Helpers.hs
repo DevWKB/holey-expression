@@ -1,3 +1,5 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 {- |
 Module      : Helpers
 Description : Useful helpers for unit testing
@@ -11,10 +13,15 @@ module Test.Helpers (
     testParser,
     testParseFile,
     parseTest,
+    occurrences,
+    chunkTexts,
 ) where
 
 import Data.Either.Extra (eitherToMaybe)
+import Data.Foldable (toList)
+import Data.HoleyExp.Text (HExp, Text, pattern Chunk, pattern Compose)
 import Data.Maybe (isJust)
+import Numeric.Natural (Natural)
 import Test.Hspec
 import Text.Megaparsec (
     ParseErrorBundle,
@@ -60,3 +67,13 @@ test_case
     -> UnitTest a
     -> SpecWith ()
 test_case label t = it label $ (test_output t) `shouldBe` (test_result t)
+
+-- | Every hole index of an expression, in order.
+occurrences :: HExp Text Text -> [Natural]
+occurrences (Compose _ hs t) = toList hs <> occurrences t
+occurrences _ = []
+
+-- | Every chunk of an expression, in order, including empty ones.
+chunkTexts :: HExp Text Text -> [Text]
+chunkTexts (Compose c _ t) = c : chunkTexts t
+chunkTexts (Chunk c) = [c]
