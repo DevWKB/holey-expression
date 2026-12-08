@@ -212,9 +212,12 @@ module Data.HoleyExp.HExp (
     -- | @render@ gives the text of an expression whose
     -- holes are all plugged, and 'Nothing' otherwise.
     -- @FilledAs@ says whether a filled hole gives the
-    -- text of its filling.
+    -- text of its filling. @renderWith@ is total: it
+    -- shows a text chosen by the caller for each hole
+    -- @render@ would give no text for.
     FilledAs (..),
     render,
+    renderWith,
     -- __* Incremental Matching
 
     -- | @matchIncremental@ matches input against an

@@ -52,6 +52,11 @@ spec = do
                 forAll genSomePluggedHExp prop_renderFilledAsHole
             prop "FilledAsPlugged: Just iff no empty holes" $
                 forAll genSomePluggedHExp prop_renderFilledAsPlugged
+            prop "renderWith agrees with render (FilledAsHole)" $
+                forAll genSomePluggedHExp (prop_renderWithAgrees FilledAsHole)
+            prop "renderWith agrees with render (FilledAsPlugged)"
+                $ forAll genSomePluggedHExp
+                $ prop_renderWithAgrees FilledAsPlugged
         describe "hole kinds" $ do
             prop "each index has exactly one kind" $
                 forAllPairs prop_kindsDisjoint
@@ -78,6 +83,10 @@ spec = do
                 test_case "non-escaped paren" test_parseFail5
                 test_case "non-escaped backslash" test_parseFail6
                 test_case "filling in unit hole" test_parseFail7
+        describe "renderWith:" $ do
+            test_case "an empty hole" test_renderWithEmpty
+            test_case "a filled hole, in both modes" test_renderWithFilled
+            test_case "the placeholder gets the index" test_renderWithIndex
         describe "Composition:" $ do
             test_case "empty then filled" test_emptyThenFilled
             test_case "filled then empty" test_filledThenEmpty
@@ -135,6 +144,56 @@ prop_renderFilledAsPlugged :: HExp Text Text -> Property
 prop_renderFilledAsPlugged e =
     coverRender (render FilledAsPlugged e) $
         null (unfilledHoles e)
+
+-- | Where 'render' gives text, 'renderWith' gives the same text.
+prop_renderWithAgrees :: FilledAs -> HExp Text Text -> Text -> Property
+prop_renderWithAgrees m e x =
+    checkCoverage
+        . cover 5 (isJust r) "renders"
+        $ maybe (property True) (renderWith m ph e ===) r
+  where
+    r :: Maybe Text
+    r = render m e
+
+    ph :: Natural -> Text
+    ph i = x <> DT.show i
+
+-- | The program schema, with the given hole.
+newProgram :: HExp Text Text -> HExp Text Text
+newProgram h = "new " +> h +> " program"
+
+test_renderWithEmpty :: UnitTest Text
+test_renderWithEmpty =
+    UnitTest
+        { test_output = renderWith FilledAsHole (const "_") e
+        , test_result = "new _ program"
+        }
+  where
+    e :: HExp Text Text
+    e = newProgram (empty 1)
+
+test_renderWithFilled :: UnitTest (Text, Text)
+test_renderWithFilled =
+    UnitTest
+        { test_output = (with FilledAsHole, with FilledAsPlugged)
+        , test_result = ("new _ program", "new 4 week program")
+        }
+  where
+    with :: FilledAs -> Text
+    with m = renderWith m (const "_") (newProgram (filled 1 "4 week"))
+
+test_renderWithIndex :: UnitTest Text
+test_renderWithIndex =
+    UnitTest
+        { test_output = renderWith FilledAsHole ph e
+        , test_result = "from $1 to $2"
+        }
+  where
+    ph :: Natural -> Text
+    ph i = "$" <> DT.show i
+
+    e :: HExp Text Text
+    e = "from " +> empty 1 +> " to " +> empty 2
 
 -- | The kind of one hole index, read through the public API.
 data Kind = KEmpty | KFilled Text | KPlugged Text | KUndef

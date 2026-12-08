@@ -18,6 +18,7 @@ module Data.HoleyExp.HExpInternal where
 import Control.Lens (Lens', lens, (^.))
 import Control.Lens.Setter qualified as L
 import Data.Foldable (fold)
+import Data.Functor.Identity (Identity (..))
 import Data.List qualified as L
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NL
@@ -904,31 +905,50 @@ render
     => FilledAs
     -> HExp text filling
     -> Maybe text
-render mode (HExp e hprops) = go e
-  where
-    go :: IHExp text -> Maybe text
-    go (IChunk c) = Just c
-    go (ICompose p hs r) = do
-        hts <- traverse hole hs
-        rt <- go r
-        pure $ p <> fold hts <> rt
+render mode = renderA mode (const Nothing)
 
-    hole :: Natural -> Maybe text
+-- | The text of an expression, with @ph i@ in place of each hole @i@ that
+-- 'render' would give no text for.
+renderWith
+    :: forall text filling
+     . (HoleFilling text filling)
+    => FilledAs
+    -> (Natural -> text)
+    -> HExp text filling
+    -> text
+renderWith mode ph = runIdentity . renderA mode (Identity . ph)
+
+-- | Render, asking @ph@ for each hole with no text.
+renderA
+    :: forall f text filling
+     . (Applicative f, HoleFilling text filling)
+    => FilledAs
+    -> (Natural -> f text)
+    -> HExp text filling
+    -> f text
+renderA mode ph (HExp e hprops) = go e
+  where
+    go :: IHExp text -> f text
+    go (IChunk c) = pure c
+    go (ICompose p hs r) =
+        (\hts rt -> p <> fold hts <> rt) <$> traverse hole hs <*> go r
+
+    hole :: Natural -> f text
     hole i =
         caseHole
             (i, hprops)
-            Nothing
-            Nothing
-            onFilled
+            (ph i)
+            (ph i)
+            (onFilled i)
             txt
 
-    onFilled :: filling -> Maybe text
-    onFilled = case mode of
-        FilledAsHole -> const Nothing
+    onFilled :: Natural -> filling -> f text
+    onFilled i = case mode of
+        FilledAsHole -> const (ph i)
         FilledAsPlugged -> txt
 
-    txt :: filling -> Maybe text
-    txt = Just . fillingToText
+    txt :: filling -> f text
+    txt = pure . fillingToText
 
 --------------------------------------------------------------------------------
 -- True incremental parsing
