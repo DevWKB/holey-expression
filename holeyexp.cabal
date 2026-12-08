@@ -61,6 +61,7 @@ common extensions
         ViewPatterns
         PatternSynonyms
         GADTs
+        ScopedTypeVariables
     default-language: Haskell2010
 
 library

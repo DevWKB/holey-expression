@@ -2,7 +2,6 @@
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE RankNTypes #-}
-{-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# OPTIONS_GHC -Wno-missing-export-lists #-}
 {-# OPTIONS_HADDOCK hide #-}
@@ -231,14 +230,37 @@ data HExp text filling where
         -- ^ Empty holes and hole-filling map
         -> HExp text filling
 
+-- | The characters a chunk escapes with @\\@ in the @$i(f)@ syntax.
+chunkSpecial :: Char -> Bool
+chunkSpecial c = c == '$' || c == '\\'
+
+-- | The characters a filling escapes with @\\@ in the @$i(f)@ syntax. They
+-- are also the only characters that can follow @\\@, in a chunk or a
+-- filling.
+fillingSpecial :: Char -> Bool
+fillingSpecial c = chunkSpecial c || c == '(' || c == ')'
+
+-- | Put @\\@ before each special character.
+escapeWith :: (Char -> Bool) -> Text -> Text
+escapeWith special = DT.concatMap escape
+  where
+    escape :: Char -> Text
+    escape c
+        | special c = DT.pack ['\\', c]
+        | otherwise = DT.singleton c
+
+-- | A chunk in the @$i(f)@ syntax, escaped.
+chunkToS :: (TextLike text) => text -> String
+chunkToS = DT.unpack . escapeWith chunkSpecial . toText
+
 instance
     (TextLike text, HoleFilling text filling)
     => Show (HExp text filling)
     where
     show :: HExp text filling -> String
-    show (HExp (IChunk t) _) = DT.unpack . toText $ t
+    show (HExp (IChunk t) _) = chunkToS t
     show (HExp (ICompose prefix holeIndexList rest) hprops) =
-        (DT.unpack . toText $ prefix)
+        chunkToS prefix
             <> ( foldl
                     ( \acc hindex ->
                         case (hindex, hprops) of
@@ -250,7 +272,7 @@ instance
                                     <> (mkHoleText hindex hprops)
                             PluggedHole _ ->
                                 acc
-                                    <> ( fToS $
+                                    <> ( chunkToS . fToT $
                                             (hprops ^. pluggedHolesHP) ! hindex
                                        )
                             UndefHole ->
@@ -267,7 +289,7 @@ instance
         fToT = fillingToText
 
         fToS :: filling -> String
-        fToS = DT.unpack . toText . fToT
+        fToS = DT.unpack . escapeWith fillingSpecial . toText . fToT
 
         mkHoleText :: Natural -> HoleProps filling -> String
         mkHoleText hindex hprops' =

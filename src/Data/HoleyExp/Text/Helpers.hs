@@ -47,9 +47,10 @@ singleQuotes = between (DT.singleton '\'') (DT.singleton '\'')
 -- | Convert the input list into a comma separated list in a human-readable
 -- format. This is essentially `Data.Text.show`, but without the quoting of
 -- literals.
-prettyList :: (a -> Text) -> [a] -> Text
+prettyList :: forall a. (a -> Text) -> [a] -> Text
 prettyList f = brackets . aux
   where
+    aux :: [a] -> Text
     aux [] = DT.Empty
     aux [x] = f x
     aux (x : xs) = f x <> ", " <> aux xs

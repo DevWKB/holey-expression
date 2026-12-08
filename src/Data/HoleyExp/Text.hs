@@ -72,46 +72,43 @@ module Data.HoleyExp.Text (
     runParsecT,
 ) where
 
+{- FOURMOLU_DISABLE -}
 import Data.HoleyExp.HExp
-
-import Data.Char (
-    isAlphaNum,
-    isAscii,
-    isAsciiLower,
- )
-import Data.List qualified as L
-import Data.Maybe (isNothing)
-import Data.NatMap (Natural)
-import Data.String (IsString (fromString))
-import Data.Text (Text)
-import Data.Text qualified as DT
-import Data.Void (Void)
-import Text.Megaparsec (
-    MonadParsec (..),
-    ParseErrorBundle,
-    Parsec,
-    ParsecT,
-    ShowErrorComponent (..),
-    atEnd,
-    choice,
-    customFailure,
-    errorBundlePretty,
-    many,
-    parse,
-    runParserT,
-    satisfy,
-    skipCount,
-    some,
-    (<|>),
- )
-import Text.Megaparsec qualified as MT
+import Data.HoleyExp.HExpInternal (chunkSpecial,
+                                   fillingSpecial)
+import Data.Char                  (isAlphaNum,
+                                   isAscii,
+                                   isAsciiLower)
+import Data.List                  qualified as L
+import Data.Maybe                 (isNothing)
+import Data.NatMap                (Natural)
+import Data.String                (IsString (fromString))
+import Data.Text                  (Text)
+import Data.Text                  qualified as DT
+import Data.Void                  (Void)
+import Text.Megaparsec            (MonadParsec (..),
+                                   ParseErrorBundle,
+                                   Parsec,
+                                   ParsecT,
+                                   ShowErrorComponent (..),
+                                   atEnd,
+                                   choice,
+                                   customFailure,
+                                   errorBundlePretty,
+                                   many,
+                                   parse,
+                                   runParserT,
+                                   satisfy,
+                                   skipCount,
+                                   some,
+                                   (<|>))
+import Text.Megaparsec            qualified as MT
 import Text.Megaparsec.Byte.Lexer (symbol)
-import Text.Megaparsec.Char (
-    char,
-    digitChar,
-    space,
-    string,
- )
+import Text.Megaparsec.Char       (char,
+                                   digitChar,
+                                   space,
+                                   string)
+{- FOURMOLU_ENABLE -}
 
 -- | Combinator for running a `Parsec` parser with a `Text` input stream and
 -- custom error messages.
@@ -140,21 +137,7 @@ instance HoleFilling Text Text where
     fillingToText = id
 
     parseFilling :: Maybe (Text -> Either Text Text)
-    parseFilling = Just $ runParsec textFillingParser
-      where
-        textFillingParser = DT.pack <$> many charTextFillingParser
-
-        charTextFillingParser :: Parsec TParseError Text Char
-        charTextFillingParser =
-            choice
-                [ satisfy (\c -> c /= '(' && c /= ')' && c /= '\\')
-                , escapeCharTextFillingParser
-                ]
-
-        escapeCharTextFillingParser :: Parsec TParseError Text Char
-        escapeCharTextFillingParser = do
-            skip (string "\\")
-            satisfy (`elem` ['{', '}', '\\'])
+    parseFilling = Just Right
 
 instance HoleFilling Text Int where
     fillingToText :: Int -> Text
@@ -197,7 +180,11 @@ bracketHExp = betweenHExp (chunk "[") (chunk "]")
 braceHExp :: (ToHExp Text filling a) => a -> HExp Text filling
 braceHExp = betweenHExp (chunk "{") (chunk "}")
 
--- | Parse a holey expression in t`Text`.
+-- | Parse a holey expression in t`Text`, in the @$i(f)@ syntax that 'show'
+-- prints. In a chunk, @$@ and @\\@ are escaped with @\\@; in a filling,
+-- @$@, @(@, @)@ and @\\@ are. A filling is unescaped before 'parseFilling'
+-- reads it. @$i()@ is an empty hole, so a filled hole whose filling shows as
+-- empty parses back as empty.
 parseHExp
     :: (HoleFilling Text filling)
     => Text
@@ -217,6 +204,7 @@ instance ShowErrorComponent TParseError where
     showErrorComponent err =
         "holy-expression-parser: " <> showErrorComponent' err
       where
+        showErrorComponent' :: TParseError -> String
         showErrorComponent' (HFExpParseError err) = DT.unpack err
 
 -- | Type of the parsers that operate on a stream of t`Text`.
@@ -234,10 +222,12 @@ maybeParser :: (MonadParsec e s f) => f a -> f (Maybe a)
 maybeParser p = try (Just <$> p) <|> pure Nothing
 
 -- | Parse a hole's filling which must be escaped properly.
-holeFillingParser :: (HoleFilling Text filling) => Parser (Maybe filling)
+holeFillingParser
+    :: forall filling. (HoleFilling Text filling) => Parser (Maybe filling)
 holeFillingParser = maybe n p (parseFilling @Text)
   where
     -- If there is no filling, then skip the braces.
+    n :: Parser (Maybe filling)
     n = (skip $ string "()") >> pure Nothing
 
     p :: (Text -> Either Text filling) -> Parser (Maybe filling)
@@ -246,7 +236,8 @@ holeFillingParser = maybe n p (parseFilling @Text)
         if L.null f
             then pure Nothing
             else do
-                let e = expParser . DT.pack $ f
+                let e :: Either Text filling
+                    e = expParser . DT.pack $ f
                 case e of
                     Left err -> customFailure $ HFExpParseError err
                     Right f' -> pure . Just $ f'
@@ -275,31 +266,21 @@ hExpParser = do
             t <- hExpParser
             pure $ (chunk mc) +> (maybe (empty h) (filled h) filling_) +> t
 
--- | Parse an expression character. These are any unicode character where the
--- characters
--- > ["$","(",")","\\"]
--- are escaped when parsing a hole's filling,
--- otherwise just @'$'@ needs to be escaped.
+-- | Parse a character of a filling ('True') or a chunk ('False'). In a
+-- filling, @$@, @(@, @)@ and @\\@ must be escaped; in a chunk, @$@ and @\\@.
 hExpCharParser :: Bool -> Parser Char
 hExpCharParser filling =
     choice
-        [ satisfy
-            ( \c ->
-                c /= '$'
-                    && c /= '\''
-                    && (if filling then c /= '(' && c /= ')' else True)
-                    && c /= '\\'
-            )
+        [ satisfy (not . special)
         , escapedHExpCharParser
         ]
+  where
+    special :: Char -> Bool
+    special = if filling then fillingSpecial else chunkSpecial
 
--- | Parsed an escaped character; one of,
--- > ["\\$"","\\("","\\)","\\\\"]
--- .
+-- | Parse an escaped character: one of @\\$@, @\\(@, @\\)@ and @\\\\@.
 escapedHExpCharParser :: Parser Char
-escapedHExpCharParser = do
-    skipCount 1 (char '\\')
-    satisfy (\c -> c == '$' || c == '(' || c == ')' || c == '\'')
+escapedHExpCharParser = char '\\' *> satisfy fillingSpecial
 
 -- * Helper parsers
 

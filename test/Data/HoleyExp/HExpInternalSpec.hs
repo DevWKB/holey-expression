@@ -66,7 +66,7 @@ spec = do
             prop "identity" $
                 prop_identityCompose
         describe "render" $ do
-            prop "agrees with show when every hole is plugged" $
+            prop "show parses back to it when every hole is plugged" $
                 forAll genPluggedHExp prop_renderShow
             prop "FilledAsHole: Just iff no empty or filled holes" $
                 forAll genSomePluggedHExp prop_renderFilledAsHole
@@ -188,7 +188,10 @@ prop_renderShow e =
     agrees FilledAsHole .&&. agrees FilledAsPlugged
   where
     agrees :: FilledAs -> Property
-    agrees m = (toText <$> render m e) === Just (DT.pack (show e))
+    agrees m = expected m === Just (parseHExp (DT.pack (show e)))
+
+    expected :: FilledAs -> Maybe (Either Text (HExp Text Text))
+    expected m = Right . chunk <$> render m e
 
 -- | Checks that both outcomes of 'render' are exercised.
 coverRender :: Maybe Text -> Bool -> Property
