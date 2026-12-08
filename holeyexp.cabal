@@ -12,8 +12,8 @@ tested-with:
     GHC == 9.12.*
     GHC == 9.14.1
 
-homepage:       https://github.com/DevWKB/holey-expression
-bug-reports:    https://github.com/DevWKB/holey-expression/issues
+homepage:       https://github.com/heades/holey-expression
+bug-reports:    https://github.com/heades/holey-expression/issues
 synopsis:       Add, fill, plug holes in monoids
 description:
     Adds placeholders called holes to any monoid. A hole has a natural
@@ -138,7 +138,18 @@ test-suite holey-expression-test
       Paths_holeyexp
   hs-source-dirs:
       test
-  ghc-options: -Wall -Wcompat -Widentities -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-export-lists -Wmissing-home-modules -Wpartial-fields -Wredundant-constraints -threaded -rtsopts -with-rtsopts=-N
+  ghc-options: -Wall
+               -Wcompat
+               -Widentities
+               -Wincomplete-record-updates
+               -Wincomplete-uni-patterns
+               -Wmissing-export-lists
+               -Wmissing-home-modules
+               -Wpartial-fields
+               -Wredundant-constraints
+               -threaded
+               -rtsopts
+               -with-rtsopts=-N
   build-depends:
     ,holeyexp
     ,holeyexp:quickcheck
