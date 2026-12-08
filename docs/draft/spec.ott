@@ -36,7 +36,7 @@ terminals :: 'terminals_' ::=
   | |-            ::  :: turnstile    {{ tex \vdash }}
   | in            ::  :: elementOf    {{ tex \in }}
   | nin           ::  :: notIn        {{ tex \notin }}
-  | and           ::  :: andSymbol    {{ tex \cap }}
+  | inter         ::  :: intersect    {{ tex \cap }}
   | !             ::  :: not          {{ tex \neg }}
   | emptyset      ::  :: emptySymbol  {{ tex \emptyset }}
   | .:            ::  :: typeOp       {{ tex \text{ :: } }}
@@ -53,7 +53,7 @@ formula :: formula_ ::=
         {{ tex [[formula1]] \in [[formula2]] }}
   | | formula |                   ::   :: size
   | formula > 0                   ::   :: positive
-  | ( formula1 ) and ( formula2 ) ::   :: intersect
+  | ( formula1 ) inter ( formula2 ) ::   :: intersect
         {{ tex [[formula1]] \cap [[formula2]] }}
   | ( formula1 ) = ( formula2 )   ::   :: equality
         {{ tex [[formula1]] = [[formula2]] }}
@@ -76,16 +76,16 @@ Jop :: '' ::=
     hp |- compose p h s
 
   defn
-  |- hp :: :: validHole :: '' {{ com holeProps is valid }} by
+  |- hp ::  :: validHProps :: '' {{ com holeProps is valid }} by
 
-    (((|ehls|) and (|fhls|)) and (|phls|)) = (emptyset)
+    (((|ehls|) inter (|fhls|)) inter (|phls|)) = emptyset
     --------------------------------------------------- :: vhp
-    |- (ehls, fhls, phls)
+    |- hp
 
   defn
-  hp |- h ::  :: hprops :: '' {{ com given hprops, h }} by
+  hp |- h ::  :: validHoleList :: '' {{ com given hprops, h }} by
 
-    |- (ehls, fhls, phls)
+    |- hp
     ------------------------- :: singleton
     (ehls, fhls, phls) |- [i]
 
