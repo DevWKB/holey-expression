@@ -4,7 +4,6 @@ embed
                  \usepackage{relsize} }}
 
 metavar t, p                        ::=
-metavar holevar, ehls, fhls, phls   ::=
 indexvar i, j                       ::=
 
 grammar
@@ -20,43 +19,45 @@ holeprops, hp :: 'hp_' ::=
         {{ tex ([[ehls]],~[[fhls]],~[[phls]]) }}
 
 holelist, h :: 'h_' ::=
-  | i : h                       ::   :: Cons
   | [i]                         ::   :: Singleton
+  | i : h                       ::   :: Cons
 
 c :: 'c_' ::=                    {{ com chunk subgrammar}}
   | chunk t                     ::   :: Chunk
 
-H :: 'H_' ::=                         {{ com hole grammar }}
+H :: 'H_' ::=                    {{ com hole type grammar }}
   | Empty                       ::   :: Empty
   | Filled                      ::   :: Filled
   | Plugged                     ::   :: Plugged
+
+set :: 'set_' ::=                {{ com hole set grammar }}
+  | | ehls |                    ::   :: emptyHoleSet
+  | | fhls |                    ::   :: filledHoleSet
+  | | phls |                    ::   :: pluggedHoleSet
+  | set1 inter set2             ::   :: intersect
+  | emptyset                    ::   :: emptySet    {{ tex \emptyset }}
 
 terminals :: 'terminals_' ::=
   | =             ::  :: equalSign
   | |-            ::  :: turnstile    {{ tex \vdash }}
   | in            ::  :: elementOf    {{ tex \in }}
-  | nin           ::  :: notIn        {{ tex \notin }}
   | inter         ::  :: intersect    {{ tex \cap }}
-  | !             ::  :: not          {{ tex \neg }}
-  | emptyset      ::  :: emptySymbol  {{ tex \emptyset }}
-  | .:            ::  :: typeOp       {{ tex \text{ :: } }}
+  | .:            ::  :: typeSign       {{ tex \text{ :: } }}
 
-formula :: formula_ ::=
+formula :: 'formula_' ::=
   | i                             ::   :: index
   | terminals                     ::   :: terminals
   | holevar                       ::   :: holevars
   | h                             ::   :: holelist
+  | set                           ::   :: set        
   | judgement                     ::   :: judgement
-  | ( formula1 ) && ( formula2 )  ::   :: formulae
-        {{ tex [[formula1]] \quad [[formula2]] }}
+  | judgement1 && judgement2      ::   :: judgements
+        {{ tex [[judgement1]] \quad [[judgement2]] }}
   | formula1 in formula2          ::   :: eleminset
         {{ tex [[formula1]] \in [[formula2]] }}
   | | formula |                   ::   :: size
   | formula > 0                   ::   :: positive
-  | ( formula1 ) inter ( formula2 ) ::   :: intersect
-        {{ tex [[formula1]] \cap [[formula2]] }}
-  | ( formula1 ) = ( formula2 )   ::   :: equality
-        {{ tex [[formula1]] = [[formula2]] }}
+  | formula1 = formula2           ::   :: equality
   | ( formula )                   :: S :: parens
 
 subrules
@@ -71,39 +72,51 @@ Jop :: '' ::=
     ------------------- :: Chunk
     hp |- c
 
-    (hp |- h) && (hp |- e)
+    hp |- h && hp |- e
     -------------------------------------- :: Compose
     hp |- compose p h s
 
   defn
   |- hp ::  :: validHProps :: '' {{ com holeProps is valid }} by
 
-    (((|ehls|) inter (|fhls|)) inter (|phls|)) = emptyset
-    --------------------------------------------------- :: vhp
+    |ehls| inter |fhls| inter |phls| = emptyset
+    ------------------------------------------- :: vhp
     |- hp
 
   defn
   hp |- h ::  :: validHoleList :: '' {{ com given hprops, h }} by
 
-    |- hp
+    |- hp && hp |- i .: H
     ------------------------- :: singleton
-    (ehls, fhls, phls) |- [i]
-
-    ((|- hp) && (hp |- h)) && (|h| > 0) 
+    hp |- [i]
+    
+    |- hp && hp |- h && hp |- i .: H
     --------------------------------------------------- :: extend
-    (ehls, fhls, phls) |- i:h
+    hp |- i:h
 
   defn
-  hp |- i .: H ::  :: holeType :: '' {{ com hole type of i }} by
+  hp |- i .: H ::  :: validHole :: '' {{ com hole type of i }} by
 
-    (hp |- h) && (i in |ehls|)
-    -------------------------------- :: E
-    (ehls, fhls, phls) |- i .: Empty
+    hp |- h && i in |ehls| 
+    ------------------------ :: E
+    hp |- i .: Empty
 
-    (hp |- h) && (i in |fhls|)
-    --------------------------------- :: F
-    (ehls, fhls, phls) |- i .: Filled
+    hp |- h && i in |fhls|
+    ------------------------ :: F
+    hp |- i .: Filled
 
-    (hp |- h) && (i in |phls|)
-    ---------------------------------- :: P
-    (ehls, fhls, phls) |- i .: Plugged
+    hp |- h && i in |phls|
+    ------------------------- :: P
+    hp |- i .: Plugged
+
+  defn
+  i in set ::  :: indexInSet :: '' {{ com index i in set of holes }} by
+
+    ----------------- :: empset
+    i in |ehls|
+    
+    ----------------- :: fillset
+    i in |fhls|
+    
+    ----------------- :: plugset
+    i in |phls|
