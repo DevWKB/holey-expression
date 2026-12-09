@@ -14,5 +14,10 @@ spec-inc.tex
 *.synctex.gz
 *.bbl
 *.blg
+introduction-ottput.tex
+*.aux
+*.log
+*.out
+spec-inc.tex
 .claude
 CLAUDE.md

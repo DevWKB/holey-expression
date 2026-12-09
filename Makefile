@@ -19,4 +19,4 @@ hackage:
 	stack clean --full
 	cabal build
 	cabal sdist
-	cabal v2-haddock --haddock-for-hackage --enable-doc
+	cabal v2-haddock --haddock-for-hackage --enable-doc lib:holeyexp

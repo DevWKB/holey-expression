@@ -6,37 +6,128 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to the
 [Haskell Package Versioning Policy](https://pvp.haskell.org/).
 
-## Unreleased    
+## Unreleased
+
+## [0.4.0.0] - 2026-12-07
+
+### Added
+- Plugged holes: `plugged`, `pluggedHoles`, `numberOfPluggedHoles` and
+  `holePlug`.
+- `plugSome`, `commit`, `commitAll` and `fillingInHole`.
+- `allHoles`, `emptyHoles` and `numberOfEmptyHoles`.
+- Rendering: `render`, `renderWith` and `FilledAs`.
+- Incremental matching, which reads text against an expression used as a
+  schema: `IncResult (..)`, `matchIncremental`, `matchIncrementalWith`,
+  `feedIncremental`, `finishIncremental` and `incPrefix`. A repeated hole
+  index must match the same text each time.
+- Schema checks: `repeatedHoles`, `ambiguousHoles` and `isLinearDelimited`.
+- `printAST`.
+- Instances: `HoleFilling Text Integer`, `HoleFilling String String` and
+  `TextLike ()`.
+- `Data.NatMap`: `member`, `filterKeys`, `subset` and `diff`.
+- The module `Data.HoleyExp.Text.Helpers`, which also adds `parens`,
+  `quotes` and `singleQuotes`.
+- The public sublibrary `holeyexp:quickcheck`: `Test.QuickCheck.HExp`, with
+  generators and an `Arbitrary` instance for `HExp`.
+- Haddock for every export, and module guides to plugging, rendering,
+  matching and the `$i(f)` syntax.
+
+### Changed
+- Composition (`+>`, `<>`): when both sides share a hole index, the right
+  one decides its kind and filling, so each index is exactly one of empty,
+  filled or plugged. `+>` and the `Semigroup` and `Monoid` instances need
+  `(Monoid text, Eq text)`.
+- `==` and `==>` compare normal forms: the same chunks and hole runs, up to
+  a one-to-one renaming of hole indices. Consecutive empty holes count as
+  one, and filled and plugged holes compare their fillings. Before, they
+  ignored where the holes were, and compared the lists of empty-hole
+  indices exactly, in order.
+- `plug` and `plugAll` leave a plugged hole, which keeps its index, where
+  they used to replace the hole with a chunk; `render` gives its text.
+  `plugAll` returns `Maybe (HExp text filling)`, not `Maybe text`. `plug`
+  and `plugAll` no longer need `HoleFilling`.
+- The patterns `Empty`, `Chunk` and `Compose` are bundled with the type:
+  import `HExp (..)`. `Compose` matches a chunk and a `NonEmpty Natural` run
+  of hole indices, needs `(Monoid text, Eq text)`, and only matches. The
+  rest it gives keeps only its own holes.
+- `HoleFilling` has the superclass `Eq text`.
+- `showAST` has the type
+  `(Show text, Show filling) => HExp text filling -> Text`. It shows the
+  raw structure and hole properties, plugged holes included, as a derived
+  `Show` would, indented.
+- `show` escapes `$` and `\` in chunks, and `$`, `(`, `)` and `\` in
+  fillings, so `parseHExp` reads its output back.
+- The `HoleFilling Text Text` filling parser takes the filling as it is;
+  escapes belong to the `$i(f)` syntax. `matchIncremental` now accepts
+  `(`, `)`, `\`, `{` and `}` in a `Text` filling.
+- `cabal-version: 3.0`, the new dependency `lens`, and `containers < 0.9`.
+- `tested-with`: GHC 9.10.3 and 9.14.1.
+
+### Deprecated
+- `unfilledHoles` and `numberOfUnfilledHoles`: use `emptyHoles` and
+  `numberOfEmptyHoles`.
+
+### Removed
+- `Hole`, `HoleProps` and the patterns `EmptyHole`, `FilledHole` and
+  `UndefHole`. Use `emptyHoles`, `filledHoles`, `pluggedHoles`,
+  `fillingInHole` and `holePlug`.
+- From `Data.HoleyExp.Text`: `between`, `braces`, `brackets`,
+  `prettyList`, `doubleQuote` and `prettyDouble`. Import them from
+  `Data.HoleyExp.Text.Helpers`.
+
+### Fixed
+- The parser and its docs agree on four escapes, `\$`, `\(`, `\)` and
+  `\\`, in chunks and fillings. `'` is an ordinary character: it was
+  rejected, and `\'` read as `'`. `\\` is accepted, and `\'` is no longer
+  an escape.
+- A `Text` filling with an escaped `(` or `)` was cut short: `$1(x\(y)` gave
+  the filling `x`.
+- A filling must be read whole: `$1(12x)` read as `12`, and `$1(1.5x)` as
+  `1.5`.
+- `Int` fillings: `$1(abc)` threw an exception, negative numbers were
+  rejected, and numbers out of range wrapped around.
+- `Double` fillings: `3`, `-3.0` and `1.0e-2` (what `show` prints) were
+  rejected, and `$1(.)` threw an exception.
+- These fixes also apply to `matchIncremental`, which uses the same filling
+  parsers.
 
 ## [0.3.0.2] - 2026-09-10
+
 ### Changed
-    - Exposed the hole pattern synonyms.
-    - Fixed the show instance for `HExp` to parens for holes instead of brackets.
+- Exposed the hole pattern synonyms.
+- Fixed the show instance for `HExp` to use parens for holes instead of
+  brackets.
 
 ## [0.3.0.1] - 2026-09-04
+
 ### Changed
-    - We migrated to the hole syntax `$i(f)` from `$i{f}`, but we forgot to 
-      migrate the parser combinators.
+- We migrated to the hole syntax `$i(f)` from `$i{f}`, but we forgot to
+  migrate the parser combinators.
 
 ## [0.3.0.0] - 2026-09-02
-### Changed
-    - Now builds with GHC 9.8.4. This required the removal of the 
-      TypeApplications extension in the Test.QuickCheck.HExp. In order to 
-      continue building we had to add new constraints to the genHExpNat, 
-      genHExp, and the Arbitrary instance for HExp.
 
-## [0.2.0.0] - 2026-08-28
-### Added
-    - New documentation and complete Haddock docs on all definitions.
-    - New cabal package.
 ### Changed
-    - Better naming of combinators. 
-           - Data.HoleyExp.HExp.empty is now emptyExp
-           - Data.HoleyExp.HExp.hole is now empty           
-           - Data.HoleyExp.HExp.plugHole is now plug
-           - Data.HoleyExp.HExp.fillHole is now update
-           - Data.HoleyExp.HExp.placeInHole is now place
-    - Moved template haskell and JSON out of this package and into their own packages.
+- Now builds with GHC 9.8.4. This required the removal of the
+  TypeApplications extension in the Test.QuickCheck.HExp. In order to
+  continue building we had to add new constraints to the genHExpNat,
+  genHExp, and the Arbitrary instance for HExp.
+
+## [0.2.0.0] - 2026-09-02
+
+### Added
+- New documentation and complete Haddock docs on all definitions.
+- New cabal package.
+
+### Changed
+- Better naming of combinators.
+  - `Data.HoleyExp.HExp.empty` is now `emptyExp`
+  - `Data.HoleyExp.HExp.hole` is now `empty`
+  - `Data.HoleyExp.HExp.plugHole` is now `plug`
+  - `Data.HoleyExp.HExp.fillHole` is now `update`
+  - `Data.HoleyExp.HExp.placeInHole` is now `place`
+- Moved template haskell and JSON out of this package and into their own
+  packages.
 
 ## [0.1.0.0] - 2026-08-14
-    - First complete implementation.
+
+- First complete implementation.
