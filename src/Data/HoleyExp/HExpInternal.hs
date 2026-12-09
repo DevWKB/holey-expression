@@ -1603,10 +1603,6 @@ instance HoleFilling String Text where
     fillingFold :: Maybe (FillingFold Text)
     fillingFold = Just textFold
 
-instance HoleFilling Text Integer where
-    fillingToText :: Integer -> Text
-    fillingToText = DT.show
-
 instance HoleFilling String String where
     fillingToText :: String -> String
     fillingToText = id

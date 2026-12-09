@@ -816,7 +816,7 @@ prop_foldReadsNewInput =
                     $ fillingsOf
                         (map fst fillings)
                         ( feedAll
-                            (boundedFold bound)
+                            (chunkBoundedFold bound)
                             schema
                             (DT.chunksOf pieceLength inputText)
                         )
@@ -831,8 +831,8 @@ prop_foldReadsNewInput =
             ]
 
     -- Reads any text, but fails if any chunk is longer than the bound.
-    boundedFold :: Int -> FillingFold Text
-    boundedFold bound =
+    chunkBoundedFold :: Int -> FillingFold Text
+    chunkBoundedFold bound =
         foldFilling (flip (:)) (result bound) (const Nothing) []
 
     result :: Int -> [Text] -> Either Text Text

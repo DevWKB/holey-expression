@@ -82,6 +82,7 @@ common extensions
 library
   import: depends, extensions
   exposed-modules:
+      Data.HoleyExp.FillingFolds
       Data.HoleyExp.HExp
       Data.HoleyExp.HExpInternal
       Data.HoleyExp.Text
@@ -130,6 +131,7 @@ test-suite holey-expression-test
   main-is: Spec.hs
   other-modules:
       Paths_holeyexp
+      Data.HoleyExp.FillingFoldsSpec
       Data.HoleyExp.GeneratorsSpec
       Data.HoleyExp.HExpInternalSpec
       Data.HoleyExp.NormalFormSpec

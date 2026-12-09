@@ -312,4 +312,8 @@ module Data.HoleyExp.HExp (
     printAST,
 ) where
 
+{- FOURMOLU_DISABLE -}
+-- The instances of the number fillings.
+import Data.HoleyExp.FillingFolds ()
 import Data.HoleyExp.HExpInternal
+{- FOURMOLU_ENABLE -}

@@ -14,6 +14,13 @@ and this project adheres to the
 - Filling folds, which read a hole's filling a chunk at a time:
   `FillingFold` (with `fillingSoFar`, `fillingRejected` and `foldMore`),
   `foldFilling`, `wholeFold`, `textFold` and `runFold`.
+- The module `Data.HoleyExp.FillingFolds`, re-exported by
+  `Data.HoleyExp.Text`, with ready-made folds for numbers: `naturalFold`,
+  `integerFold`, `boundedFold` (any bounded integral type, such as `Int8`
+  or `Word`, range-checked on each digit) and `realFloatFold` (`Double`,
+  `Float`).
+- `HoleFilling Text` instances for `Natural`, `Word` and `Float`.
+- `HoleFilling Text Integer` has a fold: an optional `-` and digits.
 
 ### Changed
 - **Breaking:** `IncPartial` and `IncFail` carry the filled schema
@@ -28,7 +35,9 @@ and this project adheres to the
   when the filling's delimiter arrives.
 - The `Int` and `Double` fillings are read by folds, with short messages
   such as `unexpected 'x', expecting a digit` instead of megaparsec's. They
-  accept the same texts as before.
+  accept the same texts as before. The `Int`, `Double` and `Integer`
+  instances moved to `Data.HoleyExp.FillingFolds`; `Data.HoleyExp.HExp`
+  imports it, so they are in scope as before.
 - Matching reads each character of a filling once. It used to parse the
   whole filling again on every step whose result was looked at: O(n²) per
   filling, now O(n).

@@ -20,6 +20,9 @@ module Test.QuickCheckHelpers (
 
     -- * Texts
     genSplits,
+
+    -- * Numbers
+    genExponentScale,
 ) where
 
 {- FOURMOLU_DISABLE -}
@@ -82,3 +85,8 @@ genSplits text = do
     pieces from [] = [DT.drop from text]
     pieces from (cut : laterCuts) =
         DT.take (cut - from) (DT.drop from text) : pieces cut laterCuts
+
+-- | A factor for floating-point numbers, so that 'show' prints them with no
+-- exponent, a negative exponent or a positive one.
+genExponentScale :: (Fractional number) => Gen number
+genExponentScale = elements [1, 1e-5, 1e9]

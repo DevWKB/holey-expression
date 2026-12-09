@@ -1,5 +1,3 @@
-{-# LANGUAGE TypeApplications #-}
-
 {- |
 Module      : TextSpec
 Description : Testing spec for the @$i(f)@ syntax
@@ -13,42 +11,27 @@ filling parsers.
 module Data.HoleyExp.TextSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
-import Control.Monad          (guard)
-import Data.Char              (isDigit)
-import Data.Either            (isLeft)
-import Data.Either.Extra      (eitherToMaybe)
 import Data.HoleyExp.Text
-import Data.Maybe             (fromMaybe,
-                               isJust,
-                               isNothing,
-                               mapMaybe)
+import Data.Maybe             (mapMaybe)
 import Data.Text              qualified as DT
 import Numeric.Natural        (Natural)
 import Test.Helpers           (UnitTest (..),
-                               observeFold,
                                parseTest,
-                               rejectZFold,
                                test_case)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Arbitrary (arbitrary),
                                Gen,
                                Property,
-                               checkCoverage,
-                               choose,
-                               counterexample,
-                               cover,
                                elements,
                                forAll,
                                frequency,
                                listOf,
-                               (.&&.),
                                (===))
 import Test.QuickCheck.HExp   (genHExp)
 import Test.QuickCheckHelpers (atLeast,
                                covering,
-                               genSplits)
-import Text.Read              (readMaybe)
+                               genExponentScale)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -60,19 +43,6 @@ spec = do
             forAll genHExp prop_intRoundTrip
         prop "Double fillings round-trip" $
             forAll genScaledDoubles prop_doubleRoundTrip
-        describe "filling folds" $ do
-            prop "Text: the fold laws" $
-                forAll genFoldInput (prop_foldLaws textFold)
-            prop "Int: the fold laws" $
-                forAll genFoldInput (prop_foldLaws (instanceFold @Int))
-            prop "Double: the fold laws" $
-                forAll genFoldInput (prop_foldLaws (instanceFold @Double))
-            prop "a fold that rejects early: the fold laws" $
-                forAll genFoldInput (prop_foldLaws rejectZFold)
-            prop "Int agrees with its oracle" $
-                forAll genNumberText prop_intOracle
-            prop "Double agrees with readMaybe" $
-                forAll genNumberText prop_doubleOracle
     describe "Unit Tests:" $ do
         describe "Chunk escapes:" $ do
             test_case "\\$ is $" $ parses "a\\$b" (Just "a$b")
@@ -116,9 +86,6 @@ spec = do
             test_case "+3 is rejected" $ parsesDouble "$1(+3)" Nothing
             test_case "Infinity is rejected" $
                 parsesDouble "$1(Infinity)" Nothing
-        describe "Filling fold messages:" $ do
-            test_case "Int" test_intMessages
-            test_case "Double" test_doubleMessages
 
 -- | Parse the input with 'hExpParser'.
 parsesAs
@@ -207,8 +174,8 @@ prop_intRoundTrip e =
 -- negative exponents.
 genScaledDoubles :: Gen (HExp Text Double)
 genScaledDoubles = do
-    k <- elements [1, 1e-5, 1e9]
-    fmap (* k) <$> genHExp
+    scale <- genExponentScale
+    fmap (* scale) <$> genHExp
 
 prop_doubleRoundTrip :: HExp Text Double -> Property
 prop_doubleRoundTrip e =
@@ -222,131 +189,3 @@ prop_doubleRoundTrip e =
   where
     shown :: HExp Text Double -> [Text]
     shown = map DT.show . fillings
-
--- | The instance's fold for a filling type.
-instanceFold
-    :: forall filling. (HoleFilling Text filling) => FillingFold filling
-instanceFold =
-    fromMaybe
-        (wholeFold (const (Left "no fillingFold")))
-        (fillingFold @Text @filling)
-
--- | A text, the same text cut into pieces, and more text to read after it.
--- The characters make numbers, near misses and rejections.
-genFoldInput :: Gen (Text, [Text], Text)
-genFoldInput = do
-    text <- genNumberText
-    pieces <- genSplits text
-    more <- genNumberText
-    pure (text, pieces, more)
-
--- | Texts for the number folds: valid numbers, numbers at the edge of
--- 'Int', and texts over number characters. It leaves out what 'read' alone
--- accepts (spaces, parentheses, hex), so 'readMaybe' is an oracle.
-genNumberText :: Gen Text
-genNumberText =
-    frequency
-        [ (3, DT.pack <$> listOf (elements "0189-.eE+az"))
-        , (1, DT.show <$> (arbitrary :: Gen Int))
-        , (1, DT.show <$> (arbitrary :: Gen Double))
-        , (1, DT.show <$> nearIntBounds)
-        ]
-  where
-    -- Within 3 of 'minBound' or 'maxBound', on either side.
-    nearIntBounds :: Gen Integer
-    nearIntBounds = do
-        bound <- elements (map toInteger [minBound :: Int, maxBound])
-        offset <- choose (-3, 3)
-        pure (bound + offset)
-
--- | The three fold laws: chunking doesn't matter, the empty text changes
--- nothing, and a rejection is final.
-prop_foldLaws
-    :: forall filling
-     . (Eq filling, Show filling)
-    => FillingFold filling
-    -> (Text, [Text], Text)
-    -> Property
-prop_foldLaws holeFold (text, pieces, more) =
-    checkCoverage
-        . cover 45 (length pieces >= 2) "read in pieces"
-        $ observeFold (foldl foldMore holeFold pieces) === observeFold afterText
-            .&&. observeFold (foldMore afterText "") === observeFold afterText
-            .&&. counterexample "a rejection is final" rejectionIsFinal
-  where
-    afterText :: FillingFold filling
-    afterText = foldMore holeFold text
-
-    rejectionIsFinal :: Bool
-    rejectionIsFinal = case fillingRejected afterText of
-        Nothing -> True
-        Just _ ->
-            isLeft (fillingSoFar afterText)
-                && isJust (fillingRejected (foldMore afterText more))
-
-prop_intOracle :: Text -> Property
-prop_intOracle text =
-    checkCoverage
-        . cover 15 (isJust expected) "accepted"
-        . cover 35 (isNothing expected) "rejected"
-        $ eitherToMaybe (runFold (instanceFold @Int) text) === expected
-  where
-    expected :: Maybe Int
-    expected = do
-        let digits :: Text
-            digits = fromMaybe text (DT.stripPrefix "-" text)
-        guard (not (DT.null digits) && DT.all isDigit digits)
-        value <- readMaybe @Integer (DT.unpack text)
-        guard (value >= toInteger (minBound :: Int))
-        guard (value <= toInteger (maxBound :: Int))
-        pure (fromInteger value)
-
-prop_doubleOracle :: Text -> Property
-prop_doubleOracle text =
-    checkCoverage
-        . cover 30 (isJust expected) "accepted"
-        . cover 20 (isNothing expected) "rejected"
-        $ eitherToMaybe (runFold (instanceFold @Double) text) === expected
-  where
-    expected :: Maybe Double
-    expected = readMaybe (DT.unpack text)
-
-test_intMessages :: UnitTest [Either Text Int]
-test_intMessages =
-    UnitTest
-        { test_output =
-            map
-                (runFold (instanceFold @Int))
-                [ ""
-                , "-"
-                , "x"
-                , "12x"
-                , "99999999999999999999"
-                , "-9223372036854775808"
-                ]
-        , test_result =
-            [ Left "expecting '-' or a digit"
-            , Left "expecting a digit"
-            , Left "unexpected 'x', expecting '-' or a digit"
-            , Left "unexpected 'x', expecting a digit"
-            , Left "out of range for Int"
-            , Right minBound
-            ]
-        }
-
-test_doubleMessages :: UnitTest [Either Text Double]
-test_doubleMessages =
-    UnitTest
-        { test_output =
-            map
-                (runFold (instanceFold @Double))
-                ["1.", ".5", "1e", "--1", "1.5e-3", "1E+2"]
-        , test_result =
-            [ Left "expecting a digit"
-            , Left "unexpected '.', expecting '-' or a digit"
-            , Left "expecting '+', '-' or a digit"
-            , Left "unexpected '-', expecting a digit"
-            , Right 1.5e-3
-            , Right 100
-            ]
-        }
