@@ -251,12 +251,12 @@ module Data.HoleyExp.HExp (
     -- end of input. 'incSchema' gives the whole schema
     -- with the holes matched so far filled in, and
     -- 'incPrefix' the part of the schema matched so far.
-    -- 'matchIncrementalWith'
-    -- takes the t'FillingFold' explicitly instead of
-    -- using 'fillingFold'. 'isLinearDelimited' says a
-    -- schema has no repeated hole index and no ambiguous
-    -- empty hole; 'repeatedHoles' and 'ambiguousHoles'
-    -- name the offending holes.
+    -- 'matchIncrementalWith' takes a t'FillingFold' for
+    -- each hole, by its index, instead of using
+    -- 'fillingFold'. 'isLinearDelimited' says a schema
+    -- has no repeated hole index and no ambiguous empty
+    -- hole; 'repeatedHoles' and 'ambiguousHoles' name
+    -- the offending holes.
     IncResult (..),
     matchIncremental,
     matchIncrementalWith,
@@ -275,7 +275,9 @@ module Data.HoleyExp.HExp (
     -- from a strict fold, with 'wholeFold' from a
     -- parser of a whole filling (O(n) each time its
     -- result is looked at), or use 'textFold'.
-    -- 'runFold' and 'parseFilling' read a whole text.
+    -- 'rejectedFold' is for a hole that takes no
+    -- filling. 'runFold' and 'parseFilling' read a
+    -- whole text.
     FillingFold,
     fillingSoFar,
     fillingRejected,
@@ -283,6 +285,7 @@ module Data.HoleyExp.HExp (
     foldFilling,
     wholeFold,
     textFold,
+    rejectedFold,
     runFold,
     parseFilling,
 

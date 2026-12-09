@@ -1089,7 +1089,7 @@ matchIncremental
     -> IncResult text filling
 matchIncremental schema input =
     case fillingFold @text @filling of
-        Just holeFold -> matchIncrementalWith schema holeFold input
+        Just holeFold -> matchIncrementalWith schema (const holeFold) input
         Nothing ->
             IncFail
                 schema
@@ -1099,9 +1099,11 @@ matchIncremental schema input =
 
 -- | Incremental parser for holey expressions. The input expression is used
 -- as a schema: chunks, plugged holes, and filled holes are matched literally,
--- and the text of each empty hole is read by the given t'FillingFold'. A
--- hole's filling ends at the first occurrence of the literal text that
--- follows it; a hole at the end of the schema extends to the end of input.
+-- and the text of each empty hole @n@ is read by the t'FillingFold' the
+-- function gives for @n@, started fresh when the match reaches the hole; a
+-- hole that takes no filling can be given a 'rejectedFold'. A hole's filling
+-- ends at the first occurrence of the literal text that follows it; a hole
+-- at the end of the schema extends to the end of input.
 -- The fold reads each character of a filling once, so a step costs O(chunk)
 -- however long the filling is, and the views cost nothing until they are
 -- looked at.
@@ -1122,8 +1124,8 @@ matchIncrementalWith
      . (TextLike text, IsString text, HoleFilling text filling)
     => HExp text filling
     -- ^ Schema to match on
-    -> FillingFold filling
-    -- ^ Reads each hole's filling
+    -> (Natural -> FillingFold filling)
+    -- ^ The fold of each hole, by its index
     -> Text
     -- ^ First chunk of input
     -> IncResult text filling
@@ -1310,7 +1312,7 @@ matchIncrementalWith (HExp schema schemaHP) holeFold =
                             delimiterText
                             tentativeViews
                             (uncurry next . filledWith)
-                            holeFold
+                            (holeFold hole)
                             []
                             input
 
@@ -1565,6 +1567,19 @@ wholeFold parser =
 -- 'fillingSoFar' builds the text, which is O(n).
 textFold :: FillingFold Text
 textFold = wholeFold Right
+
+-- | A fold that has rejected its filling for good: use it for a hole that
+-- takes no filling.
+--
+-- >>> runFold (rejectedFold "no filling here") "x"
+-- Left "no filling here"
+rejectedFold :: Text -> FillingFold filling
+rejectedFold reason =
+    FillingFold
+        { fillingSoFar = Left reason
+        , fillingRejected = Just reason
+        , foldMore = const (rejectedFold reason)
+        }
 
 -- | Read a whole text with a fold.
 runFold :: FillingFold filling -> Text -> Either Text filling

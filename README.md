@@ -141,7 +141,8 @@ IncFail "add $1() sets of $2()" "add $1()" "1x" "hole 1: unexpected 'x', expecti
 
 Each character of a filling is read once, so a step of the match costs only
 the new input, however long the filling grows. `matchIncrementalWith` takes
-the fold explicitly. `foldFilling` builds one from a strict fold over the
+a fold for each hole, by its index; `rejectedFold` is for a hole that takes
+no filling. `foldFilling` builds one from a strict fold over the
 text; `wholeFold` wraps a parser of a whole filling, which reads the filling
 again each time its result is looked at.
 

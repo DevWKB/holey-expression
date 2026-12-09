@@ -14,6 +14,8 @@ and this project adheres to the
 - Filling folds, which read a hole's filling a chunk at a time:
   `FillingFold` (with `fillingSoFar`, `fillingRejected` and `foldMore`),
   `foldFilling`, `wholeFold`, `textFold` and `runFold`.
+- `rejectedFold`, a fold that rejects every filling, for a hole that takes
+  no filling.
 - The module `Data.HoleyExp.FillingFolds`, re-exported by
   `Data.HoleyExp.Text`, with ready-made folds for numbers: `naturalFold`,
   `integerFold`, `boundedFold` (any bounded integral type, such as `Int8`
@@ -36,8 +38,10 @@ and this project adheres to the
 - **Breaking:** `IncPartial` and `IncFail` carry the filled schema
   (`incSchema`) before the prefix matched so far (`incPrefix`). `IncDone`
   is unchanged: there the two are the same expression.
-- **Breaking:** `matchIncrementalWith` takes a `FillingFold` instead of a
-  parser. Wrap a parser of a whole filling with `wholeFold`.
+- **Breaking:** `matchIncrementalWith` takes each hole's `FillingFold`
+  from a function of the hole's index, instead of a parser. Use `const`
+  for one fold for every hole, and wrap a parser of a whole filling with
+  `wholeFold`.
 - **Breaking:** the `HoleFilling` method `parseFilling` is replaced by
   `fillingFold`. `parseFilling` is now a function that reads a whole
   filling with it.

@@ -64,7 +64,10 @@ genWithViews =
         pickView <- elements [incSchema, incPrefix]
         let result :: IncResult Text Text
             result =
-                matchIncrementalWith schema textFold (DT.take cutAt rendered)
+                matchIncrementalWith
+                    schema
+                    (const textFold)
+                    (DT.take cutAt rendered)
         pure . pickView $
             if finished then finishIncremental result else result
 

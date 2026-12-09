@@ -71,7 +71,8 @@ import Data.Char                  (digitToInt,
 import Data.HoleyExp.HExpInternal (FillingFold (..),
                                    HoleFilling (..),
                                    concatReversed,
-                                   foldFilling)
+                                   foldFilling,
+                                   rejectedFold)
 import Data.Map.Strict            (Map)
 import Data.Map.Strict            qualified as Map
 import Data.Maybe                 (fromMaybe,
@@ -832,15 +833,6 @@ listFold separator itemFold = afterItems [] itemFold
                             foldMore
                                 (afterItems (finished : itemsSoFar) itemFold)
                                 (DT.drop 1 rest)
-
--- | A fold that has rejected its filling for good.
-rejectedFold :: Text -> FillingFold filling
-rejectedFold reason =
-    FillingFold
-        { fillingSoFar = Left reason
-        , fillingRejected = Just reason
-        , foldMore = const (rejectedFold reason)
-        }
 
 -- | A fold whose reasons are changed by the function.
 mapReasons :: (Text -> Text) -> FillingFold filling -> FillingFold filling
