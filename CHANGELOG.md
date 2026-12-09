@@ -23,6 +23,10 @@ and this project adheres to the
   words, rejected as soon as no word fits), `enumFold` (the values of an
   enumeration, as `show` prints them), `charFold`, `nonEmptyFold` and
   `spanFold` (a non-empty text whose every character passes a test).
+- Fold combinators: `orFold` and `eitherFold` (alternatives, the left one
+  first), `validateFold` (a check on the filling, such as a range),
+  `pairFold` (two parts split at a separator: `pairFold ' ' naturalFold
+  units` reads `4 week`) and `listFold` (items split at a separator).
 - `HoleFilling Text` instances for `Natural`, `Word`, `Float` and `Bool`.
 - `HoleFilling Text Integer` has a fold: an optional `-` and digits.
 

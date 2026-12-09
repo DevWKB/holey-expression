@@ -14,6 +14,7 @@ what it prints.
 module Data.HoleyExp.FillingFoldsSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
+import Control.Applicative    ((<|>))
 import Control.Monad          (guard)
 import Data.Char              (isAlpha,
                                isDigit)
@@ -110,6 +111,36 @@ spec = do
             (spanFold "a or b" isAOrB)
             expectedSpan
             (DT.all isAOrB)
+        foldChecks
+            "orFold"
+            genPartText
+            (orFold naturalFold (keywordFold numberWords))
+            (\text -> expectedNatural text <|> lookup text numberWords)
+            (\text -> completesNatural text || startsAWordOf numberWords text)
+        foldChecks
+            "eitherFold"
+            genPartText
+            (eitherFold naturalFold (keywordFold units))
+            expectedNumberOrUnit
+            (\text -> completesNatural text || startsAWordOf units text)
+        foldChecks
+            "validateFold"
+            genPartText
+            (validateFold atMost100 naturalFold)
+            (\text -> expectedNatural text >>= eitherToMaybe . atMost100)
+            completesNatural
+        foldChecks
+            "pairFold"
+            genPairText
+            (pairFold ' ' naturalFold (keywordFold units))
+            expectedPair
+            pairCanComplete
+        foldChecks
+            "listFold"
+            genListText
+            (listFold ',' naturalFold)
+            (traverse expectedNatural . DT.splitOn ",")
+            listCanComplete
         describe "nonEmptyFold" $ do
             prop "the fold laws" $
                 forAll
@@ -150,6 +181,11 @@ spec = do
         describe "Keywords:" $ do
             test_case "the first of two equal words counts" test_firstWins
             test_case "no words rejects at once" test_noKeywords
+        describe "Combinators:" $ do
+            test_case "orFold: the left filling counts" test_leftCounts
+            test_case "orFold: both reasons" test_bothReasons
+            test_case "pairFold" test_pairMessages
+            test_case "listFold" test_listMessages
         describe "Long numbers:" $ do
             test_case "Integer, across blocks" test_integerBlocks
             test_case "Word8, after leading zeros" test_leadingZeros
@@ -182,11 +218,18 @@ numberChecks
     -> (Text -> Maybe number)
     -> Spec
 numberChecks name numberFold expected =
-    foldChecks name genNumberText numberFold expected completesWithZero
-  where
-    completesWithZero :: Text -> Bool
-    completesWithZero text =
-        isJust (expected text) || isJust (expected (text <> "0"))
+    foldChecks
+        name
+        genNumberText
+        numberFold
+        expected
+        (completesWithZero expected)
+
+-- | Whether a text can still make a number: when any text can complete it, a
+-- @0@ can.
+completesWithZero :: (Text -> Maybe number) -> Text -> Bool
+completesWithZero expected text =
+    isJust (expected text) || isJust (expected (text <> "0"))
 
 -- | The instance's fold for a filling type.
 instanceFold
@@ -237,6 +280,63 @@ expectedFloat = readMaybe . DT.unpack
 startsAKeyword :: [Text] -> Text -> Bool
 startsAKeyword keywordTexts text = any (text `DT.isPrefixOf`) keywordTexts
 
+-- | What 'naturalFold' reads.
+expectedNatural :: Text -> Maybe Natural
+expectedNatural = expectedIntegral False (>= 0)
+
+-- | Whether a text can still make a natural number.
+completesNatural :: Text -> Bool
+completesNatural = completesWithZero expectedNatural
+
+-- | Words for numbers. @1@ is also a number, so 'orFold' must prefer the
+-- number.
+numberWords :: [(Text, Natural)]
+numberWords = [("one", 1), ("1", 100), ("two", 2)]
+
+-- | Units of time, in days.
+units :: [(Text, Natural)]
+units = [("day", 1), ("week", 7)]
+
+-- | Whether a text starts one of the words.
+startsAWordOf :: [(Text, value)] -> Text -> Bool
+startsAWordOf keywords = startsAKeyword (map fst keywords)
+
+-- | The check of the tested 'validateFold'.
+atMost100 :: Natural -> Either Text Natural
+atMost100 value = if value > 100 then Left "above 100" else Right value
+
+-- | What the tested 'pairFold' reads: a number, a space and a unit.
+expectedPair :: Text -> Maybe (Natural, Natural)
+expectedPair text = do
+    let firstPart, rest :: Text
+        (firstPart, rest) = DT.breakOn " " text
+    secondPart <- DT.stripPrefix " " rest
+    (,) <$> expectedNatural firstPart <*> lookup secondPart units
+
+-- | What the tested 'eitherFold' reads: a number or a unit.
+expectedNumberOrUnit :: Text -> Maybe (Either Natural Natural)
+expectedNumberOrUnit text =
+    (Left <$> expectedNatural text) <|> (Right <$> lookup text units)
+
+-- | Whether the tested 'pairFold' can still read a text: before the space, a
+-- number can be completed; after it, the number is whole and a unit can be.
+pairCanComplete :: Text -> Bool
+pairCanComplete text = case DT.stripPrefix " " rest of
+    Nothing -> completesNatural firstPart
+    Just secondPart ->
+        isJust (expectedNatural firstPart) && startsAWordOf units secondPart
+  where
+    firstPart, rest :: Text
+    (firstPart, rest) = DT.breakOn " " text
+
+-- | Whether the tested 'listFold' can still read a text: every item but the
+-- last is a number, and the last can be completed.
+listCanComplete :: Text -> Bool
+listCanComplete text = case reverse (DT.splitOn "," text) of
+    [] -> False
+    lastItem : earlier ->
+        all (isJust . expectedNatural) earlier && completesNatural lastItem
+
 -- | Whether a word occurs twice.
 repeatsAWord :: [(Text, value)] -> Bool
 repeatsAWord keywords = length (nub keywordTexts) < length keywordTexts
@@ -278,6 +378,30 @@ genFoldInput genText = do
     pieces <- genSplits text
     more <- genText
     pure (text, pieces, more)
+
+-- | One part of a filling: numbers, words, and near misses of both.
+genPartText :: Gen Text
+genPartText =
+    frequency
+        [ (2, genShortText "0129")
+        , (2, elements ["day", "week", "one", "two", "1"])
+        , (1, genKeywordText "adewkyont" ["day", "week", "one", "two"])
+        , (1, genShortText "1x-")
+        ]
+
+-- | Two parts, mostly a number and a unit with a space between them.
+genPairText :: Gen Text
+genPairText = do
+    firstPart <- frequency [(3, genShortText "0129"), (1, genPartText)]
+    separator <- frequency [(3, pure " "), (1, pure "")]
+    secondPart <- frequency [(3, elements (map fst units)), (1, genPartText)]
+    pure (firstPart <> separator <> secondPart)
+
+-- | One to four parts, separated by commas.
+genListText :: Gen Text
+genListText = do
+    count <- choose (1, 4)
+    DT.intercalate "," <$> vectorOf count genPartText
 
 -- | Up to 3 characters of the alphabet.
 genShortText :: String -> Gen Text
@@ -607,4 +731,51 @@ test_noKeywords =
     UnitTest
         { test_output = fillingRejected (keywordFold ([] :: [(Text, Int)]))
         , test_result = Just "no words to read"
+        }
+
+test_leftCounts :: UnitTest (Either Text Natural)
+test_leftCounts =
+    UnitTest
+        { test_output =
+            runFold (orFold naturalFold (keywordFold numberWords)) "1"
+        , test_result = Right 1
+        }
+
+test_bothReasons :: UnitTest (Either Text Natural)
+test_bothReasons =
+    UnitTest
+        { test_output = runFold (orFold naturalFold (keywordFold units)) "dx"
+        , test_result =
+            Left
+                "unexpected 'd', expecting a digit; \
+                \unexpected 'x', expecting 'a'"
+        }
+
+test_pairMessages :: UnitTest [Either Text (Natural, Natural)]
+test_pairMessages =
+    UnitTest
+        { test_output =
+            map
+                (runFold (pairFold ' ' naturalFold (keywordFold units)))
+                ["4 week", "4", " week", "4x week", "4 weeks"]
+        , test_result =
+            [ Right (4, 7)
+            , Left "expecting ' '"
+            , Left "expecting a digit"
+            , Left "unexpected 'x', expecting a digit"
+            , Left "unexpected 's', expecting the end"
+            ]
+        }
+
+test_listMessages :: UnitTest [Either Text [Natural]]
+test_listMessages =
+    UnitTest
+        { test_output =
+            map (runFold (listFold ',' naturalFold)) ["1,2,3", "", "1,", "1,,3"]
+        , test_result =
+            [ Right [1, 2, 3]
+            , Left "expecting a digit"
+            , Left "expecting a digit"
+            , Left "expecting a digit"
+            ]
         }
