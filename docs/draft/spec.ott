@@ -10,7 +10,7 @@ grammar
 hexp, e, s :: 'e_' ::=           {{ com holey expressions }}
   | chunk t                     ::   :: Chunk
         {{ tex \text{chunk}~[[t]] }}
-  | compose p h s               ::   :: Compose 
+  | compose p h s               ::   :: Compose
         {{ tex \text{compose}~[[p]]~[[h]]~[[s]] }}
   | ( e )                       :: S :: Parens
 
@@ -42,17 +42,17 @@ terminals :: 'terminals_' ::=
   | |-            ::  :: turnstile    {{ tex \vdash }}
   | in            ::  :: elementOf    {{ tex \in }}
   | inter         ::  :: intersect    {{ tex \cap }}
-  | .:            ::  :: typeSign       {{ tex \text{ :: } }}
+  | .:            ::  :: typeSign     {{ tex \text{ :: } }}
 
 formula :: 'formula_' ::=
   | i                             ::   :: index
   | terminals                     ::   :: terminals
   | holevar                       ::   :: holevars
   | h                             ::   :: holelist
-  | set                           ::   :: set        
+  | set                           ::   :: set
   | judgement                     ::   :: judgement
-  | judgement1 && judgement2      ::   :: judgements
-        {{ tex [[judgement1]] \quad [[judgement2]] }}
+  | formula1 && formula2          ::   :: judgements
+        {{ tex [[formula1]] \quad [[formula2]] }}
   | formula1 in formula2          ::   :: eleminset
         {{ tex [[formula1]] \in [[formula2]] }}
   | | formula |                   ::   :: size
@@ -89,7 +89,7 @@ Jop :: '' ::=
     |- hp && hp |- i .: H
     ------------------------- :: singleton
     hp |- [i]
-    
+
     |- hp && hp |- h && hp |- i .: H
     --------------------------------------------------- :: extend
     hp |- i:h
@@ -97,7 +97,7 @@ Jop :: '' ::=
   defn
   hp |- i .: H ::  :: validHole :: '' {{ com hole type of i }} by
 
-    hp |- h && i in |ehls| 
+    hp |- h && i in |ehls|
     ------------------------ :: E
     hp |- i .: Empty
 
@@ -114,9 +114,9 @@ Jop :: '' ::=
 
     ----------------- :: empset
     i in |ehls|
-    
+
     ----------------- :: fillset
     i in |fhls|
-    
+
     ----------------- :: plugset
     i in |phls|
