@@ -14,3 +14,5 @@ spec-inc.tex
 *.synctex.gz
 *.bbl
 *.blg
+.claude
+CLAUDE.md
