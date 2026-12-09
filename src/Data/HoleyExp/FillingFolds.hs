@@ -668,13 +668,13 @@ data SpanReading
     = SpanRead [Text]
     | SpanRejected !Text
 
--- | A non-empty text whose every character passes the test. The first
--- argument names the characters for messages. Each character is checked in
--- O(1), and the first one that fails is rejected at once. The text is built
--- only when it is looked at, which is O(n).
+-- | A non-empty text whose every character passes the test. The first argument
+-- is the error message when a character fails the test. Each character is
+-- checked in O(1), and the first one that fails is rejected at once. The text
+-- is built only when it is looked at, which is O(n).
 --
--- >>> runFold (spanFold "a letter" isAlpha) "ab1"
--- Left "unexpected '1', expecting a letter"
+-- >>> runFold (spanFold "a letter" isAlpha) "ab1" Left "unexpected '1',
+-- expecting a letter"
 spanFold :: Text -> (Char -> Bool) -> FillingFold Text
 spanFold description accepts =
     foldFilling @SpanReading readChunk result rejection (SpanRead [])
