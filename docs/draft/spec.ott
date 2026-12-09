@@ -6,7 +6,7 @@ embed
 metavar t, p                        ::=
 indexvar i, j                       ::=
 
-gramm
+grammar
 hexp, e, s :: 'e_' ::=           {{ com holey expressions }}
   | chunk t                     ::   :: Chunk
         {{ tex \text{chunk}~[[t]] }}
