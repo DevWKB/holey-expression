@@ -51,10 +51,9 @@ formula :: 'formula_' ::=
   | h                             ::   :: holelist
   | set                           ::   :: set
   | judgement                     ::   :: judgement
-  | formula1 && formula2          ::   :: judgements
+  | formula1 && formula2          ::   :: formulas
         {{ tex [[formula1]] \quad [[formula2]] }}
-  | formula1 in formula2          ::   :: eleminset
-        {{ tex [[formula1]] \in [[formula2]] }}
+  | i in set                      ::   :: indexinset
   | | formula |                   ::   :: size
   | formula > 0                   ::   :: positive
   | formula1 = formula2           ::   :: equality
@@ -109,14 +108,3 @@ Jop :: '' ::=
     ------------------------- :: P
     hp |- i .: Plugged
 
-  defn
-  i in set ::  :: indexInSet :: '' {{ com index i in set of holes }} by
-
-    ----------------- :: empset
-    i in |ehls|
-
-    ----------------- :: fillset
-    i in |fhls|
-
-    ----------------- :: plugset
-    i in |phls|
