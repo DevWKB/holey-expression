@@ -76,6 +76,18 @@ spec = do
             expectedFloat
         numberChecks "realFloatFold @Float" (realFloatFold @Float) $
             expectedFloat
+        foldChecks
+            "decimalFold"
+            (frequency [(2, genNumberText), (1, genDecimalText)])
+            decimalFold
+            expectedDecimal
+            (completesWithZero expectedDecimal)
+        foldChecks
+            "clockFold"
+            genClockText
+            clockFold
+            expectedClock
+            clockCanComplete
         describe "keywordFold" $ do
             prop "the fold laws" $
                 forAll genKeywordInput $ \(keywords, input) ->
@@ -181,6 +193,9 @@ spec = do
         describe "Keywords:" $ do
             test_case "the first of two equal words counts" test_firstWins
             test_case "no words rejects at once" test_noKeywords
+        describe "Decimals and clocks:" $ do
+            test_case "decimalFold" test_decimalMessages
+            test_case "clockFold" test_clockMessages
         describe "Combinators:" $ do
             test_case "orFold: the left filling counts" test_leftCounts
             test_case "orFold: both reasons" test_bothReasons
@@ -280,6 +295,61 @@ expectedFloat = readMaybe . DT.unpack
 startsAKeyword :: [Text] -> Text -> Bool
 startsAKeyword keywordTexts text = any (text `DT.isPrefixOf`) keywordTexts
 
+-- | What 'decimalFold' reads: digits before the point and after it, read as
+-- one integer, over a power of 10.
+expectedDecimal :: Text -> Maybe Rational
+expectedDecimal text = do
+    let isNegative :: Bool
+        isNegative = "-" `DT.isPrefixOf` text
+
+        wholePart, rest :: Text
+        (wholePart, rest) =
+            DT.breakOn "." (fromMaybe text (DT.stripPrefix "-" text))
+    guard (allDigits wholePart)
+    fraction <-
+        if DT.null rest
+            then Just ""
+            else do
+                fraction <- DT.stripPrefix "." rest
+                guard (allDigits fraction)
+                pure fraction
+    digitsValue <- readMaybe @Integer (DT.unpack (wholePart <> fraction))
+    let magnitude :: Rational
+        magnitude = fromInteger digitsValue / 10 ^ DT.length fraction
+    pure (if isNegative then negate magnitude else magnitude)
+
+-- | Whether a text is one or more digits.
+allDigits :: Text -> Bool
+allDigits text = not (DT.null text) && DT.all isDigit text
+
+-- | What 'clockFold' reads: one to three fields split at @:@, the first of
+-- any length and the others two digits below 60.
+expectedClock :: Text -> Maybe Natural
+expectedClock text = case DT.splitOn ":" text of
+    firstField : laterFields
+        | length laterFields <= 2 && allDigits firstField -> do
+            firstValue <- readMaybe @Natural (DT.unpack firstField)
+            laterValues <- traverse laterValue laterFields
+            pure (foldl joinField firstValue laterValues)
+    _ -> Nothing
+  where
+    -- The fields so far, in the next field's unit, plus that field.
+    joinField :: Natural -> Natural -> Natural
+    joinField earlier value = earlier * 60 + value
+
+    laterValue :: Text -> Maybe Natural
+    laterValue field = do
+        guard (DT.length field == 2 && allDigits field)
+        value <- readMaybe (DT.unpack field)
+        guard (value < 60)
+        pure value
+
+-- | Whether 'clockFold' can still read a text: one or two more digits
+-- complete any field.
+clockCanComplete :: Text -> Bool
+clockCanComplete text =
+    any (isJust . expectedClock . (text <>)) ["", "0", "00"]
+
 -- | What 'naturalFold' reads.
 expectedNatural :: Text -> Maybe Natural
 expectedNatural = expectedIntegral False (>= 0)
@@ -378,6 +448,54 @@ genFoldInput genText = do
     pieces <- genSplits text
     more <- genText
     pure (text, pieces, more)
+
+-- | Decimals of up to 25 digits on each side of the point, some with no
+-- point or no digits after it, and some with a near miss at the end.
+genDecimalText :: Gen Text
+genDecimalText = do
+    sign <- elements ["", "-"]
+    wholePart <- genDigits 0 25
+    point <- frequency [(3, pure "."), (1, pure "")]
+    fraction <- genDigits 0 25
+    ending <- frequency [(4, pure ""), (1, elements ["e5", ".", "-", "x"])]
+    pure (sign <> wholePart <> point <> fraction <> ending)
+
+-- | Clock texts: fields of 1 to 3 digits, mostly two after the first, with
+-- tens digits above 5 now and then; the same cut short by 1 or 2
+-- characters, so that the last field is incomplete; and short texts over
+-- clock characters.
+genClockText :: Gen Text
+genClockText =
+    frequency
+        [ (3, DT.intercalate ":" <$> fields)
+        , (2, DT.dropEnd <$> choose (1, 2) <*> (DT.intercalate ":" <$> fields))
+        , (1, genShortText "059:x")
+        ]
+  where
+    fields :: Gen [Text]
+    fields = do
+        firstField <- genDigits 1 3
+        count <- choose (0, 3)
+        laterFields <- vectorOf count laterField
+        pure (firstField : laterFields)
+
+    laterField :: Gen Text
+    laterField =
+        frequency
+            [
+                ( 4
+                , (\tens ones -> DT.pack [tens, ones])
+                    <$> elements ['0' .. '6']
+                    <*> elements ['0' .. '9']
+                )
+            , (1, genDigits 0 3)
+            ]
+
+-- | Between the given numbers of digits.
+genDigits :: Int -> Int -> Gen Text
+genDigits fewest most = do
+    count <- choose (fewest, most)
+    DT.pack <$> vectorOf count (elements ['0' .. '9'])
 
 -- | One part of a filling: numbers, words, and near misses of both.
 genPartText :: Gen Text
@@ -777,5 +895,59 @@ test_listMessages =
             , Left "expecting a digit"
             , Left "expecting a digit"
             , Left "expecting a digit"
+            ]
+        }
+
+test_decimalMessages :: UnitTest [Either Text Rational]
+test_decimalMessages =
+    UnitTest
+        { test_output =
+            map
+                (runFold decimalFold)
+                ["102.5", "-0.25", "007", "5.", ".5", "1e3", "-", longDecimal]
+        , test_result =
+            [ Right 102.5
+            , Right (-0.25)
+            , Right 7
+            , Left "expecting a digit"
+            , Left "unexpected '.', expecting '-' or a digit"
+            , Left "unexpected 'e', expecting a digit or '.'"
+            , Left "expecting a digit"
+            , Right (12345678901234567890123 + 1 / 10 ^ (25 :: Int))
+            ]
+        }
+  where
+    -- 23 digits before the point and 25 after it, across three blocks.
+    longDecimal :: Text
+    longDecimal = "12345678901234567890123.0000000000000000000000001"
+
+test_clockMessages :: UnitTest [Either Text Natural]
+test_clockMessages =
+    UnitTest
+        { test_output =
+            map
+                (runFold clockFold)
+                [ "1:30:05"
+                , "90"
+                , "0:05"
+                , ""
+                , "x"
+                , "1x"
+                , "1:60"
+                , "1:3"
+                , "1:300"
+                , "1:30:05:00"
+                ]
+        , test_result =
+            [ Right 5405
+            , Right 90
+            , Right 5
+            , Left "expecting a digit"
+            , Left "unexpected 'x', expecting a digit"
+            , Left "unexpected 'x', expecting a digit or ':'"
+            , Left "unexpected '6', expecting a digit from 0 to 5"
+            , Left "expecting a digit"
+            , Left "unexpected '0', expecting ':' or the end"
+            , Left "unexpected ':', expecting the end"
             ]
         }

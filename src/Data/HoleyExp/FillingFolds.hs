@@ -42,6 +42,10 @@ module Data.HoleyExp.FillingFolds (
     integerFold,
     boundedFold,
     realFloatFold,
+    decimalFold,
+
+    -- * Durations
+    clockFold,
 
     -- * Words
     keywordFold,
@@ -72,6 +76,7 @@ import Data.Map.Strict            (Map)
 import Data.Map.Strict            qualified as Map
 import Data.Maybe                 (fromMaybe,
                                    isJust)
+import Data.Ratio                 ((%))
 import Data.Text                  (Text)
 import Data.Text                  qualified as DT
 import Data.Void                  (Void)
@@ -140,11 +145,19 @@ data Limits = Limits !Integer !Integer !Text
 data DigitsReading
     = DigitsStart
     | DigitsMinus
-    | -- | Whether the number is negative; the magnitude of the digits before
-      -- the block; the block, the last digits read, in a machine word; and
-      -- how many digits the block holds.
-      DigitsRead !Bool !Integer !Word !Int
+    | -- | Whether the number is negative, and its digits so far.
+      DigitsRead !Bool !Magnitude
     | DigitsRejected !Text
+
+-- | The value of decimal digits read one at a time: the value of the digits
+-- before the block; the block, the last digits read, in a machine word; and
+-- how many digits the block holds. Each digit costs O(1), except that a big
+-- number costs O(n) 'Integer' work once every 'blockDigits' digits.
+data Magnitude = Magnitude !Integer !Word !Int
+
+-- | No digits.
+noDigits :: Magnitude
+noDigits = Magnitude 0 0 0
 
 -- | The most digits a block holds. Any 19 digits fit in a 64-bit 'Word'.
 blockDigits :: Int
@@ -154,21 +167,29 @@ blockDigits = 19
 blockBase :: Integer
 blockBase = 10 ^ blockDigits
 
--- | The magnitude of the digits read: those before the block, then the
--- block.
-magnitudeOf :: Integer -> Word -> Int -> Integer
-magnitudeOf 0 block _ = toInteger block
-magnitudeOf high block blockLength =
+-- | Read one more digit, given as its value.
+pushDigit :: Magnitude -> Word -> Magnitude
+pushDigit (Magnitude high block blockLength) digit
+    | blockLength < blockDigits =
+        Magnitude high (block * 10 + digit) (blockLength + 1)
+    | otherwise = Magnitude (high * blockBase + toInteger block) digit 1
+
+-- | The value of the digits read. O(1) while there are at most 19
+-- significant digits.
+magnitudeValue :: Magnitude -> Integer
+magnitudeValue (Magnitude 0 block _) = toInteger block
+magnitudeValue (Magnitude high block blockLength) =
     high * 10 ^ blockLength + toInteger block
+
+-- | The value of a decimal digit character.
+digitValue :: Char -> Word
+digitValue = fromIntegral . digitToInt
 
 -- | An optional @-@, when it is allowed, and decimal digits, within the
 -- limits if there are any.
 --
--- Digits build up in a 'Word' block, which joins the 'Integer' magnitude
--- once every 'blockDigits' digits. So each character costs O(1), except
--- that a big number costs O(n) 'Integer' work every 19 digits. With limits,
--- the number is checked on each digit, in O(1) while it has at most 19
--- digits.
+-- Digits build up in a 'Magnitude'. With limits, the number is checked on
+-- each digit, in O(1) while it has at most 19 significant digits.
 digitsFold
     :: forall number. (Num number) => Bool -> Maybe Limits -> FillingFold number
 digitsFold allowsMinus limits =
@@ -182,33 +203,26 @@ digitsFold allowsMinus limits =
     readCharacter DigitsStart '-'
         | allowsMinus = DigitsMinus
     readCharacter DigitsStart character =
-        readDigit False 0 0 0 character startExpecting
+        readDigit False noDigits character startExpecting
     readCharacter DigitsMinus character =
-        readDigit True 0 0 0 character "a digit"
-    readCharacter (DigitsRead isNegative high block blockLength) character =
-        readDigit isNegative high block blockLength character "a digit"
+        readDigit True noDigits character "a digit"
+    readCharacter (DigitsRead isNegative digits) character =
+        readDigit isNegative digits character "a digit"
     readCharacter rejected@DigitsRejected{} _ = rejected
 
-    readDigit
-        :: Bool -> Integer -> Word -> Int -> Char -> Text -> DigitsReading
-    readDigit isNegative high block blockLength character expected
-        | not (isDigit character) =
-            DigitsRejected (unexpectedCharacter character expected)
-        | blockLength < blockDigits =
-            checked isNegative high (block * 10 + digit) (blockLength + 1)
-        | otherwise =
-            checked isNegative (high * blockBase + toInteger block) digit 1
-      where
-        digit :: Word
-        digit = fromIntegral (digitToInt character)
+    readDigit :: Bool -> Magnitude -> Char -> Text -> DigitsReading
+    readDigit isNegative digits character expected
+        | isDigit character =
+            checked isNegative (pushDigit digits (digitValue character))
+        | otherwise = DigitsRejected (unexpectedCharacter character expected)
 
-    checked :: Bool -> Integer -> Word -> Int -> DigitsReading
-    checked isNegative high block blockLength = case limits of
+    checked :: Bool -> Magnitude -> DigitsReading
+    checked isNegative digits = case limits of
         Just (Limits negativeLimit positiveLimit outOfRange)
-            | magnitudeOf high block blockLength
+            | magnitudeValue digits
                 > (if isNegative then negativeLimit else positiveLimit) ->
                 DigitsRejected outOfRange
-        _ -> DigitsRead isNegative high block blockLength
+        _ -> DigitsRead isNegative digits
 
     startExpecting :: Text
     startExpecting = if allowsMinus then "'-' or a digit" else "a digit"
@@ -216,12 +230,8 @@ digitsFold allowsMinus limits =
     result :: DigitsReading -> Either Text number
     result DigitsStart = Left ("expecting " <> startExpecting)
     result DigitsMinus = Left "expecting a digit"
-    result (DigitsRead isNegative high block blockLength) =
-        Right . fromInteger $
-            if isNegative then negate magnitude else magnitude
-      where
-        magnitude :: Integer
-        magnitude = magnitudeOf high block blockLength
+    result (DigitsRead isNegative digits) =
+        Right . fromInteger $ withSign isNegative (magnitudeValue digits)
     result (DigitsRejected reason) = Left reason
 
     rejection :: DigitsReading -> Maybe Text
@@ -331,6 +341,191 @@ realFloatFold =
 
     rejection :: FloatReading -> Maybe Text
     rejection (FloatReading (FloatRejected reason) _) = Just reason
+    rejection _ = Nothing
+
+--------------------------------------------------------------------------------
+-- Exact decimals
+
+-- | Where a decimal filling has got to. Each state past the sign holds
+-- whether the number is negative and all its digits so far; a fraction
+-- also holds how many of them come after the point.
+data DecimalReading
+    = DecimalStart
+    | DecimalMinus
+    | DecimalWhole !Bool !Magnitude
+    | DecimalPoint !Bool !Magnitude
+    | DecimalFraction !Bool !Magnitude !Int
+    | DecimalRejected !Text
+
+-- | An exact decimal: an optional @-@, digits, and an optional @.@ and
+-- digits. It rejects @.5@, @5.@, @+3@ and exponents. Each character costs
+-- O(1), as in 'integerFold'; the fraction is built only when it is looked
+-- at.
+--
+-- >>> runFold decimalFold "102.5"
+-- Right (205 % 2)
+-- >>> runFold decimalFold "1e3"
+-- Left "unexpected 'e', expecting a digit or '.'"
+decimalFold :: FillingFold Rational
+decimalFold =
+    foldFilling @DecimalReading
+        (DT.foldl' readCharacter)
+        result
+        rejection
+        DecimalStart
+  where
+    readCharacter :: DecimalReading -> Char -> DecimalReading
+    readCharacter rejected@DecimalRejected{} _ = rejected
+    readCharacter state character =
+        fromMaybe rejected (advance state character)
+      where
+        rejected :: DecimalReading
+        rejected =
+            DecimalRejected (unexpectedCharacter character (expecting state))
+
+    advance :: DecimalReading -> Char -> Maybe DecimalReading
+    advance state character = case state of
+        DecimalStart
+            | character == '-' -> Just DecimalMinus
+            | otherwise -> digitTo (DecimalWhole False noDigits)
+        DecimalMinus -> digitTo (DecimalWhole True noDigits)
+        DecimalWhole isNegative digits
+            | character == '.' -> Just (DecimalPoint isNegative digits)
+            | otherwise -> digitTo state
+        DecimalPoint isNegative digits ->
+            digitTo (DecimalFraction isNegative digits 0)
+        DecimalFraction{} -> digitTo state
+        DecimalRejected _ -> Nothing
+      where
+        -- The state after the digit, if the character is one.
+        digitTo :: DecimalReading -> Maybe DecimalReading
+        digitTo next
+            | isDigit character = Just (pushTo next)
+            | otherwise = Nothing
+
+        pushTo :: DecimalReading -> DecimalReading
+        pushTo next = case next of
+            DecimalWhole isNegative digits ->
+                DecimalWhole isNegative (pushDigit digits digit)
+            DecimalFraction isNegative digits fractionLength ->
+                DecimalFraction
+                    isNegative
+                    (pushDigit digits digit)
+                    (fractionLength + 1)
+            _ -> next
+
+        digit :: Word
+        digit = digitValue character
+
+    -- What may come next in a state.
+    expecting :: DecimalReading -> Text
+    expecting state = case state of
+        DecimalStart -> "'-' or a digit"
+        DecimalWhole{} -> "a digit or '.'"
+        _ -> "a digit"
+
+    result :: DecimalReading -> Either Text Rational
+    result state = case state of
+        DecimalWhole isNegative digits -> Right (decimal isNegative digits 0)
+        DecimalFraction isNegative digits fractionLength ->
+            Right (decimal isNegative digits fractionLength)
+        DecimalRejected reason -> Left reason
+        _ -> Left ("expecting " <> expecting state)
+
+    decimal :: Bool -> Magnitude -> Int -> Rational
+    decimal isNegative digits fractionLength =
+        withSign isNegative (magnitudeValue digits) % (10 ^ fractionLength)
+
+    rejection :: DecimalReading -> Maybe Text
+    rejection (DecimalRejected reason) = Just reason
+    rejection _ = Nothing
+
+--------------------------------------------------------------------------------
+-- Durations
+
+-- | Where a clock filling has got to.
+data ClockReading
+    = ClockStart
+    | -- | The digits of the first field.
+      ClockFirst !Magnitude
+    | -- | The value of the fields before this one, in this field's unit; how
+      -- many fields after the first there are, this one included; and how
+      -- many digits this field has, and their value.
+      ClockLater !Integer !Int !Int !Word
+    | ClockRejected !Text
+
+-- | A duration on a clock, as seconds: @ss@, @m:ss@ or @h:mm:ss@. The first
+-- field has any number of digits; each later field has two digits and is
+-- below 60. Each character costs O(1), as in 'naturalFold'.
+--
+-- >>> runFold clockFold "1:30:05"
+-- Right 5405
+-- >>> runFold clockFold "1:60"
+-- Left "unexpected '6', expecting a digit from 0 to 5"
+clockFold :: FillingFold Natural
+clockFold =
+    foldFilling @ClockReading
+        (DT.foldl' readCharacter)
+        result
+        rejection
+        ClockStart
+  where
+    readCharacter :: ClockReading -> Char -> ClockReading
+    readCharacter rejected@ClockRejected{} _ = rejected
+    readCharacter state character =
+        fromMaybe rejected (advance state character)
+      where
+        rejected :: ClockReading
+        rejected =
+            ClockRejected (unexpectedCharacter character (expecting state))
+
+    advance :: ClockReading -> Char -> Maybe ClockReading
+    advance state character = case state of
+        ClockStart
+            | isDigit character -> Just (ClockFirst (pushDigit noDigits digit))
+        ClockFirst digits
+            | isDigit character -> Just (ClockFirst (pushDigit digits digit))
+            | character == ':' ->
+                Just (ClockLater (magnitudeValue digits) 1 0 0)
+        ClockLater before fields 0 _
+            | isDigit character && digit <= 5 ->
+                Just (ClockLater before fields 1 digit)
+        ClockLater before fields 1 tens
+            | isDigit character ->
+                Just (ClockLater before fields 2 (tens * 10 + digit))
+        ClockLater before fields 2 value
+            | character == ':' && fields < 2 ->
+                Just (ClockLater (withField before value) (fields + 1) 0 0)
+        _ -> Nothing
+      where
+        digit :: Word
+        digit = digitValue character
+
+    -- What may come next in a state.
+    expecting :: ClockReading -> Text
+    expecting state = case state of
+        ClockFirst _ -> "a digit or ':'"
+        ClockLater _ _ 0 _ -> "a digit from 0 to 5"
+        ClockLater _ fields 2 _
+            | fields < 2 -> "':' or the end"
+            | otherwise -> "the end"
+        _ -> "a digit"
+
+    result :: ClockReading -> Either Text Natural
+    result state = case state of
+        ClockFirst digits -> Right (fromInteger (magnitudeValue digits))
+        ClockLater before _ 2 value ->
+            Right (fromInteger (withField before value))
+        ClockRejected reason -> Left reason
+        _ -> Left ("expecting " <> expecting state)
+
+    -- The value of the fields before a field, joined with the field's own
+    -- value, in the field's unit.
+    withField :: Integer -> Word -> Integer
+    withField before value = before * 60 + toInteger value
+
+    rejection :: ClockReading -> Maybe Text
+    rejection (ClockRejected reason) = Just reason
     rejection _ = Nothing
 
 --------------------------------------------------------------------------------
@@ -675,6 +870,11 @@ alternatives items = case reverse items of
     [only] -> only
     lastItem : earlier ->
         DT.intercalate ", " (reverse earlier) <> " or " <> lastItem
+
+-- | A magnitude with its sign.
+withSign :: (Num number) => Bool -> number -> number
+withSign isNegative magnitude =
+    if isNegative then negate magnitude else magnitude
 
 -- | An optional @-@, as the function to apply to the number that follows.
 negative :: (Num number) => Parsec Void Text (number -> number)

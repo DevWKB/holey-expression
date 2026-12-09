@@ -19,6 +19,8 @@ and this project adheres to the
   `integerFold`, `boundedFold` (any bounded integral type, such as `Int8`
   or `Word`, range-checked on each digit) and `realFloatFold` (`Double`,
   `Float`).
+- `decimalFold`, an exact decimal as a `Rational` (`102.5` is `205 % 2`),
+  and `clockFold`, a duration `ss`, `m:ss` or `h:mm:ss` as seconds.
 - Ready-made folds for words and text: `keywordFold` (one of a list of
   words, rejected as soon as no word fits), `enumFold` (the values of an
   enumeration, as `show` prints them), `charFold`, `nonEmptyFold` and
