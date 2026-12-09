@@ -51,9 +51,10 @@ formula :: 'formula_' ::=
   | h                             ::   :: holelist
   | set                           ::   :: set
   | judgement                     ::   :: judgement
-  | formula1 && formula2          ::   :: formulas
+  | formula1 && formula2 `        ::   :: formulae
         {{ tex [[formula1]] \quad [[formula2]] }}
   | i in set                      ::   :: indexinset
+  | i .: H                        ::   :: iholetype
   | | formula |                   ::   :: size
   | formula > 0                   ::   :: positive
   | formula1 = formula2           ::   :: equality
@@ -71,7 +72,7 @@ Jop :: '' ::=
     ------------------- :: Chunk
     hp |- c
 
-    hp |- h && hp |- e
+    hp |- h && hp |- e`
     -------------------------------------- :: Compose
     hp |- compose p h s
 
@@ -85,26 +86,26 @@ Jop :: '' ::=
   defn
   hp |- h ::  :: validHoleList :: '' {{ com given hprops, h }} by
 
-    |- hp && hp |- i .: H
+    |- hp && hp |- i .: H`
     ------------------------- :: singleton
     hp |- [i]
 
-    |- hp && hp |- h && hp |- i .: H
+    |- hp && hp |- h` && hp |- i .: H`
     --------------------------------------------------- :: extend
     hp |- i:h
 
   defn
   hp |- i .: H ::  :: validHole :: '' {{ com hole type of i }} by
 
-    hp |- h && i in |ehls|
+    hp |- h && i in |ehls|`
     ------------------------ :: E
     hp |- i .: Empty
 
-    hp |- h && i in |fhls|
+    hp |- h && i in |fhls|`
     ------------------------ :: F
     hp |- i .: Filled
 
-    hp |- h && i in |phls|
+    hp |- h && i in |phls|`
     ------------------------- :: P
     hp |- i .: Plugged
 
