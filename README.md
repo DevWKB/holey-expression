@@ -145,6 +145,14 @@ the fold explicitly. `foldFilling` builds one from a strict fold over the
 text; `wholeFold` wraps a parser of a whole filling, which reads the filling
 again each time its result is looked at.
 
+GHC can crash while it infers the type of a `foldFilling` state. Give the
+type with a type application to prevent this; the state is the first type
+argument:
+
+```haskell
+foldFilling @IntReading (DT.foldl' readCharacter) result rejection IntStart
+```
+
 Matching is structural. It respects `==` exactly when `isLinearDelimited`
 holds: no hole index is repeated, and some text comes between any two empty
 holes. `repeatedHoles` and `ambiguousHoles` name the holes that break this.

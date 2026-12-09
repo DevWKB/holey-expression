@@ -1526,6 +1526,11 @@ instance Functor FillingFold where
 -- state makes, why a state is rejected for good, and the first state. The
 -- state is forced after every chunk. Looking at 'fillingRejected' costs
 -- what the rejection function costs, so keep it O(1).
+--
+-- GHC can crash while it infers the state's type. Give the type with a
+-- type application to prevent this; the state is the first type argument:
+--
+-- > foldFilling @IntReading (DT.foldl' readCharacter) result rejection IntStart
 foldFilling
     :: forall state filling
      . (state -> Text -> state)
