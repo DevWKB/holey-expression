@@ -15,11 +15,13 @@ module Data.HoleyExp.FillingFoldsSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
 import Control.Monad          (guard)
-import Data.Char              (isDigit)
+import Data.Char              (isAlpha,
+                               isDigit)
 import Data.Either            (isLeft)
 import Data.Either.Extra      (eitherToMaybe)
 import Data.HoleyExp.Text
 import Data.Int               (Int8)
+import Data.List              (nub)
 import Data.Maybe             (fromMaybe,
                                isJust,
                                isNothing)
@@ -57,9 +59,10 @@ spec :: Spec
 spec = do
     describe "QuickCheck properties:" $ do
         describe "the fold laws" $ do
-            prop "Text" $ forAll genFoldInput (prop_foldLaws textFold)
+            prop "Text" $
+                forAll (genFoldInput genNumberText) (prop_foldLaws textFold)
             prop "a fold that rejects early" $
-                forAll genFoldInput (prop_foldLaws rejectZFold)
+                forAll (genFoldInput genNumberText) (prop_foldLaws rejectZFold)
         numberChecks "naturalFold" naturalFold $
             expectedIntegral False (>= 0)
         numberChecks "integerFold" integerFold $
@@ -72,6 +75,51 @@ spec = do
             expectedFloat
         numberChecks "realFloatFold @Float" (realFloatFold @Float) $
             expectedFloat
+        describe "keywordFold" $ do
+            prop "the fold laws" $
+                forAll genKeywordInput $ \(keywords, input) ->
+                    prop_foldLaws (keywordFold keywords) input
+            prop "agrees with lookup" $
+                forAll genKeywordInput $ \(keywords, (text, _, _)) ->
+                    cover 15 (repeatsAWord keywords) "a repeated word" $
+                        prop_oracle
+                            (keywordFold keywords)
+                            (`lookup` keywords)
+                            text
+            prop "rejects as soon as no word can follow" $
+                forAll genKeywordInput $ \(keywords, (text, _, _)) ->
+                    prop_promptRejection
+                        (keywordFold keywords)
+                        (startsAKeyword (map fst keywords))
+                        text
+        foldChecks
+            "enumFold @Ordering"
+            (genKeywordText "LTEQG" (map fst orderings))
+            (enumFold @Ordering)
+            (`lookup` orderings)
+            (startsAKeyword (map fst orderings))
+        foldChecks
+            "charFold"
+            (genShortText "ab")
+            charFold
+            expectedChar
+            ((<= 1) . DT.length)
+        foldChecks
+            "spanFold"
+            (genShortText "abx")
+            (spanFold "a or b" isAOrB)
+            expectedSpan
+            (DT.all isAOrB)
+        describe "nonEmptyFold" $ do
+            prop "the fold laws" $
+                forAll
+                    (genFoldInput (genShortText "ab"))
+                    (prop_foldLaws nonEmptyFold)
+            prop "agrees with its oracle" $
+                forAll genMaybeEmpty (prop_oracle nonEmptyFold expectedNonEmpty)
+            prop "never rejects" $
+                forAll genMaybeEmpty $ \text ->
+                    isNothing (fillingRejected (foldMore nonEmptyFold text))
         describe "an instance reads back what it prints" $ do
             prop "Int" $
                 forAll arbitraryBoundedIntegral (prop_instanceRoundTrip @Int)
@@ -86,6 +134,8 @@ spec = do
                     coversLongNumbers integer (prop_instanceRoundTrip integer)
             prop "Double" $ forAll genScaled (prop_instanceRoundTrip @Double)
             prop "Float" $ forAll genScaled (prop_instanceRoundTrip @Float)
+            prop "Bool" $
+                forAll (arbitrary :: Gen Bool) (prop_instanceRoundTrip @Bool)
     describe "Unit Tests:" $ do
         describe "Messages:" $ do
             test_case "Int" test_intMessages
@@ -93,23 +143,50 @@ spec = do
             test_case "Natural" test_naturalMessages
             test_case "Int8" test_int8Messages
             test_case "Word8" test_word8Messages
+            test_case "keywordFold" test_keywordMessages
+            test_case "Bool" test_boolMessages
+            test_case "charFold" test_charMessages
+            test_case "spanFold" test_spanMessages
+        describe "Keywords:" $ do
+            test_case "the first of two equal words counts" test_firstWins
+            test_case "no words rejects at once" test_noKeywords
         describe "Long numbers:" $ do
             test_case "Integer, across blocks" test_integerBlocks
             test_case "Word8, after leading zeros" test_leadingZeros
 
--- | The properties of a number fold, against its oracle.
+-- | The properties of a fold over the generator's texts: the fold laws, its
+-- oracle, and that it rejects a text exactly when the last argument says no
+-- text can complete it.
+foldChecks
+    :: (Eq filling, Show filling)
+    => String
+    -> Gen Text
+    -> FillingFold filling
+    -> (Text -> Maybe filling)
+    -> (Text -> Bool)
+    -> Spec
+foldChecks name genText holeFold expected isViable = describe name $ do
+    prop "the fold laws" $
+        forAll (genFoldInput genText) (prop_foldLaws holeFold)
+    prop "agrees with its oracle" $
+        forAll genText (prop_oracle holeFold expected)
+    prop "rejects as soon as no text can complete it" $
+        forAll genText (prop_promptRejection holeFold isViable)
+
+-- | The properties of a number fold, against its oracle. When any text can
+-- complete a number, a @0@ can.
 numberChecks
     :: (Eq number, Show number)
     => String
     -> FillingFold number
     -> (Text -> Maybe number)
     -> Spec
-numberChecks name numberFold expected = describe name $ do
-    prop "the fold laws" $ forAll genFoldInput (prop_foldLaws numberFold)
-    prop "agrees with its oracle" $
-        forAll genNumberText (prop_oracle numberFold expected)
-    prop "rejects as soon as no text can complete it" $
-        forAll genNumberText (prop_promptRejection numberFold expected)
+numberChecks name numberFold expected =
+    foldChecks name genNumberText numberFold expected completesWithZero
+  where
+    completesWithZero :: Text -> Bool
+    completesWithZero text =
+        isJust (expected text) || isJust (expected (text <> "0"))
 
 -- | The instance's fold for a filling type.
 instanceFold
@@ -156,17 +233,82 @@ expectedBounded =
 expectedFloat :: (Read number) => Text -> Maybe number
 expectedFloat = readMaybe . DT.unpack
 
+-- | Whether a text starts one of the words.
+startsAKeyword :: [Text] -> Text -> Bool
+startsAKeyword keywordTexts text = any (text `DT.isPrefixOf`) keywordTexts
+
+-- | Whether a word occurs twice.
+repeatsAWord :: [(Text, value)] -> Bool
+repeatsAWord keywords = length (nub keywordTexts) < length keywordTexts
+  where
+    keywordTexts :: [Text]
+    keywordTexts = map fst keywords
+
+-- | Each 'Ordering', as 'show' prints it.
+orderings :: [(Text, Ordering)]
+orderings = [(DT.show ordering, ordering) | ordering <- [minBound .. maxBound]]
+
+-- | What 'charFold' reads.
+expectedChar :: Text -> Maybe Char
+expectedChar text = case DT.unpack text of
+    [only] -> Just only
+    _ -> Nothing
+
+-- | The characters of the tested 'spanFold'.
+isAOrB :: Char -> Bool
+isAOrB = (`elem` ("ab" :: String))
+
+-- | What the tested 'spanFold' reads.
+expectedSpan :: Text -> Maybe Text
+expectedSpan text = do
+    guard (not (DT.null text) && DT.all isAOrB text)
+    pure text
+
+-- | What 'nonEmptyFold' reads.
+expectedNonEmpty :: Text -> Maybe Text
+expectedNonEmpty text = if DT.null text then Nothing else Just text
+
 --------------------------------------------------------------------------------
 -- Generators
 
 -- | A text, the same text cut into pieces, and more text to read after it.
--- The characters make numbers, near misses and rejections.
-genFoldInput :: Gen (Text, [Text], Text)
-genFoldInput = do
-    text <- genNumberText
+genFoldInput :: Gen Text -> Gen (Text, [Text], Text)
+genFoldInput genText = do
+    text <- genText
     pieces <- genSplits text
-    more <- genNumberText
+    more <- genText
     pure (text, pieces, more)
+
+-- | Up to 3 characters of the alphabet.
+genShortText :: String -> Gen Text
+genShortText alphabet = do
+    count <- choose (0, 3)
+    DT.pack <$> vectorOf count (elements alphabet)
+
+-- | Texts of which most are empty.
+genMaybeEmpty :: Gen Text
+genMaybeEmpty = frequency [(1, pure ""), (1, genShortText "ab")]
+
+-- | Up to 6 words over @ab@, often repeated or a prefix of another, each
+-- with its position as its value; and fold input of those words, of words
+-- with more text after them, and of other text.
+genKeywordInput :: Gen ([(Text, Int)], (Text, [Text], Text))
+genKeywordInput = do
+    count <- choose (0, 6)
+    keywordTexts <- vectorOf count (genShortText "ab")
+    input <- genFoldInput (genKeywordText "abx" keywordTexts)
+    pure (zip keywordTexts [0 ..], input)
+
+-- | The words, the words with more text after them, and short texts of the
+-- alphabet.
+genKeywordText :: String -> [Text] -> Gen Text
+genKeywordText alphabet [] = genShortText alphabet
+genKeywordText alphabet keywordTexts =
+    frequency
+        [ (2, elements keywordTexts)
+        , (1, (<>) <$> elements keywordTexts <*> genShortText alphabet)
+        , (2, genShortText alphabet)
+        ]
 
 -- | Texts for the number folds: valid numbers, numbers at the edge of the
 -- bounded types, long numbers, and texts over number characters. It leaves
@@ -270,17 +412,15 @@ prop_oracle numberFold expected text =
     expectedValue = expected text
 
 -- | The fold rejects a text exactly when no text that follows can make it a
--- number. For the number folds, when any text can, a @0@ can.
+-- filling.
 prop_promptRejection
-    :: FillingFold number -> (Text -> Maybe number) -> Text -> Property
-prop_promptRejection numberFold expected text =
+    :: FillingFold filling -> (Text -> Bool) -> Text -> Property
+prop_promptRejection holeFold isViable text =
     checkCoverage
-        . cover 6 isViable "can still make a number"
-        . cover 18 (not isViable) "can't"
-        $ isJust (fillingRejected (foldMore numberFold text)) === not isViable
-  where
-    isViable :: Bool
-    isViable = isJust (expected text) || isJust (expected (text <> "0"))
+        . cover 6 (isViable text) "can still make a filling"
+        . cover 18 (not (isViable text)) "can't"
+        $ isJust (fillingRejected (foldMore holeFold text))
+            === not (isViable text)
 
 -- | The property, with most numbers longer than one block of 19 digits.
 coversLongNumbers :: Integer -> Property -> Property
@@ -404,4 +544,67 @@ test_leadingZeros =
                 (runFold (boundedFold @Word8))
                 [DT.replicate 40 "0" <> "255", DT.replicate 40 "0" <> "256"]
         , test_result = [Right maxBound, Left "out of range for Word8"]
+        }
+
+test_keywordMessages :: UnitTest [Either Text Int]
+test_keywordMessages =
+    UnitTest
+        { test_output =
+            map
+                (runFold (keywordFold [("day", 1), ("days", 2), ("week", 7)]))
+                ["", "wk", "da", "day", "days", "dayx", "daysx"]
+        , test_result =
+            [ Left "expecting 'd' or 'w'"
+            , Left "unexpected 'k', expecting 'e'"
+            , Left "expecting 'y'"
+            , Right 1
+            , Right 2
+            , Left "unexpected 'x', expecting 's' or the end"
+            , Left "unexpected 'x', expecting the end"
+            ]
+        }
+
+test_boolMessages :: UnitTest [Either Text Bool]
+test_boolMessages =
+    UnitTest
+        { test_output = map (runFold (instanceFold @Bool)) ["True", "true"]
+        , test_result =
+            [Right True, Left "unexpected 't', expecting 'F' or 'T'"]
+        }
+
+test_charMessages :: UnitTest [Either Text Char]
+test_charMessages =
+    UnitTest
+        { test_output = map (runFold charFold) ["", "a", "ab"]
+        , test_result =
+            [ Left "expecting a character"
+            , Right 'a'
+            , Left "unexpected 'b', expecting the end"
+            ]
+        }
+
+test_spanMessages :: UnitTest [Either Text Text]
+test_spanMessages =
+    UnitTest
+        { test_output =
+            map (runFold (spanFold "a letter" isAlpha)) ["", "ab", "ab1"]
+        , test_result =
+            [ Left "expecting a letter"
+            , Right "ab"
+            , Left "unexpected '1', expecting a letter"
+            ]
+        }
+
+test_firstWins :: UnitTest (Either Text Int)
+test_firstWins =
+    UnitTest
+        { test_output = runFold (keywordFold [("a", 1), ("b", 2), ("a", 3)]) "a"
+        , test_result = Right 1
+        }
+
+test_noKeywords :: UnitTest (Maybe Text)
+test_noKeywords =
+    UnitTest
+        { test_output = fillingRejected (keywordFold ([] :: [(Text, Int)]))
+        , test_result = Just "no words to read"
         }

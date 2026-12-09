@@ -19,7 +19,11 @@ and this project adheres to the
   `integerFold`, `boundedFold` (any bounded integral type, such as `Int8`
   or `Word`, range-checked on each digit) and `realFloatFold` (`Double`,
   `Float`).
-- `HoleFilling Text` instances for `Natural`, `Word` and `Float`.
+- Ready-made folds for words and text: `keywordFold` (one of a list of
+  words, rejected as soon as no word fits), `enumFold` (the values of an
+  enumeration, as `show` prints them), `charFold`, `nonEmptyFold` and
+  `spanFold` (a non-empty text whose every character passes a test).
+- `HoleFilling Text` instances for `Natural`, `Word`, `Float` and `Bool`.
 - `HoleFilling Text Integer` has a fold: an optional `-` and digits.
 
 ### Changed

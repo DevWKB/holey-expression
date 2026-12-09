@@ -1499,6 +1499,11 @@ isLinearDelimited e = L.null (repeatedHoles e) && L.null (ambiguousHoles e)
 -- the filling read so far without reading its text again. Build one with
 -- 'foldFilling', 'wholeFold' or 'textFold'.
 --
+-- A fold is a Moore machine over chunks of text: its outputs,
+-- 'fillingSoFar' and 'fillingRejected', depend only on its current state,
+-- and 'foldMore' is its transition. 'foldFilling' builds one from an
+-- explicit state, a step and two output functions.
+--
 -- Laws:
 --
 -- * Chunking doesn't matter: reading @a@ then @b@ gives the same

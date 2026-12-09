@@ -24,8 +24,11 @@ Left "out of range for Word8"
 >>> runFold (realFloatFold @Double) "1.5e-3"
 Right 1.5e-3
 
+>>> runFold (keywordFold [("day", 1), ("week", 7)]) "week"
+Right 7
+
 This module also defines the @HoleFilling Text@ instances of the number
-types. Each one reads back what its 'fillingToText' prints.
+types and of 'Bool'. Each one reads back what its 'fillingToText' prints.
 -}
 module Data.HoleyExp.FillingFolds (
     -- * Numbers
@@ -33,6 +36,15 @@ module Data.HoleyExp.FillingFolds (
     integerFold,
     boundedFold,
     realFloatFold,
+
+    -- * Words
+    keywordFold,
+    enumFold,
+
+    -- * Text
+    charFold,
+    nonEmptyFold,
+    spanFold,
 ) where
 
 {- FOURMOLU_DISABLE -}
@@ -43,7 +55,10 @@ import Data.HoleyExp.HExpInternal (FillingFold,
                                    HoleFilling (..),
                                    concatReversed,
                                    foldFilling)
-import Data.Maybe                 (fromMaybe)
+import Data.Map.Strict            (Map)
+import Data.Map.Strict            qualified as Map
+import Data.Maybe                 (fromMaybe,
+                                   isJust)
 import Data.Text                  (Text)
 import Data.Text                  qualified as DT
 import Data.Void                  (Void)
@@ -306,12 +321,188 @@ realFloatFold =
     rejection _ = Nothing
 
 --------------------------------------------------------------------------------
+-- Words
+
+-- | The words still possible after the text read so far: the value of the
+-- word that ends here, if one does, and the words that go on, by their next
+-- character.
+data KeywordTrie value
+    = KeywordTrie !(Maybe value) !(Map Char (KeywordTrie value))
+
+-- | Where a keyword filling has got to: the words still possible, or why
+-- none is.
+data KeywordReading value
+    = KeywordAt !(KeywordTrie value)
+    | KeywordRejected !Text
+
+-- | Exactly one of the words, as its value. When a word occurs twice, the
+-- first one counts. The filling is rejected as soon as no word starts with
+-- the text read so far.
+--
+-- The words are put in a trie when the fold is made, so bind the fold once
+-- and use it for every hole. Each character costs O(log σ), where σ is the
+-- number of characters that can come next.
+--
+-- >>> runFold (keywordFold [("day", 1), ("week", 7)]) "wk"
+-- Left "unexpected 'k', expecting 'e'"
+-- >>> runFold (keywordFold [("day", 1), ("days", 2)]) "da"
+-- Left "expecting 'y'"
+keywordFold :: forall value. [(Text, value)] -> FillingFold value
+keywordFold keywords =
+    foldFilling @(KeywordReading value)
+        (DT.foldl' readCharacter)
+        result
+        rejection
+        start
+  where
+    trie :: KeywordTrie value
+    trie = foldr (uncurry insertKeyword) emptyTrie keywords
+
+    start :: KeywordReading value
+    start = case trie of
+        KeywordTrie Nothing children
+            | Map.null children -> KeywordRejected "no words to read"
+        _ -> KeywordAt trie
+
+    readCharacter :: KeywordReading value -> Char -> KeywordReading value
+    readCharacter (KeywordAt possible@(KeywordTrie _ children)) character =
+        case Map.lookup character children of
+            Just next -> KeywordAt next
+            Nothing ->
+                KeywordRejected
+                    (unexpectedCharacter character (expectedAfter possible))
+    readCharacter rejected@KeywordRejected{} _ = rejected
+
+    result :: KeywordReading value -> Either Text value
+    result (KeywordAt (KeywordTrie (Just value) _)) = Right value
+    result (KeywordAt possible) = Left ("expecting " <> expectedAfter possible)
+    result (KeywordRejected reason) = Left reason
+
+    rejection :: KeywordReading value -> Maybe Text
+    rejection (KeywordRejected reason) = Just reason
+    rejection _ = Nothing
+
+-- | A trie of no words.
+emptyTrie :: KeywordTrie value
+emptyTrie = KeywordTrie Nothing Map.empty
+
+-- | Add a word to a trie. A word already there gets the new value.
+insertKeyword
+    :: forall value. Text -> value -> KeywordTrie value -> KeywordTrie value
+insertKeyword word value (KeywordTrie ending children) =
+    case DT.uncons word of
+        Nothing -> KeywordTrie (Just value) children
+        Just (character, rest) ->
+            KeywordTrie ending (Map.alter insertRest character children)
+          where
+            insertRest :: Maybe (KeywordTrie value) -> Maybe (KeywordTrie value)
+            insertRest = Just . insertKeyword rest value . fromMaybe emptyTrie
+
+-- | What may come next in a trie: its next characters, and the end if a
+-- word ends there.
+expectedAfter :: KeywordTrie value -> Text
+expectedAfter (KeywordTrie ending children) =
+    alternatives $
+        map DT.show (Map.keys children) <> ["the end" | isJust ending]
+
+-- | A word for each value of an enumeration: what 'show' prints for it. For
+-- types whose 'show' prints a plain name, such as 'Bool' or a type of units.
+--
+-- >>> runFold (enumFold @Bool) "True"
+-- Right True
+enumFold
+    :: forall value
+     . (Bounded value, Enum value, Show value)
+    => FillingFold value
+enumFold =
+    keywordFold [(DT.show value, value) | value <- [minBound .. maxBound]]
+
+--------------------------------------------------------------------------------
+-- Text
+
+-- | Where a one-character filling has got to.
+data CharReading
+    = CharNone
+    | CharRead !Char
+    | CharRejected !Text
+
+-- | Exactly one character.
+--
+-- >>> runFold charFold "ab"
+-- Left "unexpected 'b', expecting the end"
+charFold :: FillingFold Char
+charFold =
+    foldFilling @CharReading (DT.foldl' readCharacter) result rejection CharNone
+  where
+    readCharacter :: CharReading -> Char -> CharReading
+    readCharacter CharNone character = CharRead character
+    readCharacter (CharRead _) character =
+        CharRejected (unexpectedCharacter character "the end")
+    readCharacter rejected@CharRejected{} _ = rejected
+
+    result :: CharReading -> Either Text Char
+    result CharNone = Left "expecting a character"
+    result (CharRead character) = Right character
+    result (CharRejected reason) = Left reason
+
+    rejection :: CharReading -> Maybe Text
+    rejection (CharRejected reason) = Just reason
+    rejection _ = Nothing
+
+-- | Any text but the empty one.
+nonEmptyFold :: FillingFold Text
+nonEmptyFold = spanFold "a character" (const True)
+
+-- | Where a span filling has got to: its non-empty chunks so far in reverse,
+-- or why it is rejected.
+data SpanReading
+    = SpanRead [Text]
+    | SpanRejected !Text
+
+-- | A non-empty text whose every character passes the test. The first
+-- argument names the characters for messages. Each character is checked in
+-- O(1), and the first one that fails is rejected at once. The text is built
+-- only when it is looked at, which is O(n).
+--
+-- >>> runFold (spanFold "a letter" isAlpha) "ab1"
+-- Left "unexpected '1', expecting a letter"
+spanFold :: Text -> (Char -> Bool) -> FillingFold Text
+spanFold description accepts =
+    foldFilling @SpanReading readChunk result rejection (SpanRead [])
+  where
+    readChunk :: SpanReading -> Text -> SpanReading
+    readChunk (SpanRead chunks) chunk
+        | DT.null chunk = SpanRead chunks
+        | otherwise = case DT.find (not . accepts) chunk of
+            Nothing -> SpanRead (chunk : chunks)
+            Just character ->
+                SpanRejected (unexpectedCharacter character description)
+    readChunk rejected@SpanRejected{} _ = rejected
+
+    result :: SpanReading -> Either Text Text
+    result (SpanRead []) = Left ("expecting " <> description)
+    result (SpanRead chunks) = Right (concatReversed chunks)
+    result (SpanRejected reason) = Left reason
+
+    rejection :: SpanReading -> Maybe Text
+    rejection (SpanRejected reason) = Just reason
+    rejection _ = Nothing
+
+--------------------------------------------------------------------------------
 -- Helpers
 
 -- | The message for a character a fold doesn't expect.
 unexpectedCharacter :: Char -> Text -> Text
 unexpectedCharacter character expected =
     "unexpected " <> DT.show character <> ", expecting " <> expected
+
+-- | Alternatives for a message: @'a', 'b' or 'c'@.
+alternatives :: [Text] -> Text
+alternatives items = case reverse items of
+    [] -> "nothing"
+    [only] -> only
+    lastItem : earlier ->
+        DT.intercalate ", " (reverse earlier) <> " or " <> lastItem
 
 -- | An optional @-@, as the function to apply to the number that follows.
 negative :: (Num number) => Parsec Void Text (number -> number)
@@ -372,3 +563,11 @@ instance HoleFilling Text Float where
 
     fillingFold :: Maybe (FillingFold Float)
     fillingFold = Just realFloatFold
+
+-- | @True@ or @False@, as 'show' prints them.
+instance HoleFilling Text Bool where
+    fillingToText :: Bool -> Text
+    fillingToText = DT.show
+
+    fillingFold :: Maybe (FillingFold Bool)
+    fillingFold = Just enumFold
