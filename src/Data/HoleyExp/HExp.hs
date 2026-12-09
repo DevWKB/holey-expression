@@ -134,8 +134,11 @@ hole indices are equal up to a one-to-one renaming.
 
 An expression is also a schema. 'matchIncremental' reads text against it, a
 piece at a time: chunks, filled holes and plugged holes are matched
-literally, and the text of each empty hole is read by 'parseFilling'. A
-hole's filling ends at the first occurrence of the literal that follows it.
+literally, and the text of each empty hole is read by the instance's
+'fillingFold'. A hole's filling ends at the first occurrence of the literal
+that follows it. A t'FillingFold' reads a filling a chunk at a time, so each
+step of a match costs only the new input, and a filling that can never be
+valid fails the match as soon as it is read.
 
 Matching is structural, so it respects '==' exactly on schemas where
 'isLinearDelimited' holds: no index is repeated, and a non-empty literal
@@ -245,10 +248,12 @@ module Data.HoleyExp.HExp (
     -- input is needed, the schema is matched, or the
     -- match failed. Use 'feedIncremental' to give it
     -- more input, and 'finishIncremental' to signal the
-    -- end of input. 'incPrefix' gives the part of the
-    -- schema matched so far. 'matchIncrementalWith'
-    -- takes the hole filling parser explicitly instead
-    -- of using 'parseFilling'. 'isLinearDelimited' says a
+    -- end of input. 'incSchema' gives the whole schema
+    -- with the holes matched so far filled in, and
+    -- 'incPrefix' the part of the schema matched so far.
+    -- 'matchIncrementalWith'
+    -- takes the t'FillingFold' explicitly instead of
+    -- using 'fillingFold'. 'isLinearDelimited' says a
     -- schema has no repeated hole index and no ambiguous
     -- empty hole; 'repeatedHoles' and 'ambiguousHoles'
     -- name the offending holes.
@@ -257,10 +262,29 @@ module Data.HoleyExp.HExp (
     matchIncrementalWith,
     feedIncremental,
     finishIncremental,
+    incSchema,
     incPrefix,
     repeatedHoles,
     ambiguousHoles,
     isLinearDelimited,
+
+    -- * Filling Folds
+
+    -- | A t'FillingFold' reads a hole's filling a
+    -- chunk at a time. Build one with 'foldFilling'
+    -- from a strict fold, with 'wholeFold' from a
+    -- parser of a whole filling (O(n) each time its
+    -- result is looked at), or use 'textFold'.
+    -- 'runFold' and 'parseFilling' read a whole text.
+    FillingFold,
+    fillingSoFar,
+    fillingRejected,
+    foldMore,
+    foldFilling,
+    wholeFold,
+    textFold,
+    runFold,
+    parseFilling,
 
     -- * Hole Properties
     allHoles,

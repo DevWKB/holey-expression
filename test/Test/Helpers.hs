@@ -14,16 +14,26 @@ module Test.Helpers (
     testParseHExp,
     occurrences,
     chunkTexts,
+
+    -- * Filling folds
+    observeFold,
+    rejectZ,
+    rejectZFold,
 ) where
 
 {- FOURMOLU_DISABLE -}
 import Data.Either.Extra  (eitherToMaybe)
 import Data.Foldable      (toList)
-import Data.HoleyExp.Text (HExp (Chunk, Compose),
+import Data.HoleyExp.Text (FillingFold,
+                           HExp (Chunk, Compose),
                            Parser,
                            Text,
+                           fillingRejected,
+                           fillingSoFar,
+                           foldFilling,
                            hExpParser)
 import Data.Maybe         (isJust)
+import Data.Text          qualified as DT
 import Numeric.Natural    (Natural)
 import Test.Hspec
 import Text.Megaparsec    (ParseErrorBundle,
@@ -83,3 +93,30 @@ occurrences _ = []
 chunkTexts :: HExp Text Text -> [Text]
 chunkTexts (Compose c _ t) = c : chunkTexts t
 chunkTexts (Chunk c) = [c]
+
+-- | What a fold has made of the text it has read: its filling so far, and
+-- why it rejects the filling, if it does.
+observeFold :: FillingFold filling -> (Either Text filling, Maybe Text)
+observeFold holeFold = (fillingSoFar holeFold, fillingRejected holeFold)
+
+-- | A whole-text parser that accepts any text without a @z@.
+rejectZ :: Text -> Either Text Text
+rejectZ filling =
+    if "z" `DT.isInfixOf` filling then Left "z" else Right filling
+
+-- | The fold of 'rejectZ' that rejects the filling for good at its first
+-- @z@. Its state is the chunks read so far in reverse, or 'Nothing' once
+-- rejected.
+rejectZFold :: FillingFold Text
+rejectZFold = foldFilling readChunk result rejection (Just [])
+  where
+    readChunk :: Maybe [Text] -> Text -> Maybe [Text]
+    readChunk chunks chunk
+        | "z" `DT.isInfixOf` chunk = Nothing
+        | otherwise = (chunk :) <$> chunks
+
+    result :: Maybe [Text] -> Either Text Text
+    result = maybe (Left "z") (Right . DT.concat . reverse)
+
+    rejection :: Maybe [Text] -> Maybe Text
+    rejection = maybe (Just "z") (const Nothing)

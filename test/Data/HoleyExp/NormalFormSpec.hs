@@ -26,6 +26,7 @@ import Test.QuickCheck (
     checkCoverage,
     choose,
     cover,
+    elements,
     forAll,
     frequency,
     (.&&.),
@@ -43,26 +44,29 @@ spec =
         prop "no two empty holes are adjacent in the normal form" $
             forAll genWithViews (covered prop_noEmptyRun)
 
--- | A reachable expression, or a view the matcher built from one. The flag
--- says which.
+-- | A reachable expression, or a view (schema or prefix) the matcher built
+-- from one. The flag says which.
 genWithViews :: Gen (Bool, HExp Text Text)
 genWithViews =
     frequency [(2, (,) False <$> genReachable), (1, (,) True <$> view)]
   where
     view :: Gen (HExp Text Text)
     view = do
-        s <- genReachable
-        let t :: Text
-            t = renderWith FilledAsPlugged (const "x") s
-        k <-
+        schema <- genReachable
+        let rendered :: Text
+            rendered = renderWith FilledAsPlugged (const "x") schema
+        cutAt <-
             frequency
-                [ (1, choose (0, DT.length t))
-                , (2, choose (DT.length t `div` 2, DT.length t))
+                [ (1, choose (0, DT.length rendered))
+                , (2, choose (DT.length rendered `div` 2, DT.length rendered))
                 ]
-        fin <- arbitrary
-        let r :: IncResult Text Text
-            r = matchIncrementalWith s Right (DT.take k t)
-        pure . incPrefix $ if fin then finishIncremental r else r
+        finished <- arbitrary
+        pickView <- elements [incSchema, incPrefix]
+        let result :: IncResult Text Text
+            result =
+                matchIncrementalWith schema textFold (DT.take cutAt rendered)
+        pure . pickView $
+            if finished then finishIncremental result else result
 
 -- | Checks that the interesting cases are exercised.
 covered :: (HExp Text Text -> Property) -> (Bool, HExp Text Text) -> Property

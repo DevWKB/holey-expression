@@ -99,12 +99,16 @@ module Data.HoleyExp.Text (
 {- FOURMOLU_DISABLE -}
 import Data.HoleyExp.HExp
 import Data.HoleyExp.HExpInternal (chunkSpecial,
+                                   concatReversed,
                                    fillingSpecial)
-import Data.Char                  (isAlphaNum,
+import Data.Char                  (digitToInt,
+                                   isAlphaNum,
                                    isAscii,
-                                   isAsciiLower)
+                                   isAsciiLower,
+                                   isDigit)
 import Data.List                  qualified as L
-import Data.Maybe                 (isNothing)
+import Data.Maybe                 (fromMaybe,
+                                   isNothing)
 import Data.NatMap                (Natural)
 import Data.String                (IsString (fromString))
 import Data.Text                  (Text)
@@ -163,42 +167,177 @@ instance HoleFilling Text Text where
     fillingToText :: Text -> Text
     fillingToText = id
 
-    parseFilling :: Maybe (Text -> Either Text Text)
-    parseFilling = Just Right
+    fillingFold :: Maybe (FillingFold Text)
+    fillingFold = Just textFold
+
+-- | The message for a character a fold doesn't expect.
+unexpectedCharacter :: Char -> Text -> Text
+unexpectedCharacter character expected =
+    "unexpected " <> DT.show character <> ", expecting " <> expected
+
+-- | Where an 'Int' filling has got to.
+data IntReading
+    = IntStart
+    | IntMinus
+    | -- | Whether the number is negative, and its magnitude so far.
+      IntDigits !Bool !Integer
+    | IntRejected !Text
+
+-- | A filling is an optional @-@ and decimal digits, within the range of
+-- 'Int'. Each character costs O(1): the magnitude is checked against the
+-- range as it grows, and a number out of range is rejected at once.
+instance HoleFilling Text Int where
+    fillingToText :: Int -> Text
+    fillingToText = DT.show
+
+    fillingFold :: Maybe (FillingFold Int)
+    fillingFold =
+        Just $ foldFilling (DT.foldl' readCharacter) result rejection IntStart
+      where
+        readCharacter :: IntReading -> Char -> IntReading
+        readCharacter IntStart '-' = IntMinus
+        readCharacter IntStart character =
+            digitAfter False 0 character "'-' or a digit"
+        readCharacter IntMinus character =
+            digitAfter True 0 character "a digit"
+        readCharacter (IntDigits isNegative magnitude) character =
+            digitAfter isNegative magnitude character "a digit"
+        readCharacter rejected@IntRejected{} _ = rejected
+
+        digitAfter :: Bool -> Integer -> Char -> Text -> IntReading
+        digitAfter isNegative magnitude character expected
+            | isDigit character =
+                let grown :: Integer
+                    grown = magnitude * 10 + toInteger (digitToInt character)
+                 in if grown > limit isNegative
+                        then IntRejected "out of range for Int"
+                        else IntDigits isNegative grown
+            | otherwise =
+                IntRejected (unexpectedCharacter character expected)
+
+        -- The largest magnitude 'Int' holds with this sign.
+        limit :: Bool -> Integer
+        limit True = negate (toInteger (minBound :: Int))
+        limit False = toInteger (maxBound :: Int)
+
+        result :: IntReading -> Either Text Int
+        result IntStart = Left "expecting '-' or a digit"
+        result IntMinus = Left "expecting a digit"
+        result (IntDigits isNegative magnitude) =
+            Right . fromInteger $
+                if isNegative then negate magnitude else magnitude
+        result (IntRejected reason) = Left reason
+
+        rejection :: IntReading -> Maybe Text
+        rejection (IntRejected reason) = Just reason
+        rejection _ = Nothing
+
+-- | Where a 'Double' filling has got to, in the grammar of what 'show'
+-- prints for a finite 'Double'.
+data DoubleState
+    = DoubleStart
+    | DoubleMinus
+    | DoubleWhole
+    | DoubleDot
+    | DoubleFraction
+    | DoubleExponentMark
+    | DoubleExponentSign
+    | DoubleExponent
+    | DoubleRejected !Text
+
+-- | The state of a 'Double' filling, and its text so far in reverse.
+data DoubleReading = DoubleReading !DoubleState [Text]
 
 -- | An optional @-@, as the function to apply to the number that follows.
 negative :: (Num a) => Parsec Void Text (a -> a)
 negative = option id (negate <$ char '-')
 
--- | A filling is an optional @-@ and decimal digits, within the range of
--- 'Int'.
-instance HoleFilling Text Int where
-    fillingToText :: Int -> Text
-    fillingToText = DT.show
-
-    parseFilling :: Maybe (Text -> Either Text Int)
-    parseFilling = Just $ \t -> runParsec (negative <*> decimal) t >>= inRange
-      where
-        inRange :: Integer -> Either Text Int
-        inRange n
-            | n < bound minBound || n > bound maxBound =
-                Left $ "out of range for Int: " <> DT.show n
-            | otherwise = Right (fromInteger n)
-
-        bound :: Int -> Integer
-        bound = toInteger
-
 -- | A filling is what 'show' prints for a finite 'Double': an optional @-@,
--- decimal digits, an optional fraction and an optional exponent.
+-- decimal digits, an optional fraction and an optional exponent. Each
+-- character is checked in O(1), and a bad one is rejected at once. The value
+-- is converted only when it is looked at: O(digits), because a correctly
+-- rounded conversion reads every digit.
 instance HoleFilling Text Double where
     fillingToText :: Double -> Text
     fillingToText = toText
 
-    parseFilling :: Maybe (Text -> Either Text Double)
-    parseFilling = Just $ runParsec (negative <*> unsigned)
+    fillingFold :: Maybe (FillingFold Double)
+    fillingFold =
+        Just $
+            foldFilling
+                readChunk
+                result
+                rejection
+                (DoubleReading DoubleStart [])
       where
+        readChunk :: DoubleReading -> Text -> DoubleReading
+        readChunk (DoubleReading state chunks) chunk =
+            DoubleReading (DT.foldl' readCharacter state chunk) (chunk : chunks)
+
+        readCharacter :: DoubleState -> Char -> DoubleState
+        readCharacter rejected@DoubleRejected{} _ = rejected
+        readCharacter state character =
+            fromMaybe rejected (advance state character)
+          where
+            rejected :: DoubleState
+            rejected =
+                DoubleRejected (unexpectedCharacter character (expecting state))
+
+        advance :: DoubleState -> Char -> Maybe DoubleState
+        advance state character = case state of
+            DoubleStart
+                | character == '-' -> Just DoubleMinus
+                | otherwise -> digitTo DoubleWhole
+            DoubleMinus -> digitTo DoubleWhole
+            DoubleWhole
+                | character == '.' -> Just DoubleDot
+                | isExponentMark -> Just DoubleExponentMark
+                | otherwise -> digitTo DoubleWhole
+            DoubleDot -> digitTo DoubleFraction
+            DoubleFraction
+                | isExponentMark -> Just DoubleExponentMark
+                | otherwise -> digitTo DoubleFraction
+            DoubleExponentMark
+                | character == '+' || character == '-' ->
+                    Just DoubleExponentSign
+                | otherwise -> digitTo DoubleExponent
+            DoubleExponentSign -> digitTo DoubleExponent
+            DoubleExponent -> digitTo DoubleExponent
+            DoubleRejected _ -> Nothing
+          where
+            digitTo :: DoubleState -> Maybe DoubleState
+            digitTo next = if isDigit character then Just next else Nothing
+
+            isExponentMark :: Bool
+            isExponentMark = character == 'e' || character == 'E'
+
+        -- What may come next in a state.
+        expecting :: DoubleState -> Text
+        expecting state = case state of
+            DoubleStart -> "'-' or a digit"
+            DoubleWhole -> "a digit, '.' or 'e'"
+            DoubleFraction -> "a digit or 'e'"
+            DoubleExponentMark -> "'+', '-' or a digit"
+            _ -> "a digit"
+
+        result :: DoubleReading -> Either Text Double
+        result (DoubleReading state chunks) = case state of
+            DoubleRejected reason -> Left reason
+            DoubleWhole -> convert chunks
+            DoubleFraction -> convert chunks
+            DoubleExponent -> convert chunks
+            _ -> Left ("expecting " <> expecting state)
+
+        -- The text is valid by now, so the parse can't fail.
+        convert :: [Text] -> Either Text Double
+        convert = runParsec (negative <*> unsigned) . concatReversed
+
         unsigned :: Parsec Void Text Double
         unsigned = try float <|> fromInteger <$> decimal
+
+        rejection :: DoubleReading -> Maybe Text
+        rejection (DoubleReading (DoubleRejected reason) _) = Just reason
+        rejection _ = Nothing
 
 -- | Parses a variable as a string. Variables must begin with a lower-case ascii
 -- letter, and then contain ascii alpha-numeric characters.

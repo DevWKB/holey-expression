@@ -17,13 +17,20 @@ module Test.QuickCheckHelpers (
 
     -- * Lists
     genListPair,
+
+    -- * Texts
+    genSplits,
 ) where
 
 {- FOURMOLU_DISABLE -}
+import Data.List       (sort)
+import Data.Text       (Text)
+import Data.Text       qualified as DT
 import Test.QuickCheck (Gen,
                         Property,
                         Testable (property),
                         checkCoverage,
+                        choose,
                         cover,
                         elements,
                         forAll,
@@ -63,3 +70,15 @@ genListPair values = do
   where
     from :: [a] -> Gen [a]
     from vs = if null vs then pure [] else listOf (elements vs)
+
+-- | A text cut at random points into pieces, some of them empty. The pieces
+-- join back to the text.
+genSplits :: Text -> Gen [Text]
+genSplits text = do
+    cuts <- sort <$> listOf (choose (0, DT.length text))
+    pure (pieces 0 cuts)
+  where
+    pieces :: Int -> [Int] -> [Text]
+    pieces from [] = [DT.drop from text]
+    pieces from (cut : laterCuts) =
+        DT.take (cut - from) (DT.drop from text) : pieces cut laterCuts

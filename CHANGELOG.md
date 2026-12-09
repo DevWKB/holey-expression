@@ -8,6 +8,34 @@ and this project adheres to the
 
 ## Unreleased
 
+### Added
+- `incSchema`: the whole schema of an incremental result, with the holes
+  matched so far filled in.
+- Filling folds, which read a hole's filling a chunk at a time:
+  `FillingFold` (with `fillingSoFar`, `fillingRejected` and `foldMore`),
+  `foldFilling`, `wholeFold`, `textFold` and `runFold`.
+
+### Changed
+- **Breaking:** `IncPartial` and `IncFail` carry the filled schema
+  (`incSchema`) before the prefix matched so far (`incPrefix`). `IncDone`
+  is unchanged: there the two are the same expression.
+- **Breaking:** `matchIncrementalWith` takes a `FillingFold` instead of a
+  parser. Wrap a parser of a whole filling with `wholeFold`.
+- **Breaking:** the `HoleFilling` method `parseFilling` is replaced by
+  `fillingFold`. `parseFilling` is now a function that reads a whole
+  filling with it.
+- **Breaking:** the matcher fails as soon as a fold rejects a filling, not
+  when the filling's delimiter arrives.
+- The `Int` and `Double` fillings are read by folds, with short messages
+  such as `unexpected 'x', expecting a digit` instead of megaparsec's. They
+  accept the same texts as before.
+- Matching reads each character of a filling once. It used to parse the
+  whole filling again on every step whose result was looked at: O(n²) per
+  filling, now O(n).
+
+### Fixed
+- A rejected filling is parsed once, not twice.
+
 ## [0.4.0.0] - 2026-12-07
 
 ### Added

@@ -104,8 +104,9 @@ Right Lift $1(1.0e-2) kg
 
 An expression is also a schema. `matchIncremental` reads text against it, a
 piece at a time. Chunks, filled holes and plugged holes are matched as they
-are, and the text of each empty hole is read by `parseFilling`. An empty
-hole's text ends where the text that follows it in the schema begins.
+are, and the text of each empty hole is read by the filling type's
+`FillingFold`. An empty hole's text ends where the text that follows it in the
+schema begins.
 
 ```
 ghci> let schema = "add " +> empty 1 +> " sets of " +> empty 2 :: HExp Text Int
@@ -113,23 +114,36 @@ ghci> finishIncremental (matchIncremental schema "add 3 sets of 10")
 IncDone "add $1(3) sets of $2(10)" ""
 ```
 
-The input can come in pieces. `incPrefix` shows what has been matched so far,
-and `feedIncremental` gives more input.
+The input can come in pieces. `incSchema` shows the whole schema with the
+holes matched so far filled in, `incPrefix` shows the part of the schema
+matched so far, and `feedIncremental` gives more input.
 
 ```
 ghci> let r = matchIncremental schema "add 3 se"
+ghci> incSchema r
+add $1(3) sets of $2()
 ghci> incPrefix r
 add $1(3)
 ghci> finishIncremental (feedIncremental r "ts of 10")
 IncDone "add $1(3) sets of $2(10)" ""
 ```
 
-A failure names the hole:
+A failure names the hole. A `FillingFold` reads a filling a piece at a time,
+so a filling that can never be valid fails the match as soon as it is read,
+before its delimiter arrives:
 
 ```
 ghci> finishIncremental (matchIncremental schema "add x sets of 10")
-IncFail "add $1()" "x sets of 10" "hole 1: holey-expression:1:1:\n  |\n1 | x\n  | ^\nunexpected 'x'\nexpecting '-' or integer\n"
+IncFail "add $1() sets of $2()" "add $1()" "x sets of 10" "hole 1: unexpected 'x', expecting '-' or a digit"
+ghci> matchIncremental schema "add 1x"
+IncFail "add $1() sets of $2()" "add $1()" "1x" "hole 1: unexpected 'x', expecting a digit"
 ```
+
+Each character of a filling is read once, so a step of the match costs only
+the new input, however long the filling grows. `matchIncrementalWith` takes
+the fold explicitly. `foldFilling` builds one from a strict fold over the
+text; `wholeFold` wraps a parser of a whole filling, which reads the filling
+again each time its result is looked at.
 
 Matching is structural. It respects `==` exactly when `isLinearDelimited`
 holds: no hole index is repeated, and some text comes between any two empty

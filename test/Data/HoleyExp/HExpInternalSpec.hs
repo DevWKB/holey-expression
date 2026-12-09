@@ -10,10 +10,12 @@ Various properties of the holey-expressions API.
 module Data.HoleyExp.HExpInternalSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
+import Control.Monad          (foldM)
 import Data.Either            (isRight)
 import Data.Foldable          (toList)
 import Data.HoleyExp.Text
-import Data.List              (group,
+import Data.List              (findIndex,
+                               group,
                                nub,
                                sort)
 import Data.Maybe             (fromMaybe,
@@ -31,6 +33,8 @@ import Test.QuickCheck.HExp   (genHExp,
 import Test.Helpers           (UnitTest (..),
                                occurrences,
                                parseTest,
+                               rejectZ,
+                               rejectZFold,
                                testParseHExp,
                                test_case)
 import Test.Hspec
@@ -54,7 +58,8 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                (.&&.),
                                (===))
 import Test.QuickCheckHelpers (atLeast,
-                               covering)
+                               covering,
+                               genSplits)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -97,6 +102,14 @@ spec = do
         describe "incremental matching" $ do
             prop "each index has one kind along the way" $
                 forAll genHExp prop_matchKindsDisjoint
+            prop "the schema view is the schema with holes filled" $
+                prop_schemaViewShape
+            prop "the schema view agrees with the prefix view" $
+                prop_viewsAgree
+            prop "the fold reads only new input" prop_foldReadsNewInput
+            prop "early failure agrees with a whole-text parse" $
+                prop_earlyFailure
+            prop "a rejection fails the match on its step" prop_rejectsOnItsStep
         describe "schemas" $ do
             prop "repeatedHoles agrees with the hole occurrences" $
                 forAll genHExp prop_repeatedOracle
@@ -162,6 +175,10 @@ spec = do
             test_case "a rejected filling names hole 2" test_matchRejectSecond
             test_case "a rejected filling names hole 1" test_matchRejectFirst
             test_case "finished too early names no hole" test_matchEndEarly
+            test_case "the schema view and the prefix view" $
+                test_matchSchemaView
+            test_case "a number hole fails at once on a letter" $
+                test_matchRejectsAtOnce
         describe "showAST:" $ do
             test_case "a chunk, escaped" test_showASTChunk
             test_case "every kind of hole" test_showASTKinds
@@ -382,6 +399,15 @@ results :: IncResult Text Text -> [Text] -> [IncResult Text Text]
 results r [] = [r, finishIncremental r]
 results r (p : ps) = r : results (feedIncremental r p) ps
 
+-- | Each result of matching the pieces in turn with the fold, then ending
+-- the input.
+stepResults
+    :: FillingFold Text -> HExp Text Text -> [Text] -> [IncResult Text Text]
+stepResults holeFold schema pieces = case pieces of
+    [] -> results (matchIncrementalWith schema holeFold "") []
+    (firstPiece : laterPieces) ->
+        results (matchIncrementalWith schema holeFold firstPiece) laterPieces
+
 isDone :: IncResult Text Text -> Bool
 isDone (IncDone _ _) = True
 isDone _ = False
@@ -389,22 +415,33 @@ isDone _ = False
 -- | Matches the schema against a consistent input, one filling per index,
 -- fed in pieces.
 prop_matchKindsDisjoint :: HExp Text Text -> Property
-prop_matchKindsDisjoint e = forAll input $ \t ->
-    forAll (choose (1, max 1 (DT.length t))) $ \n ->
-        let rs :: [IncResult Text Text]
-            rs = case DT.chunksOf n t of
-                [] -> results (matchIncrementalWith e Right "") []
-                (p : ps) -> results (matchIncrementalWith e Right p) ps
+prop_matchKindsDisjoint schema = forAll genInput $ \inputText ->
+    forAll (choose (1, max 1 (DT.length inputText))) $ \pieceLength ->
+        let matchResults :: [IncResult Text Text]
+            matchResults =
+                stepResults
+                    textFold
+                    schema
+                    (DT.chunksOf pieceLength inputText)
          in checkCoverage
-                . cover 10 (any isDone rs) "matched"
-                $ conjoin (map (disjointKinds . incPrefix) rs)
+                . cover 10 (any isDone matchResults) "matched"
+                $ conjoin
+                    [ disjointKinds (view result)
+                    | result <- matchResults
+                    , view <- views
+                    ]
   where
-    input :: Gen Text
-    input = do
-        fs <- traverse (\i -> (,) i <$> arbitrary) (emptyHoles e)
-        let result :: Maybe (HExp Text Text)
-            result = plugAll (commitAll e) (\_ i -> lookup i fs)
-        pure $ fromMaybe "" (result >>= render FilledAsPlugged)
+    views :: [IncResult Text Text -> HExp Text Text]
+    views = [incSchema, incPrefix]
+
+    genInput :: Gen Text
+    genInput = do
+        fillings <-
+            traverse (\index -> (,) index <$> arbitrary) (emptyHoles schema)
+        let pluggedSchema :: Maybe (HExp Text Text)
+            pluggedSchema =
+                plugAll (commitAll schema) (\_ index -> lookup index fillings)
+        pure $ fromMaybe "" (pluggedSchema >>= render FilledAsPlugged)
 
 test_eqOrder :: UnitTest Bool
 test_eqOrder =
@@ -483,7 +520,7 @@ test_matchRepeatSame =
     UnitTest
         { test_output =
             matched . finishIncremental $
-                matchIncrementalWith repeated Right "a1b1c"
+                matchIncrementalWith repeated textFold "a1b1c"
         , test_result = Just "a1b1c"
         }
 
@@ -492,38 +529,40 @@ test_matchRepeatOther =
     UnitTest
         { test_output =
             matched . finishIncremental $
-                matchIncrementalWith repeated Right "a1b2c"
+                matchIncrementalWith repeated textFold "a1b2c"
         , test_result = Nothing
         }
 
 test_matchRepeatPartial :: UnitTest ([Natural], [Natural])
 test_matchRepeatPartial =
     UnitTest
-        { test_output = (emptyHoles e, filledHoles e)
+        { test_output = (emptyHoles prefixView, filledHoles prefixView)
         , test_result = ([], [1])
         }
   where
     one :: Text -> Either Text Text
-    one t = if t == "1" then Right t else Left "not 1"
+    one filling = if filling == "1" then Right filling else Left "not 1"
 
-    e :: HExp Text Text
-    e = incPrefix $ matchIncrementalWith repeated one "a1bx"
+    prefixView :: HExp Text Text
+    prefixView =
+        incPrefix $ matchIncrementalWith repeated (wholeFold one) "a1bx"
 
 test_matchRepeatDelim :: UnitTest (Maybe Text)
 test_matchRepeatDelim =
     UnitTest
         { test_output =
             matched . finishIncremental $
-                matchIncrementalWith s Right "a1bX1c"
+                matchIncrementalWith delimitedByRepeat textFold "a1bX1c"
         , test_result = Just "a1bX1c"
         }
   where
-    s :: HExp Text Text
-    s = chunk "a" +> empty 1 +> chunk "b" +> empty 2 +> empty 1 +> chunk "c"
+    delimitedByRepeat :: HExp Text Text
+    delimitedByRepeat =
+        chunk "a" +> empty 1 +> chunk "b" +> empty 2 +> empty 1 +> chunk "c"
 
 -- | The message of a failed match.
-failMsg :: IncResult Text Text -> Maybe String
-failMsg (IncFail _ _ m) = Just m
+failMsg :: IncResult text filling -> Maybe String
+failMsg (IncFail _ _ _ message) = Just message
 failMsg _ = Nothing
 
 -- | A schema with two holes, each followed by a literal.
@@ -537,27 +576,118 @@ bad t = if t == "x" then Left "bad" else Right t
 test_matchRejectSecond :: UnitTest (Maybe String)
 test_matchRejectSecond =
     UnitTest
-        { test_output = failMsg $ matchIncrementalWith twoHoles bad "a1bxc"
+        { test_output =
+            failMsg $ matchIncrementalWith twoHoles (wholeFold bad) "a1bxc"
         , test_result = Just "hole 2: bad"
         }
 
 test_matchRejectFirst :: UnitTest (Maybe String)
 test_matchRejectFirst =
     UnitTest
-        { test_output = failMsg $ matchIncrementalWith twoHoles bad "axb1c"
+        { test_output =
+            failMsg $ matchIncrementalWith twoHoles (wholeFold bad) "axb1c"
         , test_result = Just "hole 1: bad"
         }
 
 test_matchEndEarly :: UnitTest (Maybe String, Maybe String)
 test_matchEndEarly =
     UnitTest
-        { test_output = (failMsg r, failMsg (finishIncremental r))
+        { test_output = (failMsg cutShort, failMsg (finishIncremental cutShort))
         , test_result =
             (Nothing, Just "unexpected end of input, expecting \"c\"")
         }
   where
-    r :: IncResult Text Text
-    r = matchIncrementalWith twoHoles Right "a1bx"
+    cutShort :: IncResult Text Text
+    cutShort = matchIncrementalWith twoHoles textFold "a1bx"
+
+-- | The outcome and both views of matching @find $1() -name $2()@.
+test_matchSchemaView :: UnitTest [(Outcome, String, String)]
+test_matchSchemaView =
+    UnitTest
+        { test_output =
+            map
+                views
+                [ run "fi"
+                , run "find test"
+                , run "find test -na"
+                , run "find test -name foo"
+                , finishIncremental (run "find test")
+                , run "fx"
+                ]
+        , test_result =
+            [ (OPartial, "find $1() -name $2()", "fi")
+            , (OPartial, "find $1(test) -name $2()", "find $1(test)")
+            , (OPartial, "find $1(test) -name $2()", "find $1(test)")
+            ,
+                ( OPartial
+                , "find $1(test) -name $2(foo)"
+                , "find $1(test) -name $2(foo)"
+                )
+            , (OFail "", "find $1(test) -name $2()", "find $1(test)")
+            , (OFail "fx", "find $1() -name $2()", "")
+            ]
+        }
+  where
+    findSchema :: HExp Text Text
+    findSchema = "find " +> empty 1 +> " -name " +> empty 2
+
+    run :: Text -> IncResult Text Text
+    run = matchIncrementalWith findSchema textFold
+
+    views :: IncResult Text Text -> (Outcome, String, String)
+    views result =
+        (outcome result, show (incSchema result), show (incPrefix result))
+
+-- | A delimited schema, and a result of matching a cut of its filled input,
+-- sometimes ended. The filling parser sometimes rejects any text with a @z@.
+genMatch :: Gen (HExp Text Text, IncResult Text Text)
+genMatch = do
+    (schema, _, inputText) <- genFilledInput
+    cutAt <- choose (0, DT.length inputText)
+    finished <- arbitrary
+    holeFold <- elements [textFold, wholeFold rejectZ, rejectZFold]
+    let result :: IncResult Text Text
+        result = matchIncrementalWith schema holeFold (DT.take cutAt inputText)
+    pure (schema, if finished then finishIncremental result else result)
+
+-- | The text and the kind of each hole: equal only for the same expression.
+shape :: HExp Text Text -> (String, [(Natural, Kind)])
+shape expr =
+    (show expr, [(index, kindOf expr index) | index <- sort (allHoles expr)])
+
+-- | Emptying again the holes the match filled gives back the schema.
+prop_schemaViewShape :: Property
+prop_schemaViewShape = forAll genMatch $ \(schema, result) ->
+    let schemaView :: HExp Text Text
+        schemaView = incSchema result
+
+        filledByMatch :: [Natural]
+        filledByMatch =
+            filter (`elem` filledHoles schemaView) (emptyHoles schema)
+     in checkCoverage
+            . cover 35 (not (null filledByMatch)) "a hole filled by the match"
+            . cover 15 (outcome result == OPartial) "partial"
+            . cover 30 (isJust (failMsg result)) "failed"
+            $ (shape <$> foldM emptyAgain schemaView filledByMatch)
+                === Just (shape schema)
+  where
+    emptyAgain :: HExp Text Text -> Natural -> Maybe (HExp Text Text)
+    emptyAgain expr index = update expr index Nothing
+
+-- | Every hole of the prefix view has the same kind in the schema view.
+prop_viewsAgree :: Property
+prop_viewsAgree = forAll genMatch $ \(_, result) ->
+    let prefixView :: HExp Text Text
+        prefixView = incPrefix result
+
+        prefixFills :: Bool
+        prefixFills = not (null (filledHoles prefixView))
+     in checkCoverage
+            . cover 40 prefixFills "the prefix fills a hole"
+            $ conjoin
+                [ kindOf (incSchema result) index === kindOf prefixView index
+                | index <- allHoles prefixView
+                ]
 
 -- | The text of a schema with every empty hole given the empty filling.
 emptyFilled :: HExp Text Text -> Text
@@ -573,13 +703,15 @@ fillingsOf :: [Natural] -> IncResult Text Text -> Maybe [Text]
 fillingsOf is (IncDone e "") = traverse (fillingInHole e) is
 fillingsOf _ _ = Nothing
 
--- | Match the pieces in turn, then end the input.
-feedAll :: HExp Text Text -> [Text] -> IncResult Text Text
-feedAll e [] = finishIncremental (matchIncrementalWith e Right "")
-feedAll e (p : ps) = finishIncremental (foldl feedIncremental start ps)
+-- | Match the pieces in turn with the fold, then end the input.
+feedAll :: FillingFold Text -> HExp Text Text -> [Text] -> IncResult Text Text
+feedAll holeFold schema [] =
+    finishIncremental (matchIncrementalWith schema holeFold "")
+feedAll holeFold schema (firstPiece : laterPieces) =
+    finishIncremental (foldl feedIncremental started laterPieces)
   where
-    start :: IncResult Text Text
-    start = matchIncrementalWith e Right p
+    started :: IncResult Text Text
+    started = matchIncrementalWith schema holeFold firstPiece
 
 -- | Each empty hole with its delimiter: the first non-empty literal after
 -- it, or the empty text at the end. Independent of the library's own.
@@ -663,6 +795,126 @@ prop_filledInputNonTrivial = forAll genFilledInput $ \(e, fs, _) ->
     heldBack :: (Text, Text) -> Bool
     heldBack (d, f) = any (`DT.isSuffixOf` f) (prefixes d)
 
+-- | The fold reads only new input: each chunk it reads comes from one piece
+-- of input, plus the text held back as a possible delimiter start. A matcher
+-- that re-read the filling so far would feed longer chunks.
+prop_foldReadsNewInput :: Property
+prop_foldReadsNewInput =
+    forAll genFilledInput $ \(schema, fillings, inputText) ->
+        forAll (genPieceLength inputText) $ \pieceLength ->
+            let longestDelimiter :: Int
+                longestDelimiter =
+                    maximum (0 : map (DT.length . snd) (delimiters schema))
+
+                bound :: Int
+                bound = pieceLength + longestDelimiter
+
+                spansPieces :: Bool
+                spansPieces = any ((> bound) . DT.length . snd) fillings
+             in checkCoverage
+                    . cover 25 spansPieces "a filling longer than a piece"
+                    $ fillingsOf
+                        (map fst fillings)
+                        ( feedAll
+                            (boundedFold bound)
+                            schema
+                            (DT.chunksOf pieceLength inputText)
+                        )
+                        === Just (map snd fillings)
+  where
+    -- Mostly short pieces, so that fillings span several of them.
+    genPieceLength :: Text -> Gen Int
+    genPieceLength inputText =
+        frequency
+            [ (3, choose (1, 2))
+            , (1, choose (1, max 1 (DT.length inputText)))
+            ]
+
+    -- Reads any text, but fails if any chunk is longer than the bound.
+    boundedFold :: Int -> FillingFold Text
+    boundedFold bound =
+        foldFilling (flip (:)) (result bound) (const Nothing) []
+
+    result :: Int -> [Text] -> Either Text Text
+    result bound chunks
+        | all ((<= bound) . DT.length) chunks =
+            Right (DT.concat (reverse chunks))
+        | otherwise = Left "read a chunk longer than the input gives"
+
+-- | A fold that rejects early fails the same way as its whole-text parser,
+-- and no later in the input.
+prop_earlyFailure :: Property
+prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
+    forAll (choose (1, max 1 (DT.length inputText))) $ \pieceLength ->
+        let pieces :: [Text]
+            pieces = DT.chunksOf pieceLength inputText
+
+            firstFailure :: FillingFold Text -> Int
+            firstFailure holeFold =
+                fromMaybe maxBound . findIndex (isJust . failMsg) $
+                    stepResults holeFold schema pieces
+
+            holdsZ :: Bool
+            holdsZ = any (DT.isInfixOf "z" . snd) fillings
+         in checkCoverage
+                . cover 35 holdsZ "a filling holds a z"
+                $ failMsg (feedAll rejectZFold schema pieces)
+                    === failMsg (feedAll (wholeFold rejectZ) schema pieces)
+                    .&&. firstFailure rejectZFold
+                        <= firstFailure (wholeFold rejectZ)
+
+-- | A rejection fails the match on the very step that reads it. Nothing is
+-- held back here: the delimiter is one character, and fillings never hold it.
+prop_rejectsOnItsStep :: Property
+prop_rejectsOnItsStep = forAll genFilling $ \filling ->
+    forAll (genPieces ("<" <> filling <> ">")) $ \pieces ->
+        let firstFailure :: Maybe Int
+            firstFailure =
+                findIndex (isJust . failMsg) $
+                    stepResults rejectZFold bracketed pieces
+
+            -- The step whose piece brings the first z, if any.
+            stepWithZ :: Maybe Int
+            stepWithZ = findIndex (DT.isInfixOf "z") (prefixesOf pieces)
+         in checkCoverage
+                . cover 40 (isJust stepWithZ) "the filling holds a z"
+                . cover 40 (length pieces >= 3) "read in 3+ pieces"
+                $ firstFailure === stepWithZ
+  where
+    bracketed :: HExp Text Text
+    bracketed = "<" +> empty 1 +> ">"
+
+    -- Non-empty pieces: feeding the empty text ends the input.
+    genPieces :: Text -> Gen [Text]
+    genPieces text = filter (not . DT.null) <$> genSplits text
+
+    genFilling :: Gen Text
+    genFilling = DT.pack <$> listOf (elements "abbz")
+
+    -- The input read after each piece.
+    prefixesOf :: [Text] -> [Text]
+    prefixesOf = drop 1 . scanl (<>) ""
+
+-- | A number hole fails on the step that reads a character no number has.
+test_matchRejectsAtOnce :: UnitTest (Bool, Maybe String)
+test_matchRejectsAtOnce =
+    UnitTest
+        { test_output = (isPartial afterDigit, failMsg afterLetter)
+        , test_result =
+            (True, Just "hole 1: unexpected 'x', expecting a digit")
+        }
+  where
+    numberSchema :: HExp Text Int
+    numberSchema = "n=" +> empty 1 +> ";"
+
+    afterDigit, afterLetter :: IncResult Text Int
+    afterDigit = matchIncremental numberSchema "n=1"
+    afterLetter = feedIncremental afterDigit "x"
+
+    isPartial :: IncResult Text Int -> Bool
+    isPartial IncPartial{} = True
+    isPartial _ = False
+
 prop_repeatedOracle :: HExp Text Text -> Property
 prop_repeatedOracle e =
     checkCoverage
@@ -707,24 +959,30 @@ prop_delimitedMatches e =
     done x = counterexample (show x) False
 
 prop_roundTrip :: Property
-prop_roundTrip = forAll genFilledInput $ \(e, fs, t) ->
-    forAll (choose (1, max 1 (DT.length t))) $ \n ->
-        checkCoverage
-            . cover 10 (length fs >= 2) "2+ empty holes"
-            . cover 10 (any (not . DT.null . snd) fs) "a non-empty filling"
-            $ fillingsOf (map fst fs) (feedAll e (DT.chunksOf n t))
-                === Just (map snd fs)
+prop_roundTrip = forAll genFilledInput $ \(schema, fillings, inputText) ->
+    forAll (choose (1, max 1 (DT.length inputText))) $ \pieceLength ->
+        let nonEmpty :: Bool
+            nonEmpty = any (not . DT.null . snd) fillings
+
+            pieces :: [Text]
+            pieces = DT.chunksOf pieceLength inputText
+         in checkCoverage
+                . cover 10 (length fillings >= 2) "2+ empty holes"
+                . cover 10 nonEmpty "a non-empty filling"
+                $ fillingsOf (map fst fillings) (feedAll textFold schema pieces)
+                    === Just (map snd fillings)
 
 prop_prefixPartial :: Property
-prop_prefixPartial = forAll genFilledInput $ \(e, _, t) ->
-    if DT.null t
+prop_prefixPartial = forAll genFilledInput $ \(schema, _, inputText) ->
+    if DT.null inputText
         then property True
-        else forAll (choose (0, DT.length t - 1)) $ \k ->
-            partial (matchIncrementalWith e Right (DT.take k t))
+        else forAll (choose (0, DT.length inputText - 1)) $ \cutAt ->
+            partial
+                (matchIncrementalWith schema textFold (DT.take cutAt inputText))
   where
     partial :: IncResult Text Text -> Property
     partial IncPartial{} = property True
-    partial x = counterexample (show x) False
+    partial result = counterexample (show result) False
 
 prop_repeatedCompose :: HExp Text Text -> HExp Text Text -> Property
 prop_repeatedCompose e1 e2 =
@@ -832,38 +1090,44 @@ data Outcome = OPartial | ODone Text | OFail Text
 outcome :: IncResult Text Text -> Outcome
 outcome IncPartial{} = OPartial
 outcome (IncDone _ rest) = ODone rest
-outcome (IncFail _ rest _) = OFail rest
+outcome (IncFail _ _ rest _) = OFail rest
 
--- | The same outcome, and prefixes equal under '=='.
+-- | The same outcome, and views equal under '=='.
 alike :: IncResult Text Text -> IncResult Text Text -> Property
-alike r1 r2 =
-    counterexample (show (r1, r2)) $
-        outcome r1 == outcome r2 && incPrefix r1 == incPrefix r2
+alike leftResult rightResult =
+    counterexample (show (leftResult, rightResult)) $
+        outcome leftResult == outcome rightResult
+            && incSchema leftResult == incSchema rightResult
+            && incPrefix leftResult == incPrefix rightResult
 
 prop_matchRespectsEq :: Property
-prop_matchRespectsEq = forAll genFilledInput $ \(e, _, t) ->
-    forAll (shuffle (allHoles e)) $ \perm ->
-        forAll (choose (0, DT.length t)) $ \k ->
-            let f :: Natural -> Natural
-                f i = fromMaybe i (lookup i (zip (allHoles e) perm))
+prop_matchRespectsEq = forAll genFilledInput $ \(schema, _, inputText) ->
+    forAll (shuffle (allHoles schema)) $ \permuted ->
+        forAll (choose (0, DT.length inputText)) $ \cutAt ->
+            let renameIndex :: Natural -> Natural
+                renameIndex index =
+                    fromMaybe index (lookup index renaming)
 
-                e' :: HExp Text Text
-                e' = rename f e
+                renaming :: [(Natural, Natural)]
+                renaming = zip (allHoles schema) permuted
+
+                renamed :: HExp Text Text
+                renamed = rename renameIndex schema
 
                 cut :: Text
-                cut = DT.take k t
+                cut = DT.take cutAt inputText
 
                 both :: (HExp Text Text -> IncResult Text Text) -> Property
-                both m = alike (m e) (m e')
+                both matchWith = alike (matchWith schema) (matchWith renamed)
              in checkCoverage
-                    . cover 10 (perm /= allHoles e) "indices renamed"
-                    $ e === e'
+                    . cover 10 (permuted /= allHoles schema) "indices renamed"
+                    $ schema === renamed
                         .&&. both (run cut)
                         .&&. both (finishIncremental . run cut)
-                        .&&. both (finishIncremental . run t)
+                        .&&. both (finishIncremental . run inputText)
   where
     run :: Text -> HExp Text Text -> IncResult Text Text
-    run s x = matchIncrementalWith x Right s
+    run input target = matchIncrementalWith target textFold input
 
 test_eqMatchBoundary :: UnitTest (Bool, Maybe String, Maybe [Text])
 test_eqMatchBoundary =
