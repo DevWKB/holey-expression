@@ -276,11 +276,13 @@ module Data.HoleyExp.HExp (
     -- parser of a whole filling (O(n) each time its
     -- result is looked at), or use 'textFold'.
     -- 'rejectedFold' is for a hole that takes no
-    -- filling. 'runFold' and 'parseFilling' read a
+    -- filling. A fold says where its filling ends
+    -- ('fillingEnded'). 'runFold' and 'parseFilling' read a
     -- whole text.
     FillingFold,
     fillingSoFar,
     fillingRejected,
+    fillingEnded,
     foldMore,
     foldFilling,
     wholeFold,

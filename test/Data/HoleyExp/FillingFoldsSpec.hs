@@ -7,8 +7,9 @@ Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
 Maintainer  : harley@harleyeades.com
 
-Every fold obeys the fold laws, agrees with an oracle, and rejects a
-filling as soon as no text can complete it. Every instance reads back
+Every fold obeys the fold laws, agrees with an oracle, and stops as soon
+as no text can complete its filling: it ends at the longest text read
+that makes a filling, or rejects when none does. Every instance reads back
 what it prints.
 -}
 module Data.HoleyExp.FillingFoldsSpec (spec) where
@@ -99,11 +100,14 @@ spec = do
                             (keywordFold keywords)
                             (`lookup` keywords)
                             text
-            prop "rejects as soon as no word can follow" $
+            prop "stops as soon as no word can follow" $
                 forAll genKeywordInput $ \(keywords, (text, _, _)) ->
-                    prop_promptRejection
+                    prop_promptStop
                         (keywordFold keywords)
-                        (startsAKeyword (map fst keywords))
+                        ( longestStop
+                            (`lookup` keywords)
+                            (startsAKeyword (map fst keywords))
+                        )
                         text
         foldChecks
             "enumFold @Ordering"
@@ -135,12 +139,12 @@ spec = do
             (eitherFold naturalFold (keywordFold units))
             expectedNumberOrUnit
             (\text -> completesNatural text || startsAWordOf units text)
-        foldChecks
+        foldChecksStopping
             "validateFold"
             genPartText
             (validateFold atMost100 naturalFold)
             (\text -> expectedNatural text >>= eitherToMaybe . atMost100)
-            completesNatural
+            validatedStop
         foldChecks
             "pairFold"
             genPairText
@@ -160,9 +164,12 @@ spec = do
                     (prop_foldLaws nonEmptyFold)
             prop "agrees with its oracle" $
                 forAll genMaybeEmpty (prop_oracle nonEmptyFold expectedNonEmpty)
-            prop "never rejects" $
+            prop "never rejects or ends" $
                 forAll genMaybeEmpty $ \text ->
-                    isNothing (fillingRejected (foldMore nonEmptyFold text))
+                    let afterText :: FillingFold Text
+                        afterText = foldMore nonEmptyFold text
+                     in isNothing (fillingRejected afterText)
+                            && isNothing (fillingEnded afterText)
         describe "an instance reads back what it prints" $ do
             prop "Int" $
                 forAll arbitraryBoundedIntegral (prop_instanceRoundTrip @Int)
@@ -193,6 +200,8 @@ spec = do
         describe "Keywords:" $ do
             test_case "the first of two equal words counts" test_firstWins
             test_case "no words rejects at once" test_noKeywords
+        describe "Stopping:" $ do
+            test_case "a stopped fold no longer steps" test_stoppedSkipsStep
         describe "Decimals and clocks:" $ do
             test_case "decimalFold" test_decimalMessages
             test_case "clockFold" test_clockMessages
@@ -206,8 +215,8 @@ spec = do
             test_case "Word8, after leading zeros" test_leadingZeros
 
 -- | The properties of a fold over the generator's texts: the fold laws, its
--- oracle, and that it rejects a text exactly when the last argument says no
--- text can complete it.
+-- oracle, and that it stops as soon as the last argument says no text can
+-- complete it, at the longest text the oracle reads ('longestStop').
 foldChecks
     :: (Eq filling, Show filling)
     => String
@@ -216,13 +225,31 @@ foldChecks
     -> (Text -> Maybe filling)
     -> (Text -> Bool)
     -> Spec
-foldChecks name genText holeFold expected isViable = describe name $ do
-    prop "the fold laws" $
-        forAll (genFoldInput genText) (prop_foldLaws holeFold)
-    prop "agrees with its oracle" $
-        forAll genText (prop_oracle holeFold expected)
-    prop "rejects as soon as no text can complete it" $
-        forAll genText (prop_promptRejection holeFold isViable)
+foldChecks name genText holeFold expected isViable =
+    foldChecksStopping
+        name
+        genText
+        holeFold
+        expected
+        (longestStop expected isViable)
+
+-- | 'foldChecks', with where the fold stops given.
+foldChecksStopping
+    :: (Eq filling, Show filling)
+    => String
+    -> Gen Text
+    -> FillingFold filling
+    -> (Text -> Maybe filling)
+    -> (Text -> Stop filling)
+    -> Spec
+foldChecksStopping name genText holeFold expected expectedStop =
+    describe name $ do
+        prop "the fold laws" $
+            forAll (genFoldInput genText) (prop_foldLaws holeFold)
+        prop "agrees with its oracle" $
+            forAll genText (prop_oracle holeFold expected)
+        prop "stops as soon as no text can complete it" $
+            forAll genText (prop_promptStop holeFold expectedStop)
 
 -- | The properties of a number fold, against its oracle. When any text can
 -- complete a number, a @0@ can.
@@ -407,6 +434,15 @@ listCanComplete text = case reverse (DT.splitOn "," text) of
     lastItem : earlier ->
         all (isJust . expectedNatural) earlier && completesNatural lastItem
 
+-- | Where the tested 'validateFold' stops: where 'naturalFold' stops, and
+-- rejected there when its number fails the check.
+validatedStop :: Text -> Stop Natural
+validatedStop text =
+    case longestStop expectedNatural completesNatural text of
+        EndsWith number handedBack ->
+            either (const Rejects) (`EndsWith` handedBack) (atMost100 number)
+        stop -> stop
+
 -- | Whether a word occurs twice.
 repeatsAWord :: [(Text, value)] -> Bool
 repeatsAWord keywords = length (nub keywordTexts) < length keywordTexts
@@ -497,7 +533,8 @@ genDigits fewest most = do
     count <- choose (fewest, most)
     DT.pack <$> vectorOf count (elements ['0' .. '9'])
 
--- | One part of a filling: numbers, words, and near misses of both.
+-- | One part of a filling: numbers, words, near misses of both, and whole
+-- parts with text after them, where a fold ends.
 genPartText :: Gen Text
 genPartText =
     frequency
@@ -505,7 +542,12 @@ genPartText =
         , (2, elements ["day", "week", "one", "two", "1"])
         , (1, genKeywordText "adewkyont" ["day", "week", "one", "two"])
         , (1, genShortText "1x-")
+        , (1, (<>) <$> elements ["12", "day", "one"] <*> genTrailing)
         ]
+
+-- | Text that can't follow a whole number or word.
+genTrailing :: Gen Text
+genTrailing = elements ["x", " ", "x1", "-"]
 
 -- | Two parts, mostly a number and a unit with a space between them.
 genPairText :: Gen Text
@@ -513,7 +555,8 @@ genPairText = do
     firstPart <- frequency [(3, genShortText "0129"), (1, genPartText)]
     separator <- frequency [(3, pure " "), (1, pure "")]
     secondPart <- frequency [(3, elements (map fst units)), (1, genPartText)]
-    pure (firstPart <> separator <> secondPart)
+    trailing <- frequency [(3, pure ""), (1, genTrailing)]
+    pure (firstPart <> separator <> secondPart <> trailing)
 
 -- | One to four parts, separated by commas.
 genListText :: Gen Text
@@ -611,8 +654,9 @@ genScaled = (*) <$> arbitrary <*> genExponentScale
 --------------------------------------------------------------------------------
 -- Properties
 
--- | The three fold laws: chunking doesn't matter, the empty text changes
--- nothing, and a rejection is final.
+-- | The fold laws: chunking doesn't matter, the empty text changes nothing,
+-- a rejection is final, an end is final, a fold is never both rejected and
+-- ended, and an ended fold's filling is what the text before its end makes.
 prop_foldLaws
     :: forall filling
      . (Eq filling, Show filling)
@@ -625,16 +669,40 @@ prop_foldLaws holeFold (text, pieces, more) =
         $ observeFold (foldl foldMore holeFold pieces) === observeFold afterText
             .&&. observeFold (foldMore afterText "") === observeFold afterText
             .&&. counterexample "a rejection is final" rejectionIsFinal
+            .&&. counterexample "an end is final" endIsFinal
+            .&&. counterexample "rejected and ended" notBoth
+            .&&. counterexample "where it ends" endsWhereItSays
   where
-    afterText :: FillingFold filling
+    afterText, afterMore :: FillingFold filling
     afterText = foldMore holeFold text
+    afterMore = foldMore afterText more
 
     rejectionIsFinal :: Bool
     rejectionIsFinal = case fillingRejected afterText of
         Nothing -> True
         Just _ ->
             isLeft (fillingSoFar afterText)
-                && isJust (fillingRejected (foldMore afterText more))
+                && isJust (fillingRejected afterMore)
+
+    endIsFinal :: Bool
+    endIsFinal = case fillingEnded afterText of
+        Nothing -> True
+        Just (value, handedBack) ->
+            fillingEnded afterMore == Just (value, handedBack <> more)
+                && isNothing (fillingRejected afterMore)
+
+    notBoth :: Bool
+    notBoth =
+        isNothing (fillingRejected afterText)
+            || isNothing (fillingEnded afterText)
+
+    endsWhereItSays :: Bool
+    endsWhereItSays = case fillingEnded afterText of
+        Nothing -> True
+        Just (value, handedBack) ->
+            handedBack `DT.isSuffixOf` text
+                && runFold holeFold (DT.dropEnd (DT.length handedBack) text)
+                    == Right value
 
 -- | The fold reads what the oracle reads.
 prop_oracle
@@ -653,16 +721,91 @@ prop_oracle numberFold expected text =
     expectedValue :: Maybe number
     expectedValue = expected text
 
--- | The fold rejects a text exactly when no text that follows can make it a
--- filling.
-prop_promptRejection
-    :: FillingFold filling -> (Text -> Bool) -> Text -> Property
-prop_promptRejection holeFold isViable text =
+-- | Where a fold has got to: still reading, ended with its filling and the
+-- text it hands back, or rejected.
+data Stop filling = Reads | EndsWith filling Text | Rejects
+    deriving (Eq, Show)
+
+-- | Where a fold has got to.
+stopOf :: FillingFold filling -> Stop filling
+stopOf holeFold = case (fillingRejected holeFold, fillingEnded holeFold) of
+    (Just _, _) -> Rejects
+    (Nothing, Just (value, handedBack)) -> EndsWith value handedBack
+    (Nothing, Nothing) -> Reads
+
+-- | Where a fold should stop, given its oracle and whether a text can still
+-- be completed: it reads while the text can be; then it ends at the longest
+-- prefix the oracle reads, or rejects when there is none.
+longestStop
+    :: forall filling
+     . (Text -> Maybe filling)
+    -> (Text -> Bool)
+    -> Text
+    -> Stop filling
+longestStop expected isViable text
+    | isViable text = Reads
+    | otherwise = case readings of
+        (value, handedBack) : _ -> EndsWith value handedBack
+        [] -> Rejects
+  where
+    readings :: [(filling, Text)]
+    readings =
+        [ (value, DT.drop prefixLength text)
+        | prefixLength <- [DT.length text, DT.length text - 1 .. 0]
+        , Just value <- [expected (DT.take prefixLength text)]
+        ]
+
+-- | The fold stops as soon as no text that follows can make a filling, where
+-- the expectation says.
+prop_promptStop
+    :: forall filling
+     . (Eq filling, Show filling)
+    => FillingFold filling
+    -> (Text -> Stop filling)
+    -> Text
+    -> Property
+prop_promptStop holeFold expectedStop text =
     checkCoverage
-        . cover 6 (isViable text) "can still make a filling"
-        . cover 18 (not (isViable text)) "can't"
-        $ isJust (fillingRejected (foldMore holeFold text))
-            === not (isViable text)
+        . cover 6 (stop == Reads) "can still make a filling"
+        . cover 3 (isEnd stop) "ends"
+        $ stopOf (foldMore holeFold text) === stop
+  where
+    stop :: Stop filling
+    stop = expectedStop text
+
+    isEnd :: Stop filling -> Bool
+    isEnd EndsWith{} = True
+    isEnd _ = False
+
+-- | A fold whose step fails loudly once it has stopped: a @z@ rejects it
+-- when nothing was read before, and ends it otherwise.
+test_stoppedSkipsStep :: UnitTest (Maybe Text, Maybe (Text, Text))
+test_stoppedSkipsStep =
+    UnitTest
+        { test_output =
+            ( fillingRejected (foldMore (foldMore loudFold "z") "more")
+            , fillingEnded (foldMore (foldMore loudFold "az") "more")
+            )
+        , test_result = (Just "z", Just ("a", "zmore"))
+        }
+  where
+    loudFold :: FillingFold Text
+    loudFold =
+        foldFilling @(Either Text Text) readChunk result rejection (Right "")
+
+    readChunk :: Either Text Text -> Text -> Either Text Text
+    readChunk (Left _) _ = error "stepped after stopping"
+    readChunk (Right textSoFar) newText
+        | "z" `DT.isInfixOf` newText = Left "z"
+        | otherwise = Right (textSoFar <> newText)
+
+    result :: Either Text Text -> Either Text Text
+    result (Right textSoFar)
+        | DT.null textSoFar = Left "expecting a character"
+    result reading = reading
+
+    rejection :: Either Text Text -> Maybe Text
+    rejection = either Just (const Nothing)
 
 -- | The property, with most numbers longer than one block of 19 digits.
 coversLongNumbers :: Integer -> Property -> Property

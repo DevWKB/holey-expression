@@ -33,6 +33,8 @@ and this project adheres to the
   units` reads `4 week`) and `listFold` (items split at a separator).
 - `HoleFilling Text` instances for `Natural`, `Word`, `Float` and `Bool`.
 - `HoleFilling Text Integer` has a fold: an optional `-` and digits.
+- `fillingEnded`: a fold reports where its filling ends, with its value
+  and the text it read past its end.
 
 ### Changed
 - **Breaking:** `IncPartial` and `IncFail` carry the filled schema
@@ -47,6 +49,20 @@ and this project adheres to the
   filling with it.
 - **Breaking:** the matcher fails as soon as a fold rejects a filling, not
   when the filling's delimiter arrives.
+- **Breaking:** the fold decides where its hole's filling ends, not the
+  first occurrence of the text after the hole. The match goes on from the
+  text the fold hands back, so a filling may hold that text (a quoted
+  `"Ana to Lam"` before ` to `). A fold that never ends, such as
+  `textFold`, now reads to the end of input, so a literal after it fails.
+  A last hole may end before the input does: the rest is `IncDone`'s
+  leftover.
+- **Breaking:** a fold built with `foldFilling` (every ready-made fold)
+  ends at the longest text it has read that makes a filling, instead of
+  rejecting, when a character can't follow: `naturalFold` on `4x` ends
+  with `4`, handing back `x`. It rejects only when no text read makes a
+  filling. `runFold` and `fillingSoFar` are unchanged. The combinators end
+  with their parts: `orFold` at the longer reading.
+- A stopped fold built with `foldFilling` no longer calls its step.
 - The `Int` and `Double` fillings are read by folds, with short messages
   such as `unexpected 'x', expecting a digit` instead of megaparsec's. They
   accept the same texts as before. The `Int`, `Double` and `Integer`

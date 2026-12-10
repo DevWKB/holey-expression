@@ -10,8 +10,10 @@ Copyright   : (c) Harley Eades, 2026
 Maintainer  : harley@harleyeades.com
 
 Ready-made t'FillingFold's for common fillings. A fold reads a hole's
-filling a chunk at a time: it checks each character as it arrives, and
-rejects the filling at the first character that can't belong to it.
+filling a chunk at a time: it checks each character as it arrives. At the
+first character that can't belong to the filling, it ends at the longest
+text read that makes a filling, handing back the rest, or rejects the
+filling when no text read makes one.
 
 Folds read t'Text', whatever the text type of the schema is.
 
@@ -71,8 +73,10 @@ import Data.Char                  (digitToInt,
 import Data.HoleyExp.HExpInternal (FillingFold (..),
                                    HoleFilling (..),
                                    concatReversed,
+                                   endedFold,
                                    foldFilling,
-                                   rejectedFold)
+                                   rejectedFold,
+                                   rejectedWith)
 import Data.Map.Strict            (Map)
 import Data.Map.Strict            qualified as Map
 import Data.Maybe                 (fromMaybe,
@@ -263,7 +267,9 @@ data FloatReading = FloatReading !FloatState [Text]
 -- exponent. It rejects @.5@, @5.@, @+3@, @Infinity@ and @NaN@. Each
 -- character is checked in O(1), and a bad one is rejected at once. The value
 -- is converted only when it is looked at: O(digits), because a correctly
--- rounded conversion reads every digit.
+-- rounded conversion reads every digit. Whether a text is a number is found
+-- by converting it, so finding where the fold ends costs O(digits) for each
+-- character of the chunk that stops it, once.
 --
 -- >>> runFold (realFloatFold @Double) "5."
 -- Left "expecting a digit"
@@ -703,7 +709,8 @@ spanFold description accepts =
 -- | Either fold: both read every chunk, until one of them rejects the
 -- filling; from then on, only the other one reads. When both accept, the
 -- left one's filling counts. The filling is rejected when both reject it,
--- with both reasons.
+-- with both reasons. It ends once neither still reads and one has ended:
+-- at the longer reading, or the left one's when they are as long.
 --
 -- >>> runFold (orFold naturalFold (keywordFold [("none", 0)])) "none"
 -- Right 0
@@ -722,13 +729,22 @@ orFold leftFold rightFold =
             mapReasons (bothReasons leftReason) rightFold
         (Nothing, Just rightReason) ->
             mapReasons (`bothReasons` rightReason) leftFold
-        (Nothing, Nothing) -> FillingFold soFar Nothing more
+        (Nothing, Nothing) -> FillingFold soFar Nothing ended more
   where
     soFar :: Either Text filling
     soFar = case fillingSoFar leftFold of
         Right filling -> Right filling
         Left leftReason ->
             first (bothReasons leftReason) (fillingSoFar rightFold)
+
+    -- Both have read the same text, so the shorter text handed back is
+    -- the longer reading.
+    ended :: Maybe (filling, Text)
+    ended = case (fillingEnded leftFold, fillingEnded rightFold) of
+        (Just leftEnd@(_, leftBack), Just rightEnd@(_, rightBack))
+            | DT.length rightBack < DT.length leftBack -> Just rightEnd
+            | otherwise -> Just leftEnd
+        _ -> Nothing
 
     more :: Text -> FillingFold filling
     more chunk = orFold (foldMore leftFold chunk) (foldMore rightFold chunk)
@@ -742,29 +758,39 @@ eitherFold
 eitherFold leftFold rightFold = orFold (Left <$> leftFold) (Right <$> rightFold)
 
 -- | A check on the filling, such as a range. It runs when the filling is
--- looked at, so a filling that fails it is not rejected early.
+-- looked at, so a filling that fails it is not rejected early. When the fold
+-- ends, the check runs on its filling, and a filling that fails it is
+-- rejected.
 --
 -- >>> let percent value = if value > 100 then Left "above 100" else Right value
 -- >>> runFold (validateFold percent naturalFold) "250"
 -- Left "above 100"
 validateFold
-    :: (filling -> Either Text checked)
+    :: forall filling checked
+     . (filling -> Either Text checked)
     -> FillingFold filling
     -> FillingFold checked
 validateFold check holeFold =
-    FillingFold
-        { fillingSoFar = fillingSoFar holeFold >>= check
-        , fillingRejected = fillingRejected holeFold
-        , foldMore = validateFold check . foldMore holeFold
-        }
+    case fillingEnded holeFold of
+        Just (value, handedBack) -> case check value of
+            Left reason -> rejectedWith checkedSoFar reason
+            Right checked -> endedFold checked checkedSoFar [handedBack]
+        Nothing ->
+            FillingFold
+                { fillingSoFar = checkedSoFar
+                , fillingRejected = fillingRejected holeFold
+                , fillingEnded = Nothing
+                , foldMore = validateFold check . foldMore holeFold
+                }
+  where
+    checkedSoFar :: Either Text checked
+    checkedSoFar = fillingSoFar holeFold >>= check
 
 -- | Two parts, split at the first separator: the first fold reads the text
 -- before it, and the second fold the rest. The first part is rejected as
--- soon as the separator arrives if it isn't a filling by then. The first
--- part can't hold the separator; the second can.
---
--- A hole's filling ends at the hole's delimiter, so the separator must not
--- be where the delimiter starts.
+-- soon as the separator arrives if it isn't a filling by then, or as soon as
+-- it ends before the separator. The first part can't hold the separator;
+-- the second can. The pair ends when the second part ends.
 --
 -- >>> runFold (pairFold ' ' naturalFold naturalFold) "4"
 -- Left "expecting ' '"
@@ -774,15 +800,23 @@ pairFold
     -> FillingFold firstPart
     -> FillingFold secondPart
     -> FillingFold (firstPart, secondPart)
-pairFold separator firstFold secondFold =
-    FillingFold
-        { -- The first part's reason, or else that the separator is missing.
-          fillingSoFar =
-            fillingSoFar firstFold >> Left ("expecting " <> DT.show separator)
-        , fillingRejected = fillingRejected firstFold
-        , foldMore = more
-        }
+pairFold separator firstFold secondFold
+    | endsEarly firstFold = rejectedFold (either id (const expecting) soFar)
+    | otherwise =
+        FillingFold
+            { fillingSoFar = soFar
+            , fillingRejected = fillingRejected firstFold
+            , fillingEnded = Nothing
+            , foldMore = more
+            }
   where
+    -- The first part's reason, or else that the separator is missing.
+    soFar :: Either Text (firstPart, secondPart)
+    soFar = fillingSoFar firstFold >> Left expecting
+
+    expecting :: Text
+    expecting = "expecting " <> DT.show separator
+
     more :: Text -> FillingFold (firstPart, secondPart)
     more chunk = case DT.break (== separator) chunk of
         (beforeSeparator, rest)
@@ -792,7 +826,7 @@ pairFold separator firstFold secondFold =
                     (foldMore firstFold beforeSeparator)
                     secondFold
             | otherwise ->
-                case fillingSoFar (foldMore firstFold beforeSeparator) of
+                case readingAt (foldMore firstFold beforeSeparator) of
                     Left reason -> rejectedFold reason
                     Right firstValue ->
                         (,) firstValue
@@ -800,39 +834,76 @@ pairFold separator firstFold secondFold =
 
 -- | One or more items, separated by the separator, each read by the fold.
 -- An item is rejected as soon as the separator after it arrives if it
--- isn't a filling by then. Items can't hold the separator.
+-- isn't a filling by then. Items can't hold the separator. The list ends
+-- when an item ends, or at the items before a separator when the item
+-- after it is rejected.
 --
 -- >>> runFold (listFold ',' naturalFold) "1,2,3"
 -- Right [1,2,3]
 -- >>> runFold (listFold ',' naturalFold) "1,,3"
 -- Left "expecting a digit"
 listFold :: forall item. Char -> FillingFold item -> FillingFold [item]
-listFold separator itemFold = afterItems [] itemFold
+listFold separator itemFold = afterItems [] [] itemFold
   where
-    -- The items read so far in reverse, and the fold of the current item.
-    afterItems :: [item] -> FillingFold item -> FillingFold [item]
-    afterItems itemsSoFar currentFold =
-        FillingFold
-            { fillingSoFar =
-                (\lastItem -> reverse (lastItem : itemsSoFar))
-                    <$> fillingSoFar currentFold
-            , fillingRejected = fillingRejected currentFold
-            , foldMore = more itemsSoFar currentFold
-            }
+    -- The items read so far in reverse, the text read since the last
+    -- separator (included) in reverse, and the fold of the current item.
+    afterItems :: [item] -> [Text] -> FillingFold item -> FillingFold [item]
+    afterItems itemsSoFar sinceSeparator currentFold
+        | Just (lastItem, handedBack) <- fillingEnded currentFold
+        , not (DT.null handedBack) =
+            endedFold (withItems lastItem) soFar [handedBack]
+        | Just reason <- fillingRejected currentFold =
+            if null itemsSoFar
+                then rejectedWith soFar reason
+                else endedFold (reverse itemsSoFar) soFar sinceSeparator
+        | otherwise =
+            FillingFold
+                { fillingSoFar = soFar
+                , fillingRejected = Nothing
+                , fillingEnded = Nothing
+                , foldMore = more itemsSoFar sinceSeparator currentFold
+                }
+      where
+        soFar :: Either Text [item]
+        soFar = withItems <$> fillingSoFar currentFold
 
-    more :: [item] -> FillingFold item -> Text -> FillingFold [item]
-    more itemsSoFar currentFold chunk =
+        withItems :: item -> [item]
+        withItems lastItem = reverse (lastItem : itemsSoFar)
+
+    more :: [item] -> [Text] -> FillingFold item -> Text -> FillingFold [item]
+    more itemsSoFar sinceSeparator currentFold chunk =
         case DT.break (== separator) chunk of
             (beforeSeparator, rest)
-                | DT.null rest ->
-                    afterItems itemsSoFar (foldMore currentFold beforeSeparator)
+                | DT.null rest -> readBefore
+                | isStopped readBefore -> foldMore readBefore rest
                 | otherwise ->
-                    case fillingSoFar (foldMore currentFold beforeSeparator) of
-                        Left reason -> rejectedFold reason
+                    case readingAt (foldMore currentFold beforeSeparator) of
                         Right finished ->
                             foldMore
-                                (afterItems (finished : itemsSoFar) itemFold)
+                                ( afterItems
+                                    (finished : itemsSoFar)
+                                    [DT.take 1 rest]
+                                    itemFold
+                                )
                                 (DT.drop 1 rest)
+                        Left reason
+                            | null itemsSoFar -> rejectedFold reason
+                            | otherwise ->
+                                endedFold
+                                    (reverse itemsSoFar)
+                                    (Left reason)
+                                    (rest : beforeSeparator : sinceSeparator)
+              where
+                readBefore :: FillingFold [item]
+                readBefore =
+                    afterItems
+                        itemsSoFar
+                        (beforeSeparator : sinceSeparator)
+                        (foldMore currentFold beforeSeparator)
+
+    isStopped :: FillingFold [item] -> Bool
+    isStopped listSoFar =
+        isJust (fillingRejected listSoFar) || isJust (fillingEnded listSoFar)
 
 -- | A fold whose reasons are changed by the function.
 mapReasons :: (Text -> Text) -> FillingFold filling -> FillingFold filling
@@ -840,8 +911,22 @@ mapReasons change holeFold =
     FillingFold
         { fillingSoFar = first change (fillingSoFar holeFold)
         , fillingRejected = change <$> fillingRejected holeFold
+        , fillingEnded = fillingEnded holeFold
         , foldMore = mapReasons change . foldMore holeFold
         }
+
+-- | What a part makes when the text after it is a separator: its filling,
+-- or its value if it has ended there, handing nothing back.
+readingAt :: FillingFold part -> Either Text part
+readingAt partFold = case fillingEnded partFold of
+    Just (value, handedBack) | DT.null handedBack -> Right value
+    _ -> fillingSoFar partFold
+
+-- | A part has ended before a separator could follow it.
+endsEarly :: FillingFold part -> Bool
+endsEarly partFold = case fillingEnded partFold of
+    Just (_, handedBack) -> not (DT.null handedBack)
+    Nothing -> False
 
 -- | The reasons of two alternatives that both fail.
 bothReasons :: Text -> Text -> Text

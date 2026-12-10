@@ -19,27 +19,31 @@ module Test.Helpers (
     observeFold,
     rejectZ,
     rejectZFold,
+    zRejection,
+    delimitedFold,
 ) where
 
 {- FOURMOLU_DISABLE -}
-import Data.Either.Extra  (eitherToMaybe)
-import Data.Foldable      (toList)
-import Data.HoleyExp.Text (FillingFold,
-                           HExp (Chunk, Compose),
-                           Parser,
-                           Text,
-                           fillingRejected,
-                           fillingSoFar,
-                           foldFilling,
-                           hExpParser)
-import Data.Maybe         (isJust)
-import Data.Text          qualified as DT
-import Numeric.Natural    (Natural)
+import Data.Either.Extra          (eitherToMaybe)
+import Data.Foldable              (toList)
+import Data.HoleyExp.HExpInternal (FillingFold (..),
+                                   endedFold,
+                                   rejectedFold)
+import Data.HoleyExp.Text         (HExp (Chunk, Compose),
+                                   Parser,
+                                   Text,
+                                   foldFilling,
+                                   hExpParser)
+import Data.List                  (find)
+import Data.Maybe                 (fromMaybe,
+                                   isJust)
+import Data.Text                  qualified as DT
+import Numeric.Natural            (Natural)
 import Test.Hspec
-import Text.Megaparsec    (ParseErrorBundle,
-                           Parsec,
-                           ParsecT,
-                           parse)
+import Text.Megaparsec            (ParseErrorBundle,
+                                   Parsec,
+                                   ParsecT,
+                                   parse)
 {- FOURMOLU_ENABLE -}
 
 -- | The type of a unit test corresponds to a pair of an output value and an
@@ -94,10 +98,13 @@ chunkTexts :: HExp Text Text -> [Text]
 chunkTexts (Compose c _ t) = c : chunkTexts t
 chunkTexts (Chunk c) = [c]
 
--- | What a fold has made of the text it has read: its filling so far, and
--- why it rejects the filling, if it does.
-observeFold :: FillingFold filling -> (Either Text filling, Maybe Text)
-observeFold holeFold = (fillingSoFar holeFold, fillingRejected holeFold)
+-- | What a fold has made of the text it has read: its filling so far, why
+-- it rejects the filling, if it does, and where it has ended, if it has.
+observeFold
+    :: FillingFold filling
+    -> (Either Text filling, Maybe Text, Maybe (filling, Text))
+observeFold holeFold =
+    (fillingSoFar holeFold, fillingRejected holeFold, fillingEnded holeFold)
 
 -- | A whole-text parser that accepts any text without a @z@.
 rejectZ :: Text -> Either Text Text
@@ -120,3 +127,57 @@ rejectZFold = foldFilling readChunk result rejection (Just [])
 
     rejection :: Maybe [Text] -> Maybe Text
     rejection = maybe (Just "z") (const Nothing)
+
+-- | 'rejectZ' as a rejection: why a filling with a @z@ is rejected.
+zRejection :: Text -> Maybe Text
+zRejection = either Just (const Nothing) . rejectZ
+
+-- | Any text up to the first occurrence of the delimiter, where the fold
+-- ends, handing back the delimiter and what follows it; with the empty
+-- delimiter, any text. It rejects as soon as the text known to be filling
+-- (not a possible start of the delimiter) has a rejection. A test fold for
+-- schemas whose fillings stop at their delimiter.
+delimitedFold :: (Text -> Maybe Text) -> Text -> FillingFold Text
+delimitedFold rejection delimiterText = readFrom DT.empty
+  where
+    readFrom :: Text -> FillingFold Text
+    readFrom textSoFar
+        | Just reason <- rejection certain = rejectedFold reason
+        | not (DT.null delimiterText)
+        , not (DT.null fromDelimiter) =
+            endedFold
+                beforeDelimiter
+                (Left "read past the delimiter")
+                [fromDelimiter]
+        | otherwise =
+            FillingFold
+                { fillingSoFar = Right textSoFar
+                , fillingRejected = Nothing
+                , fillingEnded = Nothing
+                , foldMore = readFrom . (textSoFar <>)
+                }
+      where
+        beforeDelimiter, fromDelimiter :: Text
+        (beforeDelimiter, fromDelimiter)
+            | DT.null delimiterText = (textSoFar, DT.empty)
+            | otherwise = DT.breakOn delimiterText textSoFar
+
+        -- The filling: the text before the delimiter, or the text read but
+        -- its longest suffix that may start the delimiter.
+        certain :: Text
+        certain
+            | not (DT.null fromDelimiter) = beforeDelimiter
+            | otherwise = DT.dropEnd heldBack textSoFar
+
+        heldBack :: Int
+        heldBack =
+            fromMaybe 0 $
+                find
+                    ( \suffixLength ->
+                        DT.takeEnd suffixLength textSoFar
+                            `DT.isPrefixOf` delimiterText
+                    )
+                    [longest, longest - 1 .. 1]
+
+        longest :: Int
+        longest = min (DT.length delimiterText - 1) (DT.length textSoFar)

@@ -15,10 +15,12 @@ Maintainer  : harley@harleyeades.com
 module Data.HoleyExp.HExpInternal where
 
 {- FOURMOLU_DISABLE -}
+import Control.Applicative        ((<|>))
 import Control.Lens               (Lens',
                                    lens,
                                    (^.))
 import Control.Lens.Setter        qualified as L
+import Data.Bifunctor             (first)
 import Data.Foldable              (fold)
 import Data.Functor.Identity      (Identity (..))
 import Data.HoleyExp.Text.Helpers (parens)
@@ -1101,9 +1103,12 @@ matchIncremental schema input =
 -- as a schema: chunks, plugged holes, and filled holes are matched literally,
 -- and the text of each empty hole @n@ is read by the t'FillingFold' the
 -- function gives for @n@, started fresh when the match reaches the hole; a
--- hole that takes no filling can be given a 'rejectedFold'. A hole's filling
--- ends at the first occurrence of the literal text that follows it; a hole
--- at the end of the schema extends to the end of input.
+-- hole that takes no filling can be given a 'rejectedFold'. The fold decides
+-- where its hole's filling ends ('fillingEnded'); the match goes on from the
+-- text it hands back, so the text after the hole only has to follow. A fold
+-- that never ends, such as 'textFold', reads to the end of input. While a
+-- fold could still read on, the result is 'IncPartial'; at the end of input
+-- the filling ends there.
 -- The fold reads each character of a filling once, so a step costs O(chunk)
 -- however long the filling is, and the views cost nothing until they are
 -- looked at.
@@ -1111,10 +1116,10 @@ matchIncremental schema input =
 -- Every result carries the schema with the holes matched so far filled in
 -- ('incSchema') and the prefix of the schema matched so far ('incPrefix').
 -- When the schema is fully matched the result is 'IncDone' with the schema
--- whose empty holes are filled. When the fold rejects the filling of hole
--- @n@, the match fails at once, and the 'IncFail' message is the fold's
--- reason prefixed with @hole n: @. A filling the fold doesn't accept when its
--- delimiter arrives fails the same way.
+-- whose empty holes are filled, and any text after it. When the fold rejects
+-- the filling of hole @n@, the match fails at once, and the 'IncFail' message
+-- is the fold's reason prefixed with @hole n: @. A filling the fold doesn't
+-- accept at the end of input fails the same way.
 --
 -- Matching is structural. Schemas equal under '==' match alike when
 -- 'isLinearDelimited' holds, but not always otherwise: @$1()$2()a@ is
@@ -1299,22 +1304,20 @@ matchIncrementalWith (HExp schema schemaHP) holeFold =
                     )
 
             onEmpty :: Text -> IncResult text filling
-            onEmpty input =
-                case toText <$> delimiter schemaProps laterHoles rest of
-                    Nothing ->
-                        uncurry IncFail here input $
-                            "ambiguous hole "
-                                <> show hole
-                                <> ": followed by another empty hole"
-                    Just delimiterText ->
-                        scan
-                            hole
-                            delimiterText
-                            tentativeViews
-                            (uncurry next . filledWith)
-                            (holeFold hole)
-                            []
-                            input
+            onEmpty input
+                | isNothing (delimiter schemaProps laterHoles rest) =
+                    uncurry IncFail here input $
+                        "ambiguous hole "
+                            <> show hole
+                            <> ": followed by another empty hole"
+                | otherwise =
+                    scan
+                        hole
+                        tentativeViews
+                        (uncurry next . filledWith)
+                        (holeFold hole)
+                        []
+                        input
 
             -- The props reached and the schema props, with the hole filled.
             filledWith :: filling -> (HoleProps filling, HoleProps filling)
@@ -1334,110 +1337,53 @@ matchIncrementalWith (HExp schema schemaHP) holeFold =
             stillEmpty :: (HoleProps filling, HoleProps filling)
             stillEmpty = (emptyHolesHP %~ (hole :) $ prefixProps, schemaProps)
 
-    -- Incrementally read a hole filling up to the delimiter. Text known to
-    -- be part of the filling is read by the fold and kept in reverse; text
-    -- which may be the start of the delimiter is held back until more input
-    -- arrives, so the fold never reads text that isn't filling.
+    -- Incrementally read a hole filling with its fold, until the fold ends
+    -- or the input does. The text read is kept in reverse, for a failure.
     scan
         :: Natural -- Hole being filled
-        -> Text -- Delimiter
         -> (Either Text filling -> (HExp text filling, HExp text filling))
         -- Views for what the fold has read
         -> (filling -> Text -> IncResult text filling)
+        -- Continuation on the filling and the text the fold handed back
         -> FillingFold filling -- Fold of the filling so far
         -> [Text] -- Filling so far, reversed
         -> Text -- Input
         -> IncResult text filling
-    scan hole delimiterText viewsOf onFilling = go
+    scan hole viewsOf onFilling = go
       where
         go :: FillingFold filling -> [Text] -> Text -> IncResult text filling
-        go readSoFar fillingParts input
-            | DT.null delimiterText =
-                let readNow :: FillingFold filling
-                    readNow = foldMore readSoFar input
+        go readSoFar fillingParts input =
+            let readNow :: FillingFold filling
+                readNow = foldMore readSoFar input
 
-                    fillingParts' :: [Text]
-                    fillingParts' = input : fillingParts
-                 in partialOr readNow fillingParts' DT.empty $ \more ->
-                        if DT.null more
-                            then finish readNow fillingParts' DT.empty
-                            else go readNow fillingParts' more
-            | (beforeDelimiter, fromDelimiter) <-
-                DT.breakOn delimiterText input
-            , not (DT.null fromDelimiter) =
-                finish
-                    (foldMore readSoFar beforeDelimiter)
-                    (beforeDelimiter : fillingParts)
-                    fromDelimiter
-            | otherwise =
-                let heldBackLength :: Int
-                    heldBackLength = overlap input
+                fillingParts' :: [Text]
+                fillingParts' = input : fillingParts
+             in case (fillingRejected readNow, fillingEnded readNow) of
+                    (Just reason, _) -> failure reason fillingParts'
+                    (Nothing, Just (parsed, handedBack)) ->
+                        onFilling parsed handedBack
+                    (Nothing, Nothing) ->
+                        uncurry IncPartial (viewsOf (fillingSoFar readNow)) $
+                            \more ->
+                                if DT.null more
+                                    then finish readNow fillingParts'
+                                    else go readNow fillingParts' more
 
-                    certain, pending :: Text
-                    (certain, pending) =
-                        DT.splitAt (DT.length input - heldBackLength) input
-
-                    readNow :: FillingFold filling
-                    readNow = foldMore readSoFar certain
-
-                    fillingParts' :: [Text]
-                    fillingParts' = certain : fillingParts
-                 in partialOr readNow fillingParts' pending $ \more ->
-                        if DT.null more
-                            then
-                                uncurry
-                                    IncFail
-                                    (viewsOf (fillingSoFar readNow))
-                                    pending
-                                    ( "unexpected end of input, expecting "
-                                        <> show delimiterText
-                                    )
-                            else go readNow fillingParts' (pending <> more)
-
-        -- Fail at once if the fold has rejected the filling; otherwise wait
-        -- for more input.
-        partialOr
-            :: FillingFold filling
-            -> [Text]
-            -> Text
-            -> (Text -> IncResult text filling)
-            -> IncResult text filling
-        partialOr readNow fillingParts' pending onMore =
-            case fillingRejected readNow of
-                Just reason -> failure reason fillingParts' pending
-                Nothing ->
-                    uncurry IncPartial (viewsOf (fillingSoFar readNow)) onMore
-
-        -- Length of the longest suffix of the input that is a proper prefix
-        -- of the delimiter.
-        overlap :: Text -> Int
-        overlap input =
-            let longest :: Int
-                longest = min (DT.length delimiterText - 1) (DT.length input)
-             in case filter
-                    ( \suffixLength ->
-                        DT.takeEnd suffixLength input
-                            `DT.isPrefixOf` delimiterText
-                    )
-                    [longest, longest - 1 .. 1] of
-                    (suffixLength : _) -> suffixLength
-                    [] -> 0
-
-        -- The filling is complete: the fold's result decides.
-        finish
-            :: FillingFold filling -> [Text] -> Text -> IncResult text filling
-        finish readNow fillingParts' rest =
+        -- The input has ended, so the filling ends there, and so does the
+        -- input of the rest of the schema.
+        finish :: FillingFold filling -> [Text] -> IncResult text filling
+        finish readNow fillingParts' =
             case fillingSoFar readNow of
-                Left reason -> failure reason fillingParts' rest
-                Right parsed -> onFilling parsed rest
+                Left reason -> failure reason fillingParts'
+                Right parsed -> finishIncremental (onFilling parsed DT.empty)
 
-        -- The hole's filling is rejected: its text and the rest are unread.
-        failure :: Text -> [Text] -> Text -> IncResult text filling
-        failure reason fillingParts' rest =
+        -- The hole's filling is rejected: its text is unread.
+        failure :: Text -> [Text] -> IncResult text filling
+        failure reason fillingParts' =
             uncurry
                 IncFail
                 (viewsOf (Left reason))
-                (concatReversed fillingParts' <> rest)
+                (concatReversed fillingParts')
                 ("hole " <> show hole <> ": " <> DT.unpack reason)
 
 -- | The literal ending the filling of an empty hole followed by the given
@@ -1509,10 +1455,17 @@ isLinearDelimited e = L.null (repeatedHoles e) && L.null (ambiguousHoles e)
 -- Laws:
 --
 -- * Chunking doesn't matter: reading @a@ then @b@ gives the same
---   'fillingSoFar' and 'fillingRejected' as reading @a <> b@.
+--   'fillingSoFar', 'fillingRejected' and 'fillingEnded' as reading
+--   @a <> b@.
 -- * Reading the empty t'Text' changes nothing.
 -- * A rejection is final: once 'fillingRejected' is 'Just', it stays 'Just'
 --   for all further text, and 'fillingSoFar' is 'Left'.
+-- * An end is final: once 'fillingEnded' is @Just (value, back)@, reading
+--   @more@ gives @Just (value, back <> more)@, and the fold never rejects.
+-- * A fold is never both rejected and ended.
+-- * Where it ends: when the text read is @text@ and the fold has ended with
+--   @(value, back)@, @back@ is a suffix of @text@, and reading @text@
+--   without @back@ gives @Right value@.
 data FillingFold filling = FillingFold
     { fillingSoFar :: Either Text filling
     -- ^ The filling the text read so far makes, or why it makes none yet.
@@ -1520,19 +1473,35 @@ data FillingFold filling = FillingFold
     , fillingRejected :: Maybe Text
     -- ^ Why no further text can make a filling, once that is so. A matcher
     -- looks at it after every chunk, so it is cheap.
+    , fillingEnded :: Maybe (filling, Text)
+    -- ^ The filling, once the fold has ended, and the text it read past its
+    -- end. A matcher looks at it after every chunk, so it is cheap until
+    -- the fold ends.
     , foldMore :: Text -> FillingFold filling
     -- ^ Read more text.
     }
 
 instance Functor FillingFold where
     fmap :: (filling -> mapped) -> FillingFold filling -> FillingFold mapped
-    fmap function (FillingFold soFar rejected more) =
-        FillingFold (fmap function soFar) rejected (fmap function . more)
+    fmap function (FillingFold soFar rejected ended more) =
+        FillingFold
+            (fmap function soFar)
+            rejected
+            (first function <$> ended)
+            (fmap function . more)
 
 -- | A fold from a strict left fold over chunks: the step, the filling a
 -- state makes, why a state is rejected for good, and the first state. The
 -- state is forced after every chunk. Looking at 'fillingRejected' costs
 -- what the rejection function costs, so keep it O(1).
+--
+-- When a chunk takes the fold to a rejected state, the fold ends at the
+-- longest text it has read that makes a filling, and hands back the rest;
+-- with no such text, it rejects. A rejecting chunk is read again one
+-- character at a time to find where. Deciding whether a state makes a
+-- filling forces only the 'Either' constructor of its result, so let the
+-- filling itself be lazy. An ended or rejected fold no longer calls the
+-- step.
 --
 -- GHC can crash while it infers the state's type. Give the type with a
 -- type application to prevent this; the state is the first type argument:
@@ -1545,16 +1514,100 @@ foldFilling
     -> (state -> Maybe Text)
     -> state
     -> FillingFold filling
-foldFilling step result rejection = go
+foldFilling step result rejection start =
+    case rejection start of
+        Just reason -> stopped start reason
+        Nothing -> reading start (completeAt start)
   where
-    go :: state -> FillingFold filling
-    go state = FillingFold (result state) (rejection state) (more state)
+    -- The fold at a state that isn't rejected, with the last state that
+    -- made a filling and the text read since it, in reverse.
+    reading :: state -> Maybe (state, [Text]) -> FillingFold filling
+    reading state lastComplete =
+        FillingFold
+            { fillingSoFar = result state
+            , fillingRejected = Nothing
+            , fillingEnded = Nothing
+            , foldMore = more state lastComplete
+            }
 
-    more :: state -> Text -> FillingFold filling
-    more state chunk =
-        let next :: state
-            next = step state chunk
-         in next `seq` go next
+    more :: state -> Maybe (state, [Text]) -> Text -> FillingFold filling
+    more state lastComplete chunk
+        | DT.null chunk = reading state lastComplete
+        | otherwise =
+            let next :: state
+                next = step state chunk
+
+                -- The last complete point before the end of the chunk.
+                sinceComplete :: Maybe (state, [Text])
+                sinceComplete =
+                    latestWithin state chunk
+                        <|> fmap (chunk :) <$> lastComplete
+             in next `seq` case rejection next of
+                    Nothing -> reading next (completeAt next <|> sinceComplete)
+                    Just reason -> case sinceComplete of
+                        Just (endState, handedBack)
+                            | Right value <- result endState ->
+                                endedFold value (result next) handedBack
+                        _ -> stopped next reason
+
+    -- The state, if it makes a filling, with nothing read since.
+    completeAt :: state -> Maybe (state, [Text])
+    completeAt state =
+        either (const Nothing) (const (Just (state, []))) $
+            result state
+
+    -- The latest state that makes a filling after a non-empty proper
+    -- prefix of the chunk, before the chunk is rejected, and the rest.
+    latestWithin :: state -> Text -> Maybe (state, [Text])
+    latestWithin = go Nothing
+      where
+        go
+            :: Maybe (state, [Text])
+            -> state
+            -> Text
+            -> Maybe (state, [Text])
+        go found state remaining = case DT.uncons remaining of
+            Just (character, later)
+                | not (DT.null later)
+                , afterCharacter <- step state (DT.singleton character)
+                , isNothing (rejection afterCharacter) ->
+                    go
+                        ( (afterCharacter, [later]) <$ completeAt afterCharacter
+                            <|> found
+                        )
+                        afterCharacter
+                        later
+            _ -> found
+
+    -- A rejected fold: it keeps its outputs whatever it reads.
+    stopped :: state -> Text -> FillingFold filling
+    stopped state reason = rejectedWith (result state) reason
+
+-- | A fold that has ended: its filling, what the whole text read makes,
+-- and the text read past its end, in reverse.
+endedFold :: filling -> Either Text filling -> [Text] -> FillingFold filling
+endedFold value wholeReading handedBack =
+    FillingFold
+        { fillingSoFar = wholeReading
+        , fillingRejected = Nothing
+        , fillingEnded = Just (value, concatReversed handedBack)
+        , foldMore = \chunk -> endedFold value wholeReading (chunk : handedBack)
+        }
+
+-- | A fold that has rejected its filling for good, with what the whole
+-- text read makes.
+rejectedWith
+    :: forall filling. Either Text filling -> Text -> FillingFold filling
+rejectedWith wholeReading reason = rejected
+  where
+    rejected :: FillingFold filling
+    rejected =
+        FillingFold
+            { fillingSoFar = wholeReading
+            , fillingRejected = Just reason
+            , fillingEnded = Nothing
+            , foldMore = const rejected
+            }
 
 -- | A fold for a parser that reads a whole filling: it keeps the text and
 -- parses all of it each time 'fillingSoFar' is looked at, which is O(n). It
@@ -1574,12 +1627,7 @@ textFold = wholeFold Right
 -- >>> runFold (rejectedFold "no filling here") "x"
 -- Left "no filling here"
 rejectedFold :: Text -> FillingFold filling
-rejectedFold reason =
-    FillingFold
-        { fillingSoFar = Left reason
-        , fillingRejected = Just reason
-        , foldMore = const (rejectedFold reason)
-        }
+rejectedFold reason = rejectedWith (Left reason) reason
 
 -- | Read a whole text with a fold.
 runFold :: FillingFold filling -> Text -> Either Text filling
