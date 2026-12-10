@@ -54,7 +54,6 @@ formula :: 'formula_' ::=
   | formula1 && formula2 `        ::   :: formulae
         {{ tex [[formula1]] \quad [[formula2]] }}
   | i in set                      ::   :: indexinset
-  | i .: H                        ::   :: iholetype
   | | formula |                   ::   :: size
   | formula > 0                   ::   :: positive
   | formula1 = formula2           ::   :: equality
