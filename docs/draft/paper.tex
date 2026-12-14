@@ -71,6 +71,8 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
 \subsection*{Example Derivation}
 % Example derivation tree of a 4-hole HExp below
 
+\subsubsection*{Example 1}
+
 \begin{mathpar}
 
 \inferrule* [Right={ \specdrulename{Compose} }]
@@ -148,6 +150,83 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
     { [[ hp |- compose t2 [l] chunk t3 ]] }
   }
   { [[hp |- compose t1 i:j:[k] (compose t2 [l] chunk t3)]] }
+
+\end{mathpar}
+
+\subsubsection*{Example 2}
+
+\begin{mathpar}
+
+\inferrule* [right={ \specdrulename{Compose} }]
+  {
+    \inferrule*
+    {
+      \inferrule*
+      {
+        \inferrule*
+        {
+          \inferrule*
+          {
+            \inferrule*
+            {
+              \inferrule*
+              { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
+              { [[ |- hp]] }
+              \\
+              \inferrule*
+              {~}
+              { [[l in |fhls|]] }
+            }
+            { [[ hp |- l .: Filled ]] }
+          }
+          { [[hp |- [l] ]] }
+          \inferrule*
+          {
+            \inferrule*
+            { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
+            { [[ |- hp]] }
+            \\
+            \inferrule*
+            {~}
+            { [[ k in |phls| ]] }
+          }
+          { [[hp |- k .: Plugged]] }
+        }
+        { [[hp |- k:[l] ]] }
+        \\
+        \inferrule*
+        {
+          \inferrule*
+          { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
+          { [[ |- hp]] }
+          \\
+          \inferrule*
+          {~}
+          { [[ j in |fhls| ]] }
+        }
+        { [[ hp |- j .: Filled]] }
+      }
+      {[[hp |- j:k:[l] ]]}
+      \\
+      \inferrule*
+      {
+        \inferrule*
+        { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
+        { [[ |- hp]] }
+        \\
+        \inferrule*
+        {~}
+        { [[ i in |ehls|]] }
+      }
+      { [[ hp |- i .: Empty]] }
+    }
+    { [[hp |- i:j:k:[l] ]] }
+    \\
+    \inferrule* [Right={ \specdrulename{Chunk} }]
+    {~}
+    { [[ chunk t2]] }
+  }
+  { [[hp |- compose t1 i:j:k:[l] ( chunk t2 )]] }
 
 \end{mathpar}
 

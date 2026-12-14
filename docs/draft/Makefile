@@ -12,6 +12,7 @@ OTT_FLAGS_NO_WRAP := -tex_wrap false -tex_show_meta false -picky_multiple_parses
 OTT_FLAGS := $(OTT_FLAGS_NO_WRAP)
 
 TexFileName := $(Name)
+TexFile := $(TexFileName).tex
 OTTFileName := $(OTTPrefix)
 OTTFile := $(OTTFileName).ott
 OTTGen := $(OTTFileName)-inc.tex
@@ -19,7 +20,7 @@ OTTOutputFile := $(TexFileName)-ottput.tex
 
 PDF := $(TexFileName).pdf
 
-OTT_FILES = introduction.tex	    
+OTT_FILES = introduction.tex
 
 FILES := $(OTT_FILES) \
 	 abstract.tex \
@@ -39,6 +40,10 @@ $(OTT_TARGETS) : $(OTT_FILES) $(OTTGen)
 
 $(PDF) : $(FILES) $(OTT_TARGETS)
 	$(PDFLATEX) -jobname=$(TexFileName) $(TexFileName).tex
+
+# Make the filtered version of the paper
+$(OTTOutputFile) : $(OTTFile) $(TexFile)
+	$(OTT) -i $(OTTFile) -tex_name_prefix $(OTTPrefix) -tex_filter $(TexFile) $(OTTOutputFile)
 
 clean :
 	rm -f *.aux *.dvi *.ps *.log *-ott.tex *-output.tex *.bbl *.blg \
