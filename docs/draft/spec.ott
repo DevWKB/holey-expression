@@ -4,7 +4,7 @@ embed
                  \usepackage{relsize} }}
 
 metavar t, p                        ::=
-indexvar i, j                       ::=
+indexvar i, j, k, l                 ::=
 
 grammar
 hexp, e, s :: 'e_' ::=           {{ com holey expressions }}
@@ -31,9 +31,12 @@ H :: 'H_' ::=                    {{ com hole type grammar }}
   | Plugged                     ::   :: Plugged
 
 set :: 'set_' ::=                {{ com hole set grammar }}
-  | | ehls |                    ::   :: emptyHoleSet
+  | | ehls |                    ::   :: emptyHoleSet 
+          {{ tex | \mathit{ehls} | }}
   | | fhls |                    ::   :: filledHoleSet
+          {{ tex | \mathit{fhls} | }}
   | | phls |                    ::   :: pluggedHoleSet
+          {{ tex | \mathit{phls} | }}
   | set1 inter set2             ::   :: intersect
   | emptyset                    ::   :: emptySet    {{ tex \emptyset }}
 
@@ -50,10 +53,10 @@ formula :: 'formula_' ::=
   | holevar                       ::   :: holevars
   | h                             ::   :: holelist
   | set                           ::   :: set
+  | i in set                ::   :: indexinset
   | judgement                     ::   :: judgement
   | formula1 && formula2 `        ::   :: formulae
         {{ tex [[formula1]] \quad [[formula2]] }}
-  | i in set                      ::   :: indexinset
   | | formula |                   ::   :: size
   | formula > 0                   ::   :: positive
   | formula1 = formula2           ::   :: equality
@@ -72,7 +75,7 @@ Jop :: '' ::=
     hp |- c
 
     hp |- h && hp |- e`
-    -------------------------------------- :: Compose
+    ------------------- :: Compose
     hp |- compose p h s
 
   defn
@@ -85,26 +88,26 @@ Jop :: '' ::=
   defn
   hp |- h ::  :: validHoleList :: '' {{ com given hprops, h }} by
 
-    |- hp && hp |- i .: H`
-    ------------------------- :: singleton
+    hp |- i .: H 
+    ------------ :: singleton
     hp |- [i]
 
-    |- hp && hp |- h` && hp |- i .: H`
-    --------------------------------------------------- :: extend
+    hp |- h && hp |- i .: H`
+    ------------------------ :: extend
     hp |- i:h
 
   defn
   hp |- i .: H ::  :: validHole :: '' {{ com hole type of i }} by
 
-    hp |- h && i in |ehls|`
-    ------------------------ :: E
+    |- hp && i in |ehls|`
+    --------------------- :: E
     hp |- i .: Empty
 
-    hp |- h && i in |fhls|`
-    ------------------------ :: F
+    |- hp && i in |fhls|`
+    --------------------- :: F
     hp |- i .: Filled
 
-    hp |- h && i in |phls|`
-    ------------------------- :: P
+    |- hp && i in |phls|`
+    --------------------- :: P
     hp |- i .: Plugged
 
