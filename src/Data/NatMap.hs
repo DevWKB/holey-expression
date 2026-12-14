@@ -60,6 +60,7 @@ module Data.NatMap (
     -- * Comparison
     subset,
     diff,
+    foldrWithKey,
 ) where
 
 import Data.IntMap.Lazy (IntMap)
@@ -122,7 +123,7 @@ keys :: NatMap f -> [Natural]
 keys = M.foldrWithKey (\k _ r -> intToNatural k : r) []
 
 -- | Create a map from a list of key/value pairs.
-fromList :: [(Natural, a)] -> IntMap a
+fromList :: [(Natural, a)] -> NatMap a
 fromList = M.fromList . Prelude.map (\(k, v) -> (naturalToInt k, v))
 
 -- | The (left-biased) union of two maps. It prefers the first map when
@@ -132,8 +133,13 @@ union :: NatMap a -> NatMap a -> NatMap a
 union = M.union
 
 -- | Map a function over all values in the map.
-map :: (f1 -> f2) -> IntMap f1 -> IntMap f2
+map :: (f1 -> f2) -> NatMap f1 -> NatMap f2
 map = M.map
+
+-- | Fold the keys and values in the map using the given right-associative
+-- binary operator.
+foldrWithKey :: (Natural -> a -> b -> b) -> b -> NatMap a -> b
+foldrWithKey f = M.foldrWithKey (\i -> f (intToNatural i))
 
 -- | The entries whose key satisfies the predicate.
 -- See `Data.IntMap.Lazy.filterWithKey`.
