@@ -19,7 +19,7 @@ holeprops, hp :: 'hp_' ::=
         {{ tex ([[ehls]],~[[fhls]],~[[phls]]) }}
 
 holelist, h :: 'h_' ::=
-  | [i]                         ::   :: Singleton
+  | [ i ]                       ::   :: Singleton
   | i : h                       ::   :: Cons
 
 c :: 'c_' ::=                    {{ com chunk subgrammar}}
