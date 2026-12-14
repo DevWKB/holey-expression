@@ -64,24 +64,73 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
 
 2. Write the rest.
 
+\subsection*{Judgements}
 % section solving_the_math_problem (end)
+\specdefnsJop
 
-\subsection{Example Derivation}
+\subsection*{Example Derivation}
 % Example derivation tree of a 4-hole HExp below
-\begin{mathpar}
-This and that \\ the end of the eorld \and let's get it \and more to come \and i can't believe there is still moree space \\
 
-\inferrule* [Right={example}]
+\begin{mathpar}
+
+\inferrule* [Right={ \specdrulename{Compose} }]
   {
-    \inferrule*
-    {cc}
-    {ac}
+    \inferrule* [right={ \specdrulename{extend}}]
+    {
+      \inferrule*
+      {
+        \inferrule*
+        { [[ |ehls| inter |fhls| inter |phls| = emptyset ]] }
+        { [[ |- hp ]] }
+        \\
+        \inferrule*
+        { ~ }
+        { [[ i in |ehls| ]] }
+      }
+      { [[hp |- i .: Empty ]] }
+      \inferrule*
+      {
+        \\
+        \inferrule*
+        {
+          \inferrule*
+          { [[ |ehls| inter |fhls| inter |phls| = emptyset ]] }
+          { [[|- hp]] }
+          \\
+          \inferrule*
+          { ~ }
+          { [[hp |- j .: Filled]] }
+        }
+        { [[j in |fhls|]] }
+      }
+      { [[hp |- [j] ]] }
+    }
+    { [[hp |- i:[j] ]] }
     \\
-    \inferrule*
-    {}
-    {bb}
+    \inferrule* [Right={ \specdrulename{Compose} }]
+    {
+      \inferrule*
+      {
+        \inferrule*
+        {
+          \inferrule*
+          { [[ |ehls| inter |fhls| inter |phls| = emptyset ]] }
+          { [[ |- hp ]] }
+          \inferrule*
+          { ~ }
+          { [[k in |fhls|]] }
+        }
+        { [[ hp |- k .: Filled ]] }
+      }
+      { [[hp |- k:[l] ]] }
+      \\
+      \inferrule* [Right={ \specdrulename{Chunk}}]
+      { ~ }
+      { [[chunk t3]] }
+    }
+    { [[hp |- compose t2 k:h chunk t3]] }
   }
-  {dx \\ fe \\ ex}
+  { [[hp |- compose t1 i:[j] (compose t2 k:[l] chunk t3)]] }
 
 \end{mathpar}
 
