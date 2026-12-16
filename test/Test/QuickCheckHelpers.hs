@@ -23,23 +23,25 @@ module Test.QuickCheckHelpers (
 
     -- * Numbers
     genExponentScale,
+    genWordKey,
 ) where
 
 {- FOURMOLU_DISABLE -}
-import Data.List       (sort)
-import Data.Text       (Text)
-import Data.Text       qualified as DT
-import Test.QuickCheck (Gen,
-                        Property,
-                        Testable (property),
-                        checkCoverage,
-                        choose,
-                        cover,
-                        elements,
-                        forAll,
-                        frequency,
-                        listOf,
-                        sublistOf)
+import Data.List            (sort)
+import Data.Text            (Text)
+import Data.Text            qualified as DT
+import Test.QuickCheck      (Gen,
+                             Property,
+                             Testable (property),
+                             checkCoverage,
+                             choose,
+                             cover,
+                             elements,
+                             forAll,
+                             frequency,
+                             listOf,
+                             sublistOf)
+import Test.QuickCheck.HExp (genLargeIndex)
 {- FOURMOLU_ENABLE -}
 
 -- | A minimum percentage, a label, and the case it measures.
@@ -90,3 +92,9 @@ genSplits text = do
 -- exponent, a negative exponent or a positive one.
 genExponentScale :: (Fractional number) => Gen number
 genExponentScale = elements [1, 1e-5, 1e9]
+
+-- | A key for a map or set of `Word`s: a small one most of the time, so that
+-- the steps of a test meet on the same keys, or one just above 2^63 or just
+-- below @maxBound@.
+genWordKey :: Gen Word
+genWordKey = frequency [(3, choose (0, 9)), (1, genLargeIndex)]

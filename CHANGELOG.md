@@ -39,6 +39,9 @@ and this project adheres to the
 - The module `Data.NatSet`: a set of `Word`s backed by `Data.IntSet`.
 - `genLargeIndex` in `Test.QuickCheck.HExp`: a hole index just above 2^63
   or just below `maxBound`.
+- `Show`, `Eq` and `Functor` instances for `NatMap`. `show` lists the
+  `Word` keys in ascending order, as `Data.Map` does:
+  `fromList [(0,"a")]`.
 
 ### Changed
 - **Breaking:** `IncPartial` and `IncFail` carry the filled schema
@@ -79,6 +82,10 @@ and this project adheres to the
   `Natural`. Literal indices work as before. Convert a `Natural` with a
   range check, since `fromIntegral` wraps above `maxBound`.
 - **Breaking:** `Data.NatMap`'s keys are `Word`s instead of `Natural`s.
+- **Breaking:** `NatMap` is a newtype instead of a synonym for `IntMap`.
+  `IntMap` functions and instances no longer apply to it: they saw the
+  map's internal keys, not its `Word` keys, so `Data.IntMap.lookup 0` on a
+  `NatMap` with key 0 gave `Nothing`.
 - The `$i(f)` parser rejects an index above `maxBound :: Word` with
   `out of range for Word`.
 - **Breaking:** `emptyHoles` lists the empty holes in ascending order, and

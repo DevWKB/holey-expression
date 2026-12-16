@@ -67,81 +67,103 @@ import Data.NatKey      (keyToWord,
 import Prelude          hiding (filter, null)
 {- FOURMOLU_ENABLE -}
 
--- | A map of `Word`s to values @f@.
-type NatMap f = IntMap f
+-- | A map of `Word`s to values of type @value@.
+newtype NatMap value = MkNatMap (IntMap value)
+    deriving (Eq)
+
+-- | Shows the `Word` keys, as `Data.Map` does: @fromList [(0,"a")]@.
+instance (Show value) => Show (NatMap value) where
+    showsPrec :: Int -> NatMap value -> ShowS
+    showsPrec precedence natMap =
+        showParen (precedence > 10) $
+            showString "fromList " . shows (foldrWithKey entry [] natMap)
+      where
+        entry :: Word -> value -> [(Word, value)] -> [(Word, value)]
+        entry key value later = (key, value) : later
+
+instance Functor NatMap where
+    fmap :: (value1 -> value2) -> NatMap value1 -> NatMap value2
+    fmap = Data.NatMap.map
 
 -- | Insert a new key/value pair in the map. If the key is already present in
 -- the map, the associated value is replaced with the supplied value. See
 -- `Data.IntMap.Lazy.insert`.
 insert :: Word -> value -> NatMap value -> NatMap value
-insert (wordToKey -> key) = M.insert key
+insert (wordToKey -> key) value (MkNatMap entries) =
+    MkNatMap (M.insert key value entries)
 
 -- | Find the value at a key. Returns Nothing when the element can not be found.
 -- See `(Data.IntMap.Lazy.!?)`.
 (!?) :: NatMap value -> Word -> Maybe value
-natMap !? (wordToKey -> key) = natMap M.!? key
+MkNatMap entries !? (wordToKey -> key) = entries M.!? key
 
 -- | Find the value at a key. Calls error when the element can not be found. See
 -- `(Data.IntMap.Lazy.!)`.
 (!) :: NatMap value -> Word -> value
-natMap ! (wordToKey -> key) = natMap M.! key
+MkNatMap entries ! (wordToKey -> key) = entries M.! key
 
 -- | Is the key in the map? See `Data.IntMap.Lazy.member`.
 member :: Word -> NatMap value -> Bool
-member (wordToKey -> key) = M.member key
+member (wordToKey -> key) (MkNatMap entries) = M.member key entries
 
 -- | The empty map.
 -- See `Data.IntMap.Lazy.empty`.
-empty :: NatMap f
-empty = M.empty
+empty :: NatMap value
+empty = MkNatMap M.empty
 
 -- | Is the map empty?
 -- See `Data.IntMap.Lazy.null`.
-null :: NatMap f -> Bool
-null = M.null
+null :: NatMap value -> Bool
+null (MkNatMap entries) = M.null entries
 
 -- | A map of one element. See `Data.IntMap.Lazy.singleton`.
 singleton :: Word -> value -> NatMap value
-singleton (wordToKey -> key) = M.singleton key
+singleton (wordToKey -> key) value = MkNatMap (M.singleton key value)
 
 -- | Delete a key and its value from the map. When the key is not a member of
 -- the map, the original map is returned. See `Data.IntMap.Lazy.delete`.
 delete :: Word -> NatMap value -> NatMap value
-delete (wordToKey -> key) = M.delete key
+delete (wordToKey -> key) (MkNatMap entries) = MkNatMap (M.delete key entries)
 
 -- | Return all keys of the map in ascending order.
 keys :: NatMap value -> [Word]
-keys = M.foldrWithKey (\key _ later -> keyToWord key : later) []
+keys = foldrWithKey (\key _ later -> key : later) []
 
 -- | Create a map from a list of key/value pairs.
 fromList :: [(Word, value)] -> NatMap value
-fromList = M.fromList . Prelude.map (\(word, value) -> (wordToKey word, value))
+fromList =
+    MkNatMap
+        . M.fromList
+        . Prelude.map (\(word, value) -> (wordToKey word, value))
 
 -- | The (left-biased) union of two maps. It prefers the first map when
 -- duplicate keys are encountered.
 -- See `Data.IntMap.Lazy.union`.
-union :: NatMap a -> NatMap a -> NatMap a
-union = M.union
+union :: NatMap value -> NatMap value -> NatMap value
+union (MkNatMap leftEntries) (MkNatMap rightEntries) =
+    MkNatMap (M.union leftEntries rightEntries)
 
 -- | Map a function over all values in the map.
-map :: (f1 -> f2) -> NatMap f1 -> NatMap f2
-map = M.map
+map :: (value1 -> value2) -> NatMap value1 -> NatMap value2
+map change (MkNatMap entries) = MkNatMap (M.map change entries)
 
--- |  Fold the keys and values in the map using the given right-associative
+-- |  Fold the keys and values in the map using the given right-associative
 --  binary operator.
 foldrWithKey
     :: (Word -> value -> result -> result) -> result -> NatMap value -> result
-foldrWithKey combine = M.foldrWithKey (\key -> combine (keyToWord key))
+foldrWithKey combine start (MkNatMap entries) =
+    M.foldrWithKey (\key -> combine (keyToWord key)) start entries
 
 -- | The entries whose key satisfies the predicate.
 -- See `Data.IntMap.Lazy.filterWithKey`.
 filterKeys :: (Word -> Bool) -> NatMap value -> NatMap value
-filterKeys keep = M.filterWithKey (\key _ -> keep (keyToWord key))
+filterKeys keep (MkNatMap entries) =
+    MkNatMap (M.filterWithKey (\key _ -> keep (keyToWord key)) entries)
 
 -- | Number of elements in the map.
 -- See `Data.IntMap.Lazy.size`.
-size :: NatMap f -> Int
-size = M.size
+size :: NatMap value -> Int
+size (MkNatMap entries) = M.size entries
 
 -- | @subset xs ys@ is @True@ when every element of @xs@ is in @ys@.
 -- Time complexity: \( \mathcal{O}(n \cdot m) \)

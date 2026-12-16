@@ -1,31 +1,57 @@
 {- |
 Module      : NatMapSpec
-Description : Testing spec for the list comparisons in Data.NatMap
+Description : Testing spec for Data.NatMap
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
 Maintainer  : harley@harleyeades.com
 
-`subset` and `diff`, checked against a model.
+The map checked against `Data.Map` as a model, and `subset` and `diff`
+checked against a model.
 -}
 module Data.NatMapSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
-import Data.NatMap            (diff,
+import Data.Map               (Map)
+import Data.Map               qualified as Map
+import Data.NatMap            (NatMap,
+                               diff,
                                subset)
+import Data.NatMap            qualified as NatMap
 import Data.Set               qualified as Set
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
-import Test.QuickCheck        (Gen,
+import Test.QuickCheck        (Arbitrary (arbitrary),
+                               Gen,
                                Property,
                                forAll,
+                               listOf,
+                               oneof,
                                (===))
 import Test.QuickCheckHelpers (atLeast,
                                covering,
-                               genListPair)
+                               genListPair,
+                               genWordKey)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
-spec =
+spec = do
+    describe "NatMap" $ do
+        describe "QuickCheck properties:" $ do
+            prop "agrees with Data.Map" $
+                forAll (listOf genStep) prop_model
+        describe "Unit Tests:" $ do
+            it "show lists the Word keys in ascending order" $
+                show (NatMap.fromList [(maxBound, 2), (0, 1 :: Int)])
+                    `shouldBe` "fromList [(0,1),(18446744073709551615,2)]"
+            it "show parenthesizes under an application" $
+                show (Just (NatMap.singleton 0 (1 :: Int)))
+                    `shouldBe` "Just (fromList [(0,1)])"
+            it "maps built in different ways are equal" $
+                NatMap.fromList [(0, 1), (middle, 2)]
+                    `shouldBe` NatMap.insert middle 2 (NatMap.singleton 0 one)
+            it "maps with different values are not equal" $
+                NatMap.singleton middle one
+                    `shouldNotBe` NatMap.singleton middle 2
     describe "NatMap comparisons" $ do
         describe "QuickCheck properties:" $ do
             prop "subset agrees with Set.isSubsetOf" $
@@ -43,6 +69,90 @@ spec =
                 subset ([] :: [Word]) [1, 2] `shouldBe` True
             it "nothing but [] is a subset of []" $
                 subset [1 :: Word] [] `shouldBe` False
+  where
+    one :: Int
+    one = 1
+
+-- | The first key that a conversion to negative keys would misplace.
+middle :: Word
+middle = 2 ^ (63 :: Int)
+
+-- | One step on a map, applied to a t`NatMap` and to its model alike.
+data MapStep
+    = InsertStep Word Int
+    | DeleteStep Word
+    | UnionStep [(Word, Int)]
+    | -- | Keep the keys up to the bound.
+      FilterStep Word
+    | -- | Add the number to every value.
+      FmapStep Int
+    deriving (Show)
+
+genStep :: Gen MapStep
+genStep =
+    oneof
+        [ InsertStep <$> genWordKey <*> arbitrary
+        , DeleteStep <$> genWordKey
+        , UnionStep <$> listOf ((,) <$> genWordKey <*> arbitrary)
+        , FilterStep <$> genWordKey
+        , FmapStep <$> arbitrary
+        ]
+
+stepMap :: NatMap Int -> MapStep -> NatMap Int
+stepMap natMap = \case
+    InsertStep key value -> NatMap.insert key value natMap
+    DeleteStep key -> NatMap.delete key natMap
+    UnionStep entries -> NatMap.union natMap (NatMap.fromList entries)
+    FilterStep bound -> NatMap.filterKeys (<= bound) natMap
+    FmapStep offset -> fmap (+ offset) natMap
+
+stepModel :: Map Word Int -> MapStep -> Map Word Int
+stepModel model = \case
+    InsertStep key value -> Map.insert key value model
+    DeleteStep key -> Map.delete key model
+    UnionStep entries -> Map.union model (Map.fromList entries)
+    FilterStep bound -> Map.filterWithKey (\key _ -> key <= bound) model
+    FmapStep offset -> fmap (+ offset) model
+
+-- | Every key a step names.
+stepKeys :: MapStep -> [Word]
+stepKeys = \case
+    InsertStep key _ -> [key]
+    DeleteStep key -> [key]
+    UnionStep entries -> map fst entries
+    FilterStep bound -> [bound]
+    FmapStep _ -> []
+
+prop_model :: [MapStep] -> Property
+prop_model steps =
+    covering
+        [ atLeast 24 "a key >= 2^63" (any (>= middle) . Map.keys)
+        , atLeast 35 "3+ entries" ((>= 3) . Map.size)
+        ]
+        model
+        $ ( show natMap
+          , NatMap.keys natMap
+          , NatMap.size natMap
+          , NatMap.null natMap
+          , map (natMap NatMap.!?) probes
+          , map (`NatMap.member` natMap) probes
+          )
+            === ( show model
+                , Map.keys model
+                , Map.size model
+                , Map.null model
+                , map (`Map.lookup` model) probes
+                , map (`Map.member` model) probes
+                )
+  where
+    natMap :: NatMap Int
+    natMap = foldl stepMap NatMap.empty steps
+
+    model :: Map Word Int
+    model = foldl stepModel Map.empty steps
+
+    probes :: [Word]
+    probes = 0 : maxBound : concatMap stepKeys steps
 
 -- | Two lists over a few values, so that their elements collide.
 genNatPair :: Gen ([Word], [Word])

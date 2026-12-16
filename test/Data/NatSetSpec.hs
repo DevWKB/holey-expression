@@ -18,15 +18,13 @@ import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Gen,
                                Property,
-                               choose,
                                forAll,
-                               frequency,
                                listOf,
                                oneof,
                                (===))
-import Test.QuickCheck.HExp   (genLargeIndex)
 import Test.QuickCheckHelpers (atLeast,
-                               covering)
+                               covering,
+                               genWordKey)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -49,17 +47,13 @@ data SetStep
       FilterStep Word
     deriving (Show)
 
--- | A small index most of the time, so that steps meet, or a large one.
-genIndex :: Gen Word
-genIndex = frequency [(3, choose (0, 9)), (1, genLargeIndex)]
-
 genStep :: Gen SetStep
 genStep =
     oneof
-        [ InsertStep <$> genIndex
-        , DeleteStep <$> genIndex
-        , UnionStep <$> listOf genIndex
-        , FilterStep <$> genIndex
+        [ InsertStep <$> genWordKey
+        , DeleteStep <$> genWordKey
+        , UnionStep <$> listOf genWordKey
+        , FilterStep <$> genWordKey
         ]
 
 stepSet :: NatSet -> SetStep -> NatSet

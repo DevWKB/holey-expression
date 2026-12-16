@@ -33,7 +33,6 @@ import Data.NatMap                (NatMap,
                                    delete,
                                    insert,
                                    keys,
-                                   (!),
                                    (!?))
 import Data.NatMap                qualified as M
 import Data.NatSet                (NatSet)
@@ -278,11 +277,8 @@ instance
                             FilledHole _ ->
                                 acc
                                     <> (mkHoleText hindex hprops)
-                            PluggedHole _ ->
-                                acc
-                                    <> ( chunkToS . fToT $
-                                            (hprops ^. pluggedHolesHP) ! hindex
-                                       )
+                            PluggedHole filling ->
+                                acc <> chunkToS (fToT filling)
                             UndefHole ->
                                 error $
                                     "unrecognized hole index: "
@@ -570,12 +566,12 @@ instance (Monoid text, Eq text) => Monoid (HExp text filling) where
 
 instance Functor (HExp text) where
     fmap :: (filling1 -> filling2) -> HExp text filling1 -> HExp text filling2
-    fmap f (HExp t (MkHProps eHP fHP pHP)) =
-        HExp t $
+    fmap change (HExp structure (MkHProps emptyIndices filledMap pluggedMap)) =
+        HExp structure $
             MkHProps
-                { _emptyHolesHP = eHP
-                , _filledHolesHP = (M.map f fHP)
-                , _pluggedHoleHP = (M.map f pHP)
+                { _emptyHolesHP = emptyIndices
+                , _filledHolesHP = fmap change filledMap
+                , _pluggedHoleHP = fmap change pluggedMap
                 }
 
 instance (IsString text) => IsString (HExp text filling) where
