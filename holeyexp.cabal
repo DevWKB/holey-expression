@@ -88,7 +88,9 @@ library
       Data.HoleyExp.Text
       Data.HoleyExp.Text.Helpers
       Data.NatMap
+      Data.NatSet
   other-modules:
+      Data.NatKey
       Paths_holeyexp
   autogen-modules:
       Paths_holeyexp
@@ -137,6 +139,7 @@ test-suite holey-expression-test
       Data.HoleyExp.NormalFormSpec
       Data.HoleyExp.TextSpec
       Data.NatMapSpec
+      Data.NatSetSpec
       Test.Helpers
       Test.QuickCheckHelpers
   autogen-modules:

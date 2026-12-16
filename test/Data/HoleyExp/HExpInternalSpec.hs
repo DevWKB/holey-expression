@@ -100,6 +100,8 @@ spec = do
                 prop_pluggedCommit
             prop "allHoles is every index in the structure, each once" $
                 forAll genReachable prop_allHoles
+            prop "emptyHoles ascends" $
+                forAll genReachable prop_emptyHolesAscend
         describe "equality" $ do
             prop "filling then emptying a hole changes nothing" $
                 forAll genHExp prop_updateRoundTrip
@@ -170,6 +172,7 @@ spec = do
             test_case "filled then empty" test_filledThenEmpty
             test_case "large indices keep their own kinds" $
                 test_largeIndicesKeepKinds
+            test_case "empty holes ascend, past 2^63" test_emptyHolesAscend
         describe "Equality:" $ do
             test_case "hole order matters" test_eqOrder
             test_case "indices up to renaming" test_eqRename
@@ -353,6 +356,17 @@ prop_allHoles e =
         $ sort (allHoles e) === sort (nub (occurrences e))
             .&&. nub (allHoles e) === allHoles e
 
+-- | The empty holes come in strictly ascending order.
+prop_emptyHolesAscend :: HExp Text Text -> Property
+prop_emptyHolesAscend expr =
+    checkCoverage
+        . cover 22 (length emptyIndices >= 2) "2+ empty holes"
+        $ counterexample (show emptyIndices)
+        $ and (zipWith (<) emptyIndices (drop 1 emptyIndices))
+  where
+    emptyIndices :: [HoleIndex]
+    emptyIndices = emptyHoles expr
+
 test_pluggedHole :: UnitTest ([HoleIndex], Maybe Text, [HoleIndex], [HoleIndex])
 test_pluggedHole =
     UnitTest
@@ -422,6 +436,22 @@ test_largeIndicesKeepKinds =
 
     boundaryExp :: HExp Text Text
     boundaryExp = filled 0 "a" +> filled middle "b" +> filled maxBound "c"
+
+-- | Composed out of order, and across 2^63, where a conversion that maps
+-- the indices to negative keys would list them first.
+test_emptyHolesAscend :: UnitTest [HoleIndex]
+test_emptyHolesAscend =
+    UnitTest
+        { test_output = emptyHoles composed
+        , test_result = [0, 1, 2, middle, maxBound]
+        }
+  where
+    middle :: HoleIndex
+    middle = 2 ^ (63 :: Int)
+
+    composed :: HExp Text Text
+    composed =
+        empty 2 +> empty middle +> empty 0 +> empty maxBound +> empty 1
 
 -- | Holds when no index has two kinds.
 disjointKinds :: HExp Text Text -> Property
@@ -1460,7 +1490,7 @@ test_showASTRun =
                 , "  (ICompose \"\" (0 :| [1])"
                 , "    (IChunk \"\"))"
                 , "  (MkHProps"
-                , "    { _emptyHolesHP = [1,0]"
+                , "    { _emptyHolesHP = [0,1]"
                 , "    , _filledHolesHP = fromList []"
                 , "    , _pluggedHoleHP = fromList []"
                 , "    })"

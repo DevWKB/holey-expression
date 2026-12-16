@@ -36,6 +36,9 @@ and this project adheres to the
 - `fillingEnded`: a fold reports where its filling ends, with its value
   and the text it read past its end.
 - `HoleIndex`, the type of hole indices.
+- The module `Data.NatSet`: a set of `Word`s backed by `Data.IntSet`.
+- `genLargeIndex` in `Test.QuickCheck.HExp`: a hole index just above 2^63
+  or just below `maxBound`.
 
 ### Changed
 - **Breaking:** `IncPartial` and `IncFail` carry the filled schema
@@ -78,6 +81,14 @@ and this project adheres to the
 - **Breaking:** `Data.NatMap`'s keys are `Word`s instead of `Natural`s.
 - The `$i(f)` parser rejects an index above `maxBound :: Word` with
   `out of range for Word`.
+- **Breaking:** `emptyHoles` lists the empty holes in ascending order, and
+  so does `allHoles` for its empty holes. The order used to depend on how
+  the expression was built. The list that `plugAll` and `plugSome` give the
+  plug function is ascending too.
+- Empty holes are kept in a set: looking one up, filling, plugging or
+  emptying it, and composing with `+>`, no longer take time linear in the
+  number of empty holes. `mconcat` of h empty holes is now linear in h
+  instead of quadratic. `emptyHoles` is now O(h) instead of O(1).
 
 ### Removed
 - **Breaking:** `Natural`, `naturalToInt` and `intToNatural` from

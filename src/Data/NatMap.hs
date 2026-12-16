@@ -59,24 +59,16 @@ module Data.NatMap (
     foldrWithKey,
 ) where
 
-import Data.Bits (xor)
+{- FOURMOLU_DISABLE -}
 import Data.IntMap.Lazy (IntMap)
 import Data.IntMap.Lazy qualified as M
-import Prelude hiding (filter, null)
+import Data.NatKey      (keyToWord,
+                         wordToKey)
+import Prelude          hiding (filter, null)
+{- FOURMOLU_ENABLE -}
 
 -- | A map of `Word`s to values @f@.
 type NatMap f = IntMap f
-
--- | The key of a `Word`: a bijection that keeps the order, so that the
--- map's ascending key order is the order of the `Word`s. A plain
--- `fromIntegral` is a bijection too, but puts the `Word`s from 2^63 up
--- first, as negative keys.
-wordToKey :: Word -> Int
-wordToKey word = fromIntegral word `xor` minBound
-
--- | The `Word` of a key; the inverse of 'wordToKey'.
-keyToWord :: Int -> Word
-keyToWord key = fromIntegral (key `xor` minBound)
 
 -- | Insert a new key/value pair in the map. If the key is already present in
 -- the map, the associated value is replaced with the supplied value. See

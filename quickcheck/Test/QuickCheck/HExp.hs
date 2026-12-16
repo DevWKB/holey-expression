@@ -17,6 +17,7 @@ module Test.QuickCheck.HExp (
     genLinear,
     genLinearDelimited,
     genReachable,
+    genLargeIndex,
 ) where
 
 import Control.Monad (join)

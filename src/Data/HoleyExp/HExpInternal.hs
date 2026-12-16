@@ -36,6 +36,8 @@ import Data.NatMap                (NatMap,
                                    (!),
                                    (!?))
 import Data.NatMap                qualified as M
+import Data.NatSet                (NatSet)
+import Data.NatSet                qualified as S
 import Data.String                (IsString (..))
 import Data.Text                  (Text)
 import Data.Text                  qualified as DT
@@ -46,8 +48,8 @@ import Prelude                    hiding (null)
 -- | Internal properties of holes.
 data HoleProps f
     = MkHProps
-    { _emptyHolesHP :: [HoleIndex]
-    -- ^ Index list of all empty holes
+    { _emptyHolesHP :: NatSet
+    -- ^ Indices of all empty holes
     , _filledHolesHP :: NatMap f
     -- ^ Map of all filled holes
     , _pluggedHoleHP :: NatMap f
@@ -55,7 +57,7 @@ data HoleProps f
     }
 
 -- | Lens for getting/setting the empty-holes hole property.
-emptyHolesHP :: Lens' (HoleProps filling) [HoleIndex]
+emptyHolesHP :: Lens' (HoleProps filling) NatSet
 emptyHolesHP =
     lens _emptyHolesHP $
         \(MkHProps _ fHP pHP) eHP' ->
@@ -82,7 +84,7 @@ pluggedHolesHP =
 -- | Predicate that returns 'True' when the input 'HoleProps' is empty.
 isEmptyHProps :: HoleProps f -> Bool
 isEmptyHProps hprops =
-    L.null (hprops ^. emptyHolesHP)
+    S.null (hprops ^. emptyHolesHP)
         && M.null (hprops ^. filledHolesHP)
         && M.null (hprops ^. pluggedHolesHP)
 
@@ -90,21 +92,21 @@ isEmptyHProps hprops =
 -- kind and filling.
 union :: HoleProps f -> HoleProps f -> HoleProps f
 union hprops1 hprops2 =
-    emptyHolesHP %~ (L.union $ hprops2 ^. emptyHolesHP)
+    emptyHolesHP %~ (S.union $ hprops2 ^. emptyHolesHP)
         $ filledHolesHP %~ (M.union $ hprops2 ^. filledHolesHP)
         $ pluggedHolesHP %~ (M.union $ hprops2 ^. pluggedHolesHP)
         $ restrictHP (not . inRight) hprops1
   where
     inRight :: HoleIndex -> Bool
-    inRight i =
-        i `elem` (hprops2 ^. emptyHolesHP)
-            || M.member i (hprops2 ^. filledHolesHP)
-            || M.member i (hprops2 ^. pluggedHolesHP)
+    inRight holeIndex =
+        S.member holeIndex (hprops2 ^. emptyHolesHP)
+            || M.member holeIndex (hprops2 ^. filledHolesHP)
+            || M.member holeIndex (hprops2 ^. pluggedHolesHP)
 
 -- | Keep only the holes whose index satisfies the predicate.
 restrictHP :: (HoleIndex -> Bool) -> HoleProps filling -> HoleProps filling
 restrictHP keep =
-    (emptyHolesHP %~ L.filter keep)
+    (emptyHolesHP %~ S.filter keep)
         . (filledHolesHP %~ M.filterKeys keep)
         . (pluggedHolesHP %~ M.filterKeys keep)
 
@@ -118,7 +120,7 @@ emptyHole2Filled
     -- ^ Filling
     -> HoleProps f
 emptyHole2Filled hprops hindex filling =
-    emptyHolesHP %~ (L.delete hindex)
+    emptyHolesHP %~ (S.delete hindex)
         $ filledHolesHP %~ (insert hindex filling)
         $ hprops
 
@@ -128,7 +130,7 @@ filledHole2Empty
     -> HoleIndex
     -> HoleProps f
 filledHole2Empty hprops hindex =
-    emptyHolesHP %~ (L.insert hindex)
+    emptyHolesHP %~ (S.insert hindex)
         $ filledHolesHP %~ (delete hindex)
         $ hprops
 
@@ -141,7 +143,7 @@ emptyHole2Plugged
     -- ^ Filling
     -> HoleProps f
 emptyHole2Plugged hprops hindex filling =
-    emptyHolesHP %~ (L.delete hindex)
+    emptyHolesHP %~ (S.delete hindex)
         $ pluggedHolesHP %~ (insert hindex filling)
         $ hprops
 
@@ -177,7 +179,8 @@ pattern EmptyHole <- (decomposeEmptyHole -> True)
 
 -- | Determines if the input hole index @i@ is the index of an empty hole.
 decomposeEmptyHole :: (HoleIndex, HoleProps filling) -> Bool
-decomposeEmptyHole (holeIndex, hprops) = holeIndex `elem` hprops ^. emptyHolesHP
+decomposeEmptyHole (holeIndex, hprops) =
+    S.member holeIndex (hprops ^. emptyHolesHP)
 
 -- | Pattern synonym for filled holes.
 pattern FilledHole :: f -> Hole f
@@ -214,7 +217,7 @@ decomposeUndefHole h =
 emptyHoleProps :: HoleProps f
 emptyHoleProps =
     MkHProps
-        { _emptyHolesHP = []
+        { _emptyHolesHP = S.empty
         , _filledHolesHP = M.empty
         , _pluggedHoleHP = M.empty
         }
@@ -362,8 +365,11 @@ pattern Compose c h t <- (decompose -> Just (c, h, t))
 decompose
     :: HExp text filling
     -> Maybe (text, NonEmpty HoleIndex, HExp text filling)
-decompose (HExp (ICompose c i t') hprops) =
-    Just (c, i, HExp t' $ restrictHP (`elem` holeIndices t') hprops)
+decompose (HExp (ICompose prefix holeRun rest) hprops) =
+    Just (prefix, holeRun, HExp rest $ restrictHP (`S.member` restHoles) hprops)
+  where
+    restHoles :: NatSet
+    restHoles = S.fromList (holeIndices rest)
 decompose _ = Nothing
 
 -- | Decide if an element of a monoid is the unit.
@@ -478,9 +484,9 @@ empty
     => HoleIndex
     -- ^ Hole index
     -> HExp text filling
-empty i =
-    HExp (ICompose mempty (NL.singleton i) (IChunk mempty))
-        $ emptyHolesHP %~ (i :)
+empty holeIndex =
+    HExp (ICompose mempty (NL.singleton holeIndex) (IChunk mempty))
+        $ emptyHolesHP %~ S.insert holeIndex
         $ emptyHoleProps
 
 -- | A hole with a filling.
@@ -636,11 +642,15 @@ showAST (HExp e hprops) =
     props :: [Text]
     props =
         [ "(MkHProps"
-        , "  { _emptyHolesHP = " <> DT.show (hprops ^. emptyHolesHP)
+        , "  { _emptyHolesHP = " <> emptySet (hprops ^. emptyHolesHP)
         , "  , _filledHolesHP = " <> holeMap (hprops ^. filledHolesHP)
         , "  , _pluggedHoleHP = " <> holeMap (hprops ^. pluggedHolesHP)
         , "  })"
         ]
+
+    -- Shown by hole index, like the maps.
+    emptySet :: NatSet -> Text
+    emptySet holes = DT.show (S.toAscList holes)
 
     -- Shown by hole index; the map's own keys are an encoding of them.
     holeMap :: NatMap filling -> Text
@@ -663,7 +673,9 @@ showAST (HExp e hprops) =
 printAST :: (Show text, Show filling) => HExp text filling -> IO ()
 printAST = DT.putStrLn . showAST
 
--- | Get every hole index of an expression, of any kind, each once.
+-- | Get every hole index of an expression, of any kind, each once: the empty
+-- holes, then the filled holes, then the plugged holes, each kind in
+-- ascending order.
 -- Time complexity: \( \mathcal{O}(n) \)
 allHoles
     :: HExp text filling
@@ -671,13 +683,13 @@ allHoles
     -> [HoleIndex]
 allHoles e = emptyHoles e <> filledHoles e <> pluggedHoles e
 
--- | Get the list of empty-hole indices present in an expression.
--- Time complexity: \( \mathcal{O}(1) \)
+-- | Get the empty-hole indices present in an expression, in ascending order.
+-- Time complexity: \( \mathcal{O}(n) \)
 emptyHoles
     :: HExp text filling
     -- ^ HExp
     -> [HoleIndex]
-emptyHoles (HExp _ hprops) = hprops ^. emptyHolesHP
+emptyHoles (HExp _ hprops) = S.toAscList (hprops ^. emptyHolesHP)
 
 -- | Get the list of empty-hole indices present in an expression.
 {-# DEPRECATED unfilledHoles "renamed to emptyHoles." #-}
@@ -740,7 +752,7 @@ numberOfEmptyHoles
     -- ^ HExp
     -> Int
 numberOfEmptyHoles (HExp _ hprops) =
-    length $ hprops ^. emptyHolesHP
+    S.size $ hprops ^. emptyHolesHP
 
 -- | Get the number of filled holes in an expression.
 -- Time complexity: \( \mathcal{O}(n) \)
@@ -875,7 +887,8 @@ commit (HExp e hprops) i =
 -- function. If the plug function is defined for every hole in the input
 -- expression, then this function guarantees every hole is plugged. Return
 -- 'Nothing' if the hole function yields 'Nothing' on any hole index. Use
--- 'plugSome' if this is undesirable.
+-- 'plugSome' if this is undesirable. The plug function is given the empty
+-- holes in ascending order.
 plugAll
     :: forall text filling
      . HExp text filling
@@ -895,18 +908,19 @@ plugAll (HExp e hprops) plugFun'
                         hprops' <- acc
                         filling <- plugFun hindex
                         pure $ emptyHole2Plugged hprops' hindex filling
-            hprops' <- foldl pf (Just hprops) eHP
+            hprops' <- foldl pf (Just hprops) emptyIndices
             pure $ HExp e hprops'
     | otherwise = Nothing
   where
-    eHP :: [HoleIndex]
-    eHP = hprops ^. emptyHolesHP
+    emptyIndices :: [HoleIndex]
+    emptyIndices = S.toAscList (hprops ^. emptyHolesHP)
 
     plugFun :: HoleIndex -> Maybe filling
-    plugFun = plugFun' eHP
+    plugFun = plugFun' emptyIndices
 
 -- | Plugs every empty hole defined by the given plug function. Filled holes are
--- left untouched.
+-- left untouched. The plug function is given the empty holes in ascending
+-- order.
 plugSome
     :: forall text filling
      . HExp text filling
@@ -933,14 +947,14 @@ plugSome (HExp e hprops) plugFun' =
                             hprops'
                             (emptyHole2Plugged hprops' hindex)
                             (plugFun hindex)
-        hprops' <- foldl pf (Just hprops) eHP
+        hprops' <- foldl pf (Just hprops) emptyIndices
         pure $ HExp e hprops'
   where
-    eHP :: [HoleIndex]
-    eHP = hprops ^. emptyHolesHP
+    emptyIndices :: [HoleIndex]
+    emptyIndices = S.toAscList (hprops ^. emptyHolesHP)
 
     plugFun :: HoleIndex -> Maybe filling
-    plugFun = plugFun' eHP
+    plugFun = plugFun' emptyIndices
 
 -- | Commits every filled hole in the given expression.
 -- Empty holes are left untouched.
@@ -1347,7 +1361,8 @@ matchIncrementalWith (HExp schema schemaHP) holeFold =
 
             -- The props reached and the schema props, with the hole empty.
             stillEmpty :: (HoleProps filling, HoleProps filling)
-            stillEmpty = (emptyHolesHP %~ (hole :) $ prefixProps, schemaProps)
+            stillEmpty =
+                (emptyHolesHP %~ S.insert hole $ prefixProps, schemaProps)
 
     -- Incrementally read a hole filling with its fold, until the fold ends
     -- or the input does. The text read is kept in reverse, for a failure.
