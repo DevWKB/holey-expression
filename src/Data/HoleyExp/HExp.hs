@@ -97,15 +97,15 @@ There are four main combinators for creating holey expressions:
 
 1. @`chunk` :: text -> t`HExp` text filling@ is a piece of @text@ that
 sits between the holes in an expression;
-2. An empty hole, @`empty` :: t`GHC.Num.Natural` -> t`HExp` text filling@,
+2. An empty hole, @`empty` :: t`HoleIndex` -> t`HExp` text filling@,
    informally denoted @$i()@, simply corresponds to a natural number that acts
    as its index; and
 3. a filled hole,
-   @`filled` :: t`GHC.Num.Natural` -> filling -> t`HExp` text filling@, are
+   @`filled` :: t`HoleIndex` -> filling -> t`HExp` text filling@, are
    also indexed by a natural number, but now contain a filling that /may/
    replace the hole when it's converted into a @text@; and
 4. a plugged hole,
-   @`plugged` :: t`GHC.Num.Natural` -> filling -> t`HExp` text filling@, has
+   @`plugged` :: t`HoleIndex` -> filling -> t`HExp` text filling@, has
    been replaced by the text of its filling, but keeps its index.
 
 When @text@ is a monoid, then we can compose chunks and holes together using the
@@ -155,6 +155,7 @@ module Data.HoleyExp.HExp (
     -- | The patterns 'Empty', 'Chunk' and 'Compose'
     -- match an expression's first chunk and hole run.
     HExp (Empty, Chunk, Compose),
+    HoleIndex,
     TextLike (..),
     HoleFilling (..),
     ToHExp (..),

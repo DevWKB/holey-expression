@@ -112,7 +112,6 @@ import Data.Char                  (isAlphaNum,
                                    isAsciiLower)
 import Data.List                  qualified as L
 import Data.Maybe                 (isNothing)
-import Data.NatMap                (Natural)
 import Data.String                (IsString (fromString))
 import Data.Text                  (Text)
 import Data.Text                  qualified as DT
@@ -212,11 +211,13 @@ instance ShowErrorComponent TParseError where
 -- | Type of the parsers that operate on a stream of t`Text`.
 type Parser = Parsec TParseError Text
 
--- | Parse a hole index (`Natural`).
-holeIndexParser :: Parser Natural
+-- | Parse a hole index: decimal digits, at most @maxBound@.
+holeIndexParser :: Parser HoleIndex
 holeIndexParser = do
-    ds <- some digitChar
-    pure . read $ ds
+    digits <- some digitChar
+    either (customFailure . HFExpParseError) pure
+        . runFold (boundedFold @HoleIndex)
+        $ DT.pack digits
 
 -- | Parser combinator that attempts to parse using the input parser, and if it
 -- fails, returns @Nothing@.
@@ -245,7 +246,7 @@ holeFillingParser = maybe n p (parseFilling @Text)
                     Right f' -> pure . Just $ f'
 
 -- | Parse a `Data.HExp.Hole`. That is, a pair of a hole index and a filling.
-holeParser :: (HoleFilling Text filling) => Parser (Natural, Maybe filling)
+holeParser :: (HoleFilling Text filling) => Parser (HoleIndex, Maybe filling)
 holeParser = do
     skip (string "$")
     i <- holeIndexParser

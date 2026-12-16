@@ -14,7 +14,6 @@ module Data.HoleyExp.TextSpec (spec) where
 import Data.HoleyExp.Text
 import Data.Maybe             (mapMaybe)
 import Data.Text              qualified as DT
-import Numeric.Natural        (Natural)
 import Test.Helpers           (UnitTest (..),
                                parseTest,
                                test_case)
@@ -135,13 +134,13 @@ genSyntaxText =
     DT.pack <$> listOf (frequency [(1, elements "$()\\"), (2, arbitrary)])
 
 -- | An expression, then a chunk and a filled hole made of 'genSyntaxText'.
-genSyntaxParts :: Gen (HExp Text Text, Text, Natural, Text)
+genSyntaxParts :: Gen (HExp Text Text, Text, HoleIndex, Text)
 genSyntaxParts =
     (,,,) <$> genHExp <*> genSyntaxText <*> arbitrary <*> genSyntaxText
 
 -- | A filled hole with an empty filling shows as @$i()@, an empty hole, and
 -- 'genHExp' gives no plugged holes, so every expression here can round-trip.
-prop_showRoundTrip :: (HExp Text Text, Text, Natural, Text) -> Property
+prop_showRoundTrip :: (HExp Text Text, Text, HoleIndex, Text) -> Property
 prop_showRoundTrip parts@(e, s, i, f) =
     covering
         [ atLeast 35 "chunk has $ or \\" (\(_, s', _, _) -> has "$\\" s')

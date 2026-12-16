@@ -35,6 +35,7 @@ and this project adheres to the
 - `HoleFilling Text Integer` has a fold: an optional `-` and digits.
 - `fillingEnded`: a fold reports where its filling ends, with its value
   and the text it read past its end.
+- `HoleIndex`, the type of hole indices.
 
 ### Changed
 - **Breaking:** `IncPartial` and `IncFail` carry the filled schema
@@ -71,9 +72,25 @@ and this project adheres to the
 - Matching reads each character of a filling once. It used to parse the
   whole filling again on every step whose result was looked at: O(n²) per
   filling, now O(n).
+- **Breaking:** hole indices are `HoleIndex`, which is `Word`, instead of
+  `Natural`. Literal indices work as before. Convert a `Natural` with a
+  range check, since `fromIntegral` wraps above `maxBound`.
+- **Breaking:** `Data.NatMap`'s keys are `Word`s instead of `Natural`s.
+- The `$i(f)` parser rejects an index above `maxBound :: Word` with
+  `out of range for Word`.
+
+### Removed
+- **Breaking:** `Natural`, `naturalToInt` and `intToNatural` from
+  `Data.NatMap`.
 
 ### Fixed
 - A rejected filling is parsed once, not twice.
+- Two hole indices that differ by a multiple of 2^64 no longer share one
+  hole: they used to share a key, so one could lose its filling or be left
+  with no kind, and `show` then failed.
+- A filled or plugged hole with an index of 2^63 or more no longer throws
+  an arithmetic underflow in `+>`, the rest of a `Compose`, `filledHoles`,
+  `pluggedHoles`, `allHoles` or `commitAll`.
 
 ## [0.4.0.0] - 2026-12-07
 

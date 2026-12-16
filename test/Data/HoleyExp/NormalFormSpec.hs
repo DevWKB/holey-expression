@@ -16,7 +16,6 @@ import Data.HoleyExp.Text
 import Data.List (nub, sort)
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as DT
-import Numeric.Natural (Natural)
 import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
 import Test.QuickCheck (
@@ -84,10 +83,10 @@ covered p (fromMatcher, e) =
 hasEmptyRun :: HExp Text Text -> Bool
 hasEmptyRun e@(I.HExp ie _) = any (pairs . NE.toList) (I.holeRuns ie)
   where
-    pairs :: [Natural] -> Bool
+    pairs :: [HoleIndex] -> Bool
     pairs hs = or (zipWith both hs (drop 1 hs))
 
-    both :: Natural -> Natural -> Bool
+    both :: HoleIndex -> HoleIndex -> Bool
     both i j = i `elem` emptyHoles e && j `elem` emptyHoles e
 
 prop_runsMaximal :: HExp Text Text -> Property
@@ -103,11 +102,11 @@ prop_propsAgree :: HExp Text Text -> Property
 prop_propsAgree e@(I.HExp ie _) =
     sort (nub structure) === sort props .&&. all defined structure === True
   where
-    structure, props :: [Natural]
+    structure, props :: [HoleIndex]
     structure = I.holeIndices ie
     props = allHoles e
 
-    defined :: Natural -> Bool
+    defined :: HoleIndex -> Bool
     defined i = length (filter (== i) props) == 1
 
 -- | A token of a flattened normal form. Empty chunks are dropped.

@@ -13,7 +13,6 @@ module Data.NatMapSpec (spec) where
 import Data.NatMap            (diff,
                                subset)
 import Data.Set               qualified as Set
-import Numeric.Natural        (Natural)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Gen,
@@ -37,19 +36,19 @@ spec =
                 forAll genNatPair prop_diffModel
         describe "Unit Tests:" $ do
             it "diff xs [] is xs" $
-                diff [3, 1, 3] [] `shouldBe` ([3, 1, 3] :: [Natural])
+                diff [3, 1, 3] [] `shouldBe` ([3, 1, 3] :: [Word])
             it "diff [] ys is []" $
-                diff [] [1, 2] `shouldBe` ([] :: [Natural])
+                diff [] [1, 2] `shouldBe` ([] :: [Word])
             it "[] is a subset of anything" $
-                subset ([] :: [Natural]) [1, 2] `shouldBe` True
+                subset ([] :: [Word]) [1, 2] `shouldBe` True
             it "nothing but [] is a subset of []" $
-                subset [1 :: Natural] [] `shouldBe` False
+                subset [1 :: Word] [] `shouldBe` False
 
 -- | Two lists over a few values, so that their elements collide.
-genNatPair :: Gen ([Natural], [Natural])
+genNatPair :: Gen ([Word], [Word])
 genNatPair = genListPair [0 .. 9]
 
-prop_subsetModel :: ([Natural], [Natural]) -> Property
+prop_subsetModel :: ([Word], [Word]) -> Property
 prop_subsetModel pair@(xs, ys) =
     covering
         [ atLeast 15 "a subset" (const model)
@@ -61,14 +60,14 @@ prop_subsetModel pair@(xs, ys) =
     model :: Bool
     model = Set.fromList xs `Set.isSubsetOf` Set.fromList ys
 
-prop_subsetAppend :: ([Natural], [Natural]) -> Property
+prop_subsetAppend :: ([Word], [Word]) -> Property
 prop_subsetAppend pair@(xs, ys) =
     covering
         [atLeast 15 "a strict extension" (\(a, b) -> not (subset (a <> b) a))]
         pair
         (subset xs (xs <> ys) === True)
 
-prop_diffModel :: ([Natural], [Natural]) -> Property
+prop_diffModel :: ([Word], [Word]) -> Property
 prop_diffModel pair@(xs, ys) =
     covering
         [ atLeast 30 "removes an element" (const removes)
@@ -78,7 +77,7 @@ prop_diffModel pair@(xs, ys) =
         pair
         (diff xs ys === model)
   where
-    model :: [Natural]
+    model :: [Word]
     model = [x | x <- xs, x `notElem` ys]
 
     removes, keeps :: Bool

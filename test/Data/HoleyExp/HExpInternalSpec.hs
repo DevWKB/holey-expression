@@ -149,6 +149,7 @@ spec = do
                 test_case "non-escaped paren" test_parseFail5
                 test_case "non-escaped backslash" test_parseFail6
                 test_case "filling in unit hole" test_parseFail7
+                test_case "an index up to maxBound" test_parseIndexBounds
         describe "renderWith:" $ do
             test_case "an empty hole" test_renderWithEmpty
             test_case "a filled hole, in both modes" test_renderWithFilled
@@ -167,6 +168,8 @@ spec = do
         describe "Composition:" $ do
             test_case "empty then filled" test_emptyThenFilled
             test_case "filled then empty" test_filledThenEmpty
+            test_case "large indices keep their own kinds" $
+                test_largeIndicesKeepKinds
         describe "Equality:" $ do
             test_case "hole order matters" test_eqOrder
             test_case "indices up to renaming" test_eqRename
@@ -250,13 +253,13 @@ prop_renderWithAgrees :: FilledAs -> HExp Text Text -> Text -> Property
 prop_renderWithAgrees m e x =
     checkCoverage
         . cover 20 (isJust r) "renders"
-        $ maybe (property True) (renderWith m ph e ===) r
+        $ maybe (property True) (renderWith m placeholder e ===) r
   where
     r :: Maybe Text
     r = render m e
 
-    ph :: Natural -> Text
-    ph i = x <> DT.show i
+    placeholder :: HoleIndex -> Text
+    placeholder holeIndex = x <> DT.show holeIndex
 
 -- | The program schema, with the given hole.
 newProgram :: HExp Text Text -> HExp Text Text
@@ -285,12 +288,12 @@ test_renderWithFilled =
 test_renderWithIndex :: UnitTest Text
 test_renderWithIndex =
     UnitTest
-        { test_output = renderWith FilledAsHole ph e
+        { test_output = renderWith FilledAsHole placeholder e
         , test_result = "from $1 to $2"
         }
   where
-    ph :: Natural -> Text
-    ph i = "$" <> DT.show i
+    placeholder :: HoleIndex -> Text
+    placeholder holeIndex = "$" <> DT.show holeIndex
 
     e :: HExp Text Text
     e = "from " +> empty 1 +> " to " +> empty 2
@@ -299,7 +302,7 @@ test_renderWithIndex =
 data Kind = KEmpty | KFilled Text | KPlugged Text | KUndef
     deriving (Eq, Show)
 
-kindOf :: HExp Text Text -> Natural -> Kind
+kindOf :: HExp Text Text -> HoleIndex -> Kind
 kindOf e i
     | i `elem` emptyHoles e = KEmpty
     | Just f <- fillingInHole e i = KFilled f
@@ -350,7 +353,7 @@ prop_allHoles e =
         $ sort (allHoles e) === sort (nub (occurrences e))
             .&&. nub (allHoles e) === allHoles e
 
-test_pluggedHole :: UnitTest ([Natural], Maybe Text, [Natural], [Natural])
+test_pluggedHole :: UnitTest ([HoleIndex], Maybe Text, [HoleIndex], [HoleIndex])
 test_pluggedHole =
     UnitTest
         { test_output = (pluggedHoles e, holePlug e 1, emptyHoles e, filled')
@@ -360,7 +363,7 @@ test_pluggedHole =
     e :: HExp Text Text
     e = plugged 1 "a"
 
-    filled' :: [Natural]
+    filled' :: [HoleIndex]
     filled' = filledHoles e
 
 test_pluggedRender :: UnitTest (Maybe Text)
@@ -374,22 +377,51 @@ test_pluggedRender =
     e = "x" +> plugged 1 "a" +> "y"
 
 -- | The holes of index 1: empty indices, filled indices, and its filling.
-holeView :: HExp Text Text -> ([Natural], [Natural], Maybe Text)
+holeView :: HExp Text Text -> ([HoleIndex], [HoleIndex], Maybe Text)
 holeView e = (emptyHoles e, filledHoles e, fillingInHole e 1)
 
-test_emptyThenFilled :: UnitTest ([Natural], [Natural], Maybe Text)
+test_emptyThenFilled :: UnitTest ([HoleIndex], [HoleIndex], Maybe Text)
 test_emptyThenFilled =
     UnitTest
         { test_output = holeView (empty 1 +> filled 1 "b")
         , test_result = ([], [1], Just "b")
         }
 
-test_filledThenEmpty :: UnitTest ([Natural], [Natural], Maybe Text)
+test_filledThenEmpty :: UnitTest ([HoleIndex], [HoleIndex], Maybe Text)
 test_filledThenEmpty =
     UnitTest
         { test_output = holeView (filled 1 "a" +> empty 1)
         , test_result = ([1], [], Nothing)
         }
+
+-- | Indices that collide, or turn into negative keys, under a key
+-- conversion that wraps or drops bits.
+test_largeIndicesKeepKinds
+    :: UnitTest ([Maybe Text], [HoleIndex], Maybe [HoleIndex], String)
+test_largeIndicesKeepKinds =
+    UnitTest
+        { test_output =
+            ( map (fillingInHole boundaryExp) boundaryIndices
+            , filledHoles boundaryExp
+            , emptyHoles <$> update boundaryExp middle Nothing
+            , show boundaryExp
+            )
+        , test_result =
+            ( [Just "a", Just "b", Just "c"]
+            , boundaryIndices
+            , Just [middle]
+            , "$0(a)$9223372036854775808(b)$18446744073709551615(c)"
+            )
+        }
+  where
+    middle :: HoleIndex
+    middle = 2 ^ (63 :: Int)
+
+    boundaryIndices :: [HoleIndex]
+    boundaryIndices = [0, middle, maxBound]
+
+    boundaryExp :: HExp Text Text
+    boundaryExp = filled 0 "a" +> filled middle "b" +> filled maxBound "c"
 
 -- | Holds when no index has two kinds.
 disjointKinds :: HExp Text Text -> Property
@@ -419,7 +451,7 @@ results r (p : ps) = r : results (feedIncremental r p) ps
 -- | Each result of matching the pieces in turn with each hole's fold, then
 -- ending the input.
 stepResults
-    :: (Natural -> FillingFold Text)
+    :: (HoleIndex -> FillingFold Text)
     -> HExp Text Text
     -> [Text]
     -> [IncResult Text Text]
@@ -553,7 +585,7 @@ test_matchRepeatOther =
         , test_result = Nothing
         }
 
-test_matchRepeatPartial :: UnitTest ([Natural], [Natural])
+test_matchRepeatPartial :: UnitTest ([HoleIndex], [HoleIndex])
 test_matchRepeatPartial =
     UnitTest
         { test_output = (emptyHoles prefixView, filledHoles prefixView)
@@ -585,7 +617,7 @@ test_matchRepeatDelim =
         chunk "a" +> empty 1 +> chunk "b" +> empty 2 +> empty 1 +> chunk "c"
 
     -- Hole 2 ends where the digits of hole 1 start.
-    byHole :: Natural -> FillingFold Text
+    byHole :: HoleIndex -> FillingFold Text
     byHole hole = if hole == 1 then digitsFold else lettersFold
 
 -- | The message of a failed match.
@@ -602,7 +634,7 @@ bad :: Text -> Either Text Text
 bad t = if t == "x" then Left "bad" else Right t
 
 -- | Each hole of 'twoHoles' up to its delimiter, checked by 'bad'.
-badInTwoHoles :: Natural -> FillingFold Text
+badInTwoHoles :: HoleIndex -> FillingFold Text
 badInTwoHoles = validateFold bad . delimitedFolds (const Nothing) twoHoles
 
 test_matchRejectSecond :: UnitTest (Maybe String)
@@ -624,7 +656,7 @@ test_matchRejectFirst =
         }
 
 -- | Hole 2 rejects a @z@; every other hole takes any text.
-rejectZInHole2 :: Natural -> FillingFold Text
+rejectZInHole2 :: HoleIndex -> FillingFold Text
 rejectZInHole2 hole =
     delimitedFolds
         (if hole == 2 then zRejection else const Nothing)
@@ -649,7 +681,7 @@ test_matchNoFoldForHole =
         , test_result = Just "hole 2: no fold"
         }
   where
-    noFoldForHole2 :: Natural -> FillingFold Text
+    noFoldForHole2 :: HoleIndex -> FillingFold Text
     noFoldForHole2 hole =
         if hole == 2
             then rejectedFold "no fold"
@@ -727,7 +759,7 @@ genMatch = do
     pure (schema, if finished then finishIncremental result else result)
 
 -- | The text and the kind of each hole: equal only for the same expression.
-shape :: HExp Text Text -> (String, [(Natural, Kind)])
+shape :: HExp Text Text -> (String, [(HoleIndex, Kind)])
 shape expr =
     (show expr, [(index, kindOf expr index) | index <- sort (allHoles expr)])
 
@@ -737,7 +769,7 @@ prop_schemaViewShape = forAll genMatch $ \(schema, result) ->
     let schemaView :: HExp Text Text
         schemaView = incSchema result
 
-        filledByMatch :: [Natural]
+        filledByMatch :: [HoleIndex]
         filledByMatch =
             filter (`elem` filledHoles schemaView) (emptyHoles schema)
      in checkCoverage
@@ -747,7 +779,7 @@ prop_schemaViewShape = forAll genMatch $ \(schema, result) ->
             $ (shape <$> foldM emptyAgain schemaView filledByMatch)
                 === Just (shape schema)
   where
-    emptyAgain :: HExp Text Text -> Natural -> Maybe (HExp Text Text)
+    emptyAgain :: HExp Text Text -> HoleIndex -> Maybe (HExp Text Text)
     emptyAgain expr index = update expr index Nothing
 
 -- | Every hole of the prefix view has the same kind in the schema view.
@@ -770,18 +802,18 @@ emptyFilled :: HExp Text Text -> Text
 emptyFilled = renderWith FilledAsPlugged (const "")
 
 -- | The matcher's message for an ambiguous hole.
-ambiguousMsg :: Natural -> String
+ambiguousMsg :: HoleIndex -> String
 ambiguousMsg i =
     "ambiguous hole " <> show i <> ": followed by another empty hole"
 
 -- | The fillings of the given holes after a complete match.
-fillingsOf :: [Natural] -> IncResult Text Text -> Maybe [Text]
+fillingsOf :: [HoleIndex] -> IncResult Text Text -> Maybe [Text]
 fillingsOf is (IncDone e "") = traverse (fillingInHole e) is
 fillingsOf _ _ = Nothing
 
 -- | Match the pieces in turn with each hole's fold, then end the input.
 feedAll
-    :: (Natural -> FillingFold Text)
+    :: (HoleIndex -> FillingFold Text)
     -> HExp Text Text
     -> [Text]
     -> IncResult Text Text
@@ -795,26 +827,26 @@ feedAll holeFold schema (firstPiece : laterPieces) =
 
 -- | Each empty hole with its delimiter: the first non-empty literal after
 -- it, or the empty text at the end. Independent of the library's own.
-delimiters :: HExp Text Text -> [(Natural, Text)]
+delimiters :: HExp Text Text -> [(HoleIndex, Text)]
 delimiters e = go (pieces e)
   where
-    pieces :: HExp Text Text -> [Either Natural Text]
+    pieces :: HExp Text Text -> [Either HoleIndex Text]
     pieces (Compose c hs t) = Right c : map piece (toList hs) <> pieces t
     pieces (Chunk c) = [Right c]
 
-    piece :: Natural -> Either Natural Text
+    piece :: HoleIndex -> Either HoleIndex Text
     piece i = case kindOf e i of
         KEmpty -> Left i
         KFilled f -> Right f
         KPlugged f -> Right f
         KUndef -> Right ""
 
-    go :: [Either Natural Text] -> [(Natural, Text)]
+    go :: [Either HoleIndex Text] -> [(HoleIndex, Text)]
     go (Left i : ps) = (i, next ps) : go ps
     go (Right _ : ps) = go ps
     go [] = []
 
-    next :: [Either Natural Text] -> Text
+    next :: [Either HoleIndex Text] -> Text
     next ps = case [t | Right t <- takeWhile isRight ps, not (DT.null t)] of
         (t : _) -> t
         [] -> ""
@@ -822,7 +854,7 @@ delimiters e = go (pieces e)
 -- | Each empty hole of the schema read by 'delimitedFold' with the
 -- rejection, up to its delimiter.
 delimitedFolds
-    :: (Text -> Maybe Text) -> HExp Text Text -> Natural -> FillingFold Text
+    :: (Text -> Maybe Text) -> HExp Text Text -> HoleIndex -> FillingFold Text
 delimitedFolds rejection schema hole =
     delimitedFold rejection (fromMaybe "" (lookup hole (delimiters schema)))
 
@@ -850,7 +882,7 @@ prefixes d = [DT.take k d | k <- [1 .. DT.length d - 1]]
 -- | A delimited schema, fillings for its empty holes, and the schema's
 -- text with them. Fillings use the literals' own characters, so they may
 -- hold part of a delimiter, but each ends where its delimiter starts.
-genFilledInput :: Gen (HExp Text Text, [(Natural, Text)], Text)
+genFilledInput :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
 genFilledInput = do
     e <- genLinearDelimited
     let alphabet :: [Char]
@@ -949,12 +981,12 @@ prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
         let pieces :: [Text]
             pieces = DT.chunksOf pieceLength inputText
 
-            early, atItsEnd :: Natural -> FillingFold Text
+            early, atItsEnd :: HoleIndex -> FillingFold Text
             early = delimitedFolds zRejection schema
             atItsEnd =
                 validateFold rejectZ . delimitedFolds (const Nothing) schema
 
-            firstFailure :: (Natural -> FillingFold Text) -> Int
+            firstFailure :: (HoleIndex -> FillingFold Text) -> Int
             firstFailure holeFolds =
                 fromMaybe maxBound . findIndex (isJust . failMsg) $
                     stepResults holeFolds schema pieces
@@ -974,7 +1006,7 @@ prop_foldPerHole :: Property
 prop_foldPerHole = forAll genFilledInput $ \(schema, fillings, inputText) ->
     forAll (choose (1, max 1 (DT.length inputText))) $ \pieceLength ->
         forAll (sublistOf (map fst fillings)) $ \rejectedHoles ->
-            let holeFold :: Natural -> FillingFold Text
+            let holeFold :: HoleIndex -> FillingFold Text
                 holeFold hole
                     | hole `elem` rejectedHoles =
                         rejectedFold ("no fold " <> DT.show hole)
@@ -1072,17 +1104,17 @@ test_matchRejectsAtOnce =
 prop_repeatedOracle :: HExp Text Text -> Property
 prop_repeatedOracle e =
     checkCoverage
-        . cover 10 (not (null r)) "has a repeat"
-        $ r === [i | (i : _ : _) <- group (sort (occurrences e))]
+        . cover 10 (not (null repeatedIndices)) "has a repeat"
+        $ repeatedIndices === [i | (i : _ : _) <- group (sort (occurrences e))]
   where
-    r :: [Natural]
-    r = repeatedHoles e
+    repeatedIndices :: [HoleIndex]
+    repeatedIndices = repeatedHoles e
 
 prop_genLinear :: HExp Text Text -> Property
-prop_genLinear e = nub os === os .&&. repeatedHoles e === []
+prop_genLinear e = nub holesInOrder === holesInOrder .&&. repeatedHoles e === []
   where
-    os :: [Natural]
-    os = occurrences e
+    holesInOrder :: [HoleIndex]
+    holesInOrder = occurrences e
 
 prop_ambiguousMatcher :: HExp Text Text -> Property
 prop_ambiguousMatcher schema =
@@ -1091,7 +1123,7 @@ prop_ambiguousMatcher schema =
         . cover 10 (not (null ambiguous)) "ambiguous"
         $ failMsg matchResult === (ambiguousMsg <$> listToMaybe ambiguous)
   where
-    ambiguous :: [Natural]
+    ambiguous :: [HoleIndex]
     ambiguous = ambiguousHoles schema
 
     matchResult :: IncResult Text Text
@@ -1150,10 +1182,10 @@ prop_repeatedCompose e1 e2 =
     repeatedHoles (e1 +> e2)
         === sort (nub (repeatedHoles e1 <> repeatedHoles e2 <> shared))
   where
-    shared :: [Natural]
+    shared :: [HoleIndex]
     shared = filter (`elem` allHoles e2) (allHoles e1)
 
-test_schemaPlugged :: UnitTest ([Natural], Maybe [Text])
+test_schemaPlugged :: UnitTest ([HoleIndex], Maybe [Text])
 test_schemaPlugged =
     UnitTest
         { test_output =
@@ -1167,7 +1199,7 @@ test_schemaPlugged =
     schema :: HExp Text Text
     schema = "set " +> empty 1 +> plugged 2 " to " +> empty 3
 
-test_schemaSkip :: UnitTest ([Natural], Maybe [Text])
+test_schemaSkip :: UnitTest ([HoleIndex], Maybe [Text])
 test_schemaSkip =
     UnitTest
         { test_output =
@@ -1181,7 +1213,7 @@ test_schemaSkip =
     schema :: HExp Text Text
     schema = empty 1 +> filled 2 "" +> plugged 3 "-" +> empty 4
 
-test_schemaMiddle :: UnitTest ([Natural], Bool, Text, Maybe String)
+test_schemaMiddle :: UnitTest ([HoleIndex], Bool, Text, Maybe String)
 test_schemaMiddle =
     UnitTest
         { test_output =
@@ -1204,7 +1236,7 @@ test_schemaMiddle =
             +> empty 5
             +> "y"
 
-test_schemaTwo :: UnitTest [Natural]
+test_schemaTwo :: UnitTest [HoleIndex]
 test_schemaTwo =
     UnitTest
         { test_output = ambiguousHoles s
@@ -1214,7 +1246,7 @@ test_schemaTwo =
     s :: HExp Text Text
     s = empty 1 +> plugged 2 "" +> empty 3 +> empty 4 +> "z"
 
-test_schemaRepeats :: UnitTest ([Natural], Bool)
+test_schemaRepeats :: UnitTest ([HoleIndex], Bool)
 test_schemaRepeats =
     UnitTest
         { test_output = (repeatedHoles s, isLinearDelimited s)
@@ -1232,14 +1264,14 @@ test_schemaRepeats =
             +> plugged 2 "p"
 
 -- | Rebuild an expression with its hole indices renamed.
-rename :: (Natural -> Natural) -> HExp Text Text -> HExp Text Text
+rename :: (HoleIndex -> HoleIndex) -> HExp Text Text -> HExp Text Text
 rename f e = go e
   where
     go :: HExp Text Text -> HExp Text Text
     go (Compose c hs t) = chunk c +> foldMap hole hs +> go t
     go (Chunk c) = chunk c
 
-    hole :: Natural -> HExp Text Text
+    hole :: HoleIndex -> HExp Text Text
     hole i = case kindOf e i of
         KEmpty -> empty (f i)
         KFilled t -> filled (f i) t
@@ -1267,11 +1299,11 @@ prop_matchRespectsEq :: Property
 prop_matchRespectsEq = forAll genFilledInput $ \(schema, _, inputText) ->
     forAll (shuffle (allHoles schema)) $ \permuted ->
         forAll (choose (0, DT.length inputText)) $ \cutAt ->
-            let renameIndex :: Natural -> Natural
+            let renameIndex :: HoleIndex -> HoleIndex
                 renameIndex index =
                     fromMaybe index (lookup index renaming)
 
-                renaming :: [(Natural, Natural)]
+                renaming :: [(HoleIndex, HoleIndex)]
                 renaming = zip (allHoles schema) permuted
 
                 renamed :: HExp Text Text
@@ -1322,6 +1354,16 @@ test_parseFail2 =
     UnitTest
         { test_result = parseTest testParseHExp "foo$-1(a)"
         , test_output = Nothing
+        }
+
+test_parseIndexBounds :: UnitTest (Maybe [HoleIndex], Maybe [HoleIndex])
+test_parseIndexBounds =
+    UnitTest
+        { test_output =
+            ( allHoles <$> parseTest testParseHExp "$18446744073709551615()"
+            , allHoles <$> parseTest testParseHExp "$18446744073709551616()"
+            )
+        , test_result = (Just [maxBound], Nothing)
         }
 
 test_parseFail3 :: UnitTest (Maybe (HExp Text Text))
@@ -1489,7 +1531,7 @@ test_quotedName =
     copySchema :: HExp Text Text
     copySchema = "copy program" +> empty 2 +> " to " +> empty 3
 
-    copyFolds :: Natural -> FillingFold Text
+    copyFolds :: HoleIndex -> FillingFold Text
     copyFolds hole = quotedFold (if hole == 2 then " from " else "")
 
     input :: Text

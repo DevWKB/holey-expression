@@ -40,6 +40,7 @@ spec = describe "QuickCheck properties:" $ describe "generators" $ do
             , holes 50 2
             , shortChunk 40
             , adjacent 40
+            , largeIndex 33
             ]
     prop "genPluggedHExp" $
         nonTrivial
@@ -73,7 +74,20 @@ spec = describe "QuickCheck properties:" $ describe "generators" $ do
             , atLeast 4 "8+ distinct indices" distinct8
             , shortChunk 20
             , adjacent 40
+            , largeIndex 27
             ]
+
+-- | An index of 2^63 or more beside a smaller one, where a key conversion
+-- that wraps or drops bits makes indices collide.
+largeIndex :: Double -> Check (HExp Text Text)
+largeIndex minimumRate =
+    (minimumRate, "an index >= 2^63 and a smaller one", both . occurrences)
+  where
+    both :: [HoleIndex] -> Bool
+    both indices = any (>= middle) indices && any (< middle) indices
+
+    middle :: HoleIndex
+    middle = 2 ^ (63 :: Int)
 
 distinct8 :: HExp Text Text -> Bool
 distinct8 = (>= 8) . length . nub . occurrences

@@ -1,21 +1,17 @@
 {- |
 Module      : NatMap
-Description : Map with natural number keys
+Description : Map with Word keys
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
 Maintainer  : harley@harleyeades.com
 
-This is a simple wrapper around `Data.IntMap.Lazy.IntMap` restricting the keys
-to the natural numbers.
+This is a simple wrapper around `Data.IntMap.Lazy.IntMap` whose keys are
+`Word`s. Each `Word` is its own key, and the keys keep the order of the
+`Word`s.
 -}
 module Data.NatMap (
     -- * Map type
     NatMap,
-
-    -- * Natural numbers
-    Natural,
-    naturalToInt,
-    intToNatural,
 
     -- * Construction
     empty,
@@ -63,41 +59,44 @@ module Data.NatMap (
     foldrWithKey,
 ) where
 
+import Data.Bits (xor)
 import Data.IntMap.Lazy (IntMap)
 import Data.IntMap.Lazy qualified as M
-import GHC.Natural (Natural)
 import Prelude hiding (filter, null)
 
--- | A map of natural numbers to values @f@.
+-- | A map of `Word`s to values @f@.
 type NatMap f = IntMap f
 
--- | Convert a natural number into an integer (`Int`).
-naturalToInt :: Natural -> Int
-naturalToInt = fromInteger . toInteger
+-- | The key of a `Word`: a bijection that keeps the order, so that the
+-- map's ascending key order is the order of the `Word`s. A plain
+-- `fromIntegral` is a bijection too, but puts the `Word`s from 2^63 up
+-- first, as negative keys.
+wordToKey :: Word -> Int
+wordToKey word = fromIntegral word `xor` minBound
 
--- | Convert an integer (`Int`) into a natural number.
-intToNatural :: Int -> Natural
-intToNatural = fromInteger . toInteger
+-- | The `Word` of a key; the inverse of 'wordToKey'.
+keyToWord :: Int -> Word
+keyToWord key = fromIntegral (key `xor` minBound)
 
 -- | Insert a new key/value pair in the map. If the key is already present in
 -- the map, the associated value is replaced with the supplied value. See
 -- `Data.IntMap.Lazy.insert`.
-insert :: Natural -> f -> NatMap f -> NatMap f
-insert (naturalToInt -> k) = M.insert k
+insert :: Word -> value -> NatMap value -> NatMap value
+insert (wordToKey -> key) = M.insert key
 
 -- | Find the value at a key. Returns Nothing when the element can not be found.
 -- See `(Data.IntMap.Lazy.!?)`.
-(!?) :: NatMap f -> Natural -> Maybe f
-m !? (naturalToInt -> k) = m M.!? k
+(!?) :: NatMap value -> Word -> Maybe value
+natMap !? (wordToKey -> key) = natMap M.!? key
 
 -- | Find the value at a key. Calls error when the element can not be found. See
 -- `(Data.IntMap.Lazy.!)`.
-(!) :: NatMap f -> Natural -> f
-m ! (naturalToInt -> k) = m M.! k
+(!) :: NatMap value -> Word -> value
+natMap ! (wordToKey -> key) = natMap M.! key
 
 -- | Is the key in the map? See `Data.IntMap.Lazy.member`.
-member :: Natural -> NatMap f -> Bool
-member (naturalToInt -> k) = M.member k
+member :: Word -> NatMap value -> Bool
+member (wordToKey -> key) = M.member key
 
 -- | The empty map.
 -- See `Data.IntMap.Lazy.empty`.
@@ -110,21 +109,21 @@ null :: NatMap f -> Bool
 null = M.null
 
 -- | A map of one element. See `Data.IntMap.Lazy.singleton`.
-singleton :: Natural -> f -> NatMap f
-singleton (naturalToInt -> k) = M.singleton k
+singleton :: Word -> value -> NatMap value
+singleton (wordToKey -> key) = M.singleton key
 
 -- | Delete a key and its value from the map. When the key is not a member of
 -- the map, the original map is returned. See `Data.IntMap.Lazy.delete`.
-delete :: Natural -> NatMap f -> NatMap f
-delete (naturalToInt -> k) = M.delete k
+delete :: Word -> NatMap value -> NatMap value
+delete (wordToKey -> key) = M.delete key
 
 -- | Return all keys of the map in ascending order.
-keys :: NatMap f -> [Natural]
-keys = M.foldrWithKey (\k _ r -> intToNatural k : r) []
+keys :: NatMap value -> [Word]
+keys = M.foldrWithKey (\key _ later -> keyToWord key : later) []
 
 -- | Create a map from a list of key/value pairs.
-fromList :: [(Natural, a)] -> NatMap a
-fromList = M.fromList . Prelude.map (\(k, v) -> (naturalToInt k, v))
+fromList :: [(Word, value)] -> NatMap value
+fromList = M.fromList . Prelude.map (\(word, value) -> (wordToKey word, value))
 
 -- | The (left-biased) union of two maps. It prefers the first map when
 -- duplicate keys are encountered.
@@ -136,15 +135,16 @@ union = M.union
 map :: (f1 -> f2) -> NatMap f1 -> NatMap f2
 map = M.map
 
--- | Fold the keys and values in the map using the given right-associative
--- binary operator.
-foldrWithKey :: (Natural -> a -> b -> b) -> b -> NatMap a -> b
-foldrWithKey f = M.foldrWithKey (\i -> f (intToNatural i))
+-- |  Fold the keys and values in the map using the given right-associative
+--  binary operator.
+foldrWithKey
+    :: (Word -> value -> result -> result) -> result -> NatMap value -> result
+foldrWithKey combine = M.foldrWithKey (\key -> combine (keyToWord key))
 
 -- | The entries whose key satisfies the predicate.
 -- See `Data.IntMap.Lazy.filterWithKey`.
-filterKeys :: (Natural -> Bool) -> NatMap f -> NatMap f
-filterKeys p = M.filterWithKey (\k _ -> p (intToNatural k))
+filterKeys :: (Word -> Bool) -> NatMap value -> NatMap value
+filterKeys keep = M.filterWithKey (\key _ -> keep (keyToWord key))
 
 -- | Number of elements in the map.
 -- See `Data.IntMap.Lazy.size`.

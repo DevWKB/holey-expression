@@ -22,10 +22,10 @@ module Test.QuickCheck.HExp (
 import Control.Monad (join)
 import Data.HoleyExp.HExp
 import Data.Maybe (catMaybes, fromMaybe)
-import Numeric.Natural (Natural)
 import Test.QuickCheck (
     Arbitrary (arbitrary),
     Gen,
+    arbitrarySizedNatural,
     choose,
     elements,
     frequency,
@@ -37,7 +37,6 @@ import Test.QuickCheck (
     suchThatMaybe,
     vectorOf,
  )
-import Test.QuickCheck.Instances.Natural ()
 import Test.QuickCheck.Instances.Text ()
 
 -- | A few short, non-empty texts. The chunks of one expression are built
@@ -66,29 +65,38 @@ genFilling = frequency [(2, resize 3 arbitrary), (1, arbitrary)]
 genHoleFilling :: (Arbitrary filling) => Gen (Maybe filling)
 genHoleFilling = frequency [(1, pure Nothing), (2, Just <$> genFilling)]
 
+-- | A hole index just above 2^63 or just below @maxBound@, where a key
+-- conversion that wraps or drops bits would make two indices collide.
+genLargeIndex :: Gen HoleIndex
+genLargeIndex =
+    oneof
+        [ (2 ^ (63 :: Int) +) <$> choose (0, 2)
+        , (maxBound -) <$> choose (0, 2)
+        ]
+
 -- | @n@ holes, each between two chunks.
 genHExpNat
     :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => [text]
-    -> Natural
+    -> Int
     -> Gen (HExp text filling)
 genHExpNat pool 0 = chunk <$> genChunkText pool
 genHExpNat pool n = do
     t <- genHExpNat pool $ n - 1
-    h <- arbitrary :: Gen Natural
+    holeIndex <- frequency [(9, arbitrarySizedNatural), (1, genLargeIndex)]
     f <- genHoleFilling
     c <- genChunkText pool
-    pure $ chunk c <> (maybe (empty h) (filled h) f) <> t
+    pure $ chunk c <> (maybe (empty holeIndex) (filled holeIndex) f) <> t
 
 -- | A random expression with empty and filled holes, and no plugged holes.
 -- Its chunks come from one small pool, so they repeat and overlap, and its
--- hole indices are small, so they repeat too.
+-- hole indices are mostly small, so they repeat too.
 genHExp
     :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => Gen (HExp text filling)
 genHExp = do
     pool <- genPool
-    arbitrary >>= genHExpNat pool
+    arbitrarySizedNatural >>= genHExpNat pool
 
 -- | Optionally commits every filled hole, then plugs each empty hole that
 -- the generator gives a filling for.
@@ -152,7 +160,7 @@ genSchema delimit = do
     (chunk c <>) <$> go pool False is
   where
     -- The flag: an empty hole is still waiting for a delimiter.
-    go :: [text] -> Bool -> [Natural] -> Gen (HExp text filling)
+    go :: [text] -> Bool -> [HoleIndex] -> Gen (HExp text filling)
     go _ _ [] = pure mempty
     go pool waiting (i : is) =
         frequency
@@ -162,7 +170,7 @@ genSchema delimit = do
             ]
 
     emptyHole
-        :: [text] -> Bool -> Natural -> [Natural] -> Gen (HExp text filling)
+        :: [text] -> Bool -> HoleIndex -> [HoleIndex] -> Gen (HExp text filling)
     emptyHole pool waiting i is = do
         pre <-
             if delimit && waiting
@@ -176,7 +184,7 @@ genSchema delimit = do
         :: [text]
         -> Bool
         -> (filling -> HExp text filling)
-        -> [Natural]
+        -> [HoleIndex]
         -> Gen (HExp text filling)
     literalHole pool waiting mk is = do
         f <- genFilling
@@ -188,7 +196,8 @@ genSchema delimit = do
         pure $ mk f <> chunk c <> rest
 
 -- | An expression built by any public operation: composition, updating,
--- placing, plugging and committing holes, and the rest of a 'Compose'.
+-- placing, plugging (one, some or all) and committing holes, and the rest of
+-- a 'Compose'.
 genReachable
     :: forall text filling
      . (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
@@ -219,34 +228,40 @@ genReachable = do
             ]
 
     -- Mostly small, so that indices are often shared.
-    index :: Gen Natural
+    index :: Gen HoleIndex
     index =
-        fromIntegral
-            <$> frequency
-                [(3, choose (0 :: Int, 5)), (1, sized (\s -> choose (0, s)))]
+        frequency
+            [ (6, fromIntegral <$> choose (0 :: Int, 5))
+            , (2, fromIntegral <$> sized (\size -> choose (0, size)))
+            , (2, genLargeIndex)
+            ]
 
     -- One operation, at an index the expression has.
     step :: HExp text filling -> Gen (HExp text filling)
-    step e = case allHoles e of
-        [] -> pure e
+    step current = case allHoles current of
+        [] -> pure current
         is -> do
             i <- elements is
             frequency
-                [ (3, pure (keep (update e i Nothing)))
-                , (1, keep . update e i . Just <$> arbitrary)
-                , (1, keep . place e i <$> arbitrary)
-                , (2, keep . plug e i <$> arbitrary)
-                , (1, pure (keep (commit e i)))
-                , (1, pure (commitAll e))
-                , (1, keep . plugSome e . only i <$> arbitrary)
-                , (1, pure (rest e))
+                [ (3, pure (keep (update current i Nothing)))
+                , (1, keep . update current i . Just <$> arbitrary)
+                , (1, keep . place current i <$> arbitrary)
+                , (2, keep . plug current i <$> arbitrary)
+                , (1, pure (keep (commit current i)))
+                , (1, pure (commitAll current))
+                , (1, keep . plugSome current . only i <$> arbitrary)
+                , (1, keep . plugAll current . everyHole <$> arbitrary)
+                , (1, pure (rest current))
                 ]
       where
         keep :: Maybe (HExp text filling) -> HExp text filling
-        keep = fromMaybe e
+        keep = fromMaybe current
 
-    only :: Natural -> filling -> [Natural] -> Natural -> Maybe filling
+    only :: HoleIndex -> filling -> [HoleIndex] -> HoleIndex -> Maybe filling
     only i f _ j = if i == j then Just f else Nothing
+
+    everyHole :: filling -> [HoleIndex] -> HoleIndex -> Maybe filling
+    everyHole filling _ _ = Just filling
 
     rest :: HExp text filling -> HExp text filling
     rest (Compose _ _ t) = t

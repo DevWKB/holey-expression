@@ -30,6 +30,7 @@ import Data.HoleyExp.HExpInternal (FillingFold (..),
                                    endedFold,
                                    rejectedFold)
 import Data.HoleyExp.Text         (HExp (Chunk, Compose),
+                                   HoleIndex,
                                    Parser,
                                    Text,
                                    foldFilling,
@@ -38,7 +39,6 @@ import Data.List                  (find)
 import Data.Maybe                 (fromMaybe,
                                    isJust)
 import Data.Text                  qualified as DT
-import Numeric.Natural            (Natural)
 import Test.Hspec
 import Text.Megaparsec            (ParseErrorBundle,
                                    Parsec,
@@ -89,7 +89,7 @@ test_case
 test_case label t = it label $ (test_output t) `shouldBe` (test_result t)
 
 -- | Every hole index of an expression, in order.
-occurrences :: HExp Text Text -> [Natural]
+occurrences :: HExp Text Text -> [HoleIndex]
 occurrences (Compose _ hs t) = toList hs <> occurrences t
 occurrences _ = []
 
