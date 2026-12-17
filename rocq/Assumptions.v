@@ -1,7 +1,7 @@
 (** The assumptions of every proved specification lemma. make rocq
     checks that each one is closed under the global context. *)
 
-From HoleyExp Require NatMap NatSet HExp.
+From HoleyExp Require NatMap NatSet HExp Reachable.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -18,6 +18,11 @@ Print Assumptions NatMap.lookup_map.
 Print Assumptions NatMap.fromList_nil.
 Print Assumptions NatMap.lookup_fromList_snoc.
 Print Assumptions NatMap.fromList_keeps_the_last_value.
+Print Assumptions NatMap.member_empty.
+Print Assumptions NatMap.member_insert.
+Print Assumptions NatMap.member_union.
+Print Assumptions NatMap.member_filterKeys.
+Print Assumptions NatMap.member_map.
 Print Assumptions NatSet.member_empty.
 Print Assumptions NatSet.member_insert.
 Print Assumptions NatSet.member_delete.
@@ -47,3 +52,20 @@ Print Assumptions HExp.plugAll_plugs_every_empty_hole.
 Print Assumptions HExp.plugAll_fails_on_a_filled_hole_or_a_missing_filling.
 Print Assumptions HExp.plugSome_leaves_holes_without_a_filling.
 Print Assumptions HExp.commitAll_plugs_the_filled_holes.
+Print Assumptions Reachable.nonEmptyToList_append.
+Print Assumptions Reachable.holeIndices_ICompose.
+Print Assumptions Reachable.holeIndices_composeStructure.
+Print Assumptions Reachable.noUnitPrefixes_runsMaximal.
+Print Assumptions Reachable.runsMaximal_composeStructure.
+Print Assumptions Reachable.isDefined_union.
+Print Assumptions Reachable.kindsDisjoint_union.
+Print Assumptions Reachable.isDefined_restrictHP.
+Print Assumptions Reachable.kindsDisjoint_restrictHP.
+Print Assumptions Reachable.holeIndices_singleHole.
+Print Assumptions Reachable.wellFormed_chunk.
+Print Assumptions Reachable.wellFormed_empty.
+Print Assumptions Reachable.wellFormed_filled.
+Print Assumptions Reachable.wellFormed_plugged.
+Print Assumptions Reachable.wellFormed_compose.
+Print Assumptions Reachable.wellFormed_decompose.
+Print Assumptions Reachable.wellFormed_fmap.

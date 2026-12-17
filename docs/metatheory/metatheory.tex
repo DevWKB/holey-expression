@@ -487,32 +487,47 @@ use the names of its definitions where they have one.
   structure after the first run, which gives $\neg\isUnit(p_{j+1})$.
 \end{proof}
 
-\begin{conjecture}[Composition keeps the invariants]\label{conj:composition}
+\begin{lemma}[Composition keeps the invariants]\label{lem:composition}
   Every leaf of \cref{def:leaves} is \pred{WellFormed}. If $e_1$ and
   $e_2$ are \pred{WellFormed}, then so is $e_1\compose e_2$. If $e$ is
   \pred{WellFormed}, then so is every mapping of $e$, and so is
-  $\mathit{rest}(e)$ when $e$'s structure is a $\composeS$.
-\end{conjecture}
-\record{conjecture.}{none.}{%
+  $\mathit{rest}(e)$ when $e$'s structure is a $\composeS$. No law of
+  $\cdot$ or $\unit$ is needed.
+\end{lemma}
+\record{proved in Rocq, over the invariants of
+  \cref{fact:rocq-invariants}.}{proved, in \hs{HoleyExp.Reachable}:
+  \hs{wellFormed\_chunk}, \hs{wellFormed\_empty}, \hs{wellFormed\_filled},
+  \hs{wellFormed\_plugged}, \hs{wellFormed\_compose},
+  \hs{wellFormed\_decompose} and \hs{wellFormed\_fmap}. Their main steps
+  are three lemmas of the same module:\newline
+  \hs{holeIndices\_composeStructure}:
+  $\idx(s_1\oplus s_2)=\idx(s_1)\append\idx(s_2)$;\newline
+  \hs{runsMaximal\_composeStructure}: $\oplus$ keeps runs maximal;\newline
+  \hs{isDefined\_union}: an index is defined in $\pi_1\sqcup\pi_2$
+  exactly when it is defined in $\pi_1$ or in $\pi_2$.}{%
   ``each index has exactly one kind'' (\hs{HExpInternalSpec}): pairs of
   expressions from \hs{genSomePluggedHExp}, at least 10\% of them sharing
   an index, checked before and after $\compose$. Also, through
   \hs{genReachable}, which composes at every step, the three
   \hs{NormalFormSpec} properties of \cref{conj:reachable}.}{%
-  \cref{ax:word-keyed-maps}.}
+  \cref{fact:structure-translation,fact:rocq-invariants}, and
+  \cref{ax:word-keyed-maps} for the step from the model to the library.}
 
 \begin{conjecture}[Public expressions are well-formed]\label{conj:reachable}
   Every $e\in\Reachable$ is \pred{WellFormed}.
 \end{conjecture}
-\record{conjecture; the matcher views of \cref{def:operations-to-model}
-  have no model yet (a gap).}{none.}{%
+\record{conjecture. The leaves, $\compose$, $\mathit{rest}$ and mapping
+  keep the invariants (\cref{lem:composition}); still open are that the
+  operations of \cref{def:hole-operations} keep them, and the matcher views
+  of \cref{def:operations-to-model}, which have no model yet (a
+  gap).}{none.}{%
   ``runs are maximal'' and ``structure and props agree''
   (\hs{NormalFormSpec}), over \hs{genWithViews}: expressions from
   \hs{genReachable}, which builds with every operation of
   \cref{def:reachable}, together with the matcher's schema and prefix
   views of them, some finished; at least 10\% from the matcher, 10\% with
   a plugged hole, and 5\% with an empty run.}{%
-  \cref{conj:composition,ax:word-keyed-maps}.}
+  \cref{lem:composition,ax:word-keyed-maps}.}
 
 \begin{theorem}[Soundness]\label{thm:soundness}
   Every $e\in\Reachable$ is \pred{Sound}: its normal form has no
@@ -766,8 +781,10 @@ behind a proved lemma.
   \hs{toAscList\_member}, \hs{toAscList\_ascend}, \hs{size\_toAscList},
   \hs{null\_empty} and \hs{extensionality} of \hs{HoleyExp.NatSet}. For
   the map's \hs{fromList}: \hs{fromList\_nil} and
-  \hs{lookup\_fromList\_snoc}. \hs{Print Assumptions} finds no assumption
-  behind any of them.}{%
+  \hs{lookup\_fromList\_snoc}. For the map's \hs{member}, from these:
+  \hs{member\_empty}, \hs{member\_insert}, \hs{member\_union},
+  \hs{member\_filterKeys} and \hs{member\_map}. \hs{Print Assumptions}
+  finds no assumption behind any of them.}{%
   through \cref{ax:word-keyed-maps}, the ``agrees with'' properties test
   the Haskell maps against the same specification.}{nothing.}
 
@@ -809,7 +826,10 @@ behind a proved lemma.
     \item a map's size is a \hs{nat}, so renumbering uses \hs{N.of\_nat}
           where the library uses \hs{fromIntegral};
     \item \hs{caseHole} spells out the tests that the library's view
-          patterns stand for, in the same order.
+          patterns stand for, in the same order;
+    \item \hs{union}'s local test \hs{inRight} calls \hs{isDefined}, the
+          model's test for $i\in\defd(\pi)$, on the right props, where
+          the library spells the same three lookups out.
   \end{itemize}
   The text type needs only an append, a unit and a test for the unit (the
   class \hs{TextMonoid}, with no laws), as in \cref{def:parameters}. The
@@ -883,12 +903,37 @@ behind a proved lemma.
   the containers documentation's own example \cite{containers-0.7}, has
   a GHCi twin too.}{nothing.}
 
+\begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
+  \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
+  over the model. \pred{RunsMaximal}, \pred{KindsDisjoint},
+  \pred{PropsAgree} and \pred{WellFormed} keep their names; two notions
+  get names of their own:
+  \begin{center}
+    \begin{tabular}{@{}ll@{}}
+      \toprule
+      Metatheory & Rocq\\
+      \midrule
+      $i\in\defd(\pi)$ (\cref{def:props}) & \hs{isDefined i hprops = true}\\
+      $\later$ & \hs{noUnitPrefixes}\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  \hs{isDefined} is in \hs{HoleyExp.HExp}, since \hs{union} uses it too.
+  \pred{KindsDisjoint} says, for each index, that an empty hole is
+  neither filled nor plugged, and that a filled hole is not plugged: the
+  three sets pairwise disjoint. \pred{PropsAgree}'s equality of sets is
+  stated pointwise: an index is in \hs{holeIndices} of the structure
+  exactly when \hs{isDefined} holds for it.
+\end{designfact}
+\record{design fact.}{none.}{none needed.}{nothing.}
+
 \section{Assumptions}\label{sec:assumptions}
 
 The only axiom is \cref{ax:word-keyed-maps}. Design facts
 (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
 fact:map-translation,fact:structure-translation,%
-fact:hole-operation-translation,fact:linear-output,fact:show-undefined}) are read off the code and are not assumptions. The
+fact:hole-operation-translation,fact:rocq-invariants,fact:linear-output,%
+fact:show-undefined}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
 proved lemma as closed under the global context.
 
@@ -906,8 +951,8 @@ proved lemma as closed under the global context.
       & proved on paper & none\\
     \ref{lem:well-formed-sound} & Well-formed expressions are sound
       & proved on paper & none\\
-    \ref{conj:composition} & Composition keeps the invariants
-      & conjecture & none\\
+    \ref{lem:composition} & Composition keeps the invariants
+      & proved in Rocq & proved\\
     \ref{conj:reachable} & Public expressions are well-formed
       & conjecture (gap) & none\\
     \ref{thm:soundness} & Soundness
@@ -934,6 +979,8 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{fact:hole-operation-translation}
       & Translation of the hole operations & design fact & none\\
+    \ref{fact:rocq-invariants} & The invariants in Rocq & design fact
+      & none\\
     \bottomrule
   \end{tabular}
 \end{center}

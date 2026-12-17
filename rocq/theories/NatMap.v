@@ -452,6 +452,38 @@ Lemma lookup_union (key : N) (left right : NatMap Value) :
     end.
 Proof. apply rawLookup_rawUnion. Qed.
 
+(** No key is in the empty map. *)
+Lemma member_empty (key : N) : member key (@empty Value) = false.
+Proof. reflexivity. Qed.
+
+(** After an insertion, the inserted key is in the map, and every other
+    key is in it as before. *)
+Lemma member_insert (key inserted : N) (value : Value)
+    (natMap : NatMap Value) :
+  member key (insert inserted value natMap)
+  = if N.eqb key inserted then true else member key natMap.
+Proof.
+  rewrite !member_lookup, lookup_insert.
+  destruct (N.eqb key inserted); reflexivity.
+Qed.
+
+(** A key is in a union exactly when it is in either map. *)
+Lemma member_union (key : N) (left right : NatMap Value) :
+  member key (union left right) = member key left || member key right.
+Proof.
+  rewrite !member_lookup, lookup_union.
+  destruct (lookup key left); reflexivity.
+Qed.
+
+(** A key is in a filtered map exactly when it is kept and in the map. *)
+Lemma member_filterKeys (key : N) (keep : N -> bool)
+    (natMap : NatMap Value) :
+  member key (filterKeys keep natMap) = keep key && member key natMap.
+Proof.
+  rewrite !member_lookup, lookup_filterKeys.
+  destruct (keep key); reflexivity.
+Qed.
+
 Lemma keys_member (key : N) (natMap : NatMap Value) :
   In key (keys natMap) <-> member key natMap = true.
 Proof.
@@ -510,3 +542,12 @@ Lemma lookup_map {Value Result : Type} (key : N) (change : Value -> Result)
     (natMap : NatMap Value) :
   lookup key (map change natMap) = option_map change (lookup key natMap).
 Proof. apply rawLookup_rawMap. Qed.
+
+(** Mapping over the values keeps the keys. *)
+Lemma member_map {Value Result : Type} (key : N) (change : Value -> Result)
+    (natMap : NatMap Value) :
+  member key (map change natMap) = member key natMap.
+Proof.
+  rewrite !member_lookup, lookup_map.
+  destruct (lookup key natMap); reflexivity.
+Qed.

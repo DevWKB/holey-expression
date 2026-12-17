@@ -85,12 +85,20 @@ Definition restrictHP (keep : HoleIndex -> bool) (hprops : HoleProps Filling)
     (NatMap.filterKeys keep (filledHolesHP hprops))
     (NatMap.filterKeys keep (pluggedHolesHP hprops)).
 
+(** Whether an index is defined in the props: empty, filled or
+    plugged. *)
+Definition isDefined (holeIndex : HoleIndex) (hprops : HoleProps Filling)
+  : bool :=
+  NatSet.member holeIndex (emptyHolesHP hprops)
+  || NatMap.member holeIndex (filledHolesHP hprops)
+  || NatMap.member holeIndex (pluggedHolesHP hprops).
+
 (** A hole index defined in the second props wins, in kind and filling. *)
 Definition union (hprops1 hprops2 : HoleProps Filling) : HoleProps Filling :=
+  (* Whether the second props define the index. *)
   let inRight (holeIndex : HoleIndex) : bool :=
-    NatSet.member holeIndex (emptyHolesHP hprops2)
-    || NatMap.member holeIndex (filledHolesHP hprops2)
-    || NatMap.member holeIndex (pluggedHolesHP hprops2) in
+    isDefined holeIndex hprops2 in
+  (* The first props without the indices the second define. *)
   let leftOnly : HoleProps Filling :=
     restrictHP (fun holeIndex => negb (inRight holeIndex)) hprops1 in
   MkHProps (NatSet.union (emptyHolesHP hprops2) (emptyHolesHP leftOnly))
