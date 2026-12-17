@@ -73,10 +73,11 @@ genFilling = frequency [(2, resize 3 arbitrary), (1, arbitrary)]
 genHoleFilling :: (Arbitrary filling) => Gen (Maybe filling)
 genHoleFilling = frequency [(1, pure Nothing), (2, Just <$> genFilling)]
 
--- | The least value of a fixed-width type with its top bit set: where a
--- key conversion that wraps or drops bits makes two values collide. For an
--- unsigned type it is @div maxBound 2 + 1@, whatever the target's word
--- width. @word@ is the fixed-width type.
+-- | The value of a fixed-width type whose only set bit is its top bit:
+-- @div maxBound 2 + 1@ for an unsigned type and @minBound@ for a signed
+-- one, whatever the target's word width. For hole indices it is where a
+-- key conversion that wraps or drops bits makes two indices collide.
+-- @word@ is the fixed-width type, signed or unsigned.
 topBit :: forall word. (FiniteBits word) => word
 topBit = bit (finiteBitSize (zeroBits :: word) - 1)
 
@@ -85,7 +86,7 @@ topBitIndex :: HoleIndex
 topBitIndex = topBit
 
 -- | A value at most 2 above 'topBit', or at most 2 below @maxBound@.
--- @word@ is the fixed-width type.
+-- @word@ is the fixed-width type, signed or unsigned.
 genNearTopBit :: (FiniteBits word, Bounded word, Num word) => Gen word
 genNearTopBit =
     oneof

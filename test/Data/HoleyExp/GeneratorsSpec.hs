@@ -12,6 +12,7 @@ module Data.HoleyExp.GeneratorsSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
 import Data.HoleyExp.Text
+import Data.Int               (Int8)
 import Data.List              (nub)
 import Data.Text              qualified as DT
 import Data.Word              (Word16,
@@ -114,15 +115,21 @@ topBits = describe "top bit" $ do
             nearTopBit (genNearTopBit :: Gen Word32)
         prop "genNearTopBit at HoleIndex" $
             nearTopBit (genNearTopBit :: Gen HoleIndex)
+        prop "genNearTopBit at Int8" $
+            nearTopBit (genNearTopBit :: Gen Int8)
+        prop "genNearTopBit at Int" $
+            nearTopBit (genNearTopBit :: Gen Int)
     describe "Unit Tests:" $ do
         it "topBit at Word8" $ topBit `shouldBe` (128 :: Word8)
         it "topBit at Word16" $ topBit `shouldBe` (32768 :: Word16)
         it "topBit at Word32" $ topBit `shouldBe` (2147483648 :: Word32)
+        it "topBit at Int8 is minBound" $ topBit `shouldBe` (minBound :: Int8)
 
--- | Each value of an unsigned generator is at most 2 above the top bit, or
--- at most 2 below @maxBound@, and both happen often. The top bit is
--- computed from @maxBound@ here, not taken from 'topBit', so a wrong
--- 'topBit' fails. @word@ is the unsigned fixed-width type.
+-- | Each value of a generator is at most 2 above the value whose only set
+-- bit is the top bit, or at most 2 below @maxBound@, and both happen often.
+-- That value is computed from @minBound@ and @maxBound@ here, not taken
+-- from 'topBit', so a wrong 'topBit' fails. @word@ is the fixed-width
+-- type, signed or unsigned.
 nearTopBit
     :: forall word
      . (Bounded word, Integral word, Show word)
@@ -137,11 +144,19 @@ nearTopBit generator =
             value
             (aboveTopBit value || belowMaxBound value)
   where
+    smallest :: Integer
+    smallest = toInteger (minBound :: word)
+
     largest :: Integer
     largest = toInteger (maxBound :: word)
 
+    onlyTopBitSet :: Integer
+    onlyTopBitSet
+        | smallest < 0 = smallest
+        | otherwise = largest `div` 2 + 1
+
     aboveTopBit :: word -> Bool
-    aboveTopBit = withinTwoAbove (largest `div` 2 + 1) . toInteger
+    aboveTopBit = withinTwoAbove onlyTopBitSet . toInteger
 
     belowMaxBound :: word -> Bool
     belowMaxBound = withinTwoAbove (largest - 2) . toInteger
