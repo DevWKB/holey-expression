@@ -25,6 +25,11 @@ w wasm:
 	  'wasm32-wasi-cabal --builddir=dist-wasm build all && \
 	   wasm32-wasi-cabal --builddir=dist-wasm test --test-wrapper=wasmtime'
 
+# Builds the metatheory PDF. Undefined references fail the build.
+metatheory:
+	latexmk -pdf -Werror -halt-on-error -interaction=nonstopmode \
+	  -outdir=docs/metatheory/build docs/metatheory/metatheory.tex
+
 hackage: 
 	rm -f dist-newstyle/*-docs.tar.gz
 	rm -f dist-newstyle/sdist/*.tar.gz

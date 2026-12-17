@@ -1,0 +1,561 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{aliascnt}
+\usepackage{hyperref}
+\usepackage{cleveref}
+
+% Every kind of claim shares the theorem counter through an alias counter
+% of its own, so that cleveref names each reference by its kind.
+\newcommand{\newclaimkind}[2]{%
+  \newaliascnt{#1}{theorem}%
+  \newtheorem{#1}[#1]{#2}%
+  \aliascntresetthe{#1}}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newclaimkind{lemma}{Lemma}
+\newclaimkind{conjecture}{Conjecture}
+\newclaimkind{axiom}{Axiom}
+\theoremstyle{definition}
+\newclaimkind{definition}{Definition}
+\newclaimkind{designfact}{Design fact}
+
+\crefname{theorem}{theorem}{theorems}
+\crefname{lemma}{lemma}{lemmas}
+\crefname{conjecture}{conjecture}{conjectures}
+\crefname{axiom}{axiom}{axioms}
+\crefname{definition}{definition}{definitions}
+\crefname{designfact}{design fact}{design facts}
+
+% The record that follows every claim: status, Rocq status, the tests that
+% cover it and the claims it rests on.
+\newcommand{\record}[4]{%
+  \begin{quote}\small
+    \textbf{Status:} #1\\
+    \textbf{Rocq status:} #2\\
+    \textbf{Tests:} #3\\
+    \textbf{Rests on:} #4
+  \end{quote}}
+
+\newcommand{\hs}[1]{\texttt{#1}}
+
+% Code names don't hyphenate, so let lines stretch rather than overflow.
+\setlength{\emergencystretch}{3em}
+\newcommand{\Text}{T}
+\newcommand{\unit}{\varepsilon}
+\newcommand{\isUnit}{\mathit{isUnit}}
+\newcommand{\Idx}{I_n}
+\newcommand{\IHExp}{\mathit{IHExp}}
+\newcommand{\chunkS}{\mathsf{chunk}}
+\newcommand{\composeS}{\mathsf{compose}}
+\newcommand{\runs}{\mathit{runs}}
+\newcommand{\idx}{\mathit{idx}}
+\newcommand{\defd}{\mathrm{def}}
+\newcommand{\dom}{\mathrm{dom}}
+\newcommand{\kind}{\mathit{kind}}
+\newcommand{\hEmpty}{\mathsf{empty}}
+\newcommand{\hFilled}{\mathsf{filled}}
+\newcommand{\hPlugged}{\mathsf{plugged}}
+\newcommand{\hUndef}{\mathsf{undef}}
+\newcommand{\later}{\mathit{later}}
+\newcommand{\merge}{\mathit{merge}}
+\newcommand{\relabel}{\mathit{relabel}}
+\newcommand{\nf}{\mathit{nf}}
+\newcommand{\tokens}{\mathit{tokens}}
+\newcommand{\tok}{\mathit{tok}}
+\newcommand{\Sep}{\mathsf{Sep}}
+\newcommand{\TE}{\mathsf{E}}
+\newcommand{\TU}{\mathsf{U}}
+\newcommand{\Reachable}{\mathit{Reachable}}
+\newcommand{\compose}{\mathbin{+\!\!>}}
+\newcommand{\append}{\mathbin{+\!\!+}}
+\newcommand{\val}{\mathit{val}}
+\newcommand{\pred}[1]{\textup{\textsc{#1}}}
+
+\title{The metatheory of \hs{holeyexp}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  This document states, in mathematical terms, the claims made about the
+  \hs{holeyexp} library: a model of its holey expressions, the invariants
+  that the public operations keep, and the soundness of the normal form
+  that equality is defined by. Each claim records how far it has been
+  established: by tests, by a proof on paper, or by a proof in Rocq.
+\end{abstract}
+
+\tableofcontents
+
+\section{How to read this document}
+
+\paragraph{Scope.}
+The claims are about the expressions that a user of the modules
+\hs{Data.HoleyExp.HExp} and \hs{Data.HoleyExp.Text} can build, including
+the schema and prefix views (\hs{incSchema}, \hs{incPrefix}) of the
+matcher's results. The module \hs{Data.HoleyExp.HExpInternal} is exposed,
+but it is not part of the API: an expression built with its raw
+constructor is outside the scope of every claim here.
+
+\paragraph{Records.}
+Every claim is followed by a record of four parts.
+\begin{itemize}
+  \item \textbf{Status}: one of \emph{conjecture}, \emph{proved on paper}
+        (the proof follows the claim), \emph{cited} (the source is named),
+        \emph{design fact} (true of the code by construction, and checked
+        by reading it), \emph{axiom} (assumed, and listed in
+        \cref{sec:assumptions}), and \emph{proved in Rocq}.
+  \item \textbf{Rocq status}: \emph{none}, \emph{stated},
+        \emph{admitted} or \emph{proved}.
+  \item \textbf{Tests}: the QuickCheck properties and unit tests that
+        cover the claim, by their \hs{describe} text and spec module, and
+        the part of the domain their generators reach. A claim no test
+        covers says \emph{gap}.
+  \item \textbf{Rests on}: the claims its proof uses.
+\end{itemize}
+
+\paragraph{When a claim holds.}
+A claim holds only when its own proof is done and every claim it rests
+on, transitively, is proved or is an axiom listed in
+\cref{sec:assumptions}. A conjecture may stand in for a result still to
+be proved; whatever rests on it holds only once it does.
+
+\paragraph{Word width.}
+The library's hole indices are \hs{Word}s. \hs{Word} and \hs{Int} are 64
+bits wide on the usual targets and 32 bits wide on GHC's wasm32
+backend. Throughout, $n\in\{32,64\}$ is that width, and no claim may
+depend on its value unless it says so.
+
+\section{The model}\label{sec:model}
+
+The definitions follow the module \hs{Data.HoleyExp.HExpInternal}, and
+use the names of its definitions where they have one.
+
+\begin{definition}[Parameters]\label{def:parameters}
+  The model is parametric in:
+  \begin{itemize}
+    \item a set $\Text$ of texts, with a unit $\unit\in\Text$, an append
+          $\cdot : \Text\times\Text\to\Text$, and a decidable predicate
+          $\isUnit:\Text\to\{\top,\bot\}$, meaning \hs{t == mempty} (the
+          library's \hs{isUnit});
+    \item a set $\Phi$ of fillings;
+    \item the hole indices $\Idx=\{0,1,\dots,2^n-1\}$.
+  \end{itemize}
+  No law of $\cdot$ or $\unit$ is assumed. A claim that needs one says
+  so.
+\end{definition}
+
+\begin{definition}[Finite maps and sets]\label{def:finite-maps}
+  A finite map $m : \Idx\rightharpoonup\Phi$ is a partial function with a
+  finite domain $\dom m$. For maps $m_1,m_2$ and a set $S\subseteq\Idx$:
+  \begin{itemize}
+    \item $m_2\uplus m_1$ is the union in which $m_2$ wins:
+          $(m_2\uplus m_1)(i)=m_2(i)$ if $i\in\dom m_2$, and $m_1(i)$
+          otherwise;
+    \item $m|_S$ is the restriction of $m$ to $\dom m\cap S$;
+    \item $\overline S=\Idx\setminus S$.
+  \end{itemize}
+  Finite sets of indices have the usual operations.
+\end{definition}
+
+\begin{axiom}[Word-keyed maps and sets]\label{ax:word-keyed-maps}
+  \hs{NatMap} and \hs{NatSet}, which store each \hs{Word} as the
+  \hs{Int} key \hs{wordToKey} gives it in an \hs{IntMap} or an
+  \hs{IntSet}, implement the operations of \cref{def:finite-maps} exactly,
+  at both widths: insertion, deletion, lookup, membership, the union in
+  which the first argument wins, restriction by a predicate on keys,
+  keys in ascending order, mapping over values, size and emptiness.
+\end{axiom}
+\record{axiom.}{none.}{%
+  ``agrees with Data.Map'' (\hs{NatMapSpec}) and ``agrees with Data.Set''
+  (\hs{NatSetSpec}): random sequences of operations, applied to the
+  structure and to \hs{Data.Map} or \hs{Data.Set}, with keys that include
+  values at and above the top bit. Natively at $n=64$, and at $n=32$ on
+  wasm32.}{nothing.}
+
+\begin{definition}[Structure]\label{def:structure}
+  $\IHExp$ is the least set such that $\chunkS(c)\in\IHExp$ for every
+  $c\in\Text$, and $\composeS(p,\vec h,r)\in\IHExp$ for every prefix
+  $p\in\Text$, non-empty list $\vec h$ over $\Idx$ (a \emph{run}), and
+  $r\in\IHExp$. It models the library's \hs{IHExp}, with \hs{IChunk} and
+  \hs{ICompose}.
+  \begin{align*}
+    \runs(\chunkS(c)) &= []
+      & \runs(\composeS(p,\vec h,r)) &= \vec h : \runs(r)\\
+    \idx(s) &= \mathrm{concat}(\runs(s))
+  \end{align*}
+\end{definition}
+
+\begin{definition}[Props and expressions]\label{def:props}
+  A props value is a triple $\pi=(E,F,P)$ of a finite set
+  $E\subseteq\Idx$ (the empty holes) and finite maps
+  $F,P:\Idx\rightharpoonup\Phi$ (the filled and the plugged holes). Its
+  defined indices are $\defd(\pi)=E\cup\dom F\cup\dom P$, and
+  $\varnothing$ is the props value $(\emptyset,\emptyset,\emptyset)$.
+  For $S\subseteq\Idx$, $\pi|_S=(E\cap S,F|_S,P|_S)$. An expression is a
+  pair $e=(s,\pi)$ of $s\in\IHExp$ and a props value $\pi$; it models
+  \hs{HExp}.
+\end{definition}
+
+\begin{definition}[Kind]\label{def:kind}
+  The kind of an index, in the order of the library's \hs{caseHole}:
+  \[
+    \kind_\pi(i)=
+    \begin{cases}
+      \hEmpty(i) & \text{if } i\in E,\\
+      \hFilled(i,F(i)) & \text{else if } i\in\dom F,\\
+      \hPlugged(i,P(i)) & \text{else if } i\in\dom P,\\
+      \hUndef(i) & \text{otherwise.}
+    \end{cases}
+  \]
+\end{definition}
+
+\begin{definition}[Leaves]\label{def:leaves}
+  For $c\in\Text$, $i\in\Idx$ and $f\in\Phi$, with
+  $u=\composeS(\unit,[i],\chunkS(\unit))$:
+  \begin{align*}
+    \hs{chunk}\;c &= (\chunkS(c),\varnothing)
+      & \hs{empty}\;i &= (u,(\{i\},\emptyset,\emptyset))\\
+    \hs{filled}\;i\;f &= (u,(\emptyset,\{i\mapsto f\},\emptyset))
+      & \hs{plugged}\;i\;f &= (u,(\emptyset,\emptyset,\{i\mapsto f\}))
+  \end{align*}
+\end{definition}
+
+\begin{definition}[Composition]\label{def:composition}
+  The union of props lets the right operand decide every index it
+  defines. With $D_2=\defd(\pi_2)$:
+  \[
+    \pi_1\sqcup\pi_2=
+    \bigl(E_2\cup(E_1\setminus D_2),\;
+          F_2\uplus F_1|_{\overline{D_2}},\;
+          P_2\uplus P_1|_{\overline{D_2}}\bigr).
+  \]
+  The composition of structures, the library's \hs{>+>}, joins a run
+  whose prefix is a unit to the run before it:
+  \begin{align*}
+    \chunkS(a)\oplus\chunkS(b) &= \chunkS(a\cdot b)\\
+    \chunkS(a)\oplus\composeS(p,\vec h,r) &= \composeS(a\cdot p,\vec h,r)\\
+    \composeS(p,\vec h,r)\oplus t &=
+    \begin{cases}
+      \composeS(p,\vec h\append\vec h',r') &
+        \text{if } u=\composeS(p',\vec h',r')
+        \text{ and } \isUnit(p'),\\
+      \composeS(p,\vec h,u) & \text{otherwise,}
+    \end{cases}
+  \end{align*}
+  where $u=r\oplus t$.
+  The composition of expressions is
+  $(s_1,\pi_1)\compose(s_2,\pi_2)=(s_1\oplus s_2,\;\pi_1\sqcup\pi_2)$.
+\end{definition}
+
+\begin{definition}[Rest and mapping]\label{def:rest-and-mapping}
+  The rest of a composition, which the library's \hs{Compose} view
+  returns (through \hs{decompose}), keeps only the holes the rest uses:
+  \[
+    \mathit{rest}(\composeS(p,\vec h,r),\pi)=(r,\;\pi|_{\mathrm{set}(\idx(r))}).
+  \]
+  Mapping a function $g:\Phi\to\Phi'$ over an expression, the library's
+  \hs{fmap}, is $(s,(E,F,P))\mapsto(s,(E,g\circ F,g\circ P))$.
+\end{definition}
+
+\begin{definition}[Operations still to model]\label{def:operations-to-model}
+  The operations \hs{update}, \hs{place}, \hs{plug}, \hs{commit},
+  \hs{commitAll}, \hs{plugSome} and \hs{plugAll}, and the schema and
+  prefix views of the matcher's results (\hs{incSchema},
+  \hs{incPrefix}), are named here, but their models are not yet written.
+  This is a gap in the document: until they are, a claim about them is
+  stated over the library's definitions, not over a model.
+\end{definition}
+
+\begin{definition}[Public expressions]\label{def:reachable}
+  $\Reachable$ is the least set of expressions that contains every leaf
+  (\cref{def:leaves}) and is closed under $\compose$, $\mathit{rest}$,
+  mapping (\cref{def:rest-and-mapping}), and the operations of
+  \cref{def:operations-to-model}.
+\end{definition}
+
+\begin{designfact}[Derived operations]\label{fact:derived-operations}
+  The other ways the API builds an expression reduce to those of
+  \cref{def:reachable}:
+  \begin{itemize}
+    \item \hs{mempty} and the pattern \hs{Empty} are $\hs{chunk}\;\unit$;
+          \hs{<>} is $\compose$; \hs{mconcat} is a fold of $\compose$
+          from $\hs{chunk}\;\unit$; \hs{fromString} and the pattern
+          \hs{Chunk} are \hs{chunk};
+    \item \hs{sepHExpsBy}, \hs{betweenHExp}, \hs{bracketHExp} and
+          \hs{braceHExp} combine \hs{chunk}, $\compose$ and the results
+          of the class method \hs{toHExp}, which a user writes with the
+          API;
+    \item \hs{parseHExp} builds only with \hs{chunk}, $\compose$,
+          \hs{empty} and \hs{filled}.
+  \end{itemize}
+\end{designfact}
+\record{design fact.}{none.}{the generator \hs{genReachable} builds with
+  these operations.}{nothing.}
+
+\section{Invariants}\label{sec:invariants}
+
+\begin{definition}[Invariants]\label{def:invariants}
+  Let $\later(\chunkS(c))=\top$ and
+  $\later(\composeS(p,\vec h,r))=\neg\isUnit(p)\wedge\later(r)$. For an
+  expression $(s,\pi)$ with $\pi=(E,F,P)$:
+  \begin{itemize}
+    \item \pred{RunsMaximal}$(s)$: $\later(r)$ when
+          $s=\composeS(p,\vec h,r)$, and $\top$ when $s$ is a chunk.
+          Every prefix but the first is not a unit, so no two runs could
+          be joined.
+    \item \pred{KindsDisjoint}$(\pi)$: $E$, $\dom F$ and $\dom P$ are
+          pairwise disjoint.
+    \item \pred{PropsAgree}$(s,\pi)$:
+          $\mathrm{set}(\idx(s))=\defd(\pi)$.
+    \item \pred{WellFormed}$(s,\pi)$: all three.
+  \end{itemize}
+\end{definition}
+
+\section{Normal form and soundness}\label{sec:normal-form}
+
+\begin{definition}[Normal form]\label{def:normal-form}
+  A normal hole is one of $\hEmpty(i)$, $\hFilled(i,f)$,
+  $\hPlugged(i,f)$ and $\hUndef(i)$. On lists of normal holes:
+  \begin{align*}
+    \merge(\hEmpty(i):\hEmpty(j):xs) &= \merge(\hEmpty(i):xs)\\
+    \merge(x:xs) &= x:\merge(xs) \quad\text{otherwise}\\
+    \merge([]) &= []
+  \end{align*}
+  $\relabel$ renames each index by the number of distinct indices that
+  occur before its first occurrence in the merged runs, read in order; it
+  changes no constructor and no filling. The normal form of $(s,\pi)$ is
+  $\nf(s,\pi)=\nu(s)$, where
+  \begin{align*}
+    \nu(\chunkS(c)) &= \mathsf{NChunk}(c)\\
+    \nu(\composeS(p,\vec h,r)) &=
+      \mathsf{NCompose}\bigl(p,\;
+      \relabel(\merge(\mathrm{map}\;\kind_\pi\;\vec h)),\;\nu(r)\bigr).
+  \end{align*}
+  It models the library's \hs{normalForm}, by which \hs{==} is defined.
+\end{definition}
+
+\begin{definition}[Tokens and soundness]\label{def:sound}
+  A normal form flattens to a list of tokens $\Sep$, $\TE$ and $\TU$:
+  \begin{align*}
+    \tokens(\mathsf{NChunk}(c)) &= [\Sep\mid\neg\isUnit(c)]\\
+    \tokens(\mathsf{NCompose}(p,xs,r)) &=
+      [\Sep\mid\neg\isUnit(p)]\append\mathrm{map}\;\tok\;xs
+      \append\tokens(r)
+  \end{align*}
+  where $[\Sep\mid b]$ is $[\Sep]$ if $b$ holds and $[]$ otherwise,
+  $\tok(\hEmpty(i))=\TE$, $\tok(\hUndef(i))=\TU$, and $\tok$ of a filled
+  or plugged hole is $\Sep$. An expression $e$ is \pred{Sound} when
+  $\TU\notin\tokens(\nf(e))$ and no two consecutive tokens of
+  $\tokens(\nf(e))$ are both $\TE$: no index is undefined, and no two
+  empty holes are adjacent.
+\end{definition}
+
+\begin{designfact}[Units of \hs{Text}]\label{fact:text-units}
+  For \hs{Data.Text}, $\isUnit(t)$ holds exactly when
+  \hs{Data.Text.null t} does. The tests compute tokens with
+  \hs{Data.Text.null}, so they check the soundness of
+  \cref{def:sound}.
+\end{designfact}
+\record{design fact.}{none.}{the tests take it as given.}{nothing.}
+
+\begin{lemma}[Merging leaves no adjacent empty holes]\label{lem:merge}
+  For every list $xs$ of normal holes:
+  \begin{enumerate}
+    \item no two consecutive elements of $\merge(xs)$ are empty holes;
+    \item if $xs$ is not empty, $\merge(xs)$ has the same head as $xs$;
+    \item every element of $\merge(xs)$ is an element of $xs$.
+  \end{enumerate}
+\end{lemma}
+\record{proved on paper.}{none.}{covered only through
+  \cref{thm:soundness}'s test.}{nothing.}
+
+\begin{proof}
+  By induction on the length of $xs$. For $[]$ all three hold. If
+  $xs=\hEmpty(i):\hEmpty(j):ys$, then $\merge(xs)=\merge(\hEmpty(i):ys)$,
+  whose argument is shorter, and the induction hypothesis gives all three.
+  Otherwise $xs=x:ys$ and $\merge(xs)=x:\merge(ys)$. Parts 2 and 3 follow
+  from the induction hypothesis on $ys$. For part 1, $\merge(ys)$ has no
+  two consecutive empty holes; and if $x$ is an empty hole, then $ys$ is
+  empty or its head is not an empty hole (or the first equation would
+  have applied), so by part 2 the head of $\merge(ys)$, if any, is not an
+  empty hole either.
+\end{proof}
+
+\begin{lemma}[Well-formed expressions are sound]\label{lem:well-formed-sound}
+  If \pred{RunsMaximal}$(s)$ and \pred{PropsAgree}$(s,\pi)$, then
+  $(s,\pi)$ is \pred{Sound}. Neither \pred{KindsDisjoint} nor any law of
+  $\cdot$ or $\unit$ is needed.
+\end{lemma}
+\record{proved on paper.}{none.}{covered only through
+  \cref{thm:soundness}'s test.}{\cref{lem:merge}.}
+
+\begin{proof}
+  Write $s=\composeS(p_0,\vec h_0,\composeS(p_1,\vec h_1,\dots
+  \composeS(p_k,\vec h_k,\chunkS(c))\dots))$, with $k+1\ge0$ runs
+  numbered from $0$, and let
+  $M_j=\relabel(\merge(\mathrm{map}\;\kind_\pi\;\vec h_j))$. Then
+  \begin{multline*}
+    \tokens(\nf(s,\pi))=
+    [\Sep\mid\neg\isUnit(p_0)]\append\tok(M_0)\append
+    [\Sep\mid\neg\isUnit(p_1)]\append\tok(M_1)\append\cdots\\
+    \cdots\append[\Sep\mid\neg\isUnit(p_k)]\append
+    \tok(M_k)\append[\Sep\mid\neg\isUnit(c)],
+  \end{multline*}
+  writing $\tok(M_j)$ for $\mathrm{map}\;\tok\;M_j$.
+
+  \emph{No $\TU$.} Every index of every $\vec h_j$ is in $\idx(s)$, which
+  is $\defd(\pi)$ by \pred{PropsAgree}, so $\kind_\pi$ gives no
+  $\hUndef$. By \cref{lem:merge}, part 3, $\merge$ adds no element, and
+  $\relabel$ changes no constructor, so no $M_j$ holds an undefined hole.
+
+  \emph{No two adjacent $\TE$.} Two consecutive tokens that are both
+  $\TE$ come from holes, so either both lie in one $\tok(M_j)$, or the
+  first ends $\tok(M_j)$ and the second begins $\tok(M_{j+1})$ with
+  nothing between them. The first case contradicts \cref{lem:merge},
+  part 1, since $\relabel$ keeps each constructor in place. In the second
+  case $[\Sep\mid\neg\isUnit(p_{j+1})]$ is empty, so $\isUnit(p_{j+1})$
+  with $j+1\ge1$; but \pred{RunsMaximal}$(s)$ is $\later$ of the
+  structure after the first run, which gives $\neg\isUnit(p_{j+1})$.
+\end{proof}
+
+\begin{conjecture}[Composition keeps the invariants]\label{conj:composition}
+  Every leaf of \cref{def:leaves} is \pred{WellFormed}. If $e_1$ and
+  $e_2$ are \pred{WellFormed}, then so is $e_1\compose e_2$. If $e$ is
+  \pred{WellFormed}, then so is every mapping of $e$, and so is
+  $\mathit{rest}(e)$ when $e$'s structure is a $\composeS$.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``each index has exactly one kind'' (\hs{HExpInternalSpec}): pairs of
+  expressions from \hs{genSomePluggedHExp}, at least 10\% of them sharing
+  an index, checked before and after $\compose$. Also, through
+  \hs{genReachable}, which composes at every step, the three
+  \hs{NormalFormSpec} properties of \cref{conj:reachable}.}{%
+  \cref{ax:word-keyed-maps}.}
+
+\begin{conjecture}[Public expressions are well-formed]\label{conj:reachable}
+  Every $e\in\Reachable$ is \pred{WellFormed}.
+\end{conjecture}
+\record{conjecture; the operations of \cref{def:operations-to-model} have
+  no model yet (a gap).}{none.}{%
+  ``runs are maximal'' and ``structure and props agree''
+  (\hs{NormalFormSpec}), over \hs{genWithViews}: expressions from
+  \hs{genReachable}, which builds with every operation of
+  \cref{def:reachable}, together with the matcher's schema and prefix
+  views of them, some finished; at least 10\% from the matcher, 10\% with
+  a plugged hole, and 5\% with an empty run.}{%
+  \cref{conj:composition,ax:word-keyed-maps}.}
+
+\begin{theorem}[Soundness]\label{thm:soundness}
+  Every $e\in\Reachable$ is \pred{Sound}: its normal form has no
+  undefined index and no two adjacent empty holes.
+\end{theorem}
+\record{holds once \cref{conj:reachable} does; the step from it is
+  proved on paper.}{none.}{%
+  ``no two empty holes are adjacent in the normal form''
+  (\hs{NormalFormSpec}), over \hs{genWithViews}, with the coverage of
+  \cref{conj:reachable}.}{%
+  \cref{conj:reachable,lem:well-formed-sound}.}
+
+\begin{proof}
+  By \cref{conj:reachable}, $e$ is \pred{WellFormed}, so
+  \cref{lem:well-formed-sound} applies.
+\end{proof}
+
+\section{Word width}\label{sec:word-width}
+
+Hole indices are read from text, and stored as \hs{Int} keys, at whatever
+width \hs{Word} has. These claims say that nothing depends on that width.
+
+\begin{conjecture}[Word keys keep their order]\label{conj:word-keys}
+  At $n=32$ and $n=64$, \hs{wordToKey} maps $w\in\Idx$ to the \hs{Int}
+  whose value is $w-2^{n-1}$, and \hs{keyToWord} is its inverse. Hence
+  \hs{wordToKey} is an order-preserving bijection from $\Idx$ onto
+  $\{-2^{n-1},\dots,2^{n-1}-1\}$, the values of \hs{Int}.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``agrees with Data.Map'' (\hs{NatMapSpec}), ``agrees with Data.Set''
+  and ``toAscList ascends past the top bit'' (\hs{NatSetSpec}), with keys
+  at and above the top bit. Natively at $n=64$, and at $n=32$ on
+  wasm32.}{nothing.}
+
+\begin{lemma}[A digit block fits a 64-bit word]\label{lem:digit-block}
+  The number folds read digits into a block of type \hs{Word64}, which
+  holds at most 19 digits before it is moved into an \hs{Integer}. The
+  block never overflows, at any width of \hs{Word}.
+\end{lemma}
+\record{proved on paper; that the block has type \hs{Word64} and at most
+  19 digits is a design fact.}{none.}{%
+  the oracle checks of the number folds (\hs{FillingFoldsSpec}), at both
+  widths.}{nothing.}
+
+\begin{proof}
+  A block that holds $k$ digits is less than $10^k$. Reading one more
+  digit $d\le9$ into a block $b<10^k$ with $k<19$ gives
+  $10b+d\le10(10^k-1)+9=10^{k+1}-1$, so the block stays below $10^{19}$.
+  Since $10^{19}-1<2^{64}=18446744073709551616$, every block fits a
+  \hs{Word64}, whose width does not depend on the target.
+\end{proof}
+
+\begin{conjecture}[Index reading is exact]\label{conj:index-reading}
+  For every non-empty string $d$ of decimal digits, with value
+  $\val(d)$, \hs{runFold (boundedFold @HoleIndex)} applied to $d$ gives
+  \hs{Right} $\val(d)$ when $\val(d)\le2^n-1$, and a \hs{Left} otherwise.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  the ``boundedFold @Word'' checks, which compare the fold with its
+  oracle on generated number texts, and ``an instance reads back what it
+  prints'' at \hs{Word} (\hs{FillingFoldsSpec}); and the unit test ``an
+  index up to maxBound'' (\hs{HExpInternalSpec}), which parses a hole at
+  index $2^n-1$ and rejects one at $2^n$. Natively at $n=64$, and at
+  $n=32$ on wasm32.}{\cref{lem:digit-block}.}
+
+\section{Assumptions}\label{sec:assumptions}
+
+The only axiom is \cref{ax:word-keyed-maps}. Design facts
+(\cref{fact:derived-operations,fact:text-units}) are read off the code and
+are not assumptions.
+
+\section{Summary}
+
+\begin{center}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    & Claim & Status & Rocq\\
+    \midrule
+    \ref{ax:word-keyed-maps} & Word-keyed maps and sets & axiom & none\\
+    \ref{fact:derived-operations} & Derived operations & design fact & none\\
+    \ref{fact:text-units} & Units of \hs{Text} & design fact & none\\
+    \ref{lem:merge} & Merging leaves no adjacent empty holes
+      & proved on paper & none\\
+    \ref{lem:well-formed-sound} & Well-formed expressions are sound
+      & proved on paper & none\\
+    \ref{conj:composition} & Composition keeps the invariants
+      & conjecture & none\\
+    \ref{conj:reachable} & Public expressions are well-formed
+      & conjecture (gap) & none\\
+    \ref{thm:soundness} & Soundness
+      & holds once \ref{conj:reachable} does & none\\
+    \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
+    \ref{lem:digit-block} & A digit block fits a 64-bit word
+      & proved on paper & none\\
+    \ref{conj:index-reading} & Index reading is exact & conjecture & none\\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\section{References and checks}
+
+No outside source is cited. The claims were checked against the
+library's source, built with GHC 9.10.3 (Stackage LTS 24.55), GHC 9.14.1,
+and GHC 9.14.1's wasm32-wasi backend.
+
+\end{document}
