@@ -607,11 +607,76 @@ behind a proved lemma.
   through \cref{ax:word-keyed-maps}, the ``agrees with'' properties test
   the Haskell maps against the same specification.}{nothing.}
 
+\begin{designfact}[Translation of the structural core]
+  \label{fact:structure-translation}
+  \hs{HoleyExp.HExp} translates the structure and the normal form of
+  \hs{Data.HoleyExp.HExpInternal} clause for clause, under the same names.
+  Each Rocq definition implements a definition of \cref{sec:model} or
+  \cref{sec:normal-form}:
+  \begin{center}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
+      \hs{IHExp}, \hs{holeRuns}, \hs{holeIndices} & same names
+        & \cref{def:structure}\\
+      \hs{HoleProps}, \hs{HExp}, \hs{restrictHP} & same names
+        & \cref{def:props}\\
+      \hs{caseHole} & \hs{caseHole} & \cref{def:kind}\\
+      \hs{chunk}, \hs{empty}, \hs{filled}, \hs{plugged} & same names
+        & \cref{def:leaves}\\
+      \hs{union}, \hs{>+>}, \hs{+>} & \hs{union},
+        \hs{composeStructure}, \hs{compose} & \cref{def:composition}\\
+      \hs{decompose}, \hs{fmap} & same names
+        & \cref{def:rest-and-mapping}\\
+      \hs{NHole}, \hs{NExp}, \hs{normalForm}, \hs{merge} & same names
+        & \cref{def:normal-form}\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  The shapes differ in four places:
+  \begin{itemize}
+    \item a \hs{NonEmpty} list is a pair of its head and its tail, with
+          \hs{nonEmptyToList} and \hs{nonEmptyAppend} for \hs{toList} and
+          \hs{append};
+    \item \hs{merge} recurses structurally, through
+          \hs{mergeAfter}, which says whether the last kept hole was
+          empty (\cref{lem:structural-merge});
+    \item a map's size is a \hs{nat}, so renumbering uses \hs{N.of\_nat}
+          where the library uses \hs{fromIntegral};
+    \item \hs{caseHole} spells out the tests that the library's view
+          patterns stand for, in the same order.
+  \end{itemize}
+  The text type needs only an append, a unit and a test for the unit (the
+  class \hs{TextMonoid}, with no laws), as in \cref{def:parameters}. The
+  operators \hs{+>} and \hs{>+>} have no fixity declaration in Haskell,
+  so they associate to the left there, and the Rocq notations do too.
+\end{designfact}
+\record{design fact.}{none.}{%
+  five worked examples in \hs{HoleyExp.HExp}, each proved by computation
+  in Rocq and evaluated against the library in GHCi with the same expected
+  value: two empty holes join into one run across a unit prefix, and
+  merge in the normal form; the right operand decides a shared index;
+  the rest of a composition keeps only its own holes; and indices are
+  renumbered by first occurrence.}{nothing.}
+
+\begin{lemma}[The structural merge satisfies the library's equations]
+  \label{lem:structural-merge}
+  For all indices $i,j$, normal holes $x$ and lists $xs$:
+  $\merge([])=[]$;
+  $\merge(\hEmpty(i):\hEmpty(j):xs)=\merge(\hEmpty(i):xs)$; and
+  $\merge(x:xs)=x:\merge(xs)$ unless $x$ and the head of $xs$ are both
+  empty holes. These are the equations of \cref{def:normal-form}.
+\end{lemma}
+\record{proved in Rocq.}{proved, in \hs{HoleyExp.HExp}:
+  \hs{merge\_nil}, \hs{merge\_emptyEmpty}, \hs{merge\_otherwise}.}{covered only through \cref{thm:soundness}'s
+  test.}{nothing.}
+
 \section{Assumptions}\label{sec:assumptions}
 
 The only axiom is \cref{ax:word-keyed-maps}. Design facts
 (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
-fact:map-translation}) are read off the code and are not assumptions. The
+fact:map-translation,fact:structure-translation}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
 proved lemma as closed under the global context.
 
@@ -644,6 +709,11 @@ proved lemma as closed under the global context.
     \ref{fact:map-translation} & Translation of the maps and sets
       & design fact & none\\
     \ref{lem:map-model} & The map and set model meets its specification
+      & proved in Rocq & proved\\
+    \ref{fact:structure-translation} & Translation of the structural core
+      & design fact & none\\
+    \ref{lem:structural-merge}
+      & The structural merge satisfies the library's equations
       & proved in Rocq & proved\\
     \bottomrule
   \end{tabular}

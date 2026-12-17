@@ -2,3 +2,4 @@
 -Q theories HoleyExp
 theories/NatMap.v
 theories/NatSet.v
+theories/HExp.v
