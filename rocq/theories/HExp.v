@@ -58,6 +58,27 @@ Fixpoint traverseOption {Element Result : Type}
       end
   end.
 
+(** When [traverseOption] succeeds, each result is what [attempt] gives
+    the element in the same place. *)
+Lemma traverseOption_some {Element Result : Type}
+    (attempt : Element -> option Result) (elements : list Element)
+    (results : list Result) :
+  traverseOption attempt elements = Some results ->
+  Forall2 (fun element result => attempt element = Some result)
+    elements results.
+Proof.
+  revert results.
+  induction elements as [| element later laterResults];
+    intros results traversed; simpl in traversed.
+  - injection traversed as noResults. subst results. constructor.
+  - destruct (attempt element) as [result |] eqn:attempted;
+      [| discriminate].
+    destruct (traverseOption attempt later) as [restResults |];
+      simpl in traversed; [| discriminate].
+    injection traversed as allResults. subst results.
+    constructor; [exact attempted | apply laterResults; reflexivity].
+Qed.
+
 (** ** Hole properties *)
 
 (** The empty holes, and the filled and the plugged holes with their

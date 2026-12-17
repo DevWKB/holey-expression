@@ -484,6 +484,15 @@ Proof.
   destruct (keep key); reflexivity.
 Qed.
 
+(** A deleted key is no longer in the map; other keys are unchanged. *)
+Lemma member_delete (key deleted : N) (natMap : NatMap Value) :
+  member key (delete deleted natMap)
+  = if N.eqb key deleted then false else member key natMap.
+Proof.
+  rewrite !member_lookup, lookup_delete.
+  destruct (N.eqb key deleted); reflexivity.
+Qed.
+
 Lemma keys_member (key : N) (natMap : NatMap Value) :
   In key (keys natMap) <-> member key natMap = true.
 Proof.
@@ -529,6 +538,23 @@ Lemma lookup_fromList_snoc (key inserted : N) (value : Value)
   = if N.eqb key inserted then Some value
     else lookup key (fromList entryList).
 Proof. unfold fromList. rewrite fold_left_app. apply lookup_insert. Qed.
+
+(** A key is in a map built from a list exactly when some entry has
+    it. *)
+Lemma member_fromList (key : N) (entryList : list (N * Value)) :
+  member key (fromList entryList)
+  = existsb (N.eqb key) (List.map fst entryList).
+Proof.
+  induction entryList as [| [inserted value] earlier earlierMember]
+    using rev_ind.
+  - reflexivity.
+  - rewrite member_lookup, lookup_fromList_snoc, List.map_app,
+      existsb_app.
+    simpl. rewrite <- earlierMember, member_lookup.
+    destruct (N.eqb key inserted).
+    + rewrite orb_true_r. reflexivity.
+    + rewrite orb_false_r. reflexivity.
+Qed.
 
 End Specification.
 

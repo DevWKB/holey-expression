@@ -339,7 +339,9 @@ use the names of its definitions where they have one.
   (\cref{def:leaves}) and is closed under $\compose$, $\mathit{rest}$,
   mapping (\cref{def:rest-and-mapping}), each operation of
   \cref{def:hole-operations} whenever it gives an expression, and the
-  matcher views of \cref{def:operations-to-model}.
+  matcher views of \cref{def:operations-to-model}. $\Reachable_0$ is the
+  least set with the same leaves and closed under the same operations,
+  but not under the matcher views; so $\Reachable_0\subseteq\Reachable$.
 \end{definition}
 
 \begin{designfact}[Derived operations]\label{fact:derived-operations}
@@ -372,7 +374,7 @@ use the names of its definitions where they have one.
           $s=\composeS(p,\vec h,r)$, and $\top$ when $s$ is a chunk.
           Every prefix but the first is not a unit, so no two runs could
           be joined.
-    \item \pred{KindsDisjoint}$(\pi)$: $E$, $\dom F$ and $\dom P$ are
+    \item \pred{HPropsOk}$(\pi)$: $E$, $\dom F$ and $\dom P$ are
           pairwise disjoint.
     \item \pred{PropsAgree}$(s,\pi)$:
           $\mathrm{set}(\idx(s))=\defd(\pi)$.
@@ -452,7 +454,7 @@ use the names of its definitions where they have one.
 
 \begin{lemma}[Well-formed expressions are sound]\label{lem:well-formed-sound}
   If \pred{RunsMaximal}$(s)$ and \pred{PropsAgree}$(s,\pi)$, then
-  $(s,\pi)$ is \pred{Sound}. Neither \pred{KindsDisjoint} nor any law of
+  $(s,\pi)$ is \pred{Sound}. Neither \pred{HPropsOk} nor any law of
   $\cdot$ or $\unit$ is needed.
 \end{lemma}
 \record{proved on paper.}{none.}{covered only through
@@ -513,12 +515,58 @@ use the names of its definitions where they have one.
   \cref{fact:structure-translation,fact:rocq-invariants}, and
   \cref{ax:word-keyed-maps} for the step from the model to the library.}
 
+\begin{lemma}[The hole operations keep the invariants]
+  \label{lem:hole-operations}
+  If $e$ is \pred{WellFormed} and an operation of
+  \cref{def:hole-operations} gives the expression $e'$ from $e$, then
+  $e'$ is \pred{WellFormed}. No law of $\cdot$ or $\unit$ is needed.
+\end{lemma}
+\record{proved in Rocq, over the invariants of
+  \cref{fact:rocq-invariants}.}{proved, in \hs{HoleyExp.Reachable}, by
+  one lemma \hs{wellFormed\_}$o$ for each operation $o$: \hs{update},
+  \hs{place}, \hs{plug}, \hs{commit}, \hs{plugAll}, \hs{plugSome} and
+  \hs{commitAll}. Their main
+  steps are lemmas of the same module:
+  \begin{itemize}
+    \item \hs{wellFormed\_sameIndices}: since every operation keeps the
+          structure, new props that are consistent and define the same
+          indices keep the expression well formed;
+    \item \hs{caseHole\_cases}: the branch \hs{caseHole} takes, with the
+          hole's kind behind it;
+    \item for each move between kinds, a pair of lemmas: it keeps the
+          props consistent, given that the hole is not plugged (filling,
+          emptying), pluggable (plugging) or filled (giving a filled hole
+          a new filling), and it keeps the defined indices, given that
+          the hole is defined;
+    \item \hs{plugEach\_keeps}: plugging pluggable holes one at a time,
+          as \hs{plugSome} does, keeps both.
+  \end{itemize}
+  \hs{Print Assumptions} finds no assumption behind any of them.}{%
+  ``runs are maximal'' and ``structure and props agree''
+  (\hs{NormalFormSpec}; the second also checks that each index has one
+  kind), over \hs{genWithViews}, whose \hs{genReachable} applies each of
+  the seven operations. There is no coverage minimum per operation: a
+  gap.}{%
+  \cref{fact:hole-operation-translation,fact:rocq-invariants}, and
+  \cref{ax:word-keyed-maps} for the step from the model to the library.}
+
+\begin{lemma}[Expressions built without the matcher are well-formed]
+  \label{lem:reachable-without-views}
+  Every $e\in\Reachable_0$ is \pred{WellFormed}.
+\end{lemma}
+\record{proved in Rocq.}{proved: \hs{reachable\_wellFormed} of
+  \hs{HoleyExp.Reachable}, by induction over \hs{Reachable}, with one
+  lemma of \cref{lem:composition,lem:hole-operations} for each
+  operation.}{%
+  those of \cref{conj:reachable}, over the expressions of
+  \hs{genReachable}.}{%
+  \cref{lem:composition,lem:hole-operations}.}
+
 \begin{conjecture}[Public expressions are well-formed]\label{conj:reachable}
   Every $e\in\Reachable$ is \pred{WellFormed}.
 \end{conjecture}
-\record{conjecture. The leaves, $\compose$, $\mathit{rest}$ and mapping
-  keep the invariants (\cref{lem:composition}); still open are that the
-  operations of \cref{def:hole-operations} keep them, and the matcher views
+\record{conjecture. Every $e\in\Reachable_0$ is \pred{WellFormed}
+  (\cref{lem:reachable-without-views}); still open are the matcher views
   of \cref{def:operations-to-model}, which have no model yet (a
   gap).}{none.}{%
   ``runs are maximal'' and ``structure and props agree''
@@ -527,7 +575,7 @@ use the names of its definitions where they have one.
   \cref{def:reachable}, together with the matcher's schema and prefix
   views of them, some finished; at least 10\% from the matcher, 10\% with
   a plugged hole, and 5\% with an empty run.}{%
-  \cref{lem:composition,ax:word-keyed-maps}.}
+  \cref{lem:reachable-without-views,ax:word-keyed-maps}.}
 
 \begin{theorem}[Soundness]\label{thm:soundness}
   Every $e\in\Reachable$ is \pred{Sound}: its normal form has no
@@ -765,8 +813,10 @@ behind a proved lemma.
   $\mathit{member}(k,m)$ holds exactly when $\mathit{lookup}(k,m)$ is some
   value; $\mathit{keys}(m)$ strictly ascends and holds exactly the
   members; $\mathit{size}(m)$ is the length of $\mathit{keys}(m)$;
-  $\mathit{null}(m)$ holds exactly when $m=\mathit{empty}$; and two maps
-  with the same lookups are equal. Sets satisfy the same equations through
+  $\mathit{null}(m)$ holds exactly when $m=\mathit{empty}$;
+  $\mathit{member}(k,\mathit{fromList}(l))$ holds exactly when some pair
+  in $l$ has the key $k$; and two maps with the same lookups are equal.
+  Sets satisfy the same equations through
   \hs{member}, with $\mathit{member}(k,\mathit{fromList}(l))$ exactly when
   $k$ is in $l$, and $\mathit{toAscList}$ in the place of
   $\mathit{keys}$. Hence the model implements the operations of
@@ -783,7 +833,8 @@ behind a proved lemma.
   the map's \hs{fromList}: \hs{fromList\_nil} and
   \hs{lookup\_fromList\_snoc}. For the map's \hs{member}, from these:
   \hs{member\_empty}, \hs{member\_insert}, \hs{member\_union},
-  \hs{member\_filterKeys} and \hs{member\_map}. \hs{Print Assumptions}
+  \hs{member\_filterKeys}, \hs{member\_delete}, \hs{member\_map} and
+  \hs{member\_fromList}. \hs{Print Assumptions}
   finds no assumption behind any of them.}{%
   through \cref{ax:word-keyed-maps}, the ``agrees with'' properties test
   the Haskell maps against the same specification.}{nothing.}
@@ -905,25 +956,35 @@ behind a proved lemma.
 
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
-  over the model. \pred{RunsMaximal}, \pred{KindsDisjoint},
-  \pred{PropsAgree} and \pred{WellFormed} keep their names; two notions
-  get names of their own:
+  over the model. \pred{RunsMaximal}, \pred{HPropsOk},
+  \pred{PropsAgree} and \pred{WellFormed} keep their names. For props
+  $\pi=(E,F,P)$ and $\pi'$, and an index $i$, these notions get names of
+  their own:
   \begin{center}
     \begin{tabular}{@{}ll@{}}
       \toprule
       Metatheory & Rocq\\
       \midrule
-      $i\in\defd(\pi)$ (\cref{def:props}) & \hs{isDefined i hprops = true}\\
+      $i\in E$ & \hs{IsEmpty i hprops}\\
+      $i\in\dom F$ & \hs{IsFilled i hprops}\\
+      $i\in\dom P$ & \hs{IsPlugged i hprops}\\
+      $i\in\defd(\pi)$ (\cref{def:props}) & \hs{IsDefined i hprops}\\
+      $i\in\defd(\pi)\setminus\dom F$ & \hs{Pluggable i hprops}\\
+      $\defd(\pi')=\defd(\pi)$ & \hs{SameIndices newProps hprops}\\
       $\later$ & \hs{noUnitPrefixes}\\
+      $\Reachable_0$ (\cref{def:reachable}) & \hs{Reachable}\\
       \bottomrule
     \end{tabular}
   \end{center}
-  \hs{isDefined} is in \hs{HoleyExp.HExp}, since \hs{union} uses it too.
-  \pred{KindsDisjoint} says, for each index, that an empty hole is
-  neither filled nor plugged, and that a filled hole is not plugged: the
-  three sets pairwise disjoint. \pred{PropsAgree}'s equality of sets is
-  stated pointwise: an index is in \hs{holeIndices} of the structure
-  exactly when \hs{isDefined} holds for it.
+  \hs{IsDefined} is the boolean \hs{isDefined} of \hs{HoleyExp.HExp},
+  which \hs{union} uses too, as a proposition. \pred{HPropsOk} says, for
+  each index, that an empty hole is neither filled nor plugged, and that
+  a filled hole is not plugged: the three sets pairwise disjoint.
+  \pred{PropsAgree}'s equality of sets is stated pointwise: an index is in
+  \hs{holeIndices} of the structure exactly when \hs{IsDefined} holds for
+  it. \hs{Reachable} has one constructor per operation of
+  \cref{def:reachable} but the matcher views, and is indexed by the type
+  of the fillings, since mapping changes it.
 \end{designfact}
 \record{design fact.}{none.}{none needed.}{nothing.}
 
@@ -952,6 +1013,11 @@ proved lemma as closed under the global context.
     \ref{lem:well-formed-sound} & Well-formed expressions are sound
       & proved on paper & none\\
     \ref{lem:composition} & Composition keeps the invariants
+      & proved in Rocq & proved\\
+    \ref{lem:hole-operations} & The hole operations keep the invariants
+      & proved in Rocq & proved\\
+    \ref{lem:reachable-without-views}
+      & Expressions built without the matcher are well-formed
       & proved in Rocq & proved\\
     \ref{conj:reachable} & Public expressions are well-formed
       & conjecture (gap) & none\\
