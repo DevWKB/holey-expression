@@ -399,9 +399,7 @@ use the names of its definitions where they have one.
   mapping (\cref{def:rest-and-mapping}), each operation of
   \cref{def:hole-operations} whenever it gives an expression, and the
   matcher views: $\mathrm{View}(e)\subseteq\Reachable$ for every
-  $e\in\Reachable$ (\cref{def:matcher-views}). $\Reachable_0$ is the
-  least set with the same leaves and closed under the same operations,
-  but not under the matcher views; so $\Reachable_0\subseteq\Reachable$.
+  $e\in\Reachable$ (\cref{def:matcher-views}).
 \end{definition}
 
 \begin{designfact}[Derived operations]\label{fact:derived-operations}
@@ -571,7 +569,7 @@ use the names of its definitions where they have one.
   expressions from \hs{genSomePluggedHExp}, at least 10\% of them sharing
   an index, checked before and after $\compose$. Also, through
   \hs{genReachable}, which composes at every step, the three
-  \hs{NormalFormSpec} properties of \cref{conj:reachable}.}{%
+  \hs{NormalFormSpec} properties of \cref{lem:reachable}.}{%
   \cref{fact:structure-translation,fact:rocq-invariants}, and
   \cref{ax:word-keyed-maps} for the step from the model to the library.}
 
@@ -610,25 +608,80 @@ use the names of its definitions where they have one.
   \cref{fact:hole-operation-translation,fact:rocq-invariants}, and
   \cref{ax:word-keyed-maps} for the step from the model to the library.}
 
-\begin{lemma}[Expressions built without the matcher are well-formed]
-  \label{lem:reachable-without-views}
-  Every $e\in\Reachable_0$ is \pred{WellFormed}.
+\begin{lemma}[Matcher views are well formed]\label{lem:matcher-views}
+  If $e_0=(s_0,\pi_0)$ is \pred{WellFormed}, so is every
+  $v\in\mathrm{View}(e_0)$ (\cref{def:matcher-views}).
+\end{lemma}
+\record{proved in Rocq.}{proved: \hs{matcherView\_wellFormed} of
+  \hs{HoleyExp.MatcherInvariants}.}{%
+  the properties of \cref{lem:reachable} over the matcher's views that
+  \hs{genWithViews} builds, with its coverage.}{%
+  \cref{lem:hole-operations}.}
+
+\begin{proof}
+  For a state $\varsigma=(N,\rho,\sigma,q)$, let
+  $\mathit{reached}(\varsigma)$ be the indices of the runs of $N$,
+  followed by $D$ when $q=\mathsf{run}(p,\vec h,D,L,r)$. Say $\rho$
+  \emph{agrees with} $\sigma$ on a set $R$ of indices when
+  $\kind_\rho(i)=\kind_\sigma(i)$ for every $i\in R$, and no $i\notin R$
+  is in $\defd(\rho)$. Every state the match reaches has these four
+  properties, the \emph{state invariant}:
+  \begin{enumerate}
+    \item $(s_0,\sigma)$ is \pred{WellFormed};
+    \item $s_0=N[r]$ at $\mathsf{at}(r)$, and at
+          $\mathsf{run}(p,\vec h,D,L,r)$, $s_0=N[\composeS(p,\vec h,r)]$
+          and $\mathrm{rev}(D)\append L=\vec h$;
+    \item $\rho$ agrees with $\sigma$ on $\mathit{reached}(\varsigma)$;
+    \item no index in $\mathit{reached}(\varsigma)$ is empty in $\sigma$.
+  \end{enumerate}
+  They hold at the start, where $\rho=\varnothing$ and nothing is
+  reached, and each step keeps them. The steps at a node move only the
+  position. The step past a whole run moves it into $N$, and the reached
+  indices stay the same set, since $\mathrm{rev}(D)=\vec h$ there. The
+  step past a hole $i$ adds $i$ to the reached indices:
+  \begin{itemize}
+    \item if $i$ is empty in $\sigma$, it is not reached yet, by part 4,
+          so $\rho$ does not define it. The step gives it the filling $f$
+          in both props, and $\hs{emptyHole2Filled}(\sigma,i,f)$ is the
+          props of $\hs{place}\;(s_0,\sigma)\;i\;f$, which is well formed
+          by \cref{lem:hole-operations};
+    \item if $i$ is filled or plugged in $\sigma$, $\rho$ gains it with
+          the same kind and filling, and $\sigma$ does not change.
+  \end{itemize}
+  Part 4 is needed for the first case. A schema that repeats an empty
+  hole reaches it again only once $\sigma$ has filled it, and then reads
+  it as a filled hole. Without part 4, $\rho$ could hold the hole both
+  as empty and as filled.
+
+  Now take a view.
+  \begin{itemize}
+    \item A schema view is $(s_0,\sigma)$, for the props $\sigma$ of a
+          reached state, or $(s_0,\hs{emptyHole2Filled}(\sigma,i,f))$
+          for an empty hole $i$. Both are well formed, by part 1 and
+          \cref{lem:hole-operations}.
+    \item A prefix view is $(t,\rho')$, with $t=N[\chunkS(c)]$ or
+          $t=N[u_D]$. Every prefix of $t$ but the first is a prefix of
+          $s_0$ but the first, by part 2, so the runs of $t$ are
+          maximal; and its indices are indices of $s_0$. The props
+          $\rho'$ agree with the schema view's props on $\idx(t)$: that
+          set is the reached set, where part 3 applies, or the reached
+          set with the empty hole $i$, where $\rho'$ is
+          $\rho\oplus\hEmpty(i)$ or $\rho\oplus\hFilled(i,f)$, and $\rho$
+          did not define $i$, by part 4.
+  \end{itemize}
+  Props that agree with well-formed props on a structure whose indices
+  those props define have the same disjoint kinds there, and define
+  exactly the structure's indices. So $(t,\rho')$ is \pred{WellFormed}.
+\end{proof}
+
+\begin{lemma}[Public expressions are well-formed]\label{lem:reachable}
+  Every $e\in\Reachable$ is \pred{WellFormed}.
 \end{lemma}
 \record{proved in Rocq.}{proved: \hs{reachable\_wellFormed} of
-  \hs{HoleyExp.Reachable}, by induction over \hs{Reachable}, with one
-  lemma of \cref{lem:composition,lem:hole-operations} for each
-  operation.}{%
-  those of \cref{conj:reachable}, over the expressions of
-  \hs{genReachable}.}{%
-  \cref{lem:composition,lem:hole-operations}.}
-
-\begin{conjecture}[Public expressions are well-formed]\label{conj:reachable}
-  Every $e\in\Reachable$ is \pred{WellFormed}.
-\end{conjecture}
-\record{conjecture. Every $e\in\Reachable_0$ is \pred{WellFormed}
-  (\cref{lem:reachable-without-views}); still open are the matcher views,
-  whose model is \cref{def:matcher-views}: their proof is
-  pending.}{none.}{%
+  \hs{HoleyExp.PublicExpressions}, by induction over \hs{Reachable}, with
+  one lemma of \cref{lem:composition,lem:hole-operations} for each
+  operation, and \cref{lem:matcher-views} for the matcher's
+  views.}{%
   ``runs are maximal'' and ``structure and props agree''
   (\hs{NormalFormSpec}), over \hs{genWithViews}: expressions from
   \hs{genReachable}, which builds with every operation of
@@ -639,22 +692,23 @@ use the names of its definitions where they have one.
   10\% are from the matcher, 10\% have a plugged hole, 5\% an empty run,
   3\% are a prefix view with an empty hole, 4\% follow a rejected
   filling, and 3\% a fold that ended before the input did.}{%
-  \cref{lem:reachable-without-views,ax:word-keyed-maps,%
-  fact:matcher-views-modelled}.}
+  \cref{lem:composition,lem:hole-operations,lem:matcher-views}, and
+  \cref{ax:word-keyed-maps,fact:matcher-views-modelled} for the step
+  from the model to the library.}
 
 \begin{theorem}[Soundness]\label{thm:soundness}
   Every $e\in\Reachable$ is \pred{Sound}: its normal form has no
   undefined index and no two adjacent empty holes.
 \end{theorem}
-\record{holds once \cref{conj:reachable} does; the step from it is
-  proved on paper.}{none.}{%
+\record{proved on paper, from \cref{lem:reachable}, which is proved in
+  Rocq, and \cref{lem:well-formed-sound}.}{none.}{%
   ``no two empty holes are adjacent in the normal form''
   (\hs{NormalFormSpec}), over \hs{genWithViews}, with the coverage of
-  \cref{conj:reachable}.}{%
-  \cref{conj:reachable,lem:well-formed-sound}.}
+  \cref{lem:reachable}.}{%
+  \cref{lem:reachable,lem:well-formed-sound}.}
 
 \begin{proof}
-  By \cref{conj:reachable}, $e$ is \pred{WellFormed}, so
+  By \cref{lem:reachable}, $e$ is \pred{WellFormed}, so
   \cref{lem:well-formed-sound} applies.
 \end{proof}
 
@@ -799,7 +853,7 @@ step.
   that contains it, since after \hs{\$} and an index it expects
   \hs{(}. So \hs{show} is total, and its mark for an undefined index
   can't be read back as an expression. No public expression has an
-  undefined index if \cref{conj:reachable} holds; only the internal
+  undefined index, by \cref{thm:soundness}; only the internal
   constructor, outside the scope of this document's other claims, builds
   one.
 \end{designfact}
@@ -1037,7 +1091,11 @@ behind a proved lemma.
       $i\in\defd(\pi)\setminus\dom F$ & \hs{Pluggable i hprops}\\
       $\defd(\pi')=\defd(\pi)$ & \hs{SameIndices newProps hprops}\\
       $\later$ & \hs{noUnitPrefixes}\\
-      $\Reachable_0$ (\cref{def:reachable}) & \hs{Reachable}\\
+      $\Reachable$ (\cref{def:reachable}) & \hs{Reachable}\\
+      $\mathit{reached}$ (\cref{lem:matcher-views})
+        & \hs{reachedIndices}\\
+      $\rho$ agrees with $\sigma$ on $R$ & \hs{AgreesOn R rho sigma}\\
+      the state invariant & \hs{StateInvariant}\\
       \bottomrule
     \end{tabular}
   \end{center}
@@ -1047,9 +1105,13 @@ behind a proved lemma.
   a filled hole is not plugged: the three sets pairwise disjoint.
   \pred{PropsAgree}'s equality of sets is stated pointwise: an index is in
   \hs{holeIndices} of the structure exactly when \hs{IsDefined} holds for
-  it. \hs{Reachable} has one constructor per operation of
-  \cref{def:reachable} but the matcher views, and is indexed by the type
-  of the fillings, since mapping changes it.
+  it. \hs{Reachable}, in \hs{HoleyExp.PublicExpressions}, has one
+  constructor per operation of \cref{def:reachable}, the matcher views
+  included, and is indexed by the type of the fillings, since mapping
+  changes it. The state invariant is stated in
+  \hs{HoleyExp.MatcherInvariants}, with agreement index by index: the
+  same membership in the empty set and the same lookups in the two
+  maps.
 \end{designfact}
 \record{design fact.}{none.}{none needed.}{nothing.}
 
@@ -1115,7 +1177,7 @@ behind a proved lemma.
   library's \hs{context . ICompose nodePrefix holeRun}.
 \end{lemma}
 \record{proved in Rocq.}{proved: \hs{inContext\_snoc} of
-  \hs{HoleyExp.Matcher}.}{covered only through \cref{conj:reachable}'s
+  \hs{HoleyExp.Matcher}.}{covered only through \cref{lem:reachable}'s
   tests.}{nothing.}
 
 \begin{designfact}[Every view of a matcher result is a model view]
@@ -1150,7 +1212,7 @@ behind a proved lemma.
 \end{designfact}
 \record{design fact.}{none.}{%
   the worked examples of \cref{fact:matcher-translation}, and the
-  properties of \cref{conj:reachable} over the matcher's views.}{%
+  properties of \cref{lem:reachable} over the matcher's views.}{%
   nothing.}
 
 \section{Assumptions}\label{sec:assumptions}
@@ -1182,13 +1244,11 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{lem:hole-operations} & The hole operations keep the invariants
       & proved in Rocq & proved\\
-    \ref{lem:reachable-without-views}
-      & Expressions built without the matcher are well-formed
+    \ref{lem:matcher-views} & Matcher views are well formed
       & proved in Rocq & proved\\
-    \ref{conj:reachable} & Public expressions are well-formed
-      & conjecture & none\\
-    \ref{thm:soundness} & Soundness
-      & holds once \ref{conj:reachable} does & none\\
+    \ref{lem:reachable} & Public expressions are well-formed
+      & proved in Rocq & proved\\
+    \ref{thm:soundness} & Soundness & proved on paper & none\\
     \ref{conj:plugging} & Plugging and committing & conjecture & none\\
     \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
     \ref{lem:digit-block} & A digit block fits a 64-bit word

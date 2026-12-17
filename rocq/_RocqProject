@@ -5,3 +5,5 @@ theories/NatSet.v
 theories/HExp.v
 theories/Reachable.v
 theories/Matcher.v
+theories/MatcherInvariants.v
+theories/PublicExpressions.v
