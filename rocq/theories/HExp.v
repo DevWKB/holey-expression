@@ -528,7 +528,9 @@ End NormalForm.
 Local Open Scope string_scope.
 Local Open Scope N_scope.
 
-#[local] Instance stringTextMonoid : TextMonoid string := {
+(** Strings as the text between holes, for the worked examples, here
+    and in the files that import this one. *)
+#[export] Instance stringTextMonoid : TextMonoid string := {
   textAppend := String.append;
   textUnit := "";
   isUnit := fun text => String.eqb text ""

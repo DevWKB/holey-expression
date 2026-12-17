@@ -1,7 +1,7 @@
 (** The assumptions of every proved specification lemma. make rocq
     checks that each one is closed under the global context. *)
 
-From HoleyExp Require NatMap NatSet HExp Reachable.
+From HoleyExp Require NatMap NatSet HExp Reachable Matcher.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -98,3 +98,4 @@ Print Assumptions Reachable.wellFormed_plugAll.
 Print Assumptions Reachable.wellFormed_plugSome.
 Print Assumptions Reachable.wellFormed_commitAll.
 Print Assumptions Reachable.reachable_wellFormed.
+Print Assumptions Matcher.inContext_snoc.

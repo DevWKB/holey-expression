@@ -327,11 +327,70 @@ use the names of its definitions where they have one.
   \end{itemize}
 \end{definition}
 
-\begin{definition}[Operations still to model]\label{def:operations-to-model}
-  The schema and prefix views of the matcher's results (\hs{incSchema},
-  \hs{incPrefix}) are named here, but their models are not yet written.
-  This is a gap in the document: until they are, a claim about them is
-  stated over the library's definitions, not over a model.
+\begin{definition}[The matcher's states and views]\label{def:matcher-views}
+  We model a match of the library's matcher on a schema
+  $e_0=(s_0,\pi_0)$, the function \hs{matchIncrementalWith}, by the
+  states it passes through and the steps between them. A state is a
+  tuple $(N,\rho,\sigma,q)$ of:
+  \begin{itemize}
+    \item the nodes matched so far, $N$: a list of pairs $(p,\vec h)$ of a
+          prefix and a run, oldest first;
+    \item the props $\rho$ of the holes reached so far;
+    \item the schema props $\sigma$, with the fillings read so far;
+    \item a position $q$: $\mathsf{at}(r)$, at the node $r\in\IHExp$;
+          $\mathsf{run}(p,\vec h,D,L,r)$, in the run $\vec h$ of the node
+          with prefix $p$, with the holes $D$ matched (latest first), the
+          holes $L$ still to match, and $r$ after the node; or
+          $\mathsf{done}$, past the schema.
+  \end{itemize}
+  For $N=[(p_1,\vec h_1),\dots,(p_k,\vec h_k)]$ and $t\in\IHExp$, the
+  structure $t$ placed after the matched nodes is
+  $N[t]=\composeS(p_1,\vec h_1,\dots\composeS(p_k,\vec h_k,t)\dots)$.
+  For $\rho=(E,F,P)$, an index $i$ and a filling $f$, write
+  $\rho\oplus\hEmpty(i)=(E\cup\{i\},F,P)$,
+  $\rho\oplus\hFilled(i,f)=(E,F[i\mapsto f],P)$ and
+  $\rho\oplus\hPlugged(i,f)=(E,F,P[i\mapsto f])$.
+
+  The match starts in $([],\varnothing,\pi_0,\mathsf{at}(s_0))$, and its
+  steps are
+  \begin{align*}
+    (N,\rho,\sigma,\mathsf{at}(\chunkS(c)))
+      &\to (N,\rho,\sigma,\mathsf{done})\\
+    (N,\rho,\sigma,\mathsf{at}(\composeS(p,\vec h,r)))
+      &\to (N,\rho,\sigma,\mathsf{run}(p,\vec h,[],\vec h,r))\\
+    (N,\rho,\sigma,\mathsf{run}(p,\vec h,D,[],r))
+      &\to (N\append[(p,\vec h)],\rho,\sigma,\mathsf{at}(r))\\
+    (N,\rho,\sigma,\mathsf{run}(p,\vec h,D,i:L,r))
+      &\to (N,\rho',\sigma',\mathsf{run}(p,\vec h,i:D,L,r))
+  \end{align*}
+  where, in the last, $\kind_\sigma(i)$ decides. For $\hEmpty(i)$,
+  \[
+    (\rho',\sigma')=(\rho\oplus\hFilled(i,f),\;
+      \hs{emptyHole2Filled}(\sigma,i,f))
+  \]
+  for any filling $f$ the hole's fold reads; for $\hFilled(i,f)$ or
+  $\hPlugged(i,f)$,
+  $\rho'=\rho\oplus\kind_\sigma(i)$ and $\sigma'=\sigma$; and for
+  $\hUndef(i)$ there is no step.
+
+  A state carries pairs of views, the schema view first:
+  \begin{itemize}
+    \item at $\mathsf{at}(r)$, for any text $c$ read so far:
+          $((s_0,\sigma),(N[\chunkS(c)],\rho))$;
+    \item at $\mathsf{run}(p,\vec h,D,i:L,r)$:
+          $((s_0,\sigma),(N[u_D],\rho))$, where $u_D=\chunkS(p)$ if
+          $D=[]$, and $u_D=\composeS(p,\mathrm{rev}(D),\chunkS(\unit))$
+          otherwise;
+    \item at the same state, when $\kind_\sigma(i)=\hEmpty(i)$:
+          $((s_0,\sigma'),(N[u_{i:D}],\rho'))$, where $(\rho',\sigma')$ is
+          $(\rho\oplus\hEmpty(i),\sigma)$ while the hole's fold has no
+          filling, or $(\rho\oplus\hFilled(i,f),
+          \hs{emptyHole2Filled}(\sigma,i,f))$ for any filling $f$ it has
+          read so far;
+    \item at $\mathsf{done}$: $((s_0,\sigma),(s_0,\sigma))$.
+  \end{itemize}
+  $\mathrm{View}(e_0)$ is the set of the views in the pairs of the states
+  that the match reaches from its start.
 \end{definition}
 
 \begin{definition}[Public expressions]\label{def:reachable}
@@ -339,7 +398,8 @@ use the names of its definitions where they have one.
   (\cref{def:leaves}) and is closed under $\compose$, $\mathit{rest}$,
   mapping (\cref{def:rest-and-mapping}), each operation of
   \cref{def:hole-operations} whenever it gives an expression, and the
-  matcher views of \cref{def:operations-to-model}. $\Reachable_0$ is the
+  matcher views: $\mathrm{View}(e)\subseteq\Reachable$ for every
+  $e\in\Reachable$ (\cref{def:matcher-views}). $\Reachable_0$ is the
   least set with the same leaves and closed under the same operations,
   but not under the matcher views; so $\Reachable_0\subseteq\Reachable$.
 \end{definition}
@@ -566,16 +626,21 @@ use the names of its definitions where they have one.
   Every $e\in\Reachable$ is \pred{WellFormed}.
 \end{conjecture}
 \record{conjecture. Every $e\in\Reachable_0$ is \pred{WellFormed}
-  (\cref{lem:reachable-without-views}); still open are the matcher views
-  of \cref{def:operations-to-model}, which have no model yet (a
-  gap).}{none.}{%
+  (\cref{lem:reachable-without-views}); still open are the matcher views,
+  whose model is \cref{def:matcher-views}: their proof is
+  pending.}{none.}{%
   ``runs are maximal'' and ``structure and props agree''
   (\hs{NormalFormSpec}), over \hs{genWithViews}: expressions from
   \hs{genReachable}, which builds with every operation of
   \cref{def:reachable}, together with the matcher's schema and prefix
-  views of them, some finished; at least 10\% from the matcher, 10\% with
-  a plugged hole, and 5\% with an empty run.}{%
-  \cref{lem:reachable-without-views,ax:word-keyed-maps}.}
+  views of those with an empty hole. Their input is cut short, and some
+  are finished. Every hole is read with one fold: one that reads to the
+  end of input, one that ends after x's, or one that rejects. At least
+  10\% are from the matcher, 10\% have a plugged hole, 5\% an empty run,
+  3\% are a prefix view with an empty hole, 4\% follow a rejected
+  filling, and 3\% a fold that ended before the input did.}{%
+  \cref{lem:reachable-without-views,ax:word-keyed-maps,%
+  fact:matcher-views-modelled}.}
 
 \begin{theorem}[Soundness]\label{thm:soundness}
   Every $e\in\Reachable$ is \pred{Sound}: its normal form has no
@@ -988,12 +1053,113 @@ behind a proved lemma.
 \end{designfact}
 \record{design fact.}{none.}{none needed.}{nothing.}
 
+\begin{designfact}[Translation of the matcher]\label{fact:matcher-translation}
+  \hs{HoleyExp.Matcher} models the states, steps and views of
+  \cref{def:matcher-views}. Where the library names a thing, the model
+  uses its name:
+  \begin{center}
+    \small
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
+      arguments of \hs{node}, \hs{holes} & \hs{MatchState},
+        \hs{SchemaPosition} & the states\\
+      \hs{context} & \hs{inContext} & $N[t]$\\
+      clauses of \hs{node}, \hs{holes} & \hs{MatcherStep} & the steps\\
+      \hs{next}'s props by \hs{caseHole} & \hs{nextProps} & the last
+        step\\
+      \hs{filledWith}, \hs{stillEmpty} & same names & $\rho'$ and
+        $\sigma'$\\
+      \hs{chunkView}, \hs{runView}, \hs{tentativeViews} & same names
+        & the views\\
+      the views of each result & \hs{ViewPair} & the pairs\\
+      \hs{node id emptyHoleProps} & \hs{RS\_start} of
+        \hs{ReachableState} & the start\\
+      \hs{incSchema}, \hs{incPrefix} & \hs{MatcherView}
+        & $\mathrm{View}(e_0)$\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  The shapes differ in these places:
+  \begin{itemize}
+    \item \hs{context} is a function that composes the matched nodes; the
+          model keeps the list of the nodes, and \hs{inContext} composes
+          them (\cref{lem:in-context-snoc});
+    \item \hs{lit}, \hs{scan} and the folds only choose a step, so the
+          text read, the fold's reading and the filling it reads are any
+          values;
+    \item the test for an ambiguous hole (\hs{delimiter}) and the
+          failures of \hs{lit} and \hs{scan} are left out
+          (\cref{fact:matcher-views-modelled});
+    \item \hs{asSchemaText} turns the text read into the schema's text
+          type; in the model it is any text;
+    \item the fold's reading is an \hs{Either Text filling} whose reason
+          the views don't use, so it is an \hs{option};
+    \item the schema's structure, which the library's local functions
+          close over, is a section variable.
+  \end{itemize}
+\end{designfact}
+\record{design fact.}{none.}{%
+  five worked examples in \hs{HoleyExp.Matcher}, on the schema
+  \hs{ab\$1().\$2(y)}, each proved in Rocq from the steps and views and
+  evaluated against the library in GHCi with the same expected view,
+  compared by \hs{==}, by the structure and by the holes of each kind:
+  inside the first chunk; reading hole 1 with \hs{textFold}; hole 1's
+  filling rejected by \hs{rejectedFold}; after a fold of x's ends at
+  hole 1; and the match done.}{nothing.}
+
+\begin{lemma}[Adding a node to the context]\label{lem:in-context-snoc}
+  For all lists of nodes $N$, prefixes $p$, runs $\vec h$ and structures
+  $t$: $(N\append[(p,\vec h)])[t]=N[\composeS(p,\vec h,t)]$. This is the
+  library's \hs{context . ICompose nodePrefix holeRun}.
+\end{lemma}
+\record{proved in Rocq.}{proved: \hs{inContext\_snoc} of
+  \hs{HoleyExp.Matcher}.}{covered only through \cref{conj:reachable}'s
+  tests.}{nothing.}
+
+\begin{designfact}[Every view of a matcher result is a model view]
+  \label{fact:matcher-views-modelled}
+  For every schema $e$, fold of each hole and input, the schema and
+  prefix views (\hs{incSchema}, \hs{incPrefix}) of every result of
+  \hs{matchIncrementalWith} on $e$, and of every result reached from it by
+  \hs{feedIncremental} or \hs{finishIncremental}, are in
+  $\mathrm{View}(e)$ (\cref{def:matcher-views}). Read off the code:
+  \begin{itemize}
+    \item every result takes its views from \hs{chunkView}, for the text
+          \hs{lit} has read of a node's leading text; from \hs{here}
+          (\hs{runView}) at a hole, when it is undefined or ambiguous, or
+          while \hs{lit} reads a filled or plugged hole's filling; from
+          \hs{tentativeViews}, while \hs{scan} reads an empty hole, or
+          when its fold rejects or has no filling at the end of input; or
+          is \hs{IncDone}'s schema with its props;
+    \item each call of \hs{node} and \hs{holes} is made from a state the
+          steps reach: \hs{holes} after \hs{lit} matches a node's prefix,
+          \hs{node} from \hs{holes} with no hole left, and \hs{next} from
+          a branch of \hs{caseHole}, with the props \hs{nextProps} gives,
+          once \hs{lit} or \hs{scan} has read the hole;
+    \item the test for an ambiguous hole and the failures of \hs{lit} and
+          \hs{scan} only stop the match, at views the model already has,
+          so the model's steps are a superset of the library's;
+    \item \hs{feedIncremental} and \hs{finishIncremental} only pass input
+          to a result's continuation.
+  \end{itemize}
+  \hs{matchIncremental} with no fold for the instance gives the schema
+  and \hs{emptyExp}, which are not views: the schema is $e$, and
+  \hs{emptyExp} is the leaf $\hs{chunk}\;\unit$.
+\end{designfact}
+\record{design fact.}{none.}{%
+  the worked examples of \cref{fact:matcher-translation}, and the
+  properties of \cref{conj:reachable} over the matcher's views.}{%
+  nothing.}
+
 \section{Assumptions}\label{sec:assumptions}
 
 The only axiom is \cref{ax:word-keyed-maps}. Design facts
 (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
 fact:map-translation,fact:structure-translation,%
-fact:hole-operation-translation,fact:rocq-invariants,fact:linear-output,%
+fact:hole-operation-translation,fact:rocq-invariants,%
+fact:matcher-translation,fact:matcher-views-modelled,fact:linear-output,%
 fact:show-undefined}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
 proved lemma as closed under the global context.
@@ -1020,7 +1186,7 @@ proved lemma as closed under the global context.
       & Expressions built without the matcher are well-formed
       & proved in Rocq & proved\\
     \ref{conj:reachable} & Public expressions are well-formed
-      & conjecture (gap) & none\\
+      & conjecture & none\\
     \ref{thm:soundness} & Soundness
       & holds once \ref{conj:reachable} does & none\\
     \ref{conj:plugging} & Plugging and committing & conjecture & none\\
@@ -1046,6 +1212,13 @@ proved lemma as closed under the global context.
     \ref{fact:hole-operation-translation}
       & Translation of the hole operations & design fact & none\\
     \ref{fact:rocq-invariants} & The invariants in Rocq & design fact
+      & none\\
+    \ref{fact:matcher-translation} & Translation of the matcher
+      & design fact & none\\
+    \ref{lem:in-context-snoc} & Adding a node to the context
+      & proved in Rocq & proved\\
+    \ref{fact:matcher-views-modelled}
+      & Every view of a matcher result is a model view & design fact
       & none\\
     \bottomrule
   \end{tabular}
