@@ -495,7 +495,12 @@ use the names of its definitions where they have one.
     \item every element of $\merge(xs)$ is an element of $xs$.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper.}{none.}{covered only through
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.Soundness}: \hs{merge\_noAdjacentEmpty} (part~1),
+  \hs{merge\_head} (part~2) and \hs{merge\_incl} (part~3), with part~1
+  stated as in \cref{fact:rocq-soundness}. The Rocq proof goes by the
+  structural \hs{mergeAfter}, generalized over its flag: after a kept
+  empty hole, the next kept hole is not empty.}{covered only through
   \cref{thm:soundness}'s test.}{nothing.}
 
 \begin{proof}
@@ -515,8 +520,10 @@ use the names of its definitions where they have one.
   $(s,\pi)$ is \pred{Sound}. Neither \pred{HPropsOk} nor any law of
   $\cdot$ or $\unit$ is needed.
 \end{lemma}
-\record{proved on paper.}{none.}{covered only through
-  \cref{thm:soundness}'s test.}{\cref{lem:merge}.}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.Soundness}: \hs{wellFormed\_sound}, by way of the lemma
+  \hs{normalized\_sound} of \cref{fact:rocq-soundness}.}{covered only
+  through \cref{thm:soundness}'s test.}{\cref{lem:merge}.}
 
 \begin{proof}
   Write $s=\composeS(p_0,\vec h_0,\composeS(p_1,\vec h_1,\dots
@@ -700,8 +707,8 @@ use the names of its definitions where they have one.
   Every $e\in\Reachable$ is \pred{Sound}: its normal form has no
   undefined index and no two adjacent empty holes.
 \end{theorem}
-\record{proved on paper, from \cref{lem:reachable}, which is proved in
-  Rocq, and \cref{lem:well-formed-sound}.}{none.}{%
+\record{proved in Rocq.}{proved, in \hs{HoleyExp.Soundness}:
+  \hs{reachable\_sound}.}{%
   ``no two empty holes are adjacent in the normal form''
   (\hs{NormalFormSpec}), over \hs{genWithViews}, with the coverage of
   \cref{lem:reachable}.}{%
@@ -1215,14 +1222,35 @@ behind a proved lemma.
   properties of \cref{lem:reachable} over the matcher's views.}{%
   nothing.}
 
+\begin{designfact}[Soundness in Rocq]\label{fact:rocq-soundness}
+  \hs{HoleyExp.Soundness} states \cref{def:sound} over the model, with
+  the names of the test that checks it in the library: the tokens
+  $\TE$, $\Sep$ and $\TU$ are \hs{TEmpty}, \hs{TSep} and \hs{TUndef} of
+  the type \hs{Tok}; $\tok$ and $\tokens$ are \hs{tok} and \hs{tokens};
+  $[\Sep\mid\neg\isUnit(t)]$ is \hs{textTokens t}; and \pred{Sound} is
+  \hs{Sound}. ``No two consecutive tokens are both $\TE$'' is the
+  recursive predicate \hs{NoAdjacentEmpty}, false exactly on a list
+  that has $\TE$ twice in a row. Part~1 of \cref{lem:merge} is stated
+  through $\tok$, which sends exactly the empty holes to $\TE$. The
+  model's \hs{normalForm} builds its structure function, its kinds and
+  its renaming locally; \hs{normalized\_sound} is proved for every
+  structure function with the same two equations, every kind function
+  that gives no $\hUndef$ for a defined index, and every renaming that
+  keeps each constructor. So the renumbering table never enters the
+  proof.
+\end{designfact}
+\record{design fact.}{none.}{%
+  ``no two empty holes are adjacent in the normal form''
+  (\hs{NormalFormSpec}) computes the same tokens.}{nothing.}
+
 \section{Assumptions}\label{sec:assumptions}
 
 The only axiom is \cref{ax:word-keyed-maps}. Design facts
 (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
 fact:map-translation,fact:structure-translation,%
 fact:hole-operation-translation,fact:rocq-invariants,%
-fact:matcher-translation,fact:matcher-views-modelled,fact:linear-output,%
-fact:show-undefined}) are read off the code and are not assumptions. The
+fact:matcher-translation,fact:matcher-views-modelled,%
+fact:rocq-soundness,fact:linear-output,fact:show-undefined}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
 proved lemma as closed under the global context.
 
@@ -1237,9 +1265,9 @@ proved lemma as closed under the global context.
     \ref{fact:derived-operations} & Derived operations & design fact & none\\
     \ref{fact:text-units} & Units of \hs{Text} & design fact & none\\
     \ref{lem:merge} & Merging leaves no adjacent empty holes
-      & proved on paper & none\\
+      & proved in Rocq & proved\\
     \ref{lem:well-formed-sound} & Well-formed expressions are sound
-      & proved on paper & none\\
+      & proved in Rocq & proved\\
     \ref{lem:composition} & Composition keeps the invariants
       & proved in Rocq & proved\\
     \ref{lem:hole-operations} & The hole operations keep the invariants
@@ -1248,7 +1276,7 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{lem:reachable} & Public expressions are well-formed
       & proved in Rocq & proved\\
-    \ref{thm:soundness} & Soundness & proved on paper & none\\
+    \ref{thm:soundness} & Soundness & proved in Rocq & proved\\
     \ref{conj:plugging} & Plugging and committing & conjecture & none\\
     \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
     \ref{lem:digit-block} & A digit block fits a 64-bit word
@@ -1280,6 +1308,7 @@ proved lemma as closed under the global context.
     \ref{fact:matcher-views-modelled}
       & Every view of a matcher result is a model view & design fact
       & none\\
+    \ref{fact:rocq-soundness} & Soundness in Rocq & design fact & none\\
     \bottomrule
   \end{tabular}
 \end{center}

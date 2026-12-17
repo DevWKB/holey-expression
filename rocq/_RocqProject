@@ -7,3 +7,4 @@ theories/Reachable.v
 theories/Matcher.v
 theories/MatcherInvariants.v
 theories/PublicExpressions.v
+theories/Soundness.v

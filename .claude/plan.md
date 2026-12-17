@@ -1739,7 +1739,31 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - Checks: stack 244/0 ×3, cabal 244/0, wasm 244/0 (4.6 s),
       metatheory (two pre-existing underfull boxes), rocq (99 closed),
       80 columns, plan references clean. No Haskell changed.
-- [ ] **P1.6 Soundness** (`Soundness.v`, `Assumptions.v`): T1.
+- [x] **P1.6 Soundness** (`Soundness.v`, `Assumptions.v`): T1.
+  Done 2026-12-17 (reviewed). Option (a), your call: `NoAdjacentEmpty`
+  is a recursive predicate.
+  - `Soundness.v`: `Tok` (`TEmpty`/`TSep`/`TUndef`), `tok`, `tokens`,
+    `textTokens`, `Sound`, with the names of `NormalFormSpec`'s test
+    (Fidelity). `Sound` is `TUndef ∉ tokens /\ NoAdjacentEmpty`, as in
+    `def:sound`, rather than the Approach's `NoUndefined (normalForm e)`
+    (the same claim: `tok` sends exactly undefined holes to `TUndef`).
+  - `lem:merge` through `mergeAfter` generalized over its flag:
+    `merge_noAdjacentEmpty`, `merge_head`, `merge_incl`.
+  - `normalized_sound` (section `Normalized`) is proved for any
+    `normalize`/`kind`/`relabel` with `normalForm`'s equations;
+    `wellFormed_sound` takes `normalForm`'s local `go` from the goal
+    by Ltac after `cbv zeta`, so `HExp.v` is untouched and the
+    renumbering table never enters the proof (probed in a REPL before
+    the plan). `reachable_sound` is the theorem.
+  - Departures: the section is `SoundExpressions` (`Soundness` masked
+    the module name); `fact:rocq-soundness` sits in the Rocq section
+    with the other translation facts, not after `fact:text-units`.
+  - Metatheory: `lem:merge`, `lem:well-formed-sound` and
+    `thm:soundness` proved in Rocq (paper proofs kept); new
+    `fact:rocq-soundness`; assumptions list and summary.
+  - Checks: stack 244/0 ×3, cabal 244/0, wasm 244/0 (3.8 s),
+    metatheory (two pre-existing underfull boxes), rocq (104 closed),
+    80 columns, plan references clean. No Haskell changed.
 - [ ] **P1.7 Monoid laws up to `==`** (T2), under the monoid laws.
 - [ ] **P1.8 Hole-kind laws** (T3).
 - [ ] **P1.9 `allHoles`, `update` round trip, `decompose` kinds** (T4).

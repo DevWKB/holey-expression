@@ -2,7 +2,7 @@
     checks that each one is closed under the global context. *)
 
 From HoleyExp Require NatMap NatSet HExp Reachable Matcher
-  MatcherInvariants PublicExpressions.
+  MatcherInvariants PublicExpressions Soundness.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -103,3 +103,8 @@ Print Assumptions Matcher.inContext_snoc.
 Print Assumptions MatcherInvariants.stateInvariant_reachable.
 Print Assumptions MatcherInvariants.wellFormed_agreeing.
 Print Assumptions MatcherInvariants.matcherView_wellFormed.
+Print Assumptions Soundness.merge_noAdjacentEmpty.
+Print Assumptions Soundness.merge_head.
+Print Assumptions Soundness.merge_incl.
+Print Assumptions Soundness.wellFormed_sound.
+Print Assumptions Soundness.reachable_sound.
