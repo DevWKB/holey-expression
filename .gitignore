@@ -9,8 +9,7 @@ introduction-ottput.tex
 *.log
 *.out
 spec-inc.tex
-.claude
-CLAUDE.md
+.claude/settings.local.json
 docs/metatheory/build
 rocq/Makefile.rocq
 rocq/Makefile.rocq.conf

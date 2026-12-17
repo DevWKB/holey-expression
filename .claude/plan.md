@@ -1,0 +1,1749 @@
+# holeyexp plan
+
+holeyexp's own task list: its tasks and decisions are tracked here.
+
+## Workflow
+
+Each task goes: explain → propose types → the user confirms → implement
+→ the user reviews → close. Closing ticks the task here and records its
+decisions under it, as "Done" notes. No code is written before the user
+confirms. A task that grows is split first. Each task closes with
+`/verify`.
+
+## Constraints
+
+- Total functions: failures return `Either` or `Maybe` with a reason.
+- Generality: the library stays general over `HExp text filling`.
+  Nothing specific to one user goes in.
+- Quality: clear code, explicit types, descriptive names
+  (`/naming-style`), the style in CLAUDE.md.
+- Testability: each law gets a QuickCheck property, and each property is
+  shown to catch a bug (`/mutation-check`).
+- Efficiency: no needless passes over an expression.
+- Minimal dependencies: a new dependency must be necessary.
+- WebAssembly (2026-12-17, your call): holeyexp must be supported on GHC's
+  wasm32-wasi backend, from now on. Nothing may assume a 64-bit `Word` or
+  `Int`, and every dependency must build for wasm32. Checked by `make wasm`
+  (build and test under wasmtime), a required step of `/verify`; no CI.
+- No duplicated code.
+  - Each proposal names the existing functions it reuses, from the
+    library, `Test.QuickCheck.HExp`, `Test.Helpers` and
+    `Test.QuickCheckHelpers`.
+  - Duplicate only when it is unavoidable, and say why.
+  - A local instantiation is fine, unless it is used across modules.
+
+## History
+
+Tasks before R1 were tracked outside this repo; git history is the
+record.
+
+- 2026-12-08: 0.4.0.0 released (`bf7d505`, tag `v0.4.0.0`).
+  Milestone R1 is done.
+
+## R1: release 0.4.0.0 (done 2026-12-08)
+
+Hackage stops at 0.3.0.2 (uploaded 2026-09-10, commit `5e5a410`).
+0.4.0.0 was set in `holeyexp.cabal` on 2026-12-07 (`cd46675`) but never
+published, so this release is 0.4.0.0, measured against 0.3.0.2.
+
+### Findings (2026-12-08)
+
+- The `[0.4.0.0]` CHANGELOG section is wrong in both directions:
+  - It lists removals of things 0.3.0.2 never had: `match`,
+    `matchPrefix`, `feed`, `attoparsec` and `bytestring`.
+  - It leaves out most of the real changes: the rewrite of `HoleProps`
+    and `IHExp`, the pattern synonyms changing arity, the moved `Text`
+    helpers, `showAST` leaving the public API, the `lens` dependency, the
+    `NatMap` additions, the quickcheck sublibrary, `renderWith`, the
+    schema predicates, and `cabal-version: 3.0`.
+- Every CHANGELOG entry is indented 4 spaces, so Hackage renders them as
+  code blocks.
+- `numberOfUnfilledHoles` is DEPRECATED with "renamed to
+  numberOfEmptyHoles", but `Data.HoleyExp.HExp` doesn't export
+  `numberOfEmptyHoles`.
+- `PluggedHole` is in the `COMPLETE` pragma but not exported.
+- The Haddock sections of `HExp.hs` don't render: the export list uses
+  `-- __* Patterns` and similar, which Haddock treats as plain comments.
+  The pattern example there uses the old arity.
+- The parser's escape rules don't match its docs. This bug predates
+  0.3.0.2. `Text.hs` treats `'\''` where `'\\'` is meant, and the
+  `Text Text` filling parser escapes `{ }`, a leftover from `$i{f}`.
+- `showAST` is commented out (`HExpInternal.hs:581-611`). It is partial,
+  written for the old `HoleProps`, and ignores plugged holes.
+- The README is a stub.
+- `tested-with` lists GHCs that are never built (9.8.4, 9.12.*).
+- The cabal build still has the old `pattern` warnings.
+
+### Decisions
+
+- The six moved `Text` helpers: no shims. The CHANGELOG lists each one
+  with its replacement, `Data.HoleyExp.Text.Helpers`.
+- `showAST` comes back as a debugging tool, fully rewritten (R1.3).
+- Empty-hole naming: a full rename.
+  - Add and export `emptyHoles` and `numberOfEmptyHoles`.
+  - Deprecate `unfilledHoles` and `numberOfUnfilledHoles`, both pointing
+    at exported names.
+- The parser escape bug is fixed in this release, with tests.
+
+### Tasks
+
+- [x] **R1.0 holeyexp's own project files.**
+  - This file.
+  - CLAUDE.md's task workflow and release notes now point here.
+- [x] **R1.1 Baseline audit** (report only, no code). Done 2026-12-08.
+  - **Stack (GHC 9.10.3):** `stack clean holeyexp`, then
+    `stack build --test --no-run-tests` compiles 14 modules with no GHC
+    warnings.
+    - The only warning is from macOS `ld` (`-U option is redundant`).
+      It comes from the toolchain, not from us.
+    - `--ghc-options=-fforce-recomp` alone doesn't make stack rebuild;
+      clean the package first.
+  - **Cabal (GHC 9.14.1):** `cabal build all --enable-tests
+    --ghc-options=-fforce-recomp` gives 10 warnings, all
+    `-Wpattern-namespace-specifier`:
+    - `src/Data/HoleyExp/HExp.hs:142-147`: the six `pattern` exports;
+    - `test/Test/Helpers.hs:20`: `pattern Chunk` and `pattern Compose`
+      (each reported twice).
+    - GHC's suggested fix (`data` with `ExplicitNamespaces`) doesn't
+      work under stack's GHC 9.10, so it is a decision for R1.2.
+  - **Formatting:** fourmolu 0.21 `--mode check` is clean on all 13
+    `.hs` files, and no line is over 80 columns.
+    - One trailing space, in the string gap at `HExpInternal.hs:331`.
+    - `holeyexp.cabal` has 29 lines with trailing spaces.
+  - **Tests:** 63 examples with 0 failures in every run: 13 runs of
+    `stack test` and 5 of `cabal test`. No insufficient-coverage
+    results.
+  - **Haddock:** `make d` and `cabal haddock all` both succeed.
+    - Coverage: `HExp` 100% (54/54), `Text` 100% (18/18),
+      `Text.Helpers` 100% (11/11), `NatMap` 97% (missing `diff`) and
+      `Test.QuickCheck.HExp` 85% (missing `genHExp`).
+    - Warning: `'HExp' is ambiguous`, from the doc of
+      `HExpInternal.hs:295`, "Construct an `HExp`…". Use t'HExp'.
+    - Warnings about missing link destinations for `lens` come from the
+      local docs not being installed. They are harmless and resolve on
+      Hackage.
+    - The cabal docs of the sublibrary go to
+      `dist-newstyle/.../l/quickcheck/doc/html/holeyexp/quickcheck`.
+      Check that `--haddock-for-hackage` includes them (R1.8).
+    - `--haddock-options=--print-missing-docs` makes cabal's haddock 9.14
+      exit with an empty error. Run it without that flag; the coverage
+      report already lists the missing docs.
+- [x] **R1.2 API fixes and the deprecation audit.** Done 2026-12-08.
+  - **Decisions made during planning:**
+    - **Hole patterns:** `Hole`, `HoleProps`, `EmptyHole`, `FilledHole`
+      and `UndefHole` are no longer exported. They were unusable:
+      `HoleProps` is abstract, no public function returns one, and
+      nothing outside `HExpInternal` used them. They stay internal.
+      `PluggedHole` is not exported either; this replaces the earlier
+      plan to export it.
+    - **`NatMap.subset` and `NatMap.diff`** were fixed and kept, not
+      deleted.
+  - **Pattern warnings:**
+    - `HExp.hs` exports `HExp (Empty, Chunk, Compose)`, a bundle with no
+      `pattern` keyword. `Data.HoleyExp.Text` re-exports it.
+    - `test/Test/Helpers.hs` imports `HExp (Chunk, Compose)`. Its import
+      block was re-laid out in `/import-style`.
+    - Result: `cabal build all --enable-tests --ghc-options=-fforce-recomp`
+      gives 0 warnings (10 before). The clean stack build gives 0 GHC
+      warnings.
+  - **The empty-hole rename:**
+    - `emptyHoles` is the definition; its doc now says O(1), not O(0).
+    - `unfilledHoles` is a deprecated alias.
+    - Exported: `emptyHoles`, `numberOfEmptyHoles`, and a "Deprecated"
+      group with `unfilledHoles` and `numberOfUnfilledHoles`.
+    - 17 uses moved to `emptyHoles`, in `quickcheck` and three specs.
+  - **NatMap:**
+    - `subset xs ys` is now xs ⊆ ys. It was ys ⊆ xs.
+    - `diff` keeps the order of `xs`: its local `filter` uses `foldr`.
+      It was `foldl`, which reversed the result.
+    - Both are documented, with their O(n·m) cost. `NatMap` Haddock
+      coverage is 100%.
+    - New `test/Data/NatMapSpec.hs`, with three properties: `subset`
+      against `Set.isSubsetOf`, `subset xs (xs <> ys)`, and `diff`
+      against a list comprehension.
+      - **Follow-up, the generator.** The first generator gave `diff`
+        "keeps 2+" only 21.75% coverage, against a 30% minimum, so every
+        run failed with insufficient coverage. `diff` itself was never
+        wrong.
+        - The first fix, `genDiffPair` with `ys` drawn by
+          `sublistOf [0..9]`, narrowed the data: `ys` was always sorted,
+          had no duplicates, and held at most 10 elements. The mutation
+          "`diff` looks only at the first 10 of `ys`" passed it 3/3.
+        - The `subset` "not a subset" case also passed only just: 24–31%
+          against 20%.
+        - Now all three properties use `genListPair [0 .. 9]` from the
+          new `Test.QuickCheckHelpers`. `ys` takes its values from a
+          random part of the range, with repeats and in any order. One
+          time in three, `xs` is a sublist of `ys`.
+        - Measured over 5 runs: not a subset 59.5–64%, a subset
+          35.8–40.5%, strict extension 38–49%, removes 84–87%, keeps 2+
+          56–65%, removes and keeps 50–57%.
+        - Minimums are now about half the lowest measured rate, capped
+          at 30: 15, 25, 15, 30, 25 and 25.
+        - Unit tests pin the edge cases: `diff xs []`, `diff [] ys`,
+          `subset [] ys` and `subset [1] []`.
+        - The lesson, now in CLAUDE.md: measure a new property's
+          coverage before setting its minimums.
+    - `/mutation-check`, all caught 3/3:
+      - swapped `subset` arguments;
+      - `diff` reversed (`foldl`);
+      - `diff` looking only at the first 10 of `ys` (the old generator
+        missed this one 0/3);
+      - `allHoles` dropping plugged holes.
+      - Judge by the exit status of `stack test`, not by grepping its
+        output. A counterexample with random `Text` can make `grep`
+        treat the output as binary and miss the match.
+  - **Follow-up, `Test.QuickCheckHelpers` and duplicates** (your
+    request):
+    - The new test module `test/Test/QuickCheckHelpers.hs` holds `Check`,
+      `atLeast`, `covering`, `nonTrivial` (moved from GeneratorsSpec and
+      generalized over `a`) and `genListPair`.
+    - New library API, which removes the duplicates that crossed the
+      boundary between the sublibrary and the tests:
+      - `allHoles`, every hole index of any kind, replaces 3 copies
+        (quickcheck `genReachable.step`, HExpInternalSpec `indices` and
+        NormalFormSpec `props`);
+      - `plugged i f`, a plugged-hole combinator built directly like
+        `filled`, replaces 2 copies (quickcheck `genLinear.plugged` and
+        HExpInternalSpec `pluggedHole`).
+    - `testParseHExp` moved to `Test.Helpers`. It had been defined in
+      both TextSpec and HExpInternalSpec.
+    - New tests:
+      - the property `commit (e +> filled i f) i == Just (e +> plugged i f)`;
+      - the property that `allHoles` is every index in the structure,
+        each once, over `genReachable`;
+      - two `plugged` unit tests.
+    - Left alone on purpose: the one-off `checkCoverage . cover` chains
+      in HExpInternalSpec and NormalFormSpec, and the HExp-specific
+      checks in GeneratorsSpec.
+    - The suite now has 74 examples.
+  - **Cleanup:**
+    - Deleted the dead `compose` (deprecated, unused, never public).
+    - Stripped the trailing spaces in `holeyexp.cabal`. `git diff -w`
+      shows only the new test module.
+  - **Checks:**
+    - 66 examples, 0 failures: 9 stack runs and 6 cabal runs.
+    - `/verify` passes: fourmolu, 80 columns, import style, module
+      lists.
+  - **API comparison** for R1.7, 0.3.0.2 (its Hoogle file under
+    `dist-newstyle/.../holeyexp-0.3.0.2-docs/`) against HEAD:
+    - **Removed:**
+      - `showAST`; it returns in R1.3 with a new type.
+      - `Hole`, `HoleProps`, `EmptyHole`, `FilledHole` and `UndefHole`.
+        The replacements are `emptyHoles`, `filledHoles`,
+        `pluggedHoles`, `fillingInHole` and `holePlug`.
+      - From `Data.HoleyExp.Text`: `between`, `braces`, `brackets`,
+        `prettyList`, `doubleQuote` and `prettyDouble`. They moved to
+        `Data.HoleyExp.Text.Helpers`.
+    - **Changed:**
+      - `plugAll` returns `Maybe (HExp text filling)`, not `Maybe text`;
+        use `render` for the text.
+      - `plug` and `plugAll` drop their `HoleFilling` constraint.
+      - `Compose` takes a `NonEmpty Natural` run, not
+        `(Natural, Maybe filling)`. It needs `(Monoid text, Eq text)`
+        and only matches; it doesn't construct.
+      - `Empty`, `Chunk` and `Compose` are exported bundled, as
+        `HExp (..)`.
+      - `+>` and the `Semigroup`/`Monoid` instances need
+        `(Monoid text, Eq text)`. The right operand decides a hole's
+        kind.
+      - `HoleFilling` gains the superclass `Eq text`.
+      - `==` and `==>` compare normal forms, up to renaming hole
+        indices.
+    - **Added:**
+      - In `HExp`:
+        - plugged holes: `pluggedHoles`, `numberOfPluggedHoles` and
+          `holePlug`;
+        - `plugSome`, `commit`, `commitAll` and `fillingInHole`;
+        - `plugged`, a plugged-hole combinator, and `allHoles`;
+        - `emptyHoles` and `numberOfEmptyHoles`;
+        - `FilledAs`, `render` and `renderWith`;
+        - `IncResult (..)`, `matchIncremental`, `matchIncrementalWith`,
+          `feedIncremental`, `finishIncremental` and `incPrefix`;
+        - `repeatedHoles`, `ambiguousHoles` and `isLinearDelimited`.
+      - Instances: `HoleFilling Text Integer`,
+        `HoleFilling String String` and `TextLike ()`.
+      - In `NatMap`: `member`, `filterKeys`, `subset` and `diff`.
+      - The module `Data.HoleyExp.Text.Helpers`, which also adds
+        `parens`, `quotes` and `singleQuotes`.
+      - The public sublibrary `holeyexp:quickcheck`.
+    - **Deprecated:** `unfilledHoles` and `numberOfUnfilledHoles`.
+    - **Packaging:** `cabal-version: 3.0`, the new `lens` dependency,
+      and `containers < 0.9`.
+- [x] **R1.3 Rewrite `showAST`** (debugging). Done 2026-12-08.
+  - `showAST :: (Show text, Show filling) => HExp text filling -> Text`
+    and `printAST`, exported under a new `-- __* Debugging` group in
+    `HExp.hs`.
+  - **Format** (your choice): the raw structure and the raw `HoleProps`
+    shown separately, in derived-`Show` style, with the real constructor
+    and field names and two spaces per nesting. Nothing is normalized
+    (e.g. `_emptyHolesHP = [1,0]`), so a broken invariant shows.
+  - `Show`, not `TextLike`: quoting and escaping make whitespace and empty
+    chunks visible.
+  - **Total by construction:** the closing parens are passed down
+    (`structure close`); no lookups, no `error`. `L.unsnoc` was avoided:
+    it needs base >= 4.19. Reuses `parens` and the `Show` of `NonEmpty`
+    and `IntMap`, so `NatMap` gained nothing.
+  - **Tests:** three golden unit tests (an escaped chunk, every kind of
+    hole, an unmerged run) and "showAST is total" (`total` over
+    `genReachable`).
+    - Coverage over 6 runs: a filled hole 51–68%, a plugged hole 46–59%.
+      Minimums 25 and 20.
+  - `/mutation-check`, all caught 3/3:
+    - `error` on any plugged hole;
+    - `error` only with 2+ plugged holes (a generator blind spot);
+    - the `_pluggedHoleHP` line dropped;
+    - no indent per nesting.
+  - **Checks:** 78 examples, 0 failures: 5 stack runs and 3 cabal runs.
+    0 warnings. `/verify` passes. Haddock coverage 100% (`HExp` 52/52).
+- [x] **R1.4 Parser escapes** (Fixed). Done 2026-12-08.
+  - **Bugs found** (probed in ghci):
+    - `it's` was rejected and `a\'b` parsed as `a'b`: the char parser
+      excluded `'\''` where `'\\'` was meant, so `a\\b` was rejected.
+    - Escapes were handled twice: `hExpCharParser True` unescaped a
+      filling, then the `Text Text` `parseFilling` parsed it again with
+      `\{ \} \\` rules (a `$i{f}` leftover) and no `eof`. So `$1(x\(y)`
+      silently became the filling `x`.
+    - `show` didn't escape, so `parseHExp . show` couldn't round-trip.
+  - **Decisions** (yours):
+    - `Show` itself escapes; there is no second printer.
+    - `\'` is dropped: exactly four escapes.
+  - **The rule:**
+    - `\$`, `\(`, `\)` and `\\` are accepted in chunks and fillings; `\`
+      before anything else is a parse error.
+    - A chunk must escape `$` and `\`; a filling `$`, `(`, `)` and `\`.
+      `'`, `{` and `}` are ordinary.
+    - Escaping belongs to the syntax only. `parseFilling` gets unescaped
+      text, as in the matcher.
+    - Defined once, in `HExpInternal`: `chunkSpecial`, `fillingSpecial`,
+      `escapeWith` and `chunkToS`. Both `show` and `Text.hs` use them.
+  - **Behaviour changes for the CHANGELOG (R1.7):**
+    - `show` escapes `$ \` in chunks and plugged text, and `$ ( ) \` in
+      fillings.
+    - `\'` is no longer accepted; a bare `'` parses.
+    - `HoleFilling Text Text` has `parseFilling = Just Right`, so
+      `matchIncremental` accepts `( ) \ { }` in matched input.
+  - **Known limit**, documented on `parseHExp`: `$i()` is an empty hole, so
+    a filled hole with an empty filling parses back as empty. Plugged holes
+    show as text.
+  - **Tests:**
+    - `TextSpec`: 15 unit tests (chunk escapes, filling escapes, bad
+      escapes, a `show` golden test) replace the placeholder.
+    - The property "parseHExp . show round-trips": `genHExp` plus a chunk
+      and a filled hole drawn from text biased to `$ ( ) \`, with empty
+      fillings mapped to `"x"`.
+      - Coverage over 5 runs: chunk with `$`/`\` 76–82%, filling with
+        `(`/`)` 68–84%, filling with `$`/`\` 75–83%, 2+ holes 93–97%.
+        Minimums 35, 30, 35 and 45.
+    - `HExpInternalSpec`: "agrees with show when every hole is plugged"
+      became "show parses back to it when every hole is plugged", because
+      escaping breaks the text comparison.
+  - `/mutation-check`, all caught 3/3, each by a falsified counterexample
+    (none by coverage):
+    - `show` not escaping `\` in chunks;
+    - the parser dropping the `\\` escape;
+    - `show` leaving `( )` in fillings unescaped;
+    - `show` leaving a filling's last character unescaped (a generator
+      blind spot).
+  - **Follow-ups during review** (your requests):
+    - Explicit signatures on every local binding. The missing ones were
+      old: `showErrorComponent'`, `n` and `let e` in `Text.hs`, and `aux`
+      in `Text.Helpers`. `holeFillingParser` and `prettyList` gained a
+      `forall`.
+    - `ScopedTypeVariables` is now a default extension in the cabal
+      `extensions` stanza. Its four per-module pragmas went.
+    - Redundant pragmas, tested by removing each and compiling:
+      `FlexibleContexts`, `FlexibleInstances` and `MultiParamTypeClasses`
+      went from `quickcheck/Test/QuickCheck/HExp.hs`. The 8 in `Text.hs`
+      and `HExpInternal.hs` are all needed.
+  - Left alone: `show` still calls `error` on a hole index missing from
+    the props. The invariants rule this out.
+  - **Checks:** 93 examples, 0 failures on stack and cabal, 0 warnings.
+    fourmolu and 80 columns pass, and Haddock coverage is 100%.
+- [x] **R1.4b `Int` and `Double` filling parsers** (Fixed; split from
+  R1.4). Done 2026-12-08 (`ba7f033`).
+  - **Bugs:**
+    - `runParsec` had no `eof`, so `$1(12x)` parsed as `12`, and `$1(1.5x)`
+      as `1.5`.
+    - `$1(abc)` at `HExp Text Int` threw `Prelude.read: no parse`, `Int`
+      had no sign, and a huge number wrapped.
+    - `Double` needed a `.`: it rejected `3`, `1.0e-2` and `-3.0`, and
+      `$1(.)` threw.
+    - The matcher shared all of these through `parseFilling`.
+  - **Decisions** (yours):
+    - `Double` reads what `show` prints for finite values: an optional
+      `-`, digits, an optional fraction and an optional exponent. It
+      rejects `.5`, `5.`, `+3`, spaces, `Infinity` and `NaN`.
+    - `HoleFilling Text Integer` stays without a parser.
+  - **Implementation** (`Text.hs`):
+    - `runParsec` parses `p <* eof`.
+    - The helpers `negative` (an optional `-` only; megaparsec's `signed`
+      also takes `+`) and `natural` (`decimal` at `Integer`).
+    - `Int`: an `Integer`, then range-checked with `Left "out of range
+      for Int: …"`.
+    - `Double`: `negative <*> (try float <|> fromInteger <$> natural)`.
+    - No `read`, and no new package: `Text.Megaparsec.Char.Lexer` comes
+      from megaparsec.
+  - **Tests** (`TextSpec`):
+    - Generic helpers: `parsesAs` (specialized as `parses`, `parsesInt`
+      and `parsesDouble`), `filledAs`, `roundTrips` and `fillings`. The
+      Text round-trip uses `roundTrips` too.
+    - 16 unit tests.
+    - The properties "Int fillings round-trip" and "Double fillings
+      round-trip". The `Double` fillings are scaled by 1, 1e-5 or 1e9, so
+      both exponent signs occur.
+    - QuickCheck 2.15's `Arbitrary Double` gave no NaN or Infinity in
+      200,000 draws, so nothing needs mapping.
+    - Coverage over 5 runs:
+      - `Int`: a filled hole 89–93%, a negative filling 77–86%;
+      - `Double`: a negative filling 80–86%, an exponent 59–72%, a
+        negative exponent 35–44%.
+      - Minimums 45, 35, 35, 30 and 15.
+  - `/mutation-check`, all caught 3/3:
+    - no `eof` (unit tests);
+    - the `Int` sign dropped (the round-trip);
+    - `try float` dropped (the round-trip);
+    - no range check (unit test);
+    - a 32-bit range check, a generator blind spot because `Arbitrary Int`
+      stays small (the `maxBound` unit test);
+    - values below 0.1 misread (the round-trip).
+  - **Follow-up** (your request): `FlexibleContexts` is now a default
+    extension. Its local pragmas in `Text.hs` and `TextSpec` went.
+  - **Behaviour changes for the CHANGELOG (R1.7):**
+    - fillings must be read whole;
+    - `Int` takes a sign and is range-checked;
+    - `Double` reads what `show` prints.
+    - The matcher gets the same changes.
+  - **Checks:** 111 examples, 0 failures on stack and cabal, 0 warnings.
+    fourmolu, 80 columns and import style pass. Haddock coverage 100%.
+- [x] **R1.5 Haddock.** Done 2026-12-08 (`c635d25`).
+  - **`HExp.hs` export list:**
+    - The `-- __*` comments are real section headers: Combinators,
+      Plugging Holes, Rendering, Incremental Matching, Hole Properties
+      (with Deprecated under it), Equality, Useful Helpers and Debugging.
+    - The schematic `>>>` lines (`empty 1`, `e1 +> ... +> ei`) are now `>`
+      code blocks. They aren't runnable examples.
+    - The notes link their identifiers (`'render'`, not `@render@`).
+  - **`HExp.hs` module header:**
+    - The combinator list has four entries, including `plugged`.
+    - New sections: Kinds of holes, Equality, Rendering, and Matching.
+      Matching covers the delimiter rule and the `isLinearDelimited`
+      boundary.
+  - **`Text.hs` module header:** a new section, "The `$i(f)` syntax": the
+    escapes, the filling forms (`Text`, `Int`, `Double`), and that `$i()`
+    is always empty. It has 4 new `>>>` examples.
+    - All 8 examples in `Text.hs` (the 4 old ones and the 4 new) give the
+      output shown, checked in ghci.
+  - **Fixes:**
+    - The ambiguous reference (it had moved to `HExpInternal.hs:322`) is
+      now `t'HExp'`.
+    - `genHExp` and the internal `genHExpNat` are documented. `NatMap.diff`
+      was already done in R1.2.
+  - The cabal `description` was rewritten: hole kinds, rendering,
+    equality, the matcher, the `$i(f)` parser and the quickcheck
+    sublibrary. Cabal 3.0 allows blank lines in it.
+  - **Result:** coverage is 100% everywhere: `HExp` 61/61, `Text` 18/18,
+    `Text.Helpers` 11/11, `NatMap` 37/37 and `Test.QuickCheck.HExp` 7/7.
+    `cabal haddock all` and `stack haddock` give no warnings; the `lens`
+    link warnings from R1.1 are gone too. The sections render in the HTML.
+- [x] **R1.6 README.** Done 2026-12-08 (`a0f1d06`).
+  - Rewritten around the current API: what it is (three kinds of hole),
+    building, building expressions, filling, plugging and rendering, the
+    `$i(f)` syntax with its escapes and the `Int`/`Double` forms, matching
+    (pieces, failure, `isLinearDelimited`), `printAST`, and the
+    quickcheck sublibrary. Links to Hackage, GitHub and the licence.
+  - Every ghci block was pasted from a real run; the QuickCheck part ran
+    in the test target. Plugging is chained with `>>=`, because
+    `let Just e1 = …` warns about an incomplete pattern.
+  - **Repo URL:** first `heades/holey-expression` (your choice). Then, on
+    2026-12-08, back to `DevWKB/holey-expression` everywhere for now:
+    `homepage`, `bug-reports`, both `source-repository` stanzas and the
+    README. You plan to move the repo later.
+- [x] **R1.7 A new CHANGELOG.** Done 2026-12-08 (`a0f1d06`).
+  - `[0.4.0.0] - 2026-12-07` was rewritten against 0.3.0.2. The date is
+    kept (your choice). The draft was approved in the plan before it was
+    written.
+  - **Sources:** the 0.3.0.2 tarball's export lists, signatures, class and
+    instances, and `NatMap`; the R1.2 API diff; the R1.3–R1.5 notes; and
+    `git log 5e5a410..HEAD`.
+  - **The recheck** (your request) added three things: `plug` now keeps a
+    plugged hole (it used to become a chunk); what `==` did before; and
+    that the matcher requires a repeated index to match the same text.
+  - The older sections are un-indented, the 0.2.0.0 renames nested, and
+    one typo fixed. The dates agree with the history.
+  - **Tags** (found here, fixed 2026-12-08 at your request):
+    - Before: no `0.2.0.0` tag (`a9af6f1`); no `0.3.0.2` tag (`5e5a410`);
+      `0.1.0.0` on `bea1344` (08-28), while the CHANGELOG says 08-14
+      (`v0.1.0.0-alpha`). All four tags were lightweight.
+    - Now: annotated `v` tags, one per Hackage release, each dated at its
+      upload (from the local Hackage index):
+      - `v0.2.0.0` on `a9af6f1`. The upload had uncommitted changes, so
+        this is the closest commit, and the tag message says so.
+      - `v0.3.0.0` on `a06fbc3`; its `.cabal` file matches the index's.
+      - `v0.3.0.1` on `9e56be3` and `v0.3.0.2` on `5e5a410`: every file
+        matches the cached tarballs.
+    - Deleted: `0.1.0.0`, `v0.1.0.0-alpha`, `0.3.0.0` and `0.3.0.1`.
+      0.1.0.0 was never on Hackage as `holeyexp`.
+    - Local only; you push. The remote still has `0.1.0.0`, `0.3.0.0` and
+      `0.3.0.1`.
+    - The CHANGELOG now dates 0.2.0.0 to its upload, 2026-09-02, not
+      08-28.
+    - `holeyexp.cabal` has `source-repository this` with `tag: v0.4.0.0`.
+  - **Checks:** `cabal check` is clean, and the sdist includes `README.md`
+    and `CHANGELOG.md`. Both suites pass.
+- [x] **R1.8 Release build** (`/release-prep`). Done 2026-12-08
+  (`bf7d505`, tag `v0.4.0.0`, uploaded with docs).
+  - The version stays 0.4.0.0.
+  - Trim `tested-with` to the GHCs actually built.
+  - `make hackage`, then check:
+    - the sdist contents (`quickcheck/`, the tests, `example-data` if the
+      tests read it);
+    - that the docs include the sublibrary.
+  - In a scratch directory, `cabal build all && cabal test` from the
+    sdist.
+  - From R1.5:
+    - ~~`QuickCheck > 2.15.0` should be a `>=` lower bound.~~ Fixed by you
+      (2026-12-08): now `>= 2.15.0 && < 2.19`, and `cabal check` is clean.
+    - ~~The test suite's `ghc-options` line is over 80 columns.~~ Fixed
+      (2026-12-08): one flag per line, like the library stanzas; the same
+      flags. No line in `holeyexp.cabal` is over 80 columns.
+  - After the upload, tag the uploaded commit `v0.4.0.0` (annotated),
+    matching `source-repository this`. Push it when you say so.
+  - Commit, tag and upload only when asked.
+  - **Before R1.8 (2026-12-08):**
+    - `harley-dev` was merged into `main` (`b072f3e`) without rewriting
+      history. Every hash recorded here is still valid.
+    - The four v-tags are pushed, and the old tags were deleted from the
+      remote.
+  - **Results (2026-12-08):**
+    - `tested-with` is now GHC 9.10.3 and 9.14.1, with a CHANGELOG line
+      under Changed.
+    - `cabal check` is clean.
+    - The sdist holds every `src` module, `quickcheck/`, all 8 test files,
+      and the README, CHANGELOG and LICENSE. `example-data` isn't needed,
+      because no test reads it.
+    - Unpacked in a scratch directory, `cabal build all` gives 0 warnings,
+      and `cabal test` gives 111 examples, 0 failures.
+    - `/verify`: 3 stack runs and 1 cabal run, 111 examples, 0 failures.
+    - Haddock coverage is 100% for every module. `HExpInternal` is
+      `OPTIONS_HADDOCK hide` on purpose.
+    - **Docs tarball bug:** `make hackage` haddocks both libraries, and
+      each one writes `dist-newstyle/holeyexp-0.4.0.0-docs.tar.gz`. The
+      sublibrary's runs last, so the tarball held only
+      `Test.QuickCheck.HExp`.
+      - `cabal v2-haddock --haddock-for-hackage --enable-doc lib:holeyexp`
+        gives the right tarball: `HExp`, `Text`, `Text.Helpers` and
+        `NatMap`.
+      - The tarball can hold only one library's docs, so the
+        sublibrary's docs aren't uploaded.
+      - Fixed (2026-12-08): the Makefile's haddock line now targets
+        `lib:holeyexp`. A rerun of `make hackage` gives the right docs
+        tarball, and the sdist.
+  - **Release (2026-12-08):** `bf7d505` is on `main` and `harley-dev`,
+    tagged `v0.4.0.0` (annotated, pushed). The tarball on Hackage is
+    byte-identical to the local sdist, and every file in it matches
+    `bf7d505`. The docs are up.
+
+## R2: release 0.5.0.0
+
+### Decisions (2026-12-09)
+
+- The incremental matcher returns the whole schema with the holes
+  matched so far filled in, not only the prefix matched so far.
+  - `IncPartial` and `IncFail` carry both views: the schema view first,
+    then the prefix view (which shows how far the match got).
+  - `IncDone` carries one expression, the fully filled schema, as before:
+    there the two views are equal.
+  - New accessor `incSchema`. `incPrefix` keeps its meaning; nothing is
+    deprecated.
+  - The hole being read is filled tentatively in the schema view when its
+    text so far parses, as it already is in the prefix view.
+- The constructors change arity, so this is a breaking change: 0.5.0.0.
+  The version is bumped in `/hackage-release`.
+- Descriptive names (`/naming-style`, new 2026-12-09) apply to the R2.1
+  diff: every short name on a changed line is renamed in its scope, so
+  the incremental section of `HExpInternal.hs` (from the `Show` instance
+  to `scan`) and the new test code follow the rule. Older code changes
+  only when a later task touches it.
+
+### Efficiency findings (2026-12-09)
+
+Efficiency in time and space is a top goal. Each finding below was
+checked against the code and measured in `stack ghci holeyexp:lib`
+(interpreted, so absolute times are pessimistic; the growth rates are
+what count). Scratch scripts: `bench1`–`bench8.ghci` in the session
+scratchpad.
+
+**Confirmed; tasks below:**
+
+1. **Empty holes are a list** (`_emptyHolesHP :: [Natural]`). `union`
+   (every `+>`) uses `L.union` and `elem`, both O(h) per hole. Every
+   `caseHole` lookup (`decomposeEmptyHole`) is an `elem`, and
+   `emptyHole2Filled`/`filledHole2Empty` use `L.delete`/`L.insert`.
+   `decompose` restricts props with `` (`elem` holeIndices t') ``, which
+   is O(h²) per call.
+   - Measured: `mconcat` of h `empty i +> ","` allocates 110 MB, 405 MB
+     and 1.56 GB for h = 1k, 2k and 4k (×3.7, ×3.85: quadratic). The same
+     shape with 4k *filled* holes (an `IntMap`) allocates 69 MB in 0.04 s.
+2. **The matcher re-parses the whole filling on every step.** While a hole
+   is being read, each `IncPartial`'s tentative views run
+   `joinReversed fillingParts` and then `fillingParser` over all the text
+   read so far: O(n) per step, O(n²) per filling. The views are lazy, so
+   the cost is paid only when a caller forces them, and a caller that
+   shows the views forces them on every step.
+   - Measured, counting parser calls: unforced, a 100-character filling
+     gives 1 call over 100 characters. Forcing `incSchema` each step
+     gives 101 calls over 5,150 characters (200 characters: 201 calls over
+     20,300). That's ~n²/2.
+   - Measured, Int parser, forcing only `fillingInHole` (no rendering):
+     170 MB, 652 MB and 2.56 GB for 1k, 2k and 4k digits (×3.8, ×3.9).
+     Unforced, 2k digits allocate 5.4 MB.
+   - Rendering a view each step is O(n) too, so a caller that shows the
+     view stays O(n²) whatever we do. The fix pays off for callers that
+     read fillings without rendering, and it removes the parser's
+     constant factor (megaparsec), which dominates rendering.
+   - With an opaque `Text -> Either Text filling`, the parse can't resume.
+     O(1) amortized per character needs an incremental filling parser (a
+     stepping/resumable parser kept between chunks), which is an API
+     change.
+3. **`finish` parses a rejected filling twice**: once to fail, then again
+   inside `tentativeViews` to build the failure's views. Measured: one
+   rejected filling, 2 parser calls.
+
+**Checked, and not worth a task:**
+
+- `overlap` in `scan` is O(d²) per chunk in theory (d is the delimiter's
+  length): it tries every suffix length. Measured: d = 2k, 4k and 8k
+  allocate 1.1, 1.8 and 3.1 MB in ≤ 0.02 s (linear in practice).
+  text-2.1's `takeEnd` and `isPrefixOf` are vectorized C, and real
+  delimiters are short.
+- `lit`'s `seen <> input`, and building the prefix view: O(size) per
+  forced step, but only when the view is forced, which is the same order
+  as rendering it.
+- `asSchemaText = fromString . DT.unpack` takes a round trip through
+  `String` on each forced chunk view. That's a constant factor only. A
+  `fromText` method on `TextLike` would remove it, but it changes the
+  class. Revisit only if profiling shows it.
+
+### Tasks
+
+- [x] **R2.1 IncResult carries the filled schema.** Done 2026-12-09
+  (reviewed; decisions above). Tests: `test_matchSchemaView`,
+  `prop_schemaViewShape`, `prop_viewsAgree`; `NormalFormSpec` checks
+  both views. Three mutations were caught.
+- [x] **R2.2 Empty holes as an `IntSet`-backed set** (finding 1).
+  - `_emptyHolesHP` becomes a set: a `NatSet` wrapper over `IntSet`, like
+    `NatMap`. `union`, the lookups, and fill/empty become
+    O(min(h, W)).
+  - `decompose` restricts with a set of `holeIndices`.
+  - To decide: `emptyHoles` would return ascending order instead of the
+    current list order. Is that order part of the API? Check the specs
+    and the `==`/`normalForm` code that reads the list.
+  - Benchmark the same `mconcat` before and after.
+  - 2026-12-16 (P1): goes over `Word` keys after R2.10, and lands before
+    P1.2, so the Rocq model translates the set once.
+  - **Done 2026-12-16 (reviewed; `c6d18dc`).**
+    - Decisions (2026-12-16, with you): new public module `Data.NatSet`
+      (abstract `newtype NatSet = MkNatSet IntSet`: `empty`, `fromList`,
+      `insert`, `delete`, `member`, `null`, `size`, `union`, `filter`,
+      `toAscList`); the encoding moved to the hidden `Data.NatKey`, imported
+      by `Data.NatMap` and `Data.NatSet`. `NatMap` as a newtype is R2.11.
+    - Decision: `emptyHoles` is ascending, documented. Found first (ghci):
+      the old order was an artifact, `empty 0 +> empty 1 +> empty 2` gave
+      `[2,1,0]`, and `update … Nothing` re-inserted sorted. `plugAll`/
+      `plugSome` hand the plug function the ascending list. Signatures
+      unchanged.
+    - Decision: `restrictHP` keeps its predicate (now `S.member`), not
+      `withoutKeys`: building the right operand's key set per `+>` would be
+      O(h_right) and make `foldr`'s `mconcat` quadratic again. `decompose`
+      binds `S.fromList (holeIndices rest)` once.
+    - Benchmark (`stack ghci`, `mconcat` of h `empty i +> ","`, forcing
+      `numberOfEmptyHoles`): before 110 MB / 405 MB / 1.56 GB (0.04 / 0.14 /
+      0.53 s) for h = 1k / 2k / 4k; after 18.5 / 36.7 / 73.0 MB (0.02 /
+      0.02 / 0.04 s): linear.
+    - Tests: `test_emptyHolesAscend`, `prop_emptyHolesAscend` (2+ empty
+      holes measured 44–54%, minimum 22); `Data.NatSetSpec` "agrees with
+      Data.Set" over random insert/delete/union/filter steps (3+ elements
+      69–77%, minimum 35; an index >= 2^63 51–54%, minimum 25) and a unit
+      test. `genLargeIndex` is now exported. `test_showASTRun`'s expected
+      `_emptyHolesHP` changed from `[1,0]` to `[0,1]`: the approved order
+      change, not a weakened test.
+    - Mutations, all caught 3 of 3 runs: `toAscList` without `keyToWord`
+      (42 failures); plain `fromIntegral` both ways in `NatKey` (5, incl.
+      both new order tests and the NatSet model); `delete` a no-op (15);
+      `filter` ignoring its predicate (33); `union` dropping the right
+      operand's empties (58); blind-spot probe, the key dropping bit 40 (8).
+    - Checks: 220 examples, 0 failures, stack ×3 and cabal ×1; no warnings
+      (forced rebuild); fourmolu and 80 columns pass; Haddock 100%
+      (`Data.NatSet` 19/19); plan-reference check clean.
+    - Findings, not fixed: a left-nested append (`foldl (+>)`) still costs
+      O(h_left) per step (the left filter); walking a schema by `Compose`
+      recomputes `holeIndices` of the rest, O(k²) over the walk.
+- [x] **R2.3 Incremental filling folds** (findings 2 and 3; R2.4 is
+  folded in). Done 2026-12-09 (reviewed).
+  - Measured after the fix:
+    - 100 characters read for a 100-character filling (was 5,150);
+    - the `Int` hole takes 7.7, 14.8 and 29.2 MB for 1k, 2k and 4k
+      digits (linear; was 2.56 GB at 4k);
+    - a rejected filling costs 1 parse (was 2).
+  - Tests:
+    - fold laws and oracles (`readMaybe` for `Double`, the bounds for
+      `Int`) in `TextSpec`;
+    - `prop_foldReadsNewInput`, `prop_earlyFailure`,
+      `prop_rejectsOnItsStep` and `test_matchRejectsAtOnce` in
+      `HExpInternalSpec`.
+  - Mutations: 5 caught, after 2 test gaps were fixed (a rejection is
+    now checked on its own step; the generator reaches `Int`'s bounds).
+  - Haddock refers to the type as `t'FillingFold'`, because the
+    constructor has the same name.
+  - Decisions (2026-12-09):
+    - New type `FillingFold filling`, our own:
+      - fields `fillingSoFar :: Either Text filling` (lazy) and
+        `fillingRejected :: Maybe Text` (O(1), checked every step), plus
+        `foldMore :: Text -> FillingFold filling`.
+      - Not the `Reader` monad: that is a function of one fixed input,
+        which is today's whole-text parser. Not `foldl`'s `Fold` or
+        attoparsec either: no early rejection, and a new dependency.
+    - Building folds: `foldFilling`, `wholeFold`, `textFold`, `runFold`.
+    - `matchIncrementalWith` takes a `FillingFold`.
+    - `HoleFilling`'s method `parseFilling` becomes `fillingFold`;
+      `parseFilling` is now a function.
+    - A fold can reject for good; the matcher fails at once when it does.
+    - Native `Int` and `Double` folds with short messages of their own
+      (megaparsec's messages go).
+    - `finish` parses once (was R2.4).
+- [x] ~~R2.4 Parse a rejected filling once~~: folded into R2.3.
+- [x] **R2.5 Ready-made filling folds.** Proposed and approved 2026-12-09;
+  done 2026-12-09 (all four sub-tasks reviewed).
+  - **Decisions** (yours):
+    - A new public module `Data.HoleyExp.FillingFolds`, re-exported by
+      `Data.HoleyExp.Text`. Folds read `Text` whatever the schema's text
+      type is.
+    - Every group goes in: numbers, words and enumerations, text shapes,
+      combinators, and exact decimals with clock durations.
+    - Instances: `HoleFilling Text` for `Natural`, `Word`, `Float` and
+      `Bool` (through `enumFold`). `Integer` gets `integerFold`, which
+      reverses the R1.4b decision. No `Rational` instance, because `show`
+      doesn't round-trip.
+    - No `Applicative` or `Alternative` instance for `FillingFold`.
+    - Law for every instance: `runFold fold (fillingToText x) == Right x`.
+  - [x] **R2.5a Numbers:** `naturalFold`, `integerFold`, `boundedFold` and
+    `realFloatFold`, on one shared digit core. The `Int` and `Double`
+    instances move onto them, with the same behaviour.
+    - Done 2026-12-09 (reviewed; `0756b13`).
+    - After review (your request): `FillingFold`'s Haddock says it is a
+      Moore machine over chunks, which `foldFilling` builds from an
+      explicit state.
+    - **Changes from the plan:**
+      - The number instances live in `FillingFolds`, not `Text.hs`.
+        `HExp.hs` imports the module, so `HoleFilling Text Integer` (moved
+        out of `HExpInternal`) stays in scope for users of `HExp` alone.
+      - `boundedFold` needs `Typeable`, so that its message names the type
+        (`out of range for Word8`).
+    - **Tests:** a new `FillingFoldsSpec` gets the fold tests from
+      `TextSpec` and adds, for 8 folds, the laws, an oracle, and prompt
+      rejection (a fold rejects exactly when neither the text nor the text
+      followed by `0` is valid). It also has round-trips for 6 instances,
+      and 7 unit tests.
+      - `genExponentScale` is now in `Test.QuickCheckHelpers`, shared with
+        `TextSpec`.
+      - Over 5 runs, the lowest rates were 12.5% accepted (Word8) and 36.2%
+        rejected. The minimums are 6 and 18. More than 19 digits: 61–66%,
+        with a minimum of 30.
+    - **Mutations:** 7 of 7 caught, 3 of 3 runs each: the block base,
+      wrong in 2 ways; the limit check ignoring the high digits; a minus
+      allowed for unsigned types; the negative limit off by one; the
+      exponent's `-` dropped; and no early rejection. The `-` mutation
+      first slipped past the oracles, so `genNumberText` now shows scaled
+      Doubles.
+    - **Measured** (O1 in ghci, fed one character at a time, 64k digits):
+      `integerFold` 118 MB and 0.02 s, against 1.65 GB and 0.15 s for a
+      per-digit `Integer` fold.
+  - [x] **R2.5b Words and text shapes:** `keywordFold` (a trie built once),
+    `enumFold`, `charFold`, `nonEmptyFold` and `spanFold`.
+    - Done 2026-12-09 (reviewed; `6a5816a`).
+    - `keywordFold` builds a `Map Char` trie once, by `foldr`, so the first of
+      two equal words wins (as `lookup` does). With no words, it rejects
+      before reading anything. Its messages list the characters that can
+      come next, and "the end" where a word ends: `unexpected 'x',
+      expecting 's' or the end`.
+    - `enumFold` is `keywordFold` over `show`. `nonEmptyFold` is
+      `spanFold "a character" (const True)`. `spanFold` skips empty chunks,
+      checks each chunk with `DT.find`, and builds the text only when it is
+      looked at.
+    - `HoleFilling Text Bool` goes through `enumFold`; its text is `True` or
+      `False`.
+    - **Tests:** `numberChecks` is now a case of `foldChecks`, which takes a
+      text generator, an oracle and a test of whether a text can still be
+      completed. `genFoldInput` takes the text generator.
+      - Oracles: `lookup` for random keyword lists over `ab`, which are
+        often repeated or prefixes of each other; `Ordering` for `enumFold`.
+        `charFold` and `spanFold` have direct oracles. `nonEmptyFold`
+        never rejects.
+      - Bool round-trips, and 6 unit tests.
+      - Over 5 runs, every rate was at least 21% accepted and 33% rejected,
+        far above the shared minimums of 6 and 18. Repeated words: 30.5–39.5%,
+        with a minimum of 15.
+    - **Mutations:** 7 of 7 caught, 3 of 3 runs each, every one by a
+      property: the last equal word winning; a word that starts another
+      word not accepted; no early rejection; no rejection for an empty word
+      list; `charFold` keeping the last of several characters; `spanFold`
+      checking only the first character of a chunk; empty chunks kept.
+    - **Checks:** 179 examples, 0 failures: 3 stack runs and 1 cabal run.
+      No warnings. fourmolu and 80 columns pass. Haddock coverage is 100%
+      (`FillingFolds` 13/13).
+  - [x] **R2.5c Combinators:** `orFold`, `eitherFold`, `validateFold`,
+    `pairFold` and `listFold`.
+    - Done 2026-12-09 (reviewed; `e16ea84`).
+    - `orFold` steps both sides until one of them rejects. From then on it
+      reads only the other side, through `mapReasons`, and keeps the
+      rejected side's reason for the final message. So a rejected
+      alternative costs nothing per chunk. When both accept, the left one
+      wins. Two reasons are joined with `"; "`.
+    - `eitherFold` is `orFold` over `Left <$>` and `Right <$>`.
+    - `validateFold` runs its check only when the filling is looked at, so
+      a filling that fails the check isn't rejected early. This is
+      documented.
+    - `pairFold` and `listFold` split at the first separator with
+      `DT.break`. A part that isn't a filling when its separator arrives is
+      rejected at once, through `rejectedFold`. After its separator, the
+      pair's second part is `fmap` over the second fold. `listFold` reads
+      one or more items, so the empty text is rejected with the item's
+      reason.
+    - New internal helpers: `rejectedFold`, `mapReasons` and `bothReasons`.
+    - **Tests:** `foldChecks` with exact oracles:
+      - `orFold`: a number, or the words `one`, `1` and `two`. `1` is both,
+        so the number must win.
+      - `eitherFold`: a number or a unit.
+      - `validateFold`: at most 100.
+      - `pairFold`: `4 week`.
+      - `listFold`: comma lists.
+
+      Each test has an exact test of whether a text can still be completed.
+      There are 4 unit tests. `completesWithZero` is now a top-level helper.
+      - The first pair generator made a valid pair only 4% of the time, so
+        the oracle check failed on coverage (the fold agreed with the
+        oracle in every test). It now draws a number and a unit most of the
+        time: 39–45% valid.
+      - Over 5 runs, the lowest rates were 11.6% accepted (`listFold`) and
+        29.8% can't, at least twice the shared minimums of 6 and 18.
+    - **Mutations:** 8 of 8 caught, 3 of 3 runs each, every one by a
+      property:
+      - `orFold`: the right side winning; rejecting when only one side
+        rejects; not rejecting when both do.
+      - `validateFold` rejecting early.
+      - `pairFold`: an incomplete first part not rejected; the separator
+        passed to the second fold.
+      - `listFold`: items reversed; only one separator handled per chunk.
+    - **Checks:** 198 examples, 0 failures: 3 stack runs and 1 cabal run.
+      No warnings. fourmolu and 80 columns pass. Haddock coverage is 100%
+      (`FillingFolds` 19/19).
+  - [x] **R2.5d Exact decimals and clock durations:** `decimalFold` and
+    `clockFold`.
+    - Done 2026-12-09 (reviewed; `045008b`).
+    - **Shared digits:** the 19-digit block arithmetic moved out of
+      `digitsFold` into `Magnitude`, with `noDigits`, `pushDigit`,
+      `magnitudeValue` and `digitValue`. `digitsFold`, `decimalFold` and
+      `clockFold` all use it, along with `withSign`. The 64k-digit
+      `integerFold` benchmark is unchanged: 117 MB and 0.02 s (118 MB
+      before).
+    - **`decimalFold`:** an optional `-`, digits, and an optional `.` and
+      digits. It rejects `5.`, `.5`, `+3` and exponents. All the digits go
+      into one `Magnitude` that also counts the digits after the point. The
+      value is `withSign … % 10 ^ fractionLength`, built only when it is
+      looked at.
+    - **`clockFold`:** `ss`, `m:ss` or `h:mm:ss`, as seconds.
+      - The first field has any number of digits.
+      - Each later field has exactly two digits, and its tens digit must be
+        0–5, checked on that digit.
+      - A fourth field is rejected at its `:`.
+      - Messages: `expecting a digit from 0 to 5`, `expecting ':' or the
+        end`.
+    - **Tests:** `foldChecks` for both folds.
+      - `decimalFold`'s oracle splits at the point and reads one `Integer`
+        over a power of 10. Its texts are the number texts plus decimals of
+        up to 25 digits on each side, with some near-miss endings.
+      - `clockFold`'s oracle splits at `:`. A clock text can still be
+        completed when adding `""`, `0` or `00` makes it valid.
+      - Unit tests for the messages, and for a 48-digit decimal that spans
+        three blocks.
+      - **Generator gaps fixed:**
+        - At first, decimals were rejected only 23–33% of the time, too
+          close to the minimum of 18. The near-miss endings and a 2:1 mix
+          with the number texts raised it to 38–49%.
+        - Valid clock texts whose last field is cut short were rare, so the
+          oracle caught a mutation that accepts them in only 2 of 3 runs.
+          The generator now also gives structured clock texts with 1 or 2
+          characters cut off the end, and the oracle catches that mutation
+          in 5 of 5 runs.
+      - Rates over 5 runs: decimals at least 38% rejected and 51% accepted;
+        clock at least 34% can't and 39% accepted.
+    - **Mutations:** 8 of 8 caught, 3 of 3 runs each:
+      - a 20-digit block, which overflows;
+      - the fraction counting one digit too many;
+      - `5.` accepted;
+      - the decimal's sign dropped;
+      - a tens digit of 6 allowed;
+      - four clock fields allowed;
+      - clock fields joined in base 100;
+      - a later clock field of fewer than two digits accepted (see above).
+    - **Checks:** 206 examples, 0 failures: 3 stack runs and 1 cabal run.
+      No warnings. fourmolu and 80 columns pass. Haddock coverage is 100%
+      (`FillingFolds` 22/22).
+- [x] ~~R2.6 A rejected fold skips its input~~: folded into R2.9
+  (2026-12-10); `test_stoppedSkipsStep` checks it. Added 2026-12-09, from
+  R2.5.
+  - **Finding:** once a fold built by `foldFilling` rejects, `foldMore`
+    still calls the step on every later chunk. Most steps are
+    `DT.foldl' readCharacter`, which walks every character of a rejected
+    state and leaves it unchanged, so each later chunk costs O(length of
+    the chunk) for nothing. The matcher stops at the first rejection, so
+    only code that feeds a fold directly pays this. That includes the
+    combinators: `orFold` stops stepping a rejected side, but
+    `pairFold` before its separator and `listFold` within an item still
+    step a rejected inner fold.
+  - **Fix (sketch, to be proposed):** in `foldFilling`, look at the
+    rejection once per state. Once it is `Just`, `foldMore` returns the
+    same fold without calling the step. The law "a rejection is final"
+    already allows this. Each later chunk then costs O(1).
+  - **Check:** the folds keep their laws, so the existing properties must
+    still pass.
+    - A new test: a fold whose step fails loudly (`error`) when it is given
+      a rejected state must survive being fed more text after it rejects.
+      This makes skipping the step observable, so `/mutation-check` can
+      check it.
+  - **Measure:** feed a rejected `naturalFold` 1 MB of further text, one
+    chunk and many chunks, before and after the change.
+- [x] **R2.7 One fold per hole in `matchIncrementalWith`.** Added and
+  proposed 2026-12-09; done 2026-12-09 (reviewed; `056f248`).
+  - **Decisions** (yours):
+    - `matchIncrementalWith :: HExp text filling -> (Natural -> FillingFold
+      filling) -> Text -> IncResult text filling`. Hole `n` is read by
+      `holeFold n`, started fresh when the match reaches the hole.
+    - A hole with no fold gets `rejectedFold reason`, now public. It moved
+      from `FillingFolds` into `HExpInternal` and is exported by `HExp`.
+      The type is not `Maybe`. The match fails with `hole n: reason` as
+      soon as it reaches the hole.
+    - `HoleFilling`'s `fillingFold` stays a single fold, and
+      `matchIncremental` passes it as `const`.
+    - Dropping combinators is deferred to R2.8.
+  - **Tests:** every existing call passes `const fold`. `stepResults` and
+    `feedAll` take `Natural -> FillingFold Text`.
+    - Unit tests `test_matchFoldPerHole` (`rejectZFold` on hole 2 only)
+      and `test_matchNoFoldForHole` (it fails on `a1b`, before the end of
+      the input).
+    - `prop_foldPerHole`: a sublist of the holes of `genFilledInput` get
+      `rejectedFold`. The match fails at the first of them in schema
+      order, and with none it reads every filling. Measured over 3 runs:
+      a later hole rejected 37–43%, no hole rejected 14–16%. The minimums
+      are 20 and 7.
+  - **Mutations:** 3 of 3 caught, in 3 of 3 runs each:
+    - `holeFold 1` and `holeFold (hole + 1)`: all three tests fail;
+    - `holeFold (min hole 4)`: wrong only for large indices, caught by
+      the property alone.
+  - **Checks:** 209 examples, 0 failures: 3 stack runs and 1 cabal run.
+    No warnings. fourmolu and 80 columns pass. Haddock coverage is 100%.
+- [ ] **R2.8 Fewer `FillingFolds` combinators.** Added 2026-12-09, from
+  R2.7; deferred.
+  - Now that each hole has its own fold, see which combinators are still
+    needed: `orFold`, `eitherFold`, `pairFold`, `listFold`.
+- [x] **R2.9 The fold decides where its hole ends.** Done 2026-12-10
+  (reviewed; `ee6804c`).
+  - **Checks:** 214 examples, 0 failures: 3 stack and 3 cabal runs, about
+    1.2 s each. No warnings. fourmolu and 80 columns pass. Haddock
+    coverage is 100%.
+  - **Mutations:** 7 of 7 caught, in 3 of 3 runs each: end at the
+    shortest prefix; `orFold` always left; the matcher ignores
+    `fillingEnded`; no finish at end of input; a rejected fold keeps
+    stepping; `pairFold` accepts an early-ended first part; `listFold`
+    rejects instead of ending.
+  - **Found and fixed:** `listFold` looped when its first item was
+    rejected and the rest began with a separator; the generators gained
+    near misses (`genTrailing`) so every combinator reaches its end.
+  - **Decisions** (yours):
+    - A new field `fillingEnded :: Maybe (filling, Text)`: the filling,
+      once the fold has ended, and the text it read past its end. Chosen
+      over replacing `fillingRejected` with one sum-typed field, so the
+      public API only grows.
+    - Laws: an end is final (more text is appended to what is handed
+      back), never both rejected and ended, and the text before the
+      hand-back reads as the filling.
+    - `foldFilling` keeps its signature and ends a fold at its longest
+      complete prefix when it would reject; it rejects only with none.
+      `runFold` and `fillingSoFar` keep their meaning.
+    - The matcher feeds each piece to the fold and goes on from the text
+      it hands back; at the end of input the filling ends there and the
+      rest of the schema is finished. `breakOn`, `overlap` and the
+      held-back text are gone; adjacent empty holes still fail.
+    - Free text (`textFold`, `wholeFold`) never ends, so it reads to the
+      end of input.
+    - R2.6 is folded in: an ended or rejected `foldFilling` fold no
+      longer calls its step.
+  - Combinators: `orFold` ends at the longer reading (left on a tie);
+    `pairFold` ends with its second part and rejects when its first part
+    ends before the separator; `listFold` ends with an item, or at the
+    items before a separator when the next item is rejected;
+    `validateFold` checks the ended value.
+  - Tests: the fold laws cover the end; every ready-made fold stops where
+    a longest-prefix oracle says (`prop_promptStop`); R2.6's step test;
+    the matcher's generated properties read each hole with
+    `delimitedFold` (Test.Helpers), and M1.9 reads "respects `==` when
+    folds end at delimiters"; new unit tests for a quoted name holding
+    ` to `, `create program` / `create 4 week(s) program`, a partial
+    `create 4 week`, and free text.
+- [x] **R2.10 Hole indices become `Word`.** Added 2026-12-16, from P1
+  (finding P1-1). Breaking.
+  - Order: P1.0, then R2.10, R2.2, P1.1 onward.
+  - First, a failing unit test for the trace in P1's finding 1, to confirm it.
+  - `Natural` → `Word` across the public API and `NatMap`, with a bijective
+    key conversion. To propose: an order-preserving one (flip the sign bit),
+    so `keys` ascend in `Word` order; what becomes of `NatMap`'s name.
+  - `genReachable` (and `genHExp`) also draw indices near `maxBound`. Add
+    `fmap`/`plugAll` steps if `genReachable` lacks them; re-measure coverage.
+  - `/mutation-check`: reintroduce the wrapping conversion; the large-index
+    generator must catch it.
+  - CHANGELOG.
+  - **Done 2026-12-16 (reviewed; `76703df`).**
+    - Bug confirmed first: `fillingInHole (filled 0 "x" +> filled (2^64)
+      "y") 0` gave `Just "y"`; `filledHoles (filled (2^63) "x")` threw
+      `arithmetic underflow`.
+    - `type HoleIndex = Word` (exported by `HExp`); `NatMap` keeps its name,
+      keys are `Word`; private `wordToKey`/`keyToWord` flip the sign bit
+      (order-preserving bijection). `Natural`, `naturalToInt`,
+      `intToNatural` are gone from `Data.NatMap`.
+    - `holeIndexParser` uses `runFold (boundedFold @HoleIndex)`: no partial
+      `read`; `$18446744073709551616()` is rejected.
+    - Found during the change: `showAST` showed the raw `IntMap` keys; it now
+      lists the maps through `NatMap.foldrWithKey`.
+    - Generators: `genLargeIndex` (2^63 + k, maxBound - k), used by
+      `genHExp` (1 in 10) and `genReachable` (2 in 10); a `plugAll` step;
+      `genHExpNat`'s count is an `Int`, drawn by `arbitrarySizedNatural`.
+      No `fmap` step (it changes the filling type).
+    - Tests: `test_largeIndicesKeepKinds`, `test_parseIndexBounds`;
+      `GeneratorsSpec` "an index >= 2^63 and a smaller one", measured
+      67–75% (`genHExp`) and 54.5–61% (`genReachable`), minimums 33 and 27.
+    - Mutations: 3 of 3 caught, 3 of 3 runs each: plain `fromIntegral` both
+      ways (only the unit test catches it: no property checks key order);
+      the top bit dropped (13 failures); `keyToWord` without the `xor` (25).
+    - Checks: 216 examples, 0 failures, stack ×3 and cabal ×1; no warnings;
+      fourmolu and 80 columns pass; Haddock 100%.
+    - Names: short names on changed lines were renamed; older short names on
+      lines that changed only through a neighbouring rename were left.
+    - Added at your request: `>+>` lost its unused `HoleProps` argument
+      (`IHExp text -> IHExp text -> IHExp text`); `+>` passes only the two
+      structures. Its names were made descriptive. Internal only, so no
+      CHANGELOG entry. Rechecked: 216 examples, 0 failures, stack ×3 and
+      cabal ×1, no warnings.
+    - Open (your call): `NatMap` is `type NatMap f = IntMap f`, so any
+      `IntMap` function or `Show` on a `NatMap` sees the encoded keys. That
+      is a trap the encoding made worse; a `newtype` would make it a
+      compile error.
+- [x] **R2.11 `NatMap` becomes a newtype.** Added 2026-12-16, from R2.10's
+  open question (your call, during R2.2): done right after R2.2. Breaking.
+  `type NatMap f = IntMap f` lets any `IntMap` function or `Show` see the
+  encoded keys; an abstract newtype makes that a compile error.
+  - **Done 2026-12-16 (reviewed; `8df3048`).**
+    - Confirmed first (ghci): `show (NatMap.singleton 0 1)` printed
+      `fromList [(-9223372036854775808,1)]`; `Data.IntMap.lookup 0` on it
+      gave `Nothing`.
+    - Decisions (2026-12-16, with you): `newtype NatMap value = MkNatMap
+      (IntMap value)`, constructor hidden; instances `Show` (`Word` keys,
+      `Data.Map`'s format and precedence), derived `Eq` (sound: the encoding
+      is a bijection) and `Functor` (`fmap = map`; `HExp`'s `Functor` uses
+      it). `(!)` stays exported, but its only use, `HExp`'s `show` on a
+      plugged hole, now uses the filling the pattern already matched.
+      `subset`, `diff`, `filter` left as they are (finding below).
+    - Tests: `NatMapSpec` "agrees with Data.Map" (insert/delete/union/
+      filterKeys/fmap steps against `Data.Map Word Int`, compared on `show`,
+      `keys`, `size`, `null`, `!?`, `member`; 3+ entries measured 67–73%,
+      minimum 35; a key >= 2^63 47–57%, minimum 24), and 4 unit tests (show
+      order, show precedence, `==`, `/=`). `genIndex` moved from
+      `NatSetSpec` to `Test.QuickCheckHelpers` as `genWordKey`, shared.
+    - Mutations, all caught 3 of 3 runs: `show` with the raw `Int` keys (3
+      failures); `delete` a no-op (10); `union` right-biased (1: only the new
+      model property); `fmap` empties the map (3; "ignores its function"
+      doesn't type-check); blind-spot probe, `filterKeys` dropping keys from
+      2^63 up (14).
+    - Checks: 225 examples, 0 failures, stack ×3 and cabal ×1; no warnings
+      (forced rebuild); fourmolu and 80 columns pass; Haddock 100%;
+      plan-reference check clean.
+    - Finding, not fixed: `subset`, `diff` and `filter` in `Data.NatMap` are
+      general `Foldable` list helpers, O(n·m), unused by the library (only
+      `NatMapSpec`); released in 0.4.0.0, so a later task would deprecate
+      them, then remove them.
+- [x] **R2.12 Width-independent large-index tests (GitHub issue #14).**
+  Added 2026-12-17. `genLargeIndex` and the specs hard-code 2^63 and
+  64-bit digits; on a 32-bit `Word` (every wasm32 build) the generator
+  gives 0–2 and several unit tests fail or check nothing. The library is
+  width-independent.
+  - Approved plan: `~/.claude/plans/vast-nibbling-flask.md`.
+  - Decisions (2026-12-17, with you): `topBit`/`topBitIndex` defined once
+    and exported from `Test.QuickCheck.HExp`; generic `genNearTopBit`,
+    with `genLargeIndex` its `HoleIndex` instance, property-tested natively
+    at `Word8`/`Word16`/`Word32`/`HoleIndex`; the real 32-bit run is R2.13.
+  - Not run on 32 bits: the PR must say so and list the width-dependent
+    tests.
+  - **Done 2026-12-17 (reviewed; `464b954`, `b850527`).** Not run on 32
+    bits; that is R2.13. GitHub issue #14 closed by you 2026-12-17.
+  - Gaps from the rules check (2026-12-17, done after approval):
+    - Trap, fixed 2026-12-17 (`b850527`): `topBit`,
+      `genNearTopBit` and `GeneratorsSpec`'s `nearTopBit` compiled at signed
+      types, and `nearTopBit` then expected the wrong value. Decision (with
+      you): correct at any sign rather than forbidden. `topBit` is "the value
+      whose only set bit is the top bit" (`minBound` when signed);
+      `nearTopBit` computes it from `minBound`/`maxBound`; new tests at `Int8`
+      and `Int`, and `topBit @Int8 == minBound`. Coverage 49–51% per branch
+      at every width (minimum 25). Mutations, all caught 3 of 3: the five
+      earlier ones, and a signed-only probe (`complement (shiftR (complement
+      zeroBits) 1)`), caught only by the three signed tests. Checks: 235
+      examples, 0 failures, stack ×3 and cabal ×1; no warnings; fourmolu, 80
+      columns, Haddock 100%, plan-reference check and width grep clean.
+    - Metatheory claim, for P1.1 to carry into
+      `docs/metatheory/metatheory.tex`: the library is width-independent.
+      `wordToKey` is an order-preserving bijection `Word -> Int` at every
+      word width, and `boundedFold @HoleIndex` accepts exactly
+      `[0, maxBound]` at every width. Status: conjecture. Covered at 64 bits
+      only (`NatSetSpec`/`NatMapSpec` model properties, `test_parseIndexBounds`);
+      32 bits is a gap until R2.13 runs.
+      **Refuted 2026-12-17 by R2.13a** for `boundedFold`: on wasm32,
+      `"$4294967296()"` parses as index 0 (`blockDigits = 19` assumes a
+      64-bit `Word`). `wordToKey` is not implicated. The metatheory should
+      state the corrected claim once R2.13b fixes the code.
+      **Restated 2026-12-17 after R2.13b**: the digit folds hold a block in a
+      `Word64`, so they read the same at every word width;
+      `boundedFold @HoleIndex` accepts exactly `[0, maxBound]`; `wordToKey`
+      is an order-preserving bijection at every width. Status: conjecture.
+      Covered at 64 bits natively and at 32 bits by the wasm32 run (full
+      suite); carry into the metatheory in P1.1.
+      **Carried in 2026-12-17 (P1.1)**: the metatheory's "Word keys keep
+      their order", "A digit block fits a 64-bit word" (proved on paper) and
+      "Index reading is exact".
+- [x] **R2.13 wasm32-wasi support.** Done 2026-12-17 (`30646fe`). Added 2026-12-17, from R2.12; wasm
+  support is now a constraint (your call). Approved plan (split, toolchain
+  choice, R2.13a): `~/.claude/plans/vast-nibbling-flask.md`. Enforced by
+  local checks only, no CI (your call).
+  - Decision (2026-12-17, with you): toolchain = ghc-wasm-meta's Nix flake,
+    pinned to a commit of its GitHub mirror (`all_9_14`); hash-checked
+    downloads, nothing deleted. Outside paths confirmed by the approval:
+    `/nix/store` and `~/.ghc-wasm` (wasm cabal store). If the flake fails
+    on aarch64-darwin, stop and choose again (no silent switch to
+    `setup.sh`).
+  - [x] **R2.13a Experiment** (scratchpad copy of the repo, no repo
+    changes): install, build lib / `quickcheck` / test suite, probes
+    (no `-threaded`; native `hspec-discover` on `PATH`), run the suite
+    under `wasmtime` ×3; report here.
+    - **Ran 2026-12-17; reviewed, committed in `30646fe`.** Repo at `b850527`, copied with
+      `git archive` into the scratchpad; repo unchanged.
+    - Toolchain: ghc-wasm-meta `6e9d734` (GitHub mirror, 2026-12-13, has
+      `flake.lock`), `#all_9_14`; already in `/nix/store` before this task
+      (build took 1 s), closure 6.7 GiB (incl. Node, Playwright, clang).
+      `wasm32-wasi-ghc` 9.14.1.20261206, its cabal 3.18.2.0, wasmtime
+      51.0.1. `~/.ghc-wasm/.cabal` (wasm cabal store) already existed, 1.8
+      GB, with every dependency built; its Hackage index is 21 days old.
+    - `lib:holeyexp`: builds (6 s), no warnings. `lens`, `extra` and the
+      rest build for wasm32 (prior 3 confirmed).
+    - `holeyexp:quickcheck`: builds (1 s).
+    - Test suite, cabal file unchanged: fails, "could not execute:
+      hspec-discover". The store holds `hspec-discover.wasm`: cabal builds
+      build tools for wasm (prior 2 confirmed).
+    - Probe 1, native `hspec-discover` on `PATH` (stack's), cabal file
+      unchanged: all 11 test modules compile for wasm32; the link fails,
+      `unable to find library -lHSrts-1.0.3_thr` (no threaded RTS; prior 1
+      confirmed).
+    - Probe 2, also without `-threaded -with-rtsopts=-N` (kept `-rtsopts`):
+      builds and links, `holey-expression-test.wasm` 12 MB (3 s).
+    - Run, `wasmtime` ×3: 3–4 s each (limit 30 s); **235 examples, 12, 13,
+      12 failures**. Natively 0. All in number reading:
+      `naturalFold`/`integerFold`/`boundedFold @Int`/`@Word`/`decimalFold`
+      (oracle and "stops as soon as …"), the `Natural`/`Integer` round
+      trips, unit "Long numbers: Integer, across blocks" (e.g.
+      `9999999999999999999` read as `2313682943`), unit "decimalFold", and
+      "an index up to maxBound": `parseHExp "$4294967296()"` gives index 0
+      instead of failing.
+    - **Cause, a library bug** (not a test bug):
+      `src/Data/HoleyExp/FillingFolds.hs:167-169`, `blockDigits = 19`
+      ("Any 19 digits fit in a 64-bit 'Word'"). On a 32-bit `Word` a
+      19-digit block wraps silently; 9 digits is the safe block there.
+      The index parser uses `boundedFold @HoleIndex`, so an out-of-range
+      index silently becomes another index. Native tests can't see it.
+    - Failure signal: `wasmtime <binary>` and `wasm32-wasi-cabal test
+      --test-wrapper=wasmtime` exit 1 on failures, 0 on success; a filter
+      that matches nothing ("0 examples") also exits 0, so check the count.
+    - For R2.13b: (1) fix `blockDigits` for any width, with a test that
+      catches it natively (e.g. the block word type as a parameter, tested
+      at `Word32`); (2) `if arch(wasm32)` drop `-threaded
+      -with-rtsopts=-N`; (3) `hspec-discover` for wasm builds: a native one
+      on `PATH` works, how to provide it is to be proposed.
+  - [x] **R2.13b Make it build and pass**: proposed from R2.13a's findings
+    (likely `arch(wasm32)` conditionals in `holeyexp.cabal`).
+    - **Done 2026-12-17** (`30646fe`). Approved plan:
+      `~/.claude/plans/vast-nibbling-flask.md`.
+    - Decisions (with you, via the plan): the digit block is a `Word64`
+      (same width everywhere, so the native suite tests the wasm code
+      path), not a width-derived `blockDigits`; `if !arch(wasm32)` around
+      `-threaded -with-rtsopts=-N` (`-rtsopts` kept) and around
+      `build-tool-depends: hspec-discover` (wasm builds take a native one
+      from `PATH`). CHANGELOG "Fixed" entry added.
+    - Native: stack ×3 and cabal ×1, 235 examples, 0 failures; no warnings;
+      the cabal test binary's RTS way is `rts_thr` (condition false
+      natively). fourmolu, 80 columns, naming, Haddock 100%, plan-reference
+      check, `cabal check` clean.
+    - wasm32 (`--builddir` in the scratchpad, stack's native
+      `hspec-discover` on `PATH`): `build all` passes, no warnings (6 s);
+      `test --test-wrapper=wasmtime` ×3: 235 examples, 0 failures, exit 0,
+      2.8–3.9 s per run (before the fix 3.3–4.1 s with failures: no
+      measurable `Word64` cost).
+    - Mutations (`FillingFolds.hs`), each caught 3 of 3: a `Word32` block
+      (21 failures natively, incl. "an index up to maxBound"), and
+      `blockDigits = 20` (12 failures).
+  - [x] **R2.13c Enforce it**: `make wasm`, a wasm step in `/verify`, the
+    CLAUDE.md toolchain notes and contract (outside paths), README,
+    CHANGELOG; ask about an experiments folder.
+    - **Done 2026-12-17** (`30646fe`). Decision (with you): a tracked `experiments/`
+      folder, now the contract's "Experiments folder".
+    - `make wasm` (alias `w`): pinned flake `6e9d734#all_9_14` via `nix
+      shell`, native `hspec-discover` from `stack build hspec-discover`,
+      `--builddir=dist-wasm`, `test --test-wrapper=wasmtime`. `\#` expands
+      correctly under GNU Make 3.81. From an empty `dist-wasm`: 18 s, 235
+      examples, 0 failures. With one unit test broken (scratch copy):
+      exit 2, FAIL.
+    - `.gitignore`: `dist-wasm`. `/verify`: new step 3 (wasm32, once);
+      later steps renumbered. CLAUDE.md: three builds, `make wasm`, the
+      32-bit rule in Style, `dist-wasm` and `experiments/` in Layout;
+      contract Build/Test/Generated/Experiments folder updated, confirmed
+      outside paths `/nix/store` (through `nix`) and `~/.ghc-wasm/.cabal`;
+      Releases gains "`make wasm` passes". README Building and CHANGELOG
+      Added entries.
+    - `experiments/wasm32-number-folds/`: README (standalone) and 13 logs,
+      scrubbed of the home and scratchpad paths (grep clean), named `.txt`
+      because `.gitignore` ignores `*.log` (deviation from the plan's
+      wording, which kept them as logs). Not in the sdist
+      (`cabal sdist --list-only`).
+    - `/verify`: stack ×3, cabal ×1, wasm ×1 all 235 examples, 0 failures
+      (wasm 3.0 s); no warnings; fourmolu, 80 columns, naming clean; no new
+      modules. Plan-reference check clean.
+- [x] **R2.14 `plugSome` returns `HExp`.** Done 2026-12-17: reviewed by you
+  (`0161eb6`). Added 2026-12-17, from P1.3b
+  planning: `plugSome` never returns `Nothing` (its fold starts at `Just`
+  and every step is `pure`), so `Maybe` is a trap. Breaking; your call to
+  fix it before P1.3b. Its approved plan was in
+  `~/.claude/plans/vast-nibbling-flask.md`, since overwritten by R2.15's.
+  - Implemented 2026-12-17, awaiting review. `plugSome` folds with
+    `L.foldl'` over the ascending empty indices; generators drop
+    `fromMaybe`/`keep` around it (locals renamed). Spec `HExpInternalSpec`
+    "plugging": two properties over `genReachable` plus the unit test
+    "plugSome gives its function the empty holes ascending". Coverage
+    measured 44/47/77/64%; minimums 22/23/38/32. CHANGELOG Changed entry,
+    breaking.
+  - Checks: stack 238/0 ×3, cabal 238/0, wasm 238/0 (3.8 s), metatheory
+    and rocq (31 closed) pass; fourmolu, 80 columns, naming and
+    plan-reference checks clean; haddock 100% (its five warnings are
+    pre-existing, not in the diff). Mutations (plug nothing, descending
+    list, fold over every hole, first empty hole only) each caught 3/3.
+  - Findings: `plugAll`/`commitAll` used lazy `foldl`; `fromHoleIndexList`
+    unused. Both rolled in (below).
+  - Rolled in at your request: the five haddock warnings, all in
+    `FillingFolds.hs` docs: `t'Data.Word.Word8'` (not imported; type
+    anchor), `t'Magnitude'` (type vs constructor), escaped quotes in
+    `alternatives`' `@…@`. Stack and cabal haddock: no warnings, 100%.
+  - Rolled in at your request, plan approved 2026-12-17: the findings.
+    - Correction: the note above that `plugSome`'s `foldl'` holds no thunk
+      chain was wrong. `HoleProps`'s fields were lazy, so `foldl'` forced
+      only `MkHProps`, and each field kept a chain of pending updates.
+    - Decision: `HoleProps`'s three fields are strict (`!`). With
+      `NatSet`/`NatMap` over spine-strict `IntSet`/`IntMap` (containers
+      0.7), WHNF of the props is its three trees. Values stay lazy.
+    - Decision: `commitAll` is one `M.union` (filled wins, as `insert`
+      did), O(f+p). `plugAll` is `traverse` (stops at the first missing
+      filling), then `M.fromList` + `M.union` and the empty set cleared.
+      `plugSome` keeps its `foldl'`.
+    - `fromHoleIndexList` deleted (never public, partial; no CHANGELOG
+      entry, as for other internal changes).
+    - Tests: "plugAll plugs every empty hole or fails" (covers 17/14/7,
+      measured ~35/28/15%) and "commitAll plugs exactly the filled holes"
+      (32, measured 65–74%); `genFillingsFor`, `genChosenFillings` and
+      `holeSummary` lifted to the spec's top level. Five mutations
+      (guard dropped, missing filling skipped, empties not cleared, filled
+      not cleared, union left out) each caught 3/3.
+    - Metatheory: conjecture "Plugging and committing" (`conj:plugging`)
+      with the laws of `plugSome`, `plugAll` and `commitAll` over
+      Reachable, tests named, Rocq none; summary row.
+    - Experiment `experiments/strict-hole-props/` (200 000 holes, stack,
+      `+RTS -s`): max residency about halves for build, plugSome,
+      plugAll and commitAll (86/77/73/82 MB → 45/42/38/40 MB); commitAll
+      allocation halves.
+    - Checks: stack 240/0 ×3, cabal 240/0, wasm 240/0 (3.3 s), metatheory
+      (only the two pre-existing underfull boxes), rocq (31 closed),
+      fourmolu, 80 columns, naming, plan references, haddock: clean.
+    - New finding, not fixed: the `Show (HExp …)` instance folds a run
+      with a lazy left `foldl` of `String` appends, quadratic in the run's
+      length, and calls `error` on an undefined index. Now R2.15.
+- [x] **R2.15 `Show (HExp …)`: linear and total.** Done 2026-12-17
+  (`6b0e39b`, reviewed). Added 2026-12-17, from
+  R2.14's finding; your call to do it next, after R2.14's review and
+  before P1.3b resumes. Approved plan (fourth draft):
+  `~/.claude/plans/vast-nibbling-flask.md`.
+  - Decisions (with you, via the plan):
+    - an undefined index is shown as `$i?`, which `parseHExp` rejects;
+      ruling it out by construction (kinds stored in the structure) was
+      costed at O(N) per fill and rejected;
+    - one classifier, `holeKind` (lifted from `normalForm`), and one flat
+      walk, `Piece`/`expressionPieces`, shared by `show` (one
+      `concatMap`) and `renderA` (one `mconcat`); `render` and
+      `renderWith` were quadratic in runs on `Text` too, and are fixed by
+      the same walk;
+    - every new or touched definition documented, `normalForm`'s locals
+      renamed.
+  - Departures from the plan's sketches: `@parseHExp@` in plain text (the
+    sketch's link can't resolve from `HExpInternal`); `forall` on
+    `expressionPieces`; a typed `parsedBack` local in the undefined-index
+    test; `NormalFormSpec`'s whole import block moved to the house layout;
+    the experiment program written fresh and timed with
+    `getMonotonicTime` after forcing the build, "before" re-measured with
+    it.
+  - Tests: unit tests "a run with every kind of hole" (`TextSpec`),
+    "holes across runs, in order" (`HExpInternalSpec`), "show marks an
+    undefined index, and the parser rejects it" (`NormalFormSpec`). Seven
+    mutations (run reversed, filled/plugged swapped, plugged shown as
+    `$i(f)`, filling escaped as chunk, chunks dropped, placeholder under
+    `FilledAsPlugged`, `$i?` → `$i()`) each caught 3/3.
+  - Experiment `experiments/show-render-cost/`: `show` on one run 37.3 s →
+    0.005 s at 80 000 holes; `render` on many runs 4.79 s → 0.028 s at
+    160 000; every case linear after.
+  - Metatheory: section "Cost" with design facts "Showing and rendering
+    are linear" (cost a gap, measured by the experiment) and "Showing an
+    undefined index"; references to text 2.1.3 (source and docs) and
+    ghc-internal 9.1003.0, all fetched 2026-12-17. Cabal's build also uses
+    text 2.1.3; its base 4.22 list instance was not read.
+  - Checks: stack 243/0 ×3, cabal 243/0, wasm 243/0 (3.2 s), metatheory
+    (only the two pre-existing underfull boxes), rocq (31 closed),
+    fourmolu, 80 columns, naming, plan references, haddock: clean.
+  - Also done: "Everything is documented" added to the global
+    `engineering.md` (documentation says what; inline comments say only
+    why), with the global and project CLAUDE.md lines to match (project
+    CLAUDE.md is gitignored, so that change is local).
+  - Finding still open: `caseHole`'s `UndefHole` branch repeats all three
+    lookups (six on that branch).
+  - The instance (`src/Data/HoleyExp/HExpInternal.hs`, `instance … Show
+    (HExp text filling)`) shows a run with `foldl (\acc hindex -> acc <>
+    …) "" holeIndexList`. The appends nest to the left, so each hole
+    copies the text shown so far: O(k²) characters copied for a run of k
+    holes, and a lazy fold that builds k thunks first. Across runs it
+    recurses through `show (HExp rest hprops)`, which nests to the right
+    and is fine.
+  - Its `UndefHole` case calls `error "unrecognized hole index: …"`. Under
+    the invariants (every index in the structure is defined in the
+    props) it is unreachable from the public API, but `show` is partial
+    on any expression that breaks them.
+  - To decide in the proposal: how to make it linear (a right fold, or
+    `showsPrec`/`ShowS` so runs compose without copying); what a total
+    `show` prints for an undefined index, or whether the case can be
+    ruled out by construction; whether `Show (IncResult …)` and the
+    other renderers (`render`, `renderWith`) share the problem or code
+    that the fix should reuse; the cost of each option; the tests (a
+    property that `show` agrees with the current output on
+    `genReachable`, and a check that a long run is linear, measured as
+    in `experiments/strict-hole-props/`).
+
+## P1: Rocq proofs of the main properties
+
+### Context
+
+Soundness (no two empty holes adjacent in a normal form, no undefined
+index) is only QuickCheck-tested (`prop_noEmptyRun`). It rests on three
+invariants the `HExp` constructor doesn't enforce: maximal runs, one kind
+per index, structure and props agree. Goal: prove in Rocq that soundness
+holds for every `HExp` the public API can build, then the monoid laws, the
+hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
+
+### Decisions (2026-12-16)
+
+- Branch `claude-dev`. Contract: any branch but `main`; confirm the branch
+  at the start of each task; never write on `main`.
+  - 2026-12-17 (your call): the branch is confirmed once per session, at
+    sign-on (`/signingon`), not at every task. The project's
+    `check-branch.sh` SessionStart hook is removed: the global
+    `session-start.sh` already reports the branch, and the contract
+    keeps "never write on `main`".
+- Hole indices become `Word` (R2.10), fixing finding 1.
+- Metatheory: `docs/metatheory/metatheory.tex`, standalone; a contract field.
+- Soundness first; then monoid laws, hole-kind laws, allHoles/update/
+  decompose, all in this milestone.
+- "Public API" is `Data.HoleyExp.HExp` and `Data.HoleyExp.Text`, including
+  the matcher's `incSchema`/`incPrefix` views (built with the constructor).
+
+### Findings (2026-12-16; from reading the code, not yet run)
+
+1. **Index keys wrap.** `naturalToInt = fromInteger . toInteger`
+   (`NatMap.hs:75`) is modulo 2^64, so two indices can share a key.
+   - Hand trace: `update (filled 0 "x" +> filled (2^64) "y") (2^64)
+     Nothing` leaves index 0 in the structure but undefined in the props:
+     breaks soundness (`NUndef`), `prop_propsAgree`, and `show` (`error`).
+   - `intToNatural` of a negative key (index ≥ 2^63) underflows:
+     `filledHoles (filled (2^63) x)` crashes.
+   - `normalForm`'s relabelling table collides the same way; a `NatSet`
+     over `IntSet` (R2.2) would inherit it.
+2. `genReachable`'s indices are ≤ `size`, so tests never reach 2^63.
+3. `>+>`'s `HoleProps` argument was unused; removed in R2.10.
+4. `HExpInternal` is exposed (hidden from Haddock only); the theorem covers
+   users of `HExp`/`Text` only.
+5. Guess, untested: soundness needs no monoid law, only the boolean
+   `(== mempty)`; the laws are needed from P1.7.
+
+### Approach
+
+- **Setup.** Rocq 9.3.0 (Homebrew) with `Stdlib` (probe compile of `List
+  Arith Lia FMapAVL MSetAVL` passed); no other libraries.
+  `rocq/_RocqProject` (`-Q theories HoleyExp`), `rocq/theories/*.v`;
+  generated `rocq/Makefile.rocq`, `.vo`, `.glob` gitignored. Makefile
+  targets `make rocq` and `make metatheory` (approved with this plan).
+  `/verify` gains both and the `Print Assumptions` check. Not in the sdist.
+- **Text.** A `Section` over `text`, `append`, `unit`, `isUnit : text ->
+  bool`. Monoid laws are section hypotheses only where needed (P1.7 on), so
+  they become premises, not axioms.
+- **Index.** `N` (`N.eq_dec`, `N.leb` for `L.insert`): after R2.10 indices
+  are only compared and fresh ones made from 0, so `N` over-approximates
+  `Word`.
+- **Maps/sets.** Own model: key-sorted association list (sorted list for
+  the set) with only the operations used (`insert`, `delete`, `!?`,
+  `member`, left-biased `union`, `filterKeys`, `keys`, `map`, `size`,
+  `null`); `FMapInterface` lacks `union`/`filterKeys`. Axiom of the model:
+  `IntMap`/`IntSet` meet the same spec with `Word` keys. No theorem depends
+  on `keys` order.
+- **Translation** (`HExp.v`): `HoleProps`, `union`, `restrictHP`, the
+  `emptyHole2Filled` family, `caseHole`, `IHExp`, `HExp`, `>+>`, `+>`,
+  `chunk`, `empty`, `filled`, `plugged`, `emptyExp`, `holeRuns`,
+  `holeIndices`, `decompose`, `NHole`, `NExp`, `normalForm`, `update`,
+  `place`, `plug`, `commit`, `plugAll`, `plugSome`, `commitAll`, `fmap`,
+  `sepHExpsBy`, `betweenHExp`. Not `Show`, rendering, `TextLike`, folds.
+- **Fidelity.** Rocq names follow Haskell; where a shape differs (`merge`
+  is made structural) a lemma proves the Haskell equations. The metatheory
+  has a translation table (design facts).
+- **Invariants** (`Reachable.v`): `RunsMaximal`, `KindsDisjoint` (NoDup
+  empties, one kind per index), `PropsAgree`; `WellFormed` is all three.
+  `Reachable` has one constructor per HExp-producing public operation
+  (`chunk`, `empty`, `filled`, `plugged`, `+>`, `update`, `place`, `plug`,
+  `commit`, `plugAll`, `plugSome`, `commitAll`, `fmap`, the rest of a
+  `Compose`, matcher views); one preservation lemma each. Reducible ones get
+  a lemma or a design fact: `mempty`, `Empty`, `<>`, `mconcat`,
+  `fromString`, `Chunk`; `sepHExpsBy`, `betweenHExp`, `bracketHExp`,
+  `braceHExp` (given reachable `toHExp`); `parseHExp` builds only with
+  `chunk`, `+>`, `empty`, `filled` (`Text.hs:259-269`).
+- **Matcher views** (`Matcher.v`): abstract states (schema, `context`,
+  `prefixProps`, `schemaProps`, position) and transitions mirroring
+  `node`/`holes`/`next`/`filledWith`/`stillEmpty`; `lit`, `scan` and the
+  folds only choose transitions. Lemmas: reachable states keep a state
+  invariant; `chunkView`, `runView`, `tentativeViews` of such a state are
+  `WellFormed`. Design fact: every `IncResult` view is one of these
+  (`genWithViews` tests it).
+- **Soundness** (`Soundness.v`): `Reachable e -> NoUndefined (normalForm e)
+  /\ NoAdjacentEmpty (tokens (normalForm e))`, `tokens` as in the test with
+  `isUnit` for `DT.null`. `Assumptions.v` prints the assumptions; only the
+  listed axioms may appear.
+- **Metatheory**: the model in mathematical terms, the translation table,
+  the axioms, the design facts, and each claim (T1 soundness, L1–L15
+  preservation, M1–M2 matcher, T2 monoid laws, T3 hole-kind laws, T4
+  allHoles/update/decompose) with status, Rocq status, covering properties
+  and the conjectures it rests on. Never refers to this plan.
+- **QuickCheck cover** (reused): `prop_runsMaximal`, `prop_propsAgree`,
+  `prop_noEmptyRun`, `genWithViews` (`NormalFormSpec`);
+  `prop_kindsDisjoint`, `prop_rightWins`, `prop_leftSurvives`,
+  `prop_allHoles`, `prop_updateRoundTrip`, `prop_decomposeKinds`,
+  `prop_associativeCompose`, `prop_identityCompose` (`HExpInternalSpec`).
+
+### Verification (each task, as it applies)
+
+- `make b`, `make t` (several runs), `cabal build all`, `cabal test`, under
+  `timeout`; fourmolu; 80 columns.
+- `make rocq` with no `Admitted`; `Print Assumptions` lists only the
+  documented axioms. `make metatheory` with no errors or undefined
+  references.
+- Grep changed files for section signs, task ids and "plan".
+
+### Tasks
+
+- [x] **P1.0 Contract and branch rule.** Done 2026-12-16 (reviewed).
+  Contract: "Working branch: a topic branch, never `main`; confirm
+  it with the user at the start of each task. Never write on `main`: no
+  edits, no commits." `.claude/hooks/check-branch.sh`: on `main` warn and
+  never write, otherwise report and ask to confirm (checked in a scratch
+  repo on `main`, a topic branch and a detached HEAD). The memory
+  `work-on-harley-dev` became `confirm-branch-never-main`.
+  - Decision (2026-12-16): the "Metatheory file" field and the Rocq build
+    lines move to P1.1, because the file and the make targets don't exist
+    yet.
+- [x] R2.10, then R2.2 (in R2). Done 2026-12-16 (`76703df`, `c6d18dc`).
+- [x] **P1.1 Metatheory document and build, soundness core.** Done
+  2026-12-17 (`42e9c32`, reviewed). Approved plan:
+  `~/.claude/plans/vast-nibbling-flask.md`.
+  - `docs/metatheory/metatheory.tex`; `make metatheory` (latexmk `-pdf
+    -Werror -halt-on-error`, out-dir `docs/metatheory/build`, gitignored);
+    `/verify` step 4; contract "Metatheory file", Generated, commands and
+    layout in CLAUDE.md.
+  - Claims: axiom (word-keyed maps); design facts (derived operations,
+    `Text` units); proved on paper: "Merging leaves no adjacent empty
+    holes", "Well-formed expressions are sound", "A digit block fits a
+    64-bit word"; conjectures: "Composition keeps the invariants" (leaves,
+    `+>`, rest, fmap), "Public expressions are well-formed" (gap: no model
+    yet of update, place, plug, commit, commitAll, plugSome, plugAll and
+    the matcher views), "Word keys keep their order", "Index reading is
+    exact"; theorem "Soundness" holds once "Public expressions are
+    well-formed" does. All Rocq status none.
+  - Decisions (2026-12-17, your answers): the Rocq build moves to P1.2;
+    P1.1 states only the soundness core. Finding: soundness of a
+    well-formed expression needs only RunsMaximal and PropsAgree, not
+    KindsDisjoint and no monoid law (confirms P1 finding 5).
+  - Checks: `make metatheory` exit 0 in about 1.3 s (3 pdflatex passes),
+    no LaTeX warnings, 8 pages. Failure signal, in scratchpad copies: an
+    undefined `\ref` and an unclosed environment each exit 2 (`-Werror`
+    fails the last pass's undefined reference; no `grep` fallback needed).
+  - Claims still to add, each with the task that proves it: the models of
+    the remaining operations and their preservation (P1.4), matcher views
+    (P1.5), monoid laws up to `==` (P1.7), hole-kind laws (P1.8),
+    `allHoles`/`update` round trip/`decompose` kinds (P1.9), matcher
+    behaviour and rendering (P1.10).
+- [x] **P1.2 Rocq build, map and set model**: `rocq/_RocqProject`,
+  `make rocq`, `.gitignore` for the Rocq outputs, the `Print Assumptions`
+  check and its `/verify` step, the contract's Rocq build line; then
+  `NatMap.v` with spec lemmas.
+  Done 2026-12-17 (`64c46db`, reviewed).
+  - `rocq/theories/NatMap.v`: sorted association list in a record whose
+    invariant is a `bool` (`ascendingKeys`, every key below every later
+    one), so map equality is `=` with no axiom (`UIP_dec bool_dec`);
+    `extensionality`. Operations: empty, lookup (`!?`), member, insert,
+    filterKeys, delete (= filterKeys), union (left wins, by inserting the
+    left entries), keys, size, null, map. 12 specification lemmas.
+  - `rocq/theories/NatSet.v`: `NatMap unit`; 11 lemmas, all from the map's.
+  - `rocq/Assumptions.v`: 23 `Print Assumptions`, all "Closed under the
+    global context".
+  - `make rocq` (phony: the folder shares its name), with
+    `--no-rocq-package-warning` in `_RocqProject` (Rocq 9.3.0 deprecates
+    omitting `--rocq-package`). Clean build about 1.4 s.
+  - Failure signal, in scratchpad copies: `Admitted`, an `Axiom`, a
+    classical axiom imported from Stdlib (caught only by Print
+    Assumptions), and a proof error each exit 2.
+  - Metatheory: axiom reworded and linked to the model; new section "The
+    Rocq development"; design facts "Indices in the Rocq model" and
+    "Translation of the maps and sets"; lemma "The map and set model meets
+    its specification" (proved in Rocq).
+  - Decisions (2026-12-17): representation (b), record with a `bool`
+    invariant; sets are maps to `unit`; indices are `N`; `member` matches on
+    `lookup` (Stdlib has no `isSome`).
+  - For P1.3: the translation table lives in the metatheory's design fact
+    "Translation of the maps and sets"; extend it there.
+- [x] **P1.3 Translate the structural core** (`HExp.v`): equation lemmas,
+  translation table. Split 2026-12-17 before any code (about 30
+  definitions), along the line the metatheory already draws.
+  - [x] **P1.3a Structure and normal form.** Done 2026-12-17 (`ebee5cb`,
+    reviewed).
+    - `rocq/theories/HExp.v`: `TextMonoid` class (append, unit, `isUnit`;
+      no laws); `NonEmpty` as head and tail; `HoleProps`, `restrictHP`,
+      `union`, `caseHole`, `IHExp`, `HExp`, `composeStructure` (`>+>`),
+      `compose` (`+>`), the leaves, `emptyExp`, `holeRuns`, `holeIndices`,
+      `decompose`, `fmap`, `NHole`, `NExp`, `mergeAfter`/`merge`,
+      `normalForm` (the Haskell `where` clauses as `let`s).
+    - Lemmas `merge_nil`, `merge_emptyEmpty`, `merge_otherwise` (the
+      library's equations). Five `Example`s by `reflexivity` over
+      `string`; their GHCi twins all print `True` (scratchpad
+      `haskell-twins.ghci`).
+    - `+>` and `>+>` have no Haskell fixity (so `infixl 9`); the Rocq
+      notations are left-associative at level 50 (level 60 is already
+      right-associative).
+    - `rocq/Assumptions.v`: 31 lemmas, all closed. Metatheory: design fact
+      "Translation of the structural core", lemma "The structural merge
+      satisfies the library's equations" (proved in Rocq).
+    - Not translated: `sepHExpsBy`, `betweenHExp` (the design fact
+      "Derived operations" covers them); `==` waits for P1.7.
+    - Finding, not fixed: `fromHoleIndexList` (`HExpInternal.hs:327`) is
+      used nowhere in `src`, `quickcheck` or `test`; removing it changes
+      the exposed internal API, so the user decides.
+  - [x] **P1.3b Hole operations.** `emptyHole2Filled`, `filledHole2Empty`,
+    `emptyHole2Plugged`, `filledHole2Plugged`, `update`, `place`, `plug`,
+    `commit`, `plugAll`, `plugSome`, `commitAll`; their models in the
+    metatheory, closing the gap "operations still to model".
+    Done 2026-12-17 (`d5b57ca`, reviewed). Approved plan:
+    `~/.claude/plans/precious-weaving-milner.md`.
+    - Decisions (with you, via the plan): `NatMap.fromList` is modelled
+      (a `fold_left` of `insert`), and the map axiom gains it; the hole
+      operations get a design fact of their own ("Translation of the hole
+      operations"), not rows in the structural-core table.
+    - `HExp.v`: `traverseOption` (Stdlib has none; Rocq `Search` found
+      nothing); the four moves; the seven operations through `caseHole`
+      (section `HoleOperations`, no `TextMonoid`); `propsView`,
+      `letterFor`, `onlyHoleOne`; ten examples. `NatMap.v`: `fromList`,
+      `fromList_nil`, `lookup_fromList_snoc`, example
+      `fromList_keeps_the_last_value`. `Assumptions.v`: 44, all closed.
+      Every definition, `let`, lemma and example documented.
+    - GHCi twins (scratchpad, `stack ghci holeyexp:lib` with
+      `:module Prelude Data.HoleyExp.Text`, since stack ghci puts every
+      library module in scope): all 11 print `True`.
+    - Metatheory: definition "Hole operations" (moves, a table by kind,
+      bulk operations); "Operations still to model" is the matcher views
+      only; Reachable and the gap of "Public expressions are well-formed"
+      updated; "Plugging and committing" stated over the model; axiom,
+      "Translation of the maps and sets" and the map-model lemma gain
+      `fromList`; design fact, summary row, assumptions list.
+    - `fromList` semantics: docs' examples (containers 0.7, 0.8), then, at
+      your request, the source read (raw `Data/IntMap/Internal.hs` and
+      `Lazy.hs` by `curl`: `foldl'` of `insert`, which replaces) and cited
+      as `[containers-src]`; unit test "fromList keeps a repeated key's
+      last value" (`NatMapSpec`); mutation (first value wins) caught 3/3
+      by it and by "agrees with Data.Map". Measured: 77% of that
+      property's cases (10 000, sizes 0–99) hold a union repeating a key.
+    - Checks: stack 244/0 ×3, cabal 244/0, wasm 244/0 (3.1 s), metatheory
+      (only the two pre-existing underfull boxes), rocq (44 closed),
+      fourmolu, 80 columns, names, plan references: clean.
+    - Draft plan, presented 2026-12-17 and deferred for R2.14 (your call):
+      translate the four props transitions and the seven operations into
+      `HExp.v` (same names and clauses, through P1.3a's `caseHole`; local
+      `pf`/`acc`/`fHP`/`plugFun'`/`hprops'` renamed, recorded in the
+      translation table); worked examples with GHCi twins (update
+      fills; update of a plugged hole is None; place keeps the old
+      filling; commit plugs; plugAll plugs all and fails on a filled
+      hole; plugSome skips Nothing; commitAll plugs only filled holes).
+      Metatheory: new definition "Hole operations" (each props change, in
+      caseHole's order, structure unchanged); "Operations still to model"
+      shrinks to the matcher views; Reachable closed under each operation
+      when it gives Some; the gap note of "Public expressions are
+      well-formed" becomes the matcher views only; translation table rows.
+      `plugSome` is translated with R2.14's total type.
+- [x] **P1.4 Invariants and `Reachable`** (`Reachable.v`): L1–L15,
+  `Reachable -> WellFormed` without matcher views. Split 2026-12-17 before
+  any code (one preservation lemma per operation, 14, is too big for one
+  review), along P1.3's line.
+  - [x] **P1.4a Invariants; composition keeps them.** `isDefined` in
+    `HExp.v` (used by `union`'s `inRight`); `Reachable.v` with
+    `noUnitPrefixes`, `RunsMaximal`, `KindsDisjoint`, `PropsAgree`,
+    `WellFormed`; leaves, `+>`, `decompose`'s rest and `fmap` keep them.
+    Metatheory: "Composition keeps the invariants" becomes a lemma proved
+    in Rocq. Approved plan: `~/.claude/plans/precious-weaving-milner.md`.
+    Done 2026-12-17 (`60de4ed`, reviewed).
+    - `HExp.v`: `isDefined`; `union`'s `inRight` uses it; comments on
+      both of `union`'s `let`s.
+    - `Reachable.v`: the five invariants and 17 lemmas, ending in the
+      seven `wellFormed_*` (chunk, empty, filled, plugged, compose,
+      decompose, fmap).
+    - Departures from the approved plan, reported at review: `NatMap.v`
+      gained `member_empty`, `member_insert`, `member_union`,
+      `member_filterKeys`, `member_map` (file not in the plan's list);
+      helpers `holeIndices_ICompose`, `holeIndices_singleHole` (17
+      lemmas, not 15); the composition record's three main steps on
+      separate lines (long `\texttt` names overflowed inline).
+    - Metatheory: `lem:composition` (proved in Rocq, was a conjecture);
+      design fact `fact:rocq-invariants`; `conj:reachable` rests on the
+      lemma; translation fact notes `isDefined`; map-model record lists
+      the `member_*` lemmas.
+    - Checks: stack 244/0 ×3, cabal PASS, wasm 244/0 (3.1 s), metatheory
+      (two pre-existing underfull boxes), rocq (66 closed), plan
+      references clean. No Haskell changed.
+  - [x] **P1.4b Hole operations keep them; `Reachable`.** The seven hole
+    operations' preservation; inductive `Reachable` without matcher
+    views; `Reachable e -> WellFormed e`. Done 2026-12-17 (`c77a657`,
+    reviewed). Approved plan: `~/.claude/plans/breezy-zooming-breeze.md`.
+    - Decisions (with you, via the plan): named predicates `IsEmpty`,
+      `IsFilled`, `IsPlugged`, `IsDefined`, `Pluggable` (defined, not
+      filled), `SameIndices`; `KindsDisjoint` renamed `HPropsOk` in Rocq
+      and the metatheory (P1.4a lemmas `hPropsOk_union`,
+      `hPropsOk_restrictHP`); `KindsDisjoint` and `PropsAgree` restated
+      through the predicates; `plugEach_keeps`'s fold result named
+      `propsAfterPlugging`. Haskell test names (`prop_kindsDisjoint`)
+      unchanged.
+    - `Reachable.v`: `caseHole_cases`; a `hPropsOk_`/`sameIndices_` pair
+      per props change (the four moves, refill, commitAll);
+      `wellFormed_sameIndices` (hole operations keep the structure);
+      `plugEach_keeps` (invariant: every index still to visit is
+      pluggable, no NoDup needed); the seven `wellFormed_<operation>`;
+      `Reachable` (14 constructors, indexed by the filling type, each
+      documented); `reachable_wellFormed`. Local tactics `truthTable`,
+      `byChangedIndex`. `NatMap.v`: `member_delete`, `member_fromList`.
+      `HExp.v`: `traverseOption_some`.
+    - Departures, reported at review: 29 lemmas, not 24 (helpers
+      `isDefined_kinds`, `isEmpty_pluggable`,
+      `pluggable_emptyHole2Plugged`, and commitAll's props pair as
+      lemmas); the preservation section needs `TextMonoid` (`WellFormed`
+      uses `isUnit`); `plugEach_keeps` sits with the props lemmas; P1.4a
+      proofs gained unfolds (two `reflexivity` became `discriminate`),
+      statements unchanged; plugAll's key lemma types keys as `N` so the
+      rewrite matches `member_fromList`.
+    - Metatheory: `\Reachable_0` in `def:reachable`;
+      `lem:hole-operations` and `lem:reachable-without-views` (proved in
+      Rocq); `conj:reachable` open only for the matcher views;
+      `fact:rocq-invariants` table gains the predicates and `Reachable`;
+      map-model record gains the two lemmas; summary rows. Finding: no
+      per-operation coverage minimum in `genReachable` (recorded as a
+      gap).
+    - Checks: stack 244/0 ×3, cabal 244/0 (no warnings), wasm 244/0
+      (3.4 s), metatheory (two pre-existing underfull boxes), rocq (95
+      closed), 80 columns, plan references clean. No Haskell changed.
+- [ ] **P1.5 Matcher views** (`Matcher.v`): M1–M2; adds `R_matcherView`.
+  Split 2026-12-17 before any code, along P1.3's and P1.4's line.
+  - [x] **P1.5a Model the views; widen `genWithViews`.** States,
+    transitions and views in `Matcher.v`, worked examples with GHCi twins,
+    metatheory model and translation fact; `genWithViews` matches with
+    three folds (reads all, ends after x's, rejects) and covers the
+    stillEmpty prefix view, a rejection and an early end. Approved plan:
+    `~/.claude/plans/merry-roaming-sky.md`. Done 2026-12-17 (`68d0004`,
+    reviewed).
+    - Decisions: `Position` renamed `SchemaPosition` (your call; record
+      field stays `statePosition`); `stringTextMonoid` is `#[export]` (and
+      documented) so `Matcher.v`'s examples reuse it.
+    - `Matcher.v`: `SchemaPosition`, `MatchState`, `inContext` (+
+      `inContext_snoc`), `filledWith`, `stillEmpty`, `nextProps` (through
+      `caseHole`), `MatcherStep` (4), `chunkView`/`runView`/
+      `tentativeViews` (schema as section variable), `ViewPair` (4),
+      `ReachableState`, `MatcherView`; five examples on
+      `ab$1().$2(y)`; GHCi twins all `True` (scratchpad
+      `matcher-twins.ghci`). `Assumptions.v`: 96, all closed.
+    - Metatheory: `def:matcher-views` replaces the gap; `def:reachable`
+      closed under View; `fact:matcher-translation`,
+      `lem:in-context-snoc`, `fact:matcher-views-modelled`;
+      `conj:reachable` record (model given, proof pending; new coverage).
+    - Tests, departures from the plan: the early-end label is "prefix
+      view has a schema-empty hole filled with something after it,
+      unfinished" (the IncDone form is capped near 1%); the matcher
+      branch draws schemas with an empty hole (44% have none), is 1:1
+      with the direct branch, and weights the x's fold and the prefix
+      view 2:1; the `FillingFolds` import dropped (`Text` re-exports it).
+      Rates over 3000 tests: rejected 8.3%, ended early 6.4%, prefix
+      with empty hole 5.7%; minimums 4/3/3.
+    - Mutation (stillEmpty drops the hole): survived 3/3 before, caught
+      3/3 after ("structure and props agree").
+    - Checks: stack 244/0 ×3, cabal 244/0 (no warnings), wasm 244/0
+      (4.6 s), metatheory (two pre-existing underfull boxes), rocq (96
+      closed), fourmolu, 80 columns, names, plan references clean.
+  - [x] **P1.5b Prove the views well formed.** Schema view as a `place`
+    chain; state invariant (index-wise restriction); truncation lemma;
+    `R_matcherView`; `conj:reachable` closed. Layout (b), your call:
+    `MatcherInvariants.v` and `PublicExpressions.v` (Reachable moved
+    there). Approved plan: `~/.claude/plans/merry-roaming-sky.md`
+    (overwritten from P1.5a's). Done 2026-12-17 (`6de65de`, reviewed).
+    - `MatcherInvariants.v`: `matchedIndices`, `reachedIndices`,
+      `SameAt`, `AgreesOn`, `SchemaShape`, `ViewInvariant`,
+      `StateInvariant` (4th part: no reached hole empty in the schema
+      props, needed for repeated empty holes); `wellFormed_agreeing`
+      (the truncation lemma); `stateInvariant_step`/`_reachable`;
+      `chunkView_`/`runView_wellFormed`, `viewInvariant_stillEmpty`;
+      `matcherView_wellFormed`.
+    - `PublicExpressions.v`: `Reachable` + `reachable_wellFormed` moved
+      verbatim, then `R_matcherView` and its one-line case.
+    - Departures: `caseHole_cases` not reused (it gives kinds, not the
+      lookups the agreement needs), `nextProps_cases` instead; the
+      `Reachable.v` local tactics left alone, a local `projections`
+      tactic instead; helpers `isDefined_sameAt`, `agreesOn_add`,
+      `runsMaximal_inContext_cut`, `notReached_lookups`,
+      `lookups_of_kinds`.
+    - Metatheory: `lem:matcher-views` (paper proof of the invariant),
+      `conj:reachable` → `lem:reachable` (proved in Rocq), soundness
+      "proved on paper", $\Reachable_0$ and
+      `lem:reachable-without-views` removed, table and summary.
+    - Checks: stack 244/0 ×3, cabal 244/0, wasm 244/0 (4.6 s),
+      metatheory (two pre-existing underfull boxes), rocq (99 closed),
+      80 columns, plan references clean. No Haskell changed.
+- [ ] **P1.6 Soundness** (`Soundness.v`, `Assumptions.v`): T1.
+- [ ] **P1.7 Monoid laws up to `==`** (T2), under the monoid laws.
+- [ ] **P1.8 Hole-kind laws** (T3).
+- [ ] **P1.9 `allHoles`, `update` round trip, `decompose` kinds** (T4).
+- [ ] **P1.10 (future) The matcher's behaviour and rendering.** Not in this
+  milestone; split and propose after P1.9. The matcher's round trip and
+  respecting `==` on `isLinearDelimited` schemas (needs a model of `lit`,
+  `scan` and the fold laws); `render`, `renderWith`, `FilledAs`.

@@ -1,0 +1,82 @@
+---
+name: verify
+description: Full check of holeyexp before closing a task - stack, cabal and wasm32 test runs, the metatheory and Rocq builds, warnings, fourmolu, 80 columns, cabal module lists.
+---
+
+# Verify
+
+Run from the repo root. Report each step as pass or fail, with output for
+any failure. Don't fix anything without saying so.
+
+1. **Stack, three runs.** Properties use `checkCoverage`, so one green run
+   isn't enough.
+   ```sh
+   for runNumber in 1 2 3; do
+     timeout 600 stack test 2>&1 | grep -aE 'examples|Finished in'
+   done
+   ```
+   Each run must show `N examples, 0 failures`, and "Finished in" under
+   the 30 s suite limit. The 600 s cap leaves room for a rebuild.
+2. **Cabal, once** (GHC 9.14.1, separate build dir):
+   ```sh
+   timeout 600 cabal build all 2>&1 | grep -iE "warning|error"
+   timeout 600 cabal test --test-show-details=direct 2>&1 \
+     | grep -aE 'examples|Finished in|Test suite'
+   ```
+   It must show `N examples, 0 failures`, with N equal to stack's count.
+   Without `--test-show-details=direct`, a run with nothing to rebuild
+   prints no count. Report any warning in a file you changed.
+3. **wasm32, once** (GHC's wasm backend, where `Word` and `Int` are 32
+   bits):
+   ```sh
+   timeout 900 make wasm 2>&1 | grep -aE 'examples|Finished in|Test suite|rror'
+   ```
+   It must show `N examples, 0 failures`, with N equal to stack's count, and
+   `Test suite holey-expression-test: PASS`; "Finished in" must be under the
+   30 s suite limit. A run that matches nothing (`0 examples`) also exits 0,
+   so check N.
+4. **Metatheory** (`docs/metatheory/metatheory.tex`) builds, with no
+   errors or undefined references:
+   ```sh
+   timeout 120 make metatheory 2>&1 | tail -3; echo "exit=${pipestatus[1]}"
+   ```
+   It must show `exit=0`. latexmk's `-Werror` makes an undefined reference
+   on the last pass, or a LaTeX error, exit 2.
+5. **Rocq proofs** (`rocq/`) build, with no admitted proof and no
+   assumption:
+   ```sh
+   timeout 300 make rocq 2>&1 | grep -aE 'ROCQ|Error|Warning|rocq/theories'
+   echo "exit=${pipestatus[1]}"; sort rocq/.assumptions.out | uniq -c
+   ```
+   It must show `exit=0`, and only `Closed under the global context`, once
+   per `Print Assumptions` in `rocq/Assumptions.v`. A proof error, an
+   `Admitted` or `Axiom` in `rocq/theories`, or an axiom found by
+   `Print Assumptions` (such as one from a Stdlib import) each exit 2.
+6. **Changed Haskell files.** Take the list from
+   `git diff --name-only HEAD -- '*.hs'` plus untracked `.hs` files
+   (`git ls-files --others --exclude-standard -- '*.hs'`).
+   - `fourmolu --mode check <files>`
+   - `awk 'length > 80 {print FILENAME":"FNR": "length}' <files>`
+   - If a file's imports changed, its import block follows
+     `/import-style` (aligned columns, inside the fourmolu guards).
+   - For each `where` and `let` binding added, check it has a type
+     signature (by reading the diff).
+   - Names follow `/naming-style` (term-level names, and short type
+     names documented): run its check command,
+     and read the diff.
+7. **Module lists.** Every new module under `src`, `quickcheck` or `test`
+   is listed in `holeyexp.cabal` (`exposed-modules` or `other-modules`),
+   and every new test spec is in the test suite's `other-modules`.
+8. **No plan references** in the changed files, tracked or not:
+   ```sh
+   ~/.claude/hooks/plan-reference-check.sh --changed
+   { git diff --name-only HEAD; git ls-files --others --exclude-standard; } \
+     | grep -v '^\.claude/\|^CLAUDE\.md$' \
+     | xargs grep -nE 'P[0-9]+\.[0-9]+|R[0-9]+\.[0-9]+|\b[TLM][0-9]+\b'
+   ```
+   The hook must report nothing. The grep catches this repo's task ids,
+   which the hook doesn't know (there is no
+   `.claude/plan-references.conf`); every hit must be real text, not
+   an id.
+9. **Summary.** Example count, failures, warnings, metatheory, Rocq,
+   format, column and plan-reference results.

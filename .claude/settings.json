@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(stack ghci:*)",
+      "Bash(stack haddock:*)",
+      "Bash(make b)",
+      "Bash(make t)",
+      "Bash(make bt)",
+      "Bash(make d)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)"
+    ],
+    "deny": [
+      "Edit(megaparsec/**)",
+      "Write(megaparsec/**)",
+      "Edit(.stack-work/**)",
+      "Write(.stack-work/**)",
+      "Edit(dist-newstyle/**)",
+      "Write(dist-newstyle/**)",
+      "Edit(report.html)",
+      "Write(report.html)"
+    ]
+  }
+}
