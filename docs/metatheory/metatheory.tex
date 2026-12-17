@@ -172,7 +172,9 @@ use the names of its definitions where they have one.
   \hs{IntSet}, implement the operations of \cref{def:finite-maps} exactly,
   at both widths: insertion, deletion, lookup, membership, the union in
   which the first argument wins, restriction by a predicate on keys,
-  keys in ascending order, mapping over values, size and emptiness. They
+  keys in ascending order, mapping over values, size, emptiness, and
+  building a map from a list of keys and values, in which a key given more
+  than once keeps its last value. They
   are, operation for operation, the Rocq model of \cref{sec:rocq}, whose
   specification is proved there (\cref{lem:map-model}).
 \end{axiom}
@@ -182,7 +184,11 @@ use the names of its definitions where they have one.
   (\hs{NatSetSpec}): random sequences of operations, applied to the
   structure and to \hs{Data.Map} or \hs{Data.Set}, with keys that include
   values at and above the top bit. Natively at $n=64$, and at $n=32$ on
-  wasm32.}{nothing.}
+  wasm32. Its union steps build their right map with \hs{fromList}; in
+  10\,000 generated cases, measured at QuickCheck's sizes 0 to 99, 77\% hold
+  a union whose list repeats a key. The unit test ``fromList keeps a
+  repeated key's last value'' (\hs{NatMapSpec}) checks that behaviour of
+  the linked \hs{containers} directly \cite{containers-src}.}{nothing.}
 
 \begin{definition}[Structure]\label{def:structure}
   $\IHExp$ is the least set such that $\chunkS(c)\in\IHExp$ for every
@@ -269,11 +275,61 @@ use the names of its definitions where they have one.
   \hs{fmap}, is $(s,(E,F,P))\mapsto(s,(E,g\circ F,g\circ P))$.
 \end{definition}
 
+\begin{definition}[Hole operations]\label{def:hole-operations}
+  For props $\pi=(E,F,P)$, an index $i$ and a filling $f$, write
+  $F[i\mapsto f]$ for $\{i\mapsto f\}\uplus F$ and $F\setminus i$ for
+  $F|_{\overline{\{i\}}}$. The library's moves between kinds are
+  \begin{align*}
+    \hs{emptyHole2Filled}(\pi,i,f) &= (E\setminus\{i\},\;F[i\mapsto f],\;P)\\
+    \hs{filledHole2Empty}(\pi,i) &= (E\cup\{i\},\;F\setminus i,\;P)\\
+    \hs{emptyHole2Plugged}(\pi,i,f) &= (E\setminus\{i\},\;F,\;P[i\mapsto f])\\
+    \hs{filledHole2Plugged}(i,\pi) &=
+      \begin{cases}
+        (E,\;F\setminus i,\;P[i\mapsto F(i)]) & \text{if } i\in\dom F,\\
+        \pi & \text{otherwise.}
+      \end{cases}
+  \end{align*}
+  The operations on an expression $e=(s,\pi)$ keep its structure $s$. The
+  single-hole ones are decided by $\kind_\pi(i)$ (\cref{def:kind}). Each
+  entry below is the new props, or $e$ for the expression unchanged, or
+  $\bot$ for no expression (the library's \hs{Nothing}):
+  \begin{center}
+    \small
+    \begin{tabular}{@{}lllll@{}}
+      \toprule
+      & $\hEmpty$ & $\hFilled$ & $\hPlugged$ & $\hUndef$\\
+      \midrule
+      $\hs{update}\;e\;i\;\hs{Nothing}$ & $e$
+        & $\hs{filledHole2Empty}(\pi,i)$ & $\bot$ & $\bot$\\
+      $\hs{update}\;e\;i\;(\hs{Just}\;f)$
+        & $\hs{emptyHole2Filled}(\pi,i,f)$ & $(E,F[i\mapsto f],P)$
+        & $\bot$ & $\bot$\\
+      $\hs{place}\;e\;i\;f$ & $\hs{emptyHole2Filled}(\pi,i,f)$ & $e$
+        & $\bot$ & $\bot$\\
+      $\hs{plug}\;e\;i\;f$ & $\hs{emptyHole2Plugged}(\pi,i,f)$ & $\bot$
+        & $\bot$ & $\bot$\\
+      $\hs{commit}\;e\;i$ & $\bot$ & $\hs{filledHole2Plugged}(i,\pi)$
+        & $\bot$ & $\bot$\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  For the bulk operations, let $L=(i_1,\dots,i_k)$ be the indices of $E$
+  in ascending order, and $g$ a plug function: for each list of indices,
+  a partial function $\Idx\rightharpoonup\Phi$.
+  \begin{itemize}
+    \item $\hs{plugAll}\;e\;g=(s,(\emptyset,F,G\uplus P))$ with
+          $G=\{\,i\mapsto g(L)(i)\mid i\in E\,\}$, when $F=\emptyset$ and
+          $g(L)$ is defined on every $i\in E$; otherwise $\bot$.
+    \item $\hs{plugSome}\;e\;g=(s,\pi_k)$, where $\pi_0=\pi$, and
+          $\pi_j=\hs{emptyHole2Plugged}(\pi_{j-1},i_j,g(L)(i_j))$ if
+          $g(L)$ is defined at $i_j$, and $\pi_j=\pi_{j-1}$ otherwise.
+    \item $\hs{commitAll}\;e=(s,(E,\emptyset,F\uplus P))$.
+  \end{itemize}
+\end{definition}
+
 \begin{definition}[Operations still to model]\label{def:operations-to-model}
-  The operations \hs{update}, \hs{place}, \hs{plug}, \hs{commit},
-  \hs{commitAll}, \hs{plugSome} and \hs{plugAll}, and the schema and
-  prefix views of the matcher's results (\hs{incSchema},
-  \hs{incPrefix}), are named here, but their models are not yet written.
+  The schema and prefix views of the matcher's results (\hs{incSchema},
+  \hs{incPrefix}) are named here, but their models are not yet written.
   This is a gap in the document: until they are, a claim about them is
   stated over the library's definitions, not over a model.
 \end{definition}
@@ -281,8 +337,9 @@ use the names of its definitions where they have one.
 \begin{definition}[Public expressions]\label{def:reachable}
   $\Reachable$ is the least set of expressions that contains every leaf
   (\cref{def:leaves}) and is closed under $\compose$, $\mathit{rest}$,
-  mapping (\cref{def:rest-and-mapping}), and the operations of
-  \cref{def:operations-to-model}.
+  mapping (\cref{def:rest-and-mapping}), each operation of
+  \cref{def:hole-operations} whenever it gives an expression, and the
+  matcher views of \cref{def:operations-to-model}.
 \end{definition}
 
 \begin{designfact}[Derived operations]\label{fact:derived-operations}
@@ -447,8 +504,8 @@ use the names of its definitions where they have one.
 \begin{conjecture}[Public expressions are well-formed]\label{conj:reachable}
   Every $e\in\Reachable$ is \pred{WellFormed}.
 \end{conjecture}
-\record{conjecture; the operations of \cref{def:operations-to-model} have
-  no model yet (a gap).}{none.}{%
+\record{conjecture; the matcher views of \cref{def:operations-to-model}
+  have no model yet (a gap).}{none.}{%
   ``runs are maximal'' and ``structure and props agree''
   (\hs{NormalFormSpec}), over \hs{genWithViews}: expressions from
   \hs{genReachable}, which builds with every operation of
@@ -490,8 +547,8 @@ use the names of its definitions where they have one.
     \hs{commitAll}\;e &= (s,\;(E,\;\emptyset,\;F\uplus P)).
   \end{align*}
 \end{conjecture}
-\record{conjecture, stated over the library's definitions, since these
-  operations have no model yet (\cref{def:operations-to-model}).}{none.}{%
+\record{conjecture, stated over the model of
+  \cref{def:hole-operations}.}{none.}{%
   In \hs{HExpInternalSpec}, over expressions from \hs{genReachable}:
   \begin{itemize}
     \item ``plugSome plugs exactly the empty holes its function fills'',
@@ -656,8 +713,8 @@ behind a proved lemma.
     \end{tabular}
   \end{center}
   The other operations are \hs{empty}, \hs{insert}, \hs{delete},
-  \hs{member}, \hs{union}, \hs{filterKeys}, \hs{keys} and \hs{null} of
-  maps, and \hs{empty}, \hs{insert}, \hs{delete}, \hs{member},
+  \hs{member}, \hs{union}, \hs{filterKeys}, \hs{keys}, \hs{null} and
+  \hs{fromList} of maps, and \hs{empty}, \hs{insert}, \hs{delete}, \hs{member},
   \hs{union}, \hs{filter}, \hs{fromList}, \hs{toAscList} and \hs{null} of
   sets. \hs{foldrWithKey} is used only to show an expression, and is not
   modelled.
@@ -684,7 +741,11 @@ behind a proved lemma.
       \text{if } p(k) \text{ then } \mathit{lookup}(k,m)
       \text{ else } \mathsf{None}\\
     \mathit{lookup}(k,\mathit{map}(g,m)) &=
-      g \text{ applied to } \mathit{lookup}(k,m) \text{, if any}
+      g \text{ applied to } \mathit{lookup}(k,m) \text{, if any}\\
+    \mathit{fromList}([]) &= \mathit{empty}\\
+    \mathit{lookup}(k,\mathit{fromList}(l\append[(i,v)])) &=
+      \text{if } k=i \text{ then } \mathsf{Some}(v)
+      \text{ else } \mathit{lookup}(k,\mathit{fromList}(l))
   \end{align*}
   $\mathit{member}(k,m)$ holds exactly when $\mathit{lookup}(k,m)$ is some
   value; $\mathit{keys}(m)$ strictly ascends and holds exactly the
@@ -703,8 +764,10 @@ behind a proved lemma.
   and \hs{extensionality} of \hs{HoleyExp.NatMap}, and the
   corresponding \hs{member\_} lemmas, \hs{member\_fromList},
   \hs{toAscList\_member}, \hs{toAscList\_ascend}, \hs{size\_toAscList},
-  \hs{null\_empty} and \hs{extensionality} of \hs{HoleyExp.NatSet}.
-  \hs{Print Assumptions} finds no assumption behind any of them.}{%
+  \hs{null\_empty} and \hs{extensionality} of \hs{HoleyExp.NatSet}. For
+  the map's \hs{fromList}: \hs{fromList\_nil} and
+  \hs{lookup\_fromList\_snoc}. \hs{Print Assumptions} finds no assumption
+  behind any of them.}{%
   through \cref{ax:word-keyed-maps}, the ``agrees with'' properties test
   the Haskell maps against the same specification.}{nothing.}
 
@@ -773,12 +836,59 @@ behind a proved lemma.
   \hs{merge\_nil}, \hs{merge\_emptyEmpty}, \hs{merge\_otherwise}.}{covered only through \cref{thm:soundness}'s
   test.}{nothing.}
 
+\begin{designfact}[Translation of the hole operations]
+  \label{fact:hole-operation-translation}
+  \hs{HoleyExp.HExp} translates the hole operations of
+  \hs{Data.HoleyExp.HExpInternal} clause for clause, under the same names,
+  through \hs{caseHole}. Each Rocq definition implements part of
+  \cref{def:hole-operations}:
+  \begin{center}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
+      \hs{emptyHole2Filled}, \hs{filledHole2Empty} & same names
+        & the moves between kinds\\
+      \hs{emptyHole2Plugged}, \hs{filledHole2Plugged} & same names
+        & the moves between kinds\\
+      \hs{update}, \hs{place}, \hs{plug}, \hs{commit} & same names
+        & the single-hole operations\\
+      \hs{plugAll}, \hs{plugSome}, \hs{commitAll} & same names
+        & the bulk operations\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  The shapes differ in three places:
+  \begin{itemize}
+    \item \hs{Maybe} is \hs{option};
+    \item \hs{traverse} in \hs{Maybe}, which \hs{plugAll} uses, is
+          \hs{traverseOption}, since Rocq's standard library has none;
+    \item \hs{plugSome}'s strict left fold \hs{foldl'} is \hs{fold\_left}:
+          the model has no laziness to force.
+  \end{itemize}
+  None of these operations uses the text type's operations, so they need
+  no \hs{TextMonoid}.
+\end{designfact}
+\record{design fact.}{none.}{%
+  ten worked examples in \hs{HoleyExp.HExp}, each proved by computation in
+  Rocq and evaluated against the library in GHCi, through the public API,
+  with the same expected value: \hs{update} fills an empty hole, refills a
+  filled one, empties a filled one, and gives nothing for a plugged or
+  undefined hole; \hs{place} keeps a filled hole's filling; \hs{plug} and
+  \hs{commit} act only on an empty and on a filled hole; \hs{plugAll}
+  plugs every empty hole, and gives nothing with a filled hole or a
+  missing filling; \hs{plugSome} leaves a hole it gets no filling for; and
+  \hs{commitAll} plugs the filled holes and keeps the empty ones. The
+  example \hs{fromList\_keeps\_the\_last\_value} of \hs{HoleyExp.NatMap},
+  the containers documentation's own example \cite{containers-0.7}, has
+  a GHCi twin too.}{nothing.}
+
 \section{Assumptions}\label{sec:assumptions}
 
 The only axiom is \cref{ax:word-keyed-maps}. Design facts
 (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
-fact:map-translation,fact:structure-translation,fact:linear-output,%
-fact:show-undefined}) are read off the code and are not assumptions. The
+fact:map-translation,fact:structure-translation,%
+fact:hole-operation-translation,fact:linear-output,fact:show-undefined}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
 proved lemma as closed under the global context.
 
@@ -822,6 +932,8 @@ proved lemma as closed under the global context.
     \ref{lem:structural-merge}
       & The structural merge satisfies the library's equations
       & proved in Rocq & proved\\
+    \ref{fact:hole-operation-translation}
+      & Translation of the hole operations & design fact & none\\
     \bottomrule
   \end{tabular}
 \end{center}
@@ -847,6 +959,24 @@ build plan. The sources cited have no DOI; each was fetched on
     copying both of them into a new Text'', and \hs{concat} is ``O(n)
     Concatenate a list of Texts''.
     \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/Data-Text.html}.
+  \bibitem{containers-0.7} The documentation of \hs{Data.IntMap.Lazy},
+    \hs{containers} 0.7 (the version stack uses): \hs{fromList} ``Create[s]
+    a map from a list of key/value pairs'', with the examples
+    \hs{fromList [(5,"a"), (3,"b"), (5, "c")] == fromList [(5,"c"), (3,"b")]}
+    and
+    \hs{fromList [(5,"c"), (3,"b"), (5, "a")] == fromList [(5,"a"), (3,"b")]}.
+    \url{https://hackage-content.haskell.org/package/containers-0.7/docs/Data-IntMap-Lazy.html}.
+  \bibitem{containers-0.8} The same documentation, \hs{containers} 0.8
+    (the version cabal uses), with the same text and examples.
+    \url{https://hackage-content.haskell.org/package/containers-0.8/docs/Data-IntMap-Lazy.html}.
+  \bibitem{containers-src} The source of \hs{Data.IntMap.Internal},
+    \hs{containers} 0.7 (line 3204) and 0.8 (line 3317), which
+    \hs{Data.IntMap.Lazy} re-exports: \hs{fromList xs = Foldable.foldl'
+    ins empty xs where ins t (k,x) = insert k x t}; and the documentation
+    of \hs{insert} in the same files: ``If the key is already present in
+    the map, the associated value is replaced with the supplied value''.
+    \url{https://hackage-content.haskell.org/package/containers-0.7/src/src/Data/IntMap/Internal.hs},
+    \url{https://hackage-content.haskell.org/package/containers-0.8/src/src/Data/IntMap/Internal.hs}.
   \bibitem{base-src} The source of \hs{GHC.Internal.Base},
     \hs{ghc-internal} 9.1003.0 (behind \hs{base} 4.20.2.0, which stack's
     GHC uses): \hs{instance Monoid [a]} has
@@ -863,5 +993,21 @@ and what complexity \hs{append} and \hs{concat} state. The quadratic
 growth of joining with \hs{<>} was measured, not assumed. Cabal's build,
 with GHC 9.14.1, uses \hs{base} 4.22.0.0, whose list instance was not
 read.
+
+For \hs{fromList}, the guess written down first was that a key given
+more than once keeps its last value. The versions were read from stack's
+dependency list (\hs{containers} 0.7) and cabal's build plan (0.8). Each
+version's documentation was asked, with no web search, to quote the
+documentation of \hs{fromList} and \hs{union}. The two examples quoted
+show the last value winning, but no sentence states it, so the source
+was read as well: the raw files of \hs{Data.IntMap.Internal} and
+\hs{Data.IntMap.Lazy} for both versions, downloaded whole and searched
+for the definitions of \hs{fromList} and \hs{insert} and for the
+re-export. Both versions fold \hs{insert} over the list from the left,
+and \hs{insert} replaces a present key's value \cite{containers-src}, so
+a key's last value wins: the shape of the Rocq model's \hs{fromList}.
+A unit test in \hs{NatMapSpec} checks it in every build, and a mutation
+that keeps the first value instead fails both it and the model-based
+property of \cref{ax:word-keyed-maps}.
 
 \end{document}

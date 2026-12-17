@@ -58,6 +58,9 @@ spec = do
             it "maps with different values are not equal" $
                 NatMap.singleton topBitIndex one
                     `shouldNotBe` NatMap.singleton topBitIndex 2
+            it "fromList keeps a repeated key's last value" $
+                NatMap.fromList [(5, 1), (3, 2), (5, 3)] NatMap.!? 5
+                    `shouldBe` Just (3 :: Int)
     describe "NatMap comparisons" $ do
         describe "QuickCheck properties:" $ do
             prop "subset agrees with Set.isSubsetOf" $

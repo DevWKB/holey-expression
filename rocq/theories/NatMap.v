@@ -394,6 +394,12 @@ Definition null (natMap : NatMap Value) : bool :=
   | _ :: _ => false
   end.
 
+(** A map from a list of keys and values. A key given more than once
+    keeps its last value. *)
+Definition fromList (entryList : list (N * Value)) : NatMap Value :=
+  fold_left (fun natMap entry => insert (fst entry) (snd entry) natMap)
+    entryList empty.
+
 End Operations.
 
 Definition map {Value Result : Type} (change : Value -> Result)
@@ -480,7 +486,25 @@ Proof.
     [apply entriesSorted | apply entriesSorted | exact sameLookups].
 Qed.
 
+(** The empty list gives the empty map. *)
+Lemma fromList_nil : fromList [] = @empty Value.
+Proof. reflexivity. Qed.
+
+(** A list's last entry decides its key. *)
+Lemma lookup_fromList_snoc (key inserted : N) (value : Value)
+    (entryList : list (N * Value)) :
+  lookup key (fromList (entryList ++ [(inserted, value)]))
+  = if N.eqb key inserted then Some value
+    else lookup key (fromList entryList).
+Proof. unfold fromList. rewrite fold_left_app. apply lookup_insert. Qed.
+
 End Specification.
+
+(** The example of the containers documentation: the last value wins. *)
+Example fromList_keeps_the_last_value :
+  entries (fromList [(5%N, 10); (3%N, 20); (5%N, 30)])
+  = [(3%N, 20); (5%N, 30)].
+Proof. reflexivity. Qed.
 
 Lemma lookup_map {Value Result : Type} (key : N) (change : Value -> Result)
     (natMap : NatMap Value) :
