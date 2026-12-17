@@ -565,6 +565,63 @@ width \hs{Word} has. These claims say that nothing depends on that width.
   index $2^n-1$ and rejects one at $2^n$. Natively at $n=64$, and at
   $n=32$ on wasm32.}{\cref{lem:digit-block}.}
 
+\section{Cost}\label{sec:cost}
+
+This section is about the time taken by the functions that write an
+expression out: \hs{show}, which writes the \hs{\$i(f)} syntax, and
+\hs{render} and \hs{renderWith}, which give its text. For an expression
+$e$, let its pieces be its chunks and hole occurrences in reading order,
+$N$ their number, and $L$ the length of the output. Each hole's kind
+(\cref{def:kind}) takes up to three lookups in word-keyed maps and sets,
+each bounded by the word width $n$; the costs below count a kind as one
+step.
+
+\begin{designfact}[Showing and rendering are linear]\label{fact:linear-output}
+  \hs{show} and \hs{renderA}, which \hs{render} and \hs{renderWith} run
+  in the \hs{Maybe} and \hs{Identity} applicatives, read one list: the
+  pieces of $e$, each hole with its kind, built lazily in $O(N)$ steps.
+  \begin{itemize}
+    \item \hs{show} writes each piece and joins them with one
+          \hs{concatMap}: $O(L+N)$.
+    \item \hs{renderA} takes each piece's text in the applicative, with
+          one \hs{traverse}, and joins the texts with one \hs{mconcat}.
+          For \hs{Data.Text}, \hs{mconcat} is \hs{concat}, which is
+          linear in the total length \cite{text-src,text-docs}; for
+          \hs{String} it is one list comprehension over the pieces, also
+          linear \cite{base-src}. So \hs{render} and \hs{renderWith}
+          take $O(L+N)$ for both.
+  \end{itemize}
+  For any other text type, the cost is that of its own \hs{mconcat}.
+  Joining the texts piece by piece with \hs{<>} instead would copy the
+  text joined so far at every step for \hs{Data.Text}, whose \hs{<>} is
+  \hs{append}, a copy of both sides \cite{text-src,text-docs}: quadratic.
+\end{designfact}
+\record{design fact, read off the code and the cited
+  sources.}{none.}{%
+  a gap for the cost: no property measures time. The experiment
+  \hs{show-render-cost}, in the folder \hs{experiments}, measures
+  \hs{show} and \hs{render} on one run, and on as many runs, of up to
+  160\,000 plugged holes; each time about doubles as the number of holes
+  doubles. The
+  output itself is covered by the unit tests ``a run with every kind of
+  hole'' (\hs{TextSpec}) and ``holes across runs, in order''
+  (\hs{HExpInternalSpec}), and by the round trips of \hs{show} through
+  \hs{parseHExp} in \hs{TextSpec}.}{nothing.}
+
+\begin{designfact}[Showing an undefined index]\label{fact:show-undefined}
+  For an index $i$ the props of $e$ don't define ($\kind_\pi(i)=\hUndef(i)$),
+  \hs{show} writes \hs{\$}$i$\hs{?}, and \hs{parseHExp} rejects any text
+  that contains it, since after \hs{\$} and an index it expects
+  \hs{(}. So \hs{show} is total, and its mark for an undefined index
+  can't be read back as an expression. No public expression has an
+  undefined index if \cref{conj:reachable} holds; only the internal
+  constructor, outside the scope of this document's other claims, builds
+  one.
+\end{designfact}
+\record{design fact.}{none.}{in \hs{NormalFormSpec}, on an expression
+  built with the internal constructor, the unit test ``show marks an
+  undefined index, and the parser rejects it''.}{nothing.}
+
 \section{The Rocq development}\label{sec:rocq}
 
 The proofs in Rocq are in the folder \hs{rocq}, under the logical path
@@ -720,7 +777,8 @@ behind a proved lemma.
 
 The only axiom is \cref{ax:word-keyed-maps}. Design facts
 (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
-fact:map-translation,fact:structure-translation}) are read off the code and are not assumptions. The
+fact:map-translation,fact:structure-translation,fact:linear-output,%
+fact:show-undefined}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
 proved lemma as closed under the global context.
 
@@ -749,6 +807,10 @@ proved lemma as closed under the global context.
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\
     \ref{conj:index-reading} & Index reading is exact & conjecture & none\\
+    \ref{fact:linear-output} & Showing and rendering are linear
+      & design fact & none\\
+    \ref{fact:show-undefined} & Showing an undefined index & design fact
+      & none\\
     \ref{fact:rocq-indices} & Indices in the Rocq model & design fact
       & none\\
     \ref{fact:map-translation} & Translation of the maps and sets
@@ -766,9 +828,40 @@ proved lemma as closed under the global context.
 
 \section{References and checks}
 
-No outside source is cited. The claims were checked against the
-library's source, built with GHC 9.10.3 (Stackage LTS 24.55), GHC 9.14.1,
-and GHC 9.14.1's wasm32-wasi backend. The Rocq proofs were checked with
-Rocq 9.3.0.
+The claims were checked against the library's source, built with GHC
+9.10.3 (Stackage LTS 24.55), GHC 9.14.1, and GHC 9.14.1's wasm32-wasi
+backend. The Rocq proofs were checked with Rocq 9.3.0.
+
+Both builds use \hs{text} 2.1.3: stack's dependency list, and cabal's
+build plan. The sources cited have no DOI; each was fetched on
+2026-12-17.
+
+\begin{thebibliography}{9}
+  \raggedright
+  \bibitem{text-src} The source of \hs{Data.Text}, \hs{text} 2.1.3:
+    \hs{instance Semigroup Text} has \hs{(<>) = append}, and
+    \hs{instance Monoid Text} has \hs{mconcat = concat}.
+    \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/src/Data.Text.html}.
+  \bibitem{text-docs} The documentation of \hs{Data.Text}, \hs{text}
+    2.1.3: \hs{append} is ``O(n) Appends one Text to the other by
+    copying both of them into a new Text'', and \hs{concat} is ``O(n)
+    Concatenate a list of Texts''.
+    \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/Data-Text.html}.
+  \bibitem{base-src} The source of \hs{GHC.Internal.Base},
+    \hs{ghc-internal} 9.1003.0 (behind \hs{base} 4.20.2.0, which stack's
+    GHC uses): \hs{instance Monoid [a]} has
+    \hs{mconcat xss = [x | xs <- xss, x <- xs]}.
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1003.0/docs/src/GHC.Internal.Base.html}.
+\end{thebibliography}
+
+\paragraph{How the sources were checked.}
+The guess, written down before reading them, was that \hs{Text}'s
+\hs{mconcat} is \hs{concat}, which is linear. Each source was read at the
+version in use, with neutral questions and no web search: how
+\hs{Semigroup} and \hs{Monoid} are defined for \hs{Text} and for lists,
+and what complexity \hs{append} and \hs{concat} state. The quadratic
+growth of joining with \hs{<>} was measured, not assumed. Cabal's build,
+with GHC 9.14.1, uses \hs{base} 4.22.0.0, whose list instance was not
+read.
 
 \end{document}

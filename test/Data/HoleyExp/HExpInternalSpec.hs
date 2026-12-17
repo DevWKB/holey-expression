@@ -167,6 +167,7 @@ spec = do
             test_case "an empty hole" test_renderWithEmpty
             test_case "a filled hole, in both modes" test_renderWithFilled
             test_case "the placeholder gets the index" test_renderWithIndex
+            test_case "holes across runs, in order" test_renderWithAcrossRuns
         describe "Schemas:" $ do
             test_case "a plugged hole delimits" test_schemaPlugged
             test_case "an empty-text filled hole is skipped" test_schemaSkip
@@ -315,6 +316,26 @@ test_renderWithIndex =
 
     e :: HExp Text Text
     e = "from " +> empty 1 +> " to " +> empty 2
+
+-- | 'renderWith' joins chunks and holes across runs in reading order,
+-- with the placeholder for empty holes and, under 'FilledAsHole', filled
+-- ones.
+test_renderWithAcrossRuns :: UnitTest Text
+test_renderWithAcrossRuns =
+    UnitTest
+        { test_output = renderWith FilledAsHole placeholder acrossRuns
+        , test_result = "a<1><2>bp<4>"
+        }
+  where
+    -- A hole's index in angle brackets.
+    placeholder :: HoleIndex -> Text
+    placeholder holeIndex = "<" <> DT.show holeIndex <> ">"
+
+    -- Two runs: an empty and a filled hole, then a plugged and an empty
+    -- hole.
+    acrossRuns :: HExp Text Text
+    acrossRuns =
+        "a" +> empty 1 +> filled 2 "f" +> "b" +> plugged 3 "p" +> empty 4
 
 -- | The kind of one hole index, read through the public API.
 data Kind = KEmpty | KFilled Text | KPlugged Text | KUndef

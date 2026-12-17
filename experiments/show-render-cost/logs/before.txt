@@ -1,0 +1,20 @@
+show one-run 10000 holes: 10002 characters, 0.305 s
+show one-run 20000 holes: 20002 characters, 1.430 s
+show one-run 40000 holes: 40002 characters, 7.057 s
+show one-run 80000 holes: 80002 characters, 37.308 s
+show one-run 160000 holes: stopped at 120 s (exit 124)
+show many-runs 10000 holes: 20000 characters, 0.001 s
+show many-runs 20000 holes: 40000 characters, 0.002 s
+show many-runs 40000 holes: 80000 characters, 0.003 s
+show many-runs 80000 holes: 160000 characters, 0.007 s
+show many-runs 160000 holes: 320000 characters, 0.013 s
+render one-run 10000 holes: 10002 characters, 0.001 s
+render one-run 20000 holes: 20002 characters, 0.001 s
+render one-run 40000 holes: 40002 characters, 0.003 s
+render one-run 80000 holes: 80002 characters, 0.009 s
+render one-run 160000 holes: 160002 characters, 0.015 s
+render many-runs 10000 holes: 20000 characters, 0.011 s
+render many-runs 20000 holes: 40000 characters, 0.037 s
+render many-runs 40000 holes: 80000 characters, 0.176 s
+render many-runs 80000 holes: 160000 characters, 0.912 s
+render many-runs 160000 holes: 320000 characters, 4.789 s

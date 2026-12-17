@@ -64,6 +64,7 @@ spec = do
             test_case "$ in a filling needs \\" $ parses "$1(a$b)" Nothing
         describe "show:" $ do
             test_case "escapes chunks and fillings" test_showEscapes
+            test_case "a run with every kind of hole" test_showRunKinds
         describe "Int fillings:" $ do
             test_case "-3" $ parsesInt "$1(-3)" (filledAs (-3))
             test_case "maxBound" $
@@ -129,6 +130,20 @@ test_showEscapes =
   where
     e :: HExp Text Text
     e = "a$b\\c" +> filled 1 "x)y"
+
+-- | 'show' writes each kind of hole in a run, in order: empty and filled
+-- holes in the syntax, a plugged hole as its escaped filling.
+test_showRunKinds :: UnitTest Text
+test_showRunKinds =
+    UnitTest
+        { test_output = DT.pack (show runOfEveryKind)
+        , test_result = "a$1()$2(f)p\\$$4()b"
+        }
+  where
+    -- One run holding an empty, a filled, a plugged and an empty hole.
+    runOfEveryKind :: HExp Text Text
+    runOfEveryKind =
+        "a" +> empty 1 +> filled 2 "f" +> plugged 3 "p$" +> empty 4 +> "b"
 
 -- | Text biased to the characters the syntax escapes.
 genSyntaxText :: Gen Text

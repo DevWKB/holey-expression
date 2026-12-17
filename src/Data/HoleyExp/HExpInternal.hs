@@ -21,7 +21,6 @@ import Control.Lens               (Lens',
                                    (^.))
 import Control.Lens.Setter        qualified as L
 import Data.Bifunctor             (first)
-import Data.Foldable              (fold)
 import Data.Functor.Identity      (Identity (..))
 import Data.HoleyExp.Text.Helpers (parens)
 import Data.List                  qualified as L
@@ -262,50 +261,42 @@ escapeWith special = DT.concatMap escape
 chunkToS :: (TextLike text) => text -> String
 chunkToS = DT.unpack . escapeWith chunkSpecial . toText
 
+-- | Shows an expression in the @$i(f)@ syntax that @parseHExp@ reads: each
+-- chunk escaped, an empty hole as @$i()@, a filled hole as @$i(f)@, and a
+-- plugged hole as its filling's text, escaped as a chunk. An index the
+-- props don't define, which no public expression has, is shown as @$i?@,
+-- which @parseHExp@ rejects. Linear in the output.
 instance
     (TextLike text, HoleFilling text filling)
     => Show (HExp text filling)
     where
     show :: HExp text filling -> String
-    show (HExp (IChunk t) _) = chunkToS t
-    show (HExp (ICompose prefix holeIndexList rest) hprops) =
-        chunkToS prefix
-            <> ( foldl
-                    ( \acc hindex ->
-                        case (hindex, hprops) of
-                            EmptyHole ->
-                                acc
-                                    <> mkHoleText hindex hprops
-                            FilledHole _ ->
-                                acc
-                                    <> (mkHoleText hindex hprops)
-                            PluggedHole filling ->
-                                acc <> chunkToS (fToT filling)
-                            UndefHole ->
-                                error $
-                                    "unrecognized hole index: "
-                                        <> show hindex
-                    )
-                    ""
-                    holeIndexList
-               )
-            <> show (HExp rest hprops)
+    show expression = concatMap showPiece (expressionPieces expression)
       where
-        fToT :: filling -> text
-        fToT = fillingToText
+        -- One piece in the syntax.
+        showPiece :: Piece text filling -> String
+        showPiece (ChunkPiece chunkText) = chunkToS chunkText
+        showPiece (HolePiece hole) = case hole of
+            NEmpty holeIndex -> holeSyntax holeIndex ""
+            NFilled holeIndex filling ->
+                holeSyntax holeIndex (fillingToS filling)
+            NPlugged _ filling -> chunkToS (fillingToChunk filling)
+            NUndef holeIndex -> "$" <> show holeIndex <> "?"
 
-        fToS :: filling -> String
-        fToS = DT.unpack . escapeWith fillingSpecial . toText . fToT
+        -- A hole as @$i(f)@, given its escaped filling text.
+        holeSyntax :: HoleIndex -> String -> String
+        holeSyntax holeIndex fillingText =
+            "$" <> show holeIndex <> "(" <> fillingText <> ")"
 
-        mkHoleText :: HoleIndex -> HoleProps filling -> String
-        mkHoleText hindex hprops' =
-            let filling :: Maybe filling
-                filling = (hprops' ^. filledHolesHP) !? hindex
-             in "$"
-                    <> show hindex
-                    <> "("
-                    <> maybe "" fToS filling
-                    <> ")"
+        -- A filling's text, at the instance's text type.
+        fillingToChunk :: filling -> text
+        fillingToChunk = fillingToText
+
+        -- A filling's text, escaped for the inside of @$i(…)@.
+        fillingToS :: filling -> String
+        fillingToS =
+            DT.unpack . escapeWith fillingSpecial . toText . fillingToChunk
+
 -- * Combinators
 
 -- | Pattern synonym for the empty expression.
@@ -373,13 +364,53 @@ holeRuns (ICompose _ hs r) = hs : holeRuns r
 holeIndices :: IHExp text -> [HoleIndex]
 holeIndices = concatMap NL.toList . holeRuns
 
--- | A hole as '==' sees it. @f@ is the type of the fillings.
+-- | A hole with its kind, as 'caseHole' decides it. '==' compares
+-- expressions through these, and 'show' and 'render' write them. @f@ is
+-- the type of the fillings.
 data NHole f
-    = NEmpty HoleIndex
-    | NFilled HoleIndex f
-    | NPlugged HoleIndex f
-    | NUndef HoleIndex
+    = -- | An empty hole.
+      NEmpty HoleIndex
+    | -- | A filled hole, with its filling.
+      NFilled HoleIndex f
+    | -- | A plugged hole, with its filling.
+      NPlugged HoleIndex f
+    | -- | An index the props don't define. No public expression has one.
+      NUndef HoleIndex
     deriving (Eq)
+
+-- | The kind of a hole in the given props, as 'caseHole' decides it.
+holeKind :: HoleProps filling -> HoleIndex -> NHole filling
+holeKind hprops holeIndex =
+    caseHole
+        (holeIndex, hprops)
+        (NUndef holeIndex)
+        (NEmpty holeIndex)
+        (NFilled holeIndex)
+        (NPlugged holeIndex)
+
+-- | A piece of an expression, in reading order. @text@ is the type of the
+-- chunks, and @filling@ that of the fillings.
+data Piece text filling
+    = -- | A chunk of text.
+      ChunkPiece text
+    | -- | A hole, with its kind.
+      HolePiece (NHole filling)
+
+-- | The chunks and holes of an expression, in reading order, each hole
+-- with its kind. Lazy, and O(1) per piece beyond the kind's lookups.
+expressionPieces
+    :: forall text filling
+     . HExp text filling
+    -> [Piece text filling]
+expressionPieces (HExp structure hprops) = piecesFrom structure
+  where
+    -- The pieces of the structure from here on.
+    piecesFrom :: IHExp text -> [Piece text filling]
+    piecesFrom (IChunk chunkText) = [ChunkPiece chunkText]
+    piecesFrom (ICompose prefix runIndices rest) =
+        ChunkPiece prefix
+            : map (HolePiece . holeKind hprops) (NL.toList runIndices)
+                <> piecesFrom rest
 
 -- | An expression as '==' sees it.
 data NExp text f
@@ -393,51 +424,59 @@ normalForm
     :: forall text filling
      . HExp text filling
     -> NExp text filling
-normalForm (HExp e hprops) = go e
+normalForm (HExp structure hprops) = normalizeFrom structure
   where
-    go :: IHExp text -> NExp text filling
-    go (IChunk c) = NChunk c
-    go (ICompose p hs r) = NCompose p (map relabel (run hs)) (go r)
+    -- The structure, run by run, with each run's holes merged and
+    -- relabelled.
+    normalizeFrom :: IHExp text -> NExp text filling
+    normalizeFrom (IChunk chunkText) = NChunk chunkText
+    normalizeFrom (ICompose prefix runIndices rest) =
+        NCompose
+            prefix
+            (map relabel (mergedRun runIndices))
+            (normalizeFrom rest)
 
-    run :: NonEmpty HoleIndex -> [NHole filling]
-    run = merge . map kind . NL.toList
+    -- A run's holes, with their kinds, and consecutive empty holes merged.
+    mergedRun :: NonEmpty HoleIndex -> [NHole filling]
+    mergedRun = merge . map (holeKind hprops) . NL.toList
 
-    kind :: HoleIndex -> NHole filling
-    kind i =
-        caseHole
-            (i, hprops)
-            (NUndef i)
-            (NEmpty i)
-            (NFilled i)
-            (NPlugged i)
-
+    -- Merges each stretch of consecutive empty holes into its first.
     merge :: [NHole filling] -> [NHole filling]
-    merge (NEmpty i : NEmpty _ : hs) = merge (NEmpty i : hs)
-    merge (h : hs) = h : merge hs
+    merge (NEmpty holeIndex : NEmpty _ : laterHoles) =
+        merge (NEmpty holeIndex : laterHoles)
+    merge (hole : laterHoles) = hole : merge laterHoles
     merge [] = []
 
+    -- The index of a hole, of any kind.
     index :: NHole filling -> HoleIndex
-    index (NEmpty i) = i
-    index (NFilled i _) = i
-    index (NPlugged i _) = i
-    index (NUndef i) = i
+    index (NEmpty holeIndex) = holeIndex
+    index (NFilled holeIndex _) = holeIndex
+    index (NPlugged holeIndex _) = holeIndex
+    index (NUndef holeIndex) = holeIndex
 
+    -- Each index's new label: its rank in order of first occurrence.
     table :: NatMap HoleIndex
-    table = L.foldl' add M.empty $ concatMap (map index . run) (holeRuns e)
+    table =
+        L.foldl' add M.empty $
+            concatMap (map index . mergedRun) (holeRuns structure)
 
+    -- Gives an index the next label, unless it has one already.
     add :: NatMap HoleIndex -> HoleIndex -> NatMap HoleIndex
     add labels holeIndex
         | M.member holeIndex labels = labels
         | otherwise = insert holeIndex (fromIntegral (M.size labels)) labels
 
-    new :: HoleIndex -> HoleIndex
-    new i = fromMaybe i (table !? i)
+    -- The new label of an index.
+    newLabel :: HoleIndex -> HoleIndex
+    newLabel holeIndex = fromMaybe holeIndex (table !? holeIndex)
 
+    -- A hole with its index relabelled.
     relabel :: NHole filling -> NHole filling
-    relabel (NEmpty i) = NEmpty (new i)
-    relabel (NFilled i f) = NFilled (new i) f
-    relabel (NPlugged i f) = NPlugged (new i) f
-    relabel (NUndef i) = NUndef (new i)
+    relabel (NEmpty holeIndex) = NEmpty (newLabel holeIndex)
+    relabel (NFilled holeIndex filling) = NFilled (newLabel holeIndex) filling
+    relabel (NPlugged holeIndex filling) =
+        NPlugged (newLabel holeIndex) filling
+    relabel (NUndef holeIndex) = NUndef (newLabel holeIndex)
 
 instance (Eq text, Eq filling) => Eq (HExp text filling) where
     (==) :: HExp text filling -> HExp text filling -> Bool
@@ -960,7 +999,10 @@ renderWith
     -> text
 renderWith mode ph = runIdentity . renderA mode (Identity . ph)
 
--- | Render in the applicative @f@, asking @ph@ for each hole with no text.
+-- | Render in the applicative @f@, which the placeholder runs in: the
+-- expression's chunks and hole texts joined in reading order, with
+-- @placeholder i@ for each hole @i@ that has no text. One 'mconcat' of the
+-- pieces.
 renderA
     :: forall f text filling
      . (Applicative f, HoleFilling text filling)
@@ -968,29 +1010,19 @@ renderA
     -> (HoleIndex -> f text)
     -> HExp text filling
     -> f text
-renderA mode ph (HExp e hprops) = go e
+renderA mode placeholder expression =
+    mconcat <$> traverse pieceText (expressionPieces expression)
   where
-    go :: IHExp text -> f text
-    go (IChunk c) = pure c
-    go (ICompose p hs r) =
-        (\hts rt -> p <> fold hts <> rt) <$> traverse hole hs <*> go r
-
-    hole :: HoleIndex -> f text
-    hole i =
-        caseHole
-            (i, hprops)
-            (ph i)
-            (ph i)
-            (onFilled i)
-            txt
-
-    onFilled :: HoleIndex -> filling -> f text
-    onFilled i = case mode of
-        FilledAsHole -> const (ph i)
-        FilledAsPlugged -> txt
-
-    txt :: filling -> f text
-    txt = pure . fillingToText
+    -- The text of one piece, or the placeholder's for a hole with none.
+    pieceText :: Piece text filling -> f text
+    pieceText (ChunkPiece chunkText) = pure chunkText
+    pieceText (HolePiece hole) = case hole of
+        NEmpty holeIndex -> placeholder holeIndex
+        NFilled holeIndex filling -> case mode of
+            FilledAsHole -> placeholder holeIndex
+            FilledAsPlugged -> pure (fillingToText filling)
+        NPlugged _ filling -> pure (fillingToText filling)
+        NUndef holeIndex -> placeholder holeIndex
 
 --------------------------------------------------------------------------------
 -- True incremental parsing

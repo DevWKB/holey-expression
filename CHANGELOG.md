@@ -130,6 +130,9 @@ and this project adheres to the
 - A filled or plugged hole with an index of 2^63 or more no longer throws
   an arithmetic underflow in `+>`, the rest of a `Compose`, `filledHoles`,
   `pluggedHoles`, `allHoles` or `commitAll`.
+- `show` takes time linear in its output. It was quadratic in the
+  length of a run of holes. `render` and `renderWith` on `Text` are
+  linear too; they were quadratic in the number of runs.
 
 ## [0.4.0.0] - 2026-12-07
 

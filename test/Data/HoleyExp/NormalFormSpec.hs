@@ -11,30 +11,34 @@ others, reads the internals.
 -}
 module Data.HoleyExp.NormalFormSpec (spec) where
 
+{- FOURMOLU_DISABLE -}
+import Data.Either                (isLeft)
 import Data.HoleyExp.HExpInternal qualified as I
 import Data.HoleyExp.Text
-import Data.List (nub, sort)
-import Data.List.NonEmpty qualified as NE
-import Data.Text qualified as DT
+import Data.List                  (nub,
+                                   sort)
+import Data.List.NonEmpty         qualified as NE
+import Data.Text                  qualified as DT
+import Test.Helpers               (UnitTest (..),
+                                   test_case)
 import Test.Hspec
-import Test.Hspec.QuickCheck (prop)
-import Test.QuickCheck (
-    Arbitrary (arbitrary),
-    Gen,
-    Property,
-    checkCoverage,
-    choose,
-    cover,
-    elements,
-    forAll,
-    frequency,
-    (.&&.),
-    (===),
- )
-import Test.QuickCheck.HExp (genReachable)
+import Test.Hspec.QuickCheck      (prop)
+import Test.QuickCheck            (Arbitrary (arbitrary),
+                                   Gen,
+                                   Property,
+                                   checkCoverage,
+                                   choose,
+                                   cover,
+                                   elements,
+                                   forAll,
+                                   frequency,
+                                   (.&&.),
+                                   (===))
+import Test.QuickCheck.HExp       (genReachable)
+{- FOURMOLU_ENABLE -}
 
 spec :: Spec
-spec =
+spec = do
     describe "QuickCheck properties:" $ describe "normal form" $ do
         prop "runs are maximal" $
             forAll genWithViews (covered prop_runsMaximal)
@@ -42,6 +46,10 @@ spec =
             forAll genWithViews (covered prop_propsAgree)
         prop "no two empty holes are adjacent in the normal form" $
             forAll genWithViews (covered prop_noEmptyRun)
+    describe "Unit Tests:" $
+        test_case
+            "show marks an undefined index, and the parser rejects it"
+            test_showUndefined
 
 -- | A reachable expression, or a view (schema or prefix) the matcher built
 -- from one. The flag says which.
@@ -134,3 +142,25 @@ prop_noEmptyRun e =
 
     adjacent :: Tok -> Tok -> Bool
     adjacent a b = a == TEmpty && b == TEmpty
+
+-- | An expression whose index 7 the props don't define, which only the
+-- internal constructor can build.
+brokenExpression :: HExp Text Text
+brokenExpression =
+    I.HExp (I.ICompose "a" (7 NE.:| []) (I.IChunk "b")) I.emptyHoleProps
+
+-- | 'show' marks the undefined index, and 'parseHExp' rejects the mark.
+test_showUndefined :: UnitTest (String, Bool)
+test_showUndefined =
+    UnitTest
+        { test_output = (shownText, isLeft parsedBack)
+        , test_result = ("a$7?b", True)
+        }
+  where
+    -- The broken expression in the syntax.
+    shownText :: String
+    shownText = show brokenExpression
+
+    -- The shown text, read back by the parser.
+    parsedBack :: Either Text (HExp Text Text)
+    parsedBack = parseHExp (DT.pack shownText)
