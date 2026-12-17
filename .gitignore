@@ -12,3 +12,13 @@ spec-inc.tex
 .claude
 CLAUDE.md
 docs/metatheory/build
+rocq/Makefile.rocq
+rocq/Makefile.rocq.conf
+rocq/.Makefile.rocq.d
+rocq/.assumptions.out
+*.vo
+*.vok
+*.vos
+*.glob
+.lia.cache
+rocq/**/.*.aux

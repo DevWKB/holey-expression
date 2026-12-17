@@ -172,9 +172,12 @@ use the names of its definitions where they have one.
   \hs{IntSet}, implement the operations of \cref{def:finite-maps} exactly,
   at both widths: insertion, deletion, lookup, membership, the union in
   which the first argument wins, restriction by a predicate on keys,
-  keys in ascending order, mapping over values, size and emptiness.
+  keys in ascending order, mapping over values, size and emptiness. They
+  are, operation for operation, the Rocq model of \cref{sec:rocq}, whose
+  specification is proved there (\cref{lem:map-model}).
 \end{axiom}
-\record{axiom.}{none.}{%
+\record{axiom.}{not expressible in Rocq: it relates the Haskell code to
+  the model.}{%
   ``agrees with Data.Map'' (\hs{NatMapSpec}) and ``agrees with Data.Set''
   (\hs{NatSetSpec}): random sequences of operations, applied to the
   structure and to \hs{Data.Map} or \hs{Data.Set}, with keys that include
@@ -518,11 +521,99 @@ width \hs{Word} has. These claims say that nothing depends on that width.
   index $2^n-1$ and rejects one at $2^n$. Natively at $n=64$, and at
   $n=32$ on wasm32.}{\cref{lem:digit-block}.}
 
+\section{The Rocq development}\label{sec:rocq}
+
+The proofs in Rocq are in the folder \hs{rocq}, under the logical path
+\hs{HoleyExp}. They use Rocq 9.3.0 and its standard library, and nothing
+else. \hs{make rocq} builds them, and fails if a source admits a proof or
+declares an axiom, or if \hs{Print Assumptions} finds any assumption
+behind a proved lemma.
+
+\begin{designfact}[Indices in the Rocq model]\label{fact:rocq-indices}
+  The Rocq model's indices are the binary naturals \hs{N}, compared with
+  \hs{N.eqb} and \hs{N.ltb}. The library only compares indices, and
+  creates new ones only as counts of the indices already present (when
+  \hs{normalForm} renumbers them), so \hs{N} covers $\Idx$ at every
+  width.
+\end{designfact}
+\record{design fact.}{none.}{none needed.}{nothing.}
+
+\begin{designfact}[Translation of the maps and sets]\label{fact:map-translation}
+  Each operation of \hs{Data.NatMap} and \hs{Data.NatSet} that the
+  library uses is modelled under its own name, except as listed:
+  \begin{center}
+    \begin{tabular}{@{}ll@{}}
+      \toprule
+      Haskell & Rocq\\
+      \midrule
+      \hs{NatMap.!?} & \hs{NatMap.lookup} (notation \hs{!?})\\
+      \hs{fmap}, \hs{NatMap.map} & \hs{NatMap.map}\\
+      \hs{NatMap.size}, \hs{NatSet.size} (an \hs{Int}) & \hs{size}
+        (a \hs{nat})\\
+      \hs{NatSet} (an \hs{IntSet}) & \hs{NatSet} (a \hs{NatMap unit})\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  The other operations are \hs{empty}, \hs{insert}, \hs{delete},
+  \hs{member}, \hs{union}, \hs{filterKeys}, \hs{keys} and \hs{null} of
+  maps, and \hs{empty}, \hs{insert}, \hs{delete}, \hs{member},
+  \hs{union}, \hs{filter}, \hs{fromList}, \hs{toAscList} and \hs{null} of
+  sets. \hs{foldrWithKey} is used only to show an expression, and is not
+  modelled.
+\end{designfact}
+\record{design fact.}{none.}{none needed.}{nothing.}
+
+\begin{lemma}[The map and set model meets its specification]
+  \label{lem:map-model}
+  A map is a list of key and value pairs whose keys strictly ascend. For
+  all keys $k,i$, values $v$, maps $m,m_1,m_2$, predicates $p$ and
+  functions $g$:
+  \begin{align*}
+    \mathit{lookup}(k,\mathit{empty}) &= \mathsf{None}\\
+    \mathit{lookup}(k,\mathit{insert}(i,v,m)) &=
+      \text{if } k=i \text{ then } \mathsf{Some}(v)
+      \text{ else } \mathit{lookup}(k,m)\\
+    \mathit{lookup}(k,\mathit{delete}(i,m)) &=
+      \text{if } k=i \text{ then } \mathsf{None}
+      \text{ else } \mathit{lookup}(k,m)\\
+    \mathit{lookup}(k,\mathit{union}(m_1,m_2)) &=
+      \mathit{lookup}(k,m_1) \text{ if it is some value, else }
+      \mathit{lookup}(k,m_2)\\
+    \mathit{lookup}(k,\mathit{filterKeys}(p,m)) &=
+      \text{if } p(k) \text{ then } \mathit{lookup}(k,m)
+      \text{ else } \mathsf{None}\\
+    \mathit{lookup}(k,\mathit{map}(g,m)) &=
+      g \text{ applied to } \mathit{lookup}(k,m) \text{, if any}
+  \end{align*}
+  $\mathit{member}(k,m)$ holds exactly when $\mathit{lookup}(k,m)$ is some
+  value; $\mathit{keys}(m)$ strictly ascends and holds exactly the
+  members; $\mathit{size}(m)$ is the length of $\mathit{keys}(m)$;
+  $\mathit{null}(m)$ holds exactly when $m=\mathit{empty}$; and two maps
+  with the same lookups are equal. Sets satisfy the same equations through
+  \hs{member}, with $\mathit{member}(k,\mathit{fromList}(l))$ exactly when
+  $k$ is in $l$, and $\mathit{toAscList}$ in the place of
+  $\mathit{keys}$. Hence the model implements the operations of
+  \cref{def:finite-maps}.
+\end{lemma}
+\record{proved in Rocq.}{proved: the lemmas \hs{lookup\_empty},
+  \hs{lookup\_insert}, \hs{lookup\_delete}, \hs{lookup\_union},
+  \hs{lookup\_filterKeys}, \hs{lookup\_map}, \hs{member\_lookup},
+  \hs{keys\_member}, \hs{keys\_ascend}, \hs{size\_keys}, \hs{null\_empty}
+  and \hs{extensionality} of \hs{HoleyExp.NatMap}, and the
+  corresponding \hs{member\_} lemmas, \hs{member\_fromList},
+  \hs{toAscList\_member}, \hs{toAscList\_ascend}, \hs{size\_toAscList},
+  \hs{null\_empty} and \hs{extensionality} of \hs{HoleyExp.NatSet}.
+  \hs{Print Assumptions} finds no assumption behind any of them.}{%
+  through \cref{ax:word-keyed-maps}, the ``agrees with'' properties test
+  the Haskell maps against the same specification.}{nothing.}
+
 \section{Assumptions}\label{sec:assumptions}
 
 The only axiom is \cref{ax:word-keyed-maps}. Design facts
-(\cref{fact:derived-operations,fact:text-units}) are read off the code and
-are not assumptions.
+(\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
+fact:map-translation}) are read off the code and are not assumptions. The
+Rocq development declares no axiom: \hs{Print Assumptions} reports every
+proved lemma as closed under the global context.
 
 \section{Summary}
 
@@ -548,6 +639,12 @@ are not assumptions.
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\
     \ref{conj:index-reading} & Index reading is exact & conjecture & none\\
+    \ref{fact:rocq-indices} & Indices in the Rocq model & design fact
+      & none\\
+    \ref{fact:map-translation} & Translation of the maps and sets
+      & design fact & none\\
+    \ref{lem:map-model} & The map and set model meets its specification
+      & proved in Rocq & proved\\
     \bottomrule
   \end{tabular}
 \end{center}
@@ -556,6 +653,7 @@ are not assumptions.
 
 No outside source is cited. The claims were checked against the
 library's source, built with GHC 9.10.3 (Stackage LTS 24.55), GHC 9.14.1,
-and GHC 9.14.1's wasm32-wasi backend.
+and GHC 9.14.1's wasm32-wasi backend. The Rocq proofs were checked with
+Rocq 9.3.0.
 
 \end{document}

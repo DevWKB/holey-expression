@@ -25,6 +25,18 @@ w wasm:
 	  'wasm32-wasi-cabal --builddir=dist-wasm build all && \
 	   wasm32-wasi-cabal --builddir=dist-wasm test --test-wrapper=wasmtime'
 
+# Builds the Rocq proofs and checks they rest on nothing: no admitted proof
+# or axiom in the sources, and Print Assumptions finds no assumption. The
+# target is phony, since it shares its name with the rocq folder.
+.PHONY: rocq
+rocq:
+	cd rocq && rocq makefile -f _RocqProject -o Makefile.rocq
+	$(MAKE) -C rocq -f Makefile.rocq
+	! grep -rnwE 'Admitted|admit|Axiom|Axioms|Parameter|Parameters|Conjecture' rocq/theories
+	cd rocq && rocq compile -Q theories HoleyExp Assumptions.v > .assumptions.out
+	test -s rocq/.assumptions.out
+	! grep -vx 'Closed under the global context' rocq/.assumptions.out
+
 # Builds the metatheory PDF. Undefined references fail the build.
 metatheory:
 	latexmk -pdf -Werror -halt-on-error -interaction=nonstopmode \
