@@ -2,6 +2,7 @@ megaparsec
 .stack-work
 report.html
 dist-newstyle
+dist-wasm
 Dockerfile
 introduction-ottput.tex
 *.aux

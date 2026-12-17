@@ -1,0 +1,51 @@
+Build profile: -w ghc-9.14.1.20261206 -O1
+In order, the following will be built (use -v for more details):
+ - holeyexp-0.4.0.0 (lib) (configuration changed)
+ - holeyexp-0.4.0.0 (lib:quickcheck) (configuration changed)
+ - holeyexp-0.4.0.0 (test:holey-expression-test) (configuration changed)
+Configuring library for holeyexp-0.4.0.0...
+Preprocessing library for holeyexp-0.4.0.0...
+Building library for holeyexp-0.4.0.0...
+Configuring library 'quickcheck' for holeyexp-0.4.0.0...
+Preprocessing library 'quickcheck' for holeyexp-0.4.0.0...
+Building library 'quickcheck' for holeyexp-0.4.0.0...
+Configuring test suite 'holey-expression-test' for holeyexp-0.4.0.0...
+Preprocessing test suite 'holey-expression-test' for holeyexp-0.4.0.0...
+Building test suite 'holey-expression-test' for holeyexp-0.4.0.0...
+[ 1 of 11] Compiling Data.HoleyExp.NormalFormSpec ( test/Data/HoleyExp/NormalFormSpec.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Data/HoleyExp/NormalFormSpec.o )
+[ 2 of 11] Compiling Paths_holeyexp   ( dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/autogen/Paths_holeyexp.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Paths_holeyexp.o )
+[ 3 of 11] Compiling Test.Helpers     ( test/Test/Helpers.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Test/Helpers.o )
+[ 4 of 11] Compiling Test.QuickCheckHelpers ( test/Test/QuickCheckHelpers.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Test/QuickCheckHelpers.o )
+[ 5 of 11] Compiling Data.NatSetSpec  ( test/Data/NatSetSpec.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Data/NatSetSpec.o )
+[ 6 of 11] Compiling Data.NatMapSpec  ( test/Data/NatMapSpec.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Data/NatMapSpec.o )
+[ 7 of 11] Compiling Data.HoleyExp.TextSpec ( test/Data/HoleyExp/TextSpec.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Data/HoleyExp/TextSpec.o )
+[ 8 of 11] Compiling Data.HoleyExp.HExpInternalSpec ( test/Data/HoleyExp/HExpInternalSpec.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Data/HoleyExp/HExpInternalSpec.o )
+[ 9 of 11] Compiling Data.HoleyExp.GeneratorsSpec ( test/Data/HoleyExp/GeneratorsSpec.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Data/HoleyExp/GeneratorsSpec.o )
+[10 of 11] Compiling Data.HoleyExp.FillingFoldsSpec ( test/Data/HoleyExp/FillingFoldsSpec.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Data/HoleyExp/FillingFoldsSpec.o )
+[11 of 11] Compiling Main             ( test/Spec.hs, dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test-tmp/Main.o )
+[12 of 12] Linking dist-newstyle/build/wasm32-wasi/ghc-9.14.1.20261206/holeyexp-0.4.0.0/t/holey-expression-test/build/holey-expression-test/holey-expression-test.wasm
+wasm-ld: error: unable to find library -lHSrts-1.0.3_thr
+wasm32-wasi-clang: error: linker command failed with exit code 1 (use -v to see invocation)
+wasm32-wasi-ghc: Uncaught exception ghc-9.14.1.20261206-5841:GHC.Utils.Panic.GhcException:
+
+`wasm32-wasi-clang' failed in phase `Linker'. (Exit code: 1)
+
+While handling `wasm32-wasi-clang' failed in phase `Linker'. (Exit code: 1)
+
+HasCallStack backtrace:
+  throwIO, called at libraries/exceptions/src/Control/Monad/Catch.hs:347:12 in exceptions-0.10.12-a8b1:Control.Monad.Catch
+  throwM, called at libraries/exceptions/src/Control/Monad/Catch.hs:872:84 in exceptions-0.10.12-a8b1:Control.Monad.Catch
+  onException, called at compiler/GHC/Driver/MakeAction.hs:268:23 in ghc-9.14.1.20261206-5841:GHC.Driver.MakeAction
+
+HasCallStack backtrace:
+  throwIO, called at compiler/GHC/Utils/Panic.hs:184:23 in ghc-9.14.1.20261206-5841:GHC.Utils.Panic
+
+Error: [Cabal-7125]
+Failed to build test:holey-expression-test from holeyexp-0.4.0.0.
+
+HasCallStack backtrace:
+  collectBacktraces, called at libraries/ghc-internal/src/GHC/Internal/Exception.hs:169:13 in ghc-internal:GHC.Internal.Exception
+  toExceptionWithBacktrace, called at libraries/ghc-internal/src/GHC/Internal/IO.hs:260:11 in ghc-internal:GHC.Internal.IO
+  throwIO, called at libraries/ghc-internal/src/GHC/Internal/Control/Exception/Base.hs:195:43 in ghc-internal:GHC.Internal.Control.Exception.Base
+
+exit=1 seconds=6

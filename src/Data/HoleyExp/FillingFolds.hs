@@ -85,6 +85,7 @@ import Data.Ratio                 ((%))
 import Data.Text                  (Text)
 import Data.Text                  qualified as DT
 import Data.Void                  (Void)
+import Data.Word                  (Word64)
 import Numeric.Natural            (Natural)
 import Text.Megaparsec            (Parsec,
                                    eof,
@@ -155,16 +156,17 @@ data DigitsReading
     | DigitsRejected !Text
 
 -- | The value of decimal digits read one at a time: the value of the digits
--- before the block; the block, the last digits read, in a machine word; and
--- how many digits the block holds. Each digit costs O(1), except that a big
--- number costs O(n) 'Integer' work once every 'blockDigits' digits.
-data Magnitude = Magnitude !Integer !Word !Int
+-- before the block; the block, the last digits read, in a 'Word64' (the
+-- same width on every target, so that a block never wraps); and how many
+-- digits the block holds. Each digit costs O(1), except that a big number
+-- costs O(n) 'Integer' work once every 'blockDigits' digits.
+data Magnitude = Magnitude !Integer !Word64 !Int
 
 -- | No digits.
 noDigits :: Magnitude
 noDigits = Magnitude 0 0 0
 
--- | The most digits a block holds. Any 19 digits fit in a 64-bit 'Word'.
+-- | The most digits a block holds. Any 19 digits fit in a 'Word64'.
 blockDigits :: Int
 blockDigits = 19
 
@@ -173,7 +175,7 @@ blockBase :: Integer
 blockBase = 10 ^ blockDigits
 
 -- | Read one more digit, given as its value.
-pushDigit :: Magnitude -> Word -> Magnitude
+pushDigit :: Magnitude -> Word64 -> Magnitude
 pushDigit (Magnitude high block blockLength) digit
     | blockLength < blockDigits =
         Magnitude high (block * 10 + digit) (blockLength + 1)
@@ -187,7 +189,7 @@ magnitudeValue (Magnitude high block blockLength) =
     high * 10 ^ blockLength + toInteger block
 
 -- | The value of a decimal digit character.
-digitValue :: Char -> Word
+digitValue :: Char -> Word64
 digitValue = fromIntegral . digitToInt
 
 -- | An optional @-@, when it is allowed, and decimal digits, within the
@@ -421,7 +423,7 @@ decimalFold =
                     (fractionLength + 1)
             _ -> next
 
-        digit :: Word
+        digit :: Word64
         digit = digitValue character
 
     -- What may come next in a state.
@@ -458,7 +460,7 @@ data ClockReading
     | -- | The value of the fields before this one, in this field's unit; how
       -- many fields after the first there are, this one included; and how
       -- many digits this field has, and their value.
-      ClockLater !Integer !Int !Int !Word
+      ClockLater !Integer !Int !Int !Word64
     | ClockRejected !Text
 
 -- | A duration on a clock, as seconds: @ss@, @m:ss@ or @h:mm:ss@. The first
@@ -505,7 +507,7 @@ clockFold =
                 Just (ClockLater (withField before value) (fields + 1) 0 0)
         _ -> Nothing
       where
-        digit :: Word
+        digit :: Word64
         digit = digitValue character
 
     -- What may come next in a state.
@@ -528,7 +530,7 @@ clockFold =
 
     -- The value of the fields before a field, joined with the field's own
     -- value, in the field's unit.
-    withField :: Integer -> Word -> Integer
+    withField :: Integer -> Word64 -> Integer
     withField before value = before * 60 + toInteger value
 
     rejection :: ClockReading -> Maybe Text

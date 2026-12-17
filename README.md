@@ -29,7 +29,13 @@ as a schema, and match text against it.
 ```
 cabal build all && cabal test
 stack build && stack test
+make wasm   # GHC's WebAssembly backend (wasm32-wasi), through Nix
 ```
+
+holeyexp is also tested on GHC's WebAssembly backend (wasm32-wasi), where
+`Word` and `Int` are 32 bits. `make wasm` builds it with a pinned
+ghc-wasm-meta Nix flake and runs the tests under wasmtime; it needs Nix,
+and stack for a native `hspec-discover`.
 
 To use the library, add `holeyexp` to `build-depends`. For the QuickCheck
 generators, add `holeyexp:quickcheck` as well.

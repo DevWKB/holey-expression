@@ -9,6 +9,9 @@ and this project adheres to the
 ## Unreleased
 
 ### Added
+- Support for GHC's WebAssembly backend (wasm32-wasi), where `Word` and
+  `Int` are 32 bits: the library, `holeyexp:quickcheck` and the tests build
+  there, and the tests pass under wasmtime.
 - `incSchema`: the whole schema of an incremental result, with the holes
   matched so far filled in.
 - Filling folds, which read a hole's filling a chunk at a time:
@@ -108,6 +111,10 @@ and this project adheres to the
   `Data.NatMap`.
 
 ### Fixed
+- On 32-bit targets such as wasm32, the number folds (`naturalFold`,
+  `integerFold`, `boundedFold`, `decimalFold`, `clockFold`) read numbers of
+  more than 9 digits wrongly, and `parseHExp` read a hole index above
+  `maxBound` as a smaller one instead of rejecting it.
 - A rejected filling is parsed once, not twice.
 - Two hole indices that differ by a multiple of 2^64 no longer share one
   hole: they used to share a key, so one could lose its filling or be left

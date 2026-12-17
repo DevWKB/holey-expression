@@ -63,8 +63,12 @@ common test-depends
     import: quickcheck-depends
     build-depends:
        hspec                >= 2.11.17 && < 2.12
-    build-tool-depends:
-        hspec-discover:hspec-discover
+    -- A cross build would build hspec-discover for the target, where it
+    -- can't run as a preprocessor; a wasm32 build takes a native one from
+    -- PATH instead.
+    if !arch(wasm32)
+      build-tool-depends:
+          hspec-discover:hspec-discover
 
 common extensions
     default-extensions:
@@ -155,9 +159,11 @@ test-suite holey-expression-test
                -Wmissing-home-modules
                -Wpartial-fields
                -Wredundant-constraints
-               -threaded
                -rtsopts
-               -with-rtsopts=-N
+  -- The wasm32 backend has only the single-threaded runtime.
+  if !arch(wasm32)
+    ghc-options: -threaded
+                 -with-rtsopts=-N
   build-depends:
     ,holeyexp
     ,holeyexp:quickcheck

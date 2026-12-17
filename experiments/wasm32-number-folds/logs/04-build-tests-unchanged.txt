@@ -1,0 +1,19 @@
+Build profile: -w ghc-9.14.1.20261206 -O1
+In order, the following will be built (use -v for more details):
+ - holeyexp-0.4.0.0 (lib:quickcheck) (additional components to build)
+ - holeyexp-0.4.0.0 (test:holey-expression-test) (first run)
+Preprocessing library 'quickcheck' for holeyexp-0.4.0.0...
+Building library 'quickcheck' for holeyexp-0.4.0.0...
+Configuring test suite 'holey-expression-test' for holeyexp-0.4.0.0...
+Preprocessing test suite 'holey-expression-test' for holeyexp-0.4.0.0...
+Building test suite 'holey-expression-test' for holeyexp-0.4.0.0...
+wasm32-wasi-ghc: Haskell pre-processor: could not execute: hspec-discover
+Error: [Cabal-7125]
+Failed to build test:holey-expression-test from holeyexp-0.4.0.0.
+
+HasCallStack backtrace:
+  collectBacktraces, called at libraries/ghc-internal/src/GHC/Internal/Exception.hs:169:13 in ghc-internal:GHC.Internal.Exception
+  toExceptionWithBacktrace, called at libraries/ghc-internal/src/GHC/Internal/IO.hs:260:11 in ghc-internal:GHC.Internal.IO
+  throwIO, called at libraries/ghc-internal/src/GHC/Internal/Control/Exception/Base.hs:195:43 in ghc-internal:GHC.Internal.Control.Exception.Base
+
+exit=1 seconds=1

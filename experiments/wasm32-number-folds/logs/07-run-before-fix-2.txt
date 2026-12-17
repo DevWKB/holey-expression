@@ -1,0 +1,694 @@
+
+Data.HoleyExp.FillingFolds
+  QuickCheck properties:
+    the fold laws
+      Text [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      a fold that rejects early [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+    naturalFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✘]
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 100 tests:
+        29% can still make a filling
+        17% ends
+    integerFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✘]
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 100 tests:
+        46% can still make a filling
+        24% ends
+    boundedFold @Int
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✘]
+      stops as soon as no text can complete it [✘]
+    boundedFold @Int8
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 200 tests:
+        84.0% rejected
+        16.0% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 200 tests:
+        53.5% ends
+        18.0% can still make a filling
+    boundedFold @Word8
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 400 tests:
+        85.8% rejected
+        14.2% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 200 tests:
+        30.5% ends
+        17.0% can still make a filling
+    boundedFold @Word
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✘]
+      stops as soon as no text can complete it [✘]
+    realFloatFold @Double
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        56% accepted
+        44% rejected
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 200 tests:
+        58.5% can still make a filling
+        13.0% ends
+    realFloatFold @Float
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        56% accepted
+        44% rejected
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 200 tests:
+        58.5% can still make a filling
+        13.0% ends
+    decimalFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✘]
+      stops as soon as no text can complete it [✘]
+    clockFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        65% rejected
+        35% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 100 tests:
+        60% can still make a filling
+        38% ends
+    keywordFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (94% read in pieces).
+      agrees with lookup [✔]
+        +++ OK, passed 200 tests:
+        53.5% rejected
+        46.5% accepted
+        32.0% a repeated word
+      stops as soon as no word can follow [✔]
+        +++ OK, passed 100 tests:
+        53% can still make a filling
+        26% ends
+    enumFold @Ordering
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        53% accepted
+        47% rejected
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 100 tests:
+        64% can still make a filling
+        18% ends
+    charFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        76% rejected
+        24% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 100 tests:
+        56% ends
+        44% can still make a filling
+    spanFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        59% rejected
+        41% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 200 tests:
+        61.5% can still make a filling
+        11.0% ends
+    orFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        58% rejected
+        42% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 200 tests:
+        50.5% can still make a filling
+        12.0% ends
+    eitherFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        55% rejected
+        45% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 200 tests:
+        57.5% can still make a filling
+        13.0% ends
+    validateFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        79% rejected
+        21% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 800 tests:
+        39.1% can still make a filling
+         6.5% ends
+    pairFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        65% rejected
+        35% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 400 tests:
+        32.5% can still make a filling
+         9.0% ends
+    listFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 1600 tests:
+        91.06% rejected
+         8.94% accepted
+      stops as soon as no text can complete it [✔]
+        +++ OK, passed 800 tests:
+        23.4% ends
+        13.5% can still make a filling
+    nonEmptyFold
+      the fold laws [✔]
+        +++ OK, passed 100 tests (93% read in pieces).
+      agrees with its oracle [✔]
+        +++ OK, passed 100 tests:
+        66% rejected
+        34% accepted
+      never rejects or ends [✔]
+        +++ OK, passed 100 tests.
+    an instance reads back what it prints
+      Int [✔]
+        +++ OK, passed 100 tests.
+      Word [✔]
+        +++ OK, passed 100 tests.
+      Natural [✘]
+      Integer [✘]
+      Double [✔]
+        +++ OK, passed 100 tests.
+      Float [✔]
+        +++ OK, passed 100 tests.
+      Bool [✔]
+        +++ OK, passed 100 tests.
+  Unit Tests:
+    Messages:
+      Int [✔]
+      Double [✔]
+      Natural [✔]
+      Int8 [✔]
+      Word8 [✔]
+      keywordFold [✔]
+      Bool [✔]
+      charFold [✔]
+      spanFold [✔]
+    Keywords:
+      the first of two equal words counts [✔]
+      no words rejects at once [✔]
+    Stopping:
+      a stopped fold no longer steps [✔]
+    Decimals and clocks:
+      decimalFold [✘]
+      clockFold [✔]
+    Combinators:
+      orFold: the left filling counts [✔]
+      orFold: both reasons [✔]
+      pairFold [✔]
+      listFold [✔]
+    Long numbers:
+      Integer, across blocks [✘]
+      Word8, after leading zeros [✔]
+Data.HoleyExp.Generators
+  QuickCheck properties:
+    generators
+      genHExp [✔]
+        +++ OK, passed 100 tests:
+        93% a chunk of 1-3 characters
+        92% has a filled hole
+        88% 2+ holes
+        84% has an empty hole
+        82% adjacent holes
+        69% an index with its top bit set and a smaller one
+      genPluggedHExp [✔]
+        +++ OK, passed 100 tests:
+        93% has a plugged hole
+        92% a chunk of 1-3 characters
+        91% 2+ holes
+      genSomePluggedHExp [✔]
+        +++ OK, passed 200 tests:
+        90.0% a chunk of 1-3 characters
+        85.5% has a plugged hole
+        52.0% has a filled hole
+        41.0% has an empty hole
+        19.5% empty, filled and plugged holes
+      genLinear [✔]
+        +++ OK, passed 100 tests:
+        96% a chunk of 1-3 characters
+        85% adjacent holes
+        82% empty, filled and plugged holes
+        79% 8+ holes
+      genLinearDelimited [✔]
+        +++ OK, passed 100 tests:
+        97% a chunk of 1-3 characters
+        83% adjacent holes
+        82% empty, filled and plugged holes
+        79% 8+ holes
+      genReachable [✔]
+        +++ OK, passed 200 tests:
+        76.5% adjacent holes
+        53.0% an index with its top bit set and a smaller one
+        51.5% 4+ holes
+        38.5% a chunk of 1-3 characters
+        32.5% empty, filled and plugged holes
+        16.5% 8+ distinct indices
+  top bit
+    QuickCheck properties:
+      genNearTopBit at Word8 [✔]
+        +++ OK, passed 200 tests:
+        56.5% at most 2 above the top bit
+        43.5% at most 2 below maxBound
+      genNearTopBit at Word16 [✔]
+        +++ OK, passed 200 tests:
+        56.5% at most 2 above the top bit
+        43.5% at most 2 below maxBound
+      genNearTopBit at Word32 [✔]
+        +++ OK, passed 200 tests:
+        56.5% at most 2 above the top bit
+        43.5% at most 2 below maxBound
+      genNearTopBit at HoleIndex [✔]
+        +++ OK, passed 200 tests:
+        56.5% at most 2 above the top bit
+        43.5% at most 2 below maxBound
+      genNearTopBit at Int8 [✔]
+        +++ OK, passed 200 tests:
+        56.5% at most 2 above the top bit
+        43.5% at most 2 below maxBound
+      genNearTopBit at Int [✔]
+        +++ OK, passed 200 tests:
+        56.5% at most 2 above the top bit
+        43.5% at most 2 below maxBound
+    Unit Tests:
+      topBit at Word8 [✔]
+      topBit at Word16 [✔]
+      topBit at Word32 [✔]
+      topBit at Int8 is minBound [✔]
+Data.HoleyExp.HExpInternal
+  QuickCheck properties:
+    composition
+      associativity [✔]
+        +++ OK, passed 100 tests.
+      identity [✔]
+        +++ OK, passed 100 tests.
+    render
+      show parses back to it when every hole is plugged [✔]
+        +++ OK, passed 100 tests.
+      FilledAsHole: Just iff no empty or filled holes [✔]
+        +++ OK, passed 800 tests:
+        68.1% does not render
+        31.9% renders
+      FilledAsPlugged: Just iff no empty holes [✔]
+        +++ OK, passed 200 tests:
+        59.0% renders
+        41.0% does not render
+      renderWith agrees with render (FilledAsHole) [✔]
+        +++ OK, passed 800 tests (31.9% renders).
+      renderWith agrees with render (FilledAsPlugged) [✔]
+        +++ OK, passed 100 tests (62% renders).
+    hole kinds
+      each index has exactly one kind [✔]
+        +++ OK, passed 100 tests (81% shared).
+      the right side decides a shared index [✔]
+        +++ OK, passed 100 tests (81% shared).
+      the left side keeps an index the right lacks [✔]
+        +++ OK, passed 100 tests (81% shared).
+      a plugged hole is a committed filled hole [✔]
+        +++ OK, passed 100 tests (76% shared index).
+      allHoles is every index in the structure, each once [✔]
+        +++ OK, passed 100 tests (62% 3+ holes).
+      emptyHoles ascends [✔]
+        +++ OK, passed 200 tests (42.5% 2+ empty holes).
+    equality
+      filling then emptying a hole changes nothing [✔]
+        +++ OK, passed 100 tests (84% has empty holes).
+    decompose
+      the rest keeps the kinds of its holes [✔]
+        +++ OK, passed 100 tests.
+    incremental matching
+      each index has one kind along the way [✔]
+        +++ OK, passed 1600 tests (13.44% matched).
+      the schema view is the schema with holes filled [✔]
+        +++ OK, passed 200 tests:
+        69.5% a hole filled by the match
+        68.5% failed
+        28.5% partial
+      the schema view agrees with the prefix view [✔]
+        +++ OK, passed 100 tests (79% the prefix fills a hole).
+      the fold reads only new input [✔]
+        +++ OK, passed 100 tests (54% a filling longer than a piece).
+      early failure agrees with a whole-text parse [✔]
+        +++ OK, passed 100 tests (74% a filling holds a z).
+      a rejection fails the match on its step [✔]
+        +++ OK, passed 100 tests:
+        91% the filling holds a z
+        87% read in 3+ pieces
+      each hole is read by its own fold [✔]
+        +++ OK, passed 400 tests:
+        39.0% a later hole rejected, not first
+        15.2% no hole rejected
+    schemas
+      repeatedHoles agrees with the hole occurrences [✔]
+        +++ OK, passed 100 tests (73% has a repeat).
+      genLinear is linear [✔]
+        +++ OK, passed 100 tests.
+      ambiguousHoles agrees with the matcher [✔]
+        +++ OK, passed 100 tests:
+        59% ambiguous
+        41% unambiguous
+      a delimited schema matches with no ambiguous hole [✔]
+        +++ OK, passed 100 tests:
+        89% 2+ empty holes
+        89% has a filled hole
+        87% has a plugged hole
+      the matcher recovers fillings, however input is split [✔]
+        +++ OK, passed 100 tests:
+        85% a non-empty filling
+        77% 2+ empty holes
+      every proper prefix of an input is partial [✔]
+        +++ OK, passed 100 tests.
+      repeated holes of a composition [✔]
+        +++ OK, passed 100 tests (81% shared).
+      matching respects == when folds end at delimiters [✔]
+        +++ OK, passed 100 tests (83% indices renamed).
+      genFilledInput is non-trivial [✔]
+        +++ OK, passed 100 tests:
+        83% a long filling
+        77% 2+ empty holes
+        74% a filling holds a delimiter start
+        63% a filling ends in part of a delimiter
+    showAST
+      showAST is total [✔]
+        +++ OK, passed 100 tests:
+        71% a filled hole
+        61% a plugged hole
+  Unit Tests:
+    Parsing:
+      Holes:
+        no index [✔]
+        negative index [✔]
+        no opening paren [✔]
+        no closing paren [✔]
+        non-escaped paren [✔]
+        non-escaped backslash [✔]
+        filling in unit hole [✔]
+        an index up to maxBound [✘]
+    renderWith:
+      an empty hole [✔]
+      a filled hole, in both modes [✔]
+      the placeholder gets the index [✔]
+    Schemas:
+      a plugged hole delimits [✔]
+      an empty-text filled hole is skipped [✔]
+      one ambiguous hole in the middle [✔]
+      two ambiguous holes, in order [✔]
+      repeats across kinds [✔]
+      an empty run is one hole for ==, not the matcher [✔]
+    Plugged holes:
+      plugged gives one plugged hole [✔]
+      a plugged hole renders [✔]
+    Composition:
+      empty then filled [✔]
+      filled then empty [✔]
+      large indices keep their own kinds [✔]
+      empty holes ascend, past the top bit [✔]
+    Equality:
+      hole order matters [✔]
+      indices up to renaming [✔]
+      shared indices matter [✔]
+      a repeated empty hole is one hole [✔]
+      consecutive empty holes are one [✔]
+    Decompose:
+      the rest can be a chunk [✔]
+    Incremental matching:
+      a repeated index, same text [✔]
+      a repeated index, other text [✔]
+      a repeated index after a failure [✔]
+      a repeated index as delimiter [✔]
+      a rejected filling names hole 2 [✔]
+      a rejected filling names hole 1 [✔]
+      each hole has its own fold [✔]
+      a hole with no fold fails when reached [✔]
+      finished too early names no hole [✔]
+      the schema view and the prefix view [✔]
+      a number hole stops at once on a letter [✔]
+    The fold decides where its hole ends:
+      a quoted name may hold the delimiter [✔]
+      the longest reading ends the hole [✔]
+      a complete hole that may read on is partial [✔]
+      free text reads to the end [✔]
+    showAST:
+      a chunk, escaped [✔]
+      every kind of hole [✔]
+      a run is shown unmerged [✔]
+Data.HoleyExp.NormalForm
+  QuickCheck properties:
+    normal form
+      runs are maximal [✔]
+        +++ OK, passed 100 tests:
+        53% has a plugged hole
+        39% from the matcher
+        26% an empty run in the structure
+      structure and props agree [✔]
+        +++ OK, passed 100 tests:
+        53% has a plugged hole
+        39% from the matcher
+        26% an empty run in the structure
+      no two empty holes are adjacent in the normal form [✔]
+        +++ OK, passed 100 tests:
+        53% has a plugged hole
+        39% from the matcher
+        26% an empty run in the structure
+Data.HoleyExp.Text
+  QuickCheck properties:
+    parseHExp . show round-trips [✔]
+      +++ OK, passed 100 tests:
+      94% 2+ holes
+      78% filling has ( or )
+      76% filling has $ or \
+      72% chunk has $ or \
+    Int fillings round-trip [✔]
+      +++ OK, passed 100 tests:
+      92% a filled hole
+      85% a negative filling
+    Double fillings round-trip [✔]
+      +++ OK, passed 100 tests:
+      79% a negative filling
+      73% an exponent
+      36% a negative exponent
+  Unit Tests:
+    Chunk escapes:
+      \$ is $ [✔]
+      \\ is \ [✔]
+      \( and \) are ( and ) [✔]
+      ( and ) need no escape [✔]
+      ' is ordinary [✔]
+    Filling escapes:
+      \) is ) [✔]
+      \( is ( [✔]
+      \$ is $ [✔]
+      \\ is \ [✔]
+      { and } are ordinary [✔]
+      ' is ordinary [✔]
+    Bad escapes:
+      \' is not an escape [✔]
+      \{ is not an escape [✔]
+      $ in a filling needs \ [✔]
+    show:
+      escapes chunks and fillings [✔]
+    Int fillings:
+      -3 [✔]
+      maxBound [✔]
+      12x is rejected [✔]
+      abc is rejected [✔]
+      +3 is rejected [✔]
+      out of range is rejected [✔]
+    Double fillings:
+      3 [✔]
+      -3.0 [✔]
+      1.0e-2 [✔]
+      1.5e7 [✔]
+      1.5x is rejected [✔]
+      . is rejected [✔]
+      .5 is rejected [✔]
+      5. is rejected [✔]
+      +3 is rejected [✔]
+      Infinity is rejected [✔]
+Data.NatMap
+  NatMap
+    QuickCheck properties:
+      agrees with Data.Map [✔]
+        +++ OK, passed 100 tests:
+        75% 3+ entries
+        60% a key with its top bit set
+    Unit Tests:
+      show lists the Word keys in ascending order [✔]
+      show parenthesizes under an application [✔]
+      maps built in different ways are equal [✔]
+      maps with different values are not equal [✔]
+  NatMap comparisons
+    QuickCheck properties:
+      subset agrees with Set.isSubsetOf [✔]
+        +++ OK, passed 100 tests:
+        57% not a subset
+        43% a subset
+      a list is a subset of any extension of it [✔]
+        +++ OK, passed 100 tests (43% a strict extension).
+      diff keeps the elements not in the second, in order [✔]
+        +++ OK, passed 200 tests:
+        85.5% removes an element
+        55.0% keeps two or more elements
+        47.5% removes and keeps
+    Unit Tests:
+      diff xs [] is xs [✔]
+      diff [] ys is [] [✔]
+      [] is a subset of anything [✔]
+      nothing but [] is a subset of [] [✔]
+Data.NatSet
+  NatSet
+    QuickCheck properties:
+      agrees with Data.Set [✔]
+        +++ OK, passed 100 tests:
+        78% 3+ elements
+        59% an index with its top bit set
+    Unit Tests:
+      toAscList ascends past the top bit [✔]
+
+Failures:
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:249:9: 
+  1) Data.HoleyExp.FillingFolds, QuickCheck properties:, naturalFold, agrees with its oracle
+       Falsified (after 11 tests):
+         "4294967296"
+         Just 0 /= Just 4294967296
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/naturalFold/agrees with its oracle/" --seed 1082200237
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:249:9: 
+  2) Data.HoleyExp.FillingFolds, QuickCheck properties:, integerFold, agrees with its oracle
+       Falsified (after 8 tests):
+         "-63489326932702794"
+         Just (-3671733834) /= Just (-63489326932702794)
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/integerFold/agrees with its oracle/" --seed 1082200237
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:249:9: 
+  3) Data.HoleyExp.FillingFolds, QuickCheck properties:, boundedFold @Int, agrees with its oracle
+       Falsified (after 11 tests):
+         "4294967296"
+         Just 0 /= Nothing
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/boundedFold @Int/agrees with its oracle/" --seed 1082200237
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:251:9: 
+  4) Data.HoleyExp.FillingFolds, QuickCheck properties:, boundedFold @Int, stops as soon as no text can complete it
+       Falsified (after 8 tests):
+         "-63489326932702794"
+         EndsWith (-2053965397) "2702794" /= EndsWith (-634893269) "32702794"
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/boundedFold @Int/stops as soon as no text can complete it/" --seed 1082200237
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:249:9: 
+  5) Data.HoleyExp.FillingFolds, QuickCheck properties:, boundedFold @Word, agrees with its oracle
+       Falsified (after 11 tests):
+         "4294967296"
+         Just 0 /= Nothing
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/boundedFold @Word/agrees with its oracle/" --seed 1082200237
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:251:9: 
+  6) Data.HoleyExp.FillingFolds, QuickCheck properties:, boundedFold @Word, stops as soon as no text can complete it
+       Falsified (after 11 tests):
+         "4294967296"
+         Reads /= EndsWith 429496729 "6"
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/boundedFold @Word/stops as soon as no text can complete it/" --seed 1082200237
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:249:9: 
+  7) Data.HoleyExp.FillingFolds, QuickCheck properties:, decimalFold, agrees with its oracle
+       Falsified (after 1 test):
+         "284539608426001238719918694439818022409687526"
+         Just (321460669100000000030784540169687526 % 1) /= Just (284539608426001238719918694439818022409687526 % 1)
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/decimalFold/agrees with its oracle/" --seed 1082200237
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:251:9: 
+  8) Data.HoleyExp.FillingFolds, QuickCheck properties:, decimalFold, stops as soon as no text can complete it
+       Falsified (after 2 tests):
+         "11218.022560306613962278-"
+         EndsWith (6957459301139 % 500000000000000000) "-" /= EndsWith (5609011280153306981139 % 500000000000000000) "-"
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/decimalFold/stops as soon as no text can complete it/" --seed 1082200237
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:178:13: 
+  9) Data.HoleyExp.FillingFolds, QuickCheck properties:, an instance reads back what it prints, Natural
+       Falsified (after 1 test):
+         601924492354489884698136134406574869676329407
+         Right 369043382200000000041169357996329407 /= Right 601924492354489884698136134406574869676329407
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/an instance reads back what it prints/Natural/" --seed 1082200237
+
+  test/Data/HoleyExp/FillingFoldsSpec.hs:182:13: 
+  10) Data.HoleyExp.FillingFolds, QuickCheck properties:, an instance reads back what it prints, Integer
+       Falsified (after 1 test):
+         601924492354489884698136134406574869676329407
+         Right 369043382200000000041169357996329407 /= Right 601924492354489884698136134406574869676329407
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/QuickCheck properties:/an instance reads back what it prints/Integer/" --seed 1082200237
+
+  test/Test/Helpers.hs:89:48: 
+  11) Data.HoleyExp.FillingFolds, Unit Tests:, Decimals and clocks:, decimalFold
+       expected: [Right (205 % 2), Right ((-1) % 4), Right (7 % 1), Left "expecting a digit", Left "unexpected '.', expecting '-' or a digit", Left "unexpected 'e', expecting a digit or '.'", Left "expecting a digit", Right (123456789012345678901230000000000000000000000001 % 10000000000000000000000000)]
+        but got: [Right (205 % 2), Right ((-1) % 4), Right (7 % 1), Left "expecting a digit", Left "unexpected '.', expecting '-' or a digit", Left "unexpected 'e', expecting a digit or '.'", Left "expecting a digit", Right (211245493300000000007276789760000000001 % 10000000000000000000000000)]
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/Unit Tests:/Decimals and clocks:/decimalFold/" --seed 1082200237
+
+  test/Test/Helpers.hs:89:48: 
+  12) Data.HoleyExp.FillingFolds, Unit Tests:, Long numbers:, Integer, across blocks
+       expected: [Right 9999999999999999999,Right (-10000000000000000000),Right 99999999999999999999999999999999999999,Right 100000000000000000000000000000000012345]
+        but got: [Right 2313682943,Right (-28083486720),Right 23136829430000000002313682943,Right 280834867200000000000000012345]
+
+  To rerun use: --match "/Data.HoleyExp.FillingFolds/Unit Tests:/Long numbers:/Integer, across blocks/" --seed 1082200237
+
+  test/Test/Helpers.hs:89:48: 
+  13) Data.HoleyExp.HExpInternal, Unit Tests:, Parsing:, Holes:, an index up to maxBound
+       expected: (Just [4294967295],Nothing)
+        but got: (Just [4294967295],Just [0])
+
+  To rerun use: --match "/Data.HoleyExp.HExpInternal/Unit Tests:/Parsing:/Holes:/an index up to maxBound/" --seed 1082200237
+
+Randomized with seed 1082200237
+
+Finished in 3.4553 seconds
+235 examples, 13 failures

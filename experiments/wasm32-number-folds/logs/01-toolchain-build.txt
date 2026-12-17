@@ -1,0 +1,2 @@
+/nix/store/ficabjcjxwyk4zz8z199l1054s0wpzhl-ghc-wasm
+exit=0 seconds=1
