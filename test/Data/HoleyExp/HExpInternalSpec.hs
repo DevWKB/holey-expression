@@ -59,6 +59,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                forAll,
                                frequency,
                                listOf,
+                               oneof,
                                shuffle,
                                sublistOf,
                                suchThatMaybe,
@@ -109,6 +110,15 @@ spec = do
         describe "decompose" $ do
             prop "the rest keeps the kinds of its holes" $
                 forAll genSomePluggedHExp prop_decomposeKinds
+        describe "plugging" $ do
+            prop "plugSome plugs exactly the empty holes its function fills" $
+                forAll genReachable prop_plugSomePlugsChosen
+            prop "plugSome agrees with plugAll when every hole gets a filling" $
+                forAll genReachable prop_plugSomeAgreesWithPlugAll
+            prop "plugAll plugs every empty hole or fails" $
+                forAll genReachable prop_plugAllPlugsEveryOrFails
+            prop "commitAll plugs exactly the filled holes" $
+                forAll genReachable prop_commitAllPlugsFilled
         describe "incremental matching" $ do
             prop "each index has one kind along the way" $
                 forAll genHExp prop_matchKindsDisjoint
@@ -168,6 +178,9 @@ spec = do
         describe "Plugged holes:" $ do
             test_case "plugged gives one plugged hole" test_pluggedHole
             test_case "a plugged hole renders" test_pluggedRender
+        describe "Plugging:" $ do
+            test_case "plugSome gives its function the empty holes ascending" $
+                test_plugSomeAscending
         describe "Composition:" $ do
             test_case "empty then filled" test_emptyThenFilled
             test_case "filled then empty" test_filledThenEmpty
@@ -368,6 +381,155 @@ prop_emptyHolesAscend expr =
   where
     emptyIndices :: [HoleIndex]
     emptyIndices = emptyHoles expr
+
+-- | plugSome plugs exactly the chosen empty holes. The chosen indices come
+-- from every hole, so that filled and plugged holes are offered too.
+prop_plugSomePlugsChosen :: HExp Text Text -> Property
+prop_plugSomePlugsChosen expression =
+    forAll (genChosenFillings expression) $ \chosenFillings ->
+        let chosenIndices :: [HoleIndex]
+            chosenIndices = map fst chosenFillings
+
+            pluggedNow :: [HoleIndex]
+            pluggedNow = filter (`elem` chosenIndices) (emptyHoles expression)
+
+            result :: HExp Text Text
+            result =
+                plugSome
+                    expression
+                    (\_ holeIndex -> lookup holeIndex chosenFillings)
+
+            expectedPlug :: HoleIndex -> Maybe Text
+            expectedPlug holeIndex
+                | holeIndex `elem` pluggedNow = lookup holeIndex chosenFillings
+                | otherwise = holePlug expression holeIndex
+         in checkCoverage
+                . cover 22 (not (null pluggedNow)) "some hole plugged"
+                . cover
+                    23
+                    (length pluggedNow < length (emptyHoles expression))
+                    "some empty hole left"
+                . cover
+                    38
+                    (any (`notElem` emptyHoles expression) chosenIndices)
+                    "a filled or plugged hole offered"
+                $ emptyHoles result
+                    === filter (`notElem` chosenIndices) (emptyHoles expression)
+                    .&&. filledHoles result === filledHoles expression
+                    .&&. pluggedHoles result
+                        === sort (pluggedHoles expression <> pluggedNow)
+                    .&&. map (holePlug result) (pluggedHoles result)
+                        === map expectedPlug (pluggedHoles result)
+
+-- | A random filling for each index.
+genFillingsFor :: [HoleIndex] -> Gen [(HoleIndex, Text)]
+genFillingsFor = traverse (\holeIndex -> (,) holeIndex <$> arbitrary)
+
+-- | Some of an expression's holes, of every kind, each with a random
+-- filling.
+genChosenFillings :: HExp Text Text -> Gen [(HoleIndex, Text)]
+genChosenFillings expression =
+    sublistOf (allHoles expression) >>= genFillingsFor
+
+-- | An expression's empty and filled holes, and each plugged hole with its
+-- plug.
+holeSummary
+    :: HExp Text Text -> ([HoleIndex], [HoleIndex], [(HoleIndex, Maybe Text)])
+holeSummary expression =
+    ( emptyHoles expression
+    , filledHoles expression
+    , map
+        (\holeIndex -> (holeIndex, holePlug expression holeIndex))
+        (pluggedHoles expression)
+    )
+
+-- | With no filled holes and a filling for every index, plugAll succeeds
+-- and agrees with plugSome.
+prop_plugSomeAgreesWithPlugAll :: HExp Text Text -> Property
+prop_plugSomeAgreesWithPlugAll expression =
+    checkCoverage
+        . cover 32 (not (null (emptyHoles committed))) "an empty hole to plug"
+        $ plugAll committed fillingOf === Just (plugSome committed fillingOf)
+  where
+    committed :: HExp Text Text
+    committed = commitAll expression
+
+    fillingOf :: [HoleIndex] -> HoleIndex -> Maybe Text
+    fillingOf _ holeIndex = Just (DT.show holeIndex)
+
+-- | plugAll succeeds, plugging like plugSome, exactly when the expression
+-- has no filled hole and the function gives every empty hole a filling.
+prop_plugAllPlugsEveryOrFails :: HExp Text Text -> Property
+prop_plugAllPlugsEveryOrFails expression =
+    forAll (elements [expression, commitAll expression]) $ \base ->
+        forAll (genPlugFillings base) $ \fillings ->
+            let plugFunction :: [HoleIndex] -> HoleIndex -> Maybe Text
+                plugFunction _ holeIndex = lookup holeIndex fillings
+
+                hasFilledHole :: Bool
+                hasFilledHole = not (null (filledHoles base))
+
+                missingFilling :: Bool
+                missingFilling =
+                    any (`notElem` map fst fillings) (emptyHoles base)
+
+                expected :: Maybe (HExp Text Text)
+                expected
+                    | hasFilledHole || missingFilling = Nothing
+                    | otherwise = Just (plugSome base plugFunction)
+
+                result :: Maybe (HExp Text Text)
+                result = plugAll base plugFunction
+             in checkCoverage
+                    . cover
+                        14
+                        (isJust expected && not (null (emptyHoles base)))
+                        "every empty hole plugged"
+                    . cover
+                        7
+                        (not hasFilledHole && missingFilling)
+                        "an empty hole without a filling"
+                    . cover 17 hasFilledHole "a filled hole"
+                    $ fmap holeSummary result === fmap holeSummary expected
+                        .&&. result === expected
+  where
+    genPlugFillings :: HExp Text Text -> Gen [(HoleIndex, Text)]
+    genPlugFillings base =
+        oneof [genFillingsFor (allHoles base), genChosenFillings base]
+
+-- | commitAll plugs every filled hole with its filling, and leaves the other
+-- holes as they are.
+prop_commitAllPlugsFilled :: HExp Text Text -> Property
+prop_commitAllPlugsFilled expression =
+    checkCoverage
+        . cover
+            32
+            (not (null (filledHoles expression)))
+            "a filled hole committed"
+        $ emptyHoles committed === emptyHoles expression
+            .&&. filledHoles committed === []
+            .&&. pluggedHoles committed
+                === sort (pluggedHoles expression <> filledHoles expression)
+            .&&. map (holePlug committed) (filledHoles expression)
+                === map (fillingInHole expression) (filledHoles expression)
+            .&&. map (holePlug committed) (pluggedHoles expression)
+                === map (holePlug expression) (pluggedHoles expression)
+  where
+    committed :: HExp Text Text
+    committed = commitAll expression
+
+test_plugSomeAscending :: UnitTest ([Maybe Text], [HoleIndex])
+test_plugSomeAscending =
+    UnitTest
+        { test_output = (map (holePlug result) [1, 3], filledHoles result)
+        , test_result = ([Just "[1,3]", Just "[1,3]"], [2])
+        }
+  where
+    result :: HExp Text Text
+    result =
+        plugSome
+            (empty 3 +> chunk "x" +> empty 1 +> filled 2 "f")
+            (\emptyIndices _ -> Just (DT.show emptyIndices))
 
 test_pluggedHole :: UnitTest ([HoleIndex], Maybe Text, [HoleIndex], [HoleIndex])
 test_pluggedHole =

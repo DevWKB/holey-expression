@@ -132,12 +132,16 @@ plugRandomly
     -> Gen (Maybe filling)
     -> HExp text filling
     -> Gen (HExp text filling)
-plugRandomly c gf e = do
-    fs <- traverse (\i -> (,) i <$> gf) (emptyHoles e')
-    pure . fromMaybe e' $ plugSome e' (\_ i -> join (lookup i fs))
+plugRandomly commitFirst genFilling expression = do
+    fillings <-
+        traverse
+            (\holeIndex -> (,) holeIndex <$> genFilling)
+            (emptyHoles committed)
+    pure $
+        plugSome committed (\_ holeIndex -> join (lookup holeIndex fillings))
   where
-    e' :: HExp text filling
-    e' = if c then commitAll e else e
+    committed :: HExp text filling
+    committed = if commitFirst then commitAll expression else expression
 
 -- | A random expression with every hole plugged.
 genPluggedHExp
@@ -266,16 +270,16 @@ genReachable = do
     step :: HExp text filling -> Gen (HExp text filling)
     step current = case allHoles current of
         [] -> pure current
-        is -> do
-            i <- elements is
+        holeIndices -> do
+            holeIndex <- elements holeIndices
             frequency
-                [ (3, pure (keep (update current i Nothing)))
-                , (1, keep . update current i . Just <$> arbitrary)
-                , (1, keep . place current i <$> arbitrary)
-                , (2, keep . plug current i <$> arbitrary)
-                , (1, pure (keep (commit current i)))
+                [ (3, pure (keep (update current holeIndex Nothing)))
+                , (1, keep . update current holeIndex . Just <$> arbitrary)
+                , (1, keep . place current holeIndex <$> arbitrary)
+                , (2, keep . plug current holeIndex <$> arbitrary)
+                , (1, pure (keep (commit current holeIndex)))
                 , (1, pure (commitAll current))
-                , (1, keep . plugSome current . only i <$> arbitrary)
+                , (1, plugSome current . only holeIndex <$> arbitrary)
                 , (1, keep . plugAll current . everyHole <$> arbitrary)
                 , (1, pure (rest current))
                 ]

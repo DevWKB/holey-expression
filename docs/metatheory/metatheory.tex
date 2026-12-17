@@ -473,6 +473,50 @@ use the names of its definitions where they have one.
   \cref{lem:well-formed-sound} applies.
 \end{proof}
 
+\begin{conjecture}[Plugging and committing]\label{conj:plugging}
+  Let $e=(s,(E,F,P))\in\Reachable$, let $L$ be the indices of $E$ in
+  ascending order, and let $g$ be a plug function: for each list of
+  indices, a partial function $\Idx\rightharpoonup\Phi$. Let
+  $G=\{\,i\mapsto g(L)(i)\mid i\in E\cap\dom g(L)\,\}$, the fillings $g$
+  gives the empty holes. Then, with equal structures and equal props:
+  \begin{align*}
+    \hs{plugSome}\;e\;g &= (s,\;(E\setminus\dom G,\;F,\;G\uplus P)),\\
+    \hs{plugAll}\;e\;g &=
+      \begin{cases}
+        \hs{Just}\,(\hs{plugSome}\;e\;g) & \text{if } F=\emptyset
+          \text{ and } \dom G=E,\\
+        \hs{Nothing} & \text{otherwise,}
+      \end{cases}\\
+    \hs{commitAll}\;e &= (s,\;(E,\;\emptyset,\;F\uplus P)).
+  \end{align*}
+\end{conjecture}
+\record{conjecture, stated over the library's definitions, since these
+  operations have no model yet (\cref{def:operations-to-model}).}{none.}{%
+  In \hs{HExpInternalSpec}, over expressions from \hs{genReachable}:
+  \begin{itemize}
+    \item ``plugSome plugs exactly the empty holes its function fills'',
+          with fillings for a random sublist of all holes, so that filled
+          and plugged holes are offered too: at least 22\% plug some
+          hole, 23\% leave an empty hole, and 38\% offer a filled or
+          plugged hole;
+    \item ``plugAll plugs every empty hole or fails'', on the expression
+          or its \hs{commitAll}, with fillings for every hole or for a
+          sublist: at least 14\% succeed with an empty hole to plug, 7\%
+          fail on a missing filling, and 17\% fail on a filled hole;
+    \item ``plugSome agrees with plugAll when every hole gets a filling'':
+          at least 32\% with an empty hole to plug;
+    \item ``commitAll plugs exactly the filled holes'': at least 32\% with
+          a filled hole;
+    \item the unit test ``plugSome gives its function the empty holes
+          ascending'', for the order of $L$.
+  \end{itemize}
+  The props are compared through the hole queries (\hs{emptyHoles},
+  \hs{filledHoles}, \hs{pluggedHoles}, \hs{holePlug},
+  \hs{fillingInHole}), which determine them. The structure is compared
+  only through \hs{==}, the equality of normal forms, in the two
+  properties about \hs{plugAll}.}{%
+  \cref{ax:word-keyed-maps}.}
+
 \section{Word width}\label{sec:word-width}
 
 Hole indices are read from text, and stored as \hs{Int} keys, at whatever
@@ -700,6 +744,7 @@ proved lemma as closed under the global context.
       & conjecture (gap) & none\\
     \ref{thm:soundness} & Soundness
       & holds once \ref{conj:reachable} does & none\\
+    \ref{conj:plugging} & Plugging and committing & conjecture & none\\
     \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\

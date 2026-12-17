@@ -53,6 +53,9 @@ and this project adheres to the
   `fromList [(0,"a")]`.
 
 ### Changed
+- **Breaking:** `plugSome` returns `HExp text filling`, not
+  `Maybe (HExp text filling)`. It never failed, so the `Nothing` case its
+  callers handled could not happen.
 - **Breaking:** `IncPartial` and `IncFail` carry the filled schema
   (`incSchema`) before the prefix matched so far (`incPrefix`). `IncDone`
   is unchanged: there the two are the same expression.
@@ -105,6 +108,11 @@ and this project adheres to the
   emptying it, and composing with `+>`, no longer take time linear in the
   number of empty holes. `mconcat` of h empty holes is now linear in h
   instead of quadratic. `emptyHoles` is now O(h) instead of O(1).
+- `plugSome`, `plugAll`, `commitAll` and every other hole update build
+  the hole sets and maps as they go, instead of leaving a chain of pending
+  updates. `commitAll` takes time linear in the holes instead of a lookup,
+  delete and insert per filled hole. `plugAll` stops at the first empty
+  hole without a filling.
 
 ### Removed
 - **Breaking:** `Natural`, `naturalToInt` and `intToNatural` from

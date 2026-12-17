@@ -118,10 +118,10 @@ naturalFold = digitsFold False Nothing
 integerFold :: FillingFold Integer
 integerFold = digitsFold True Nothing
 
--- | A number of a bounded integral type, such as 'Int' or 'Word8': digits,
--- after an optional @-@ when the type has negative numbers. The number is
--- checked against the bounds on each digit, and is rejected at once when it
--- leaves them.
+-- | A number of a bounded integral type, such as 'Int' or
+-- t'Data.Word.Word8': digits, after an optional @-@ when the type has
+-- negative numbers. The number is checked against the bounds on each digit,
+-- and is rejected at once when it leaves them.
 --
 -- >>> runFold (boundedFold @Word) "-1"
 -- Left "unexpected '-', expecting a digit"
@@ -195,7 +195,7 @@ digitValue = fromIntegral . digitToInt
 -- | An optional @-@, when it is allowed, and decimal digits, within the
 -- limits if there are any.
 --
--- Digits build up in a 'Magnitude'. With limits, the number is checked on
+-- Digits build up in a t'Magnitude'. With limits, the number is checked on
 -- each digit, in O(1) while it has at most 19 significant digits.
 digitsFold
     :: forall number. (Num number) => Bool -> Maybe Limits -> FillingFold number
@@ -942,7 +942,7 @@ unexpectedCharacter :: Char -> Text -> Text
 unexpectedCharacter character expected =
     "unexpected " <> DT.show character <> ", expecting " <> expected
 
--- | Alternatives for a message: @'a', 'b' or 'c'@.
+-- | Alternatives for a message: @\'a\', \'b\' or \'c\'@.
 alternatives :: [Text] -> Text
 alternatives items = case reverse items of
     [] -> "nothing"

@@ -44,14 +44,16 @@ import Data.Text.IO               qualified as DT
 import Prelude                    hiding (null)
 {- FOURMOLU_ENABLE -}
 
--- | Internal properties of holes.
+-- | Internal properties of holes, whose fillings have type @f@. The fields
+-- are strict, so that a fold of hole operations builds each set and map as
+-- it goes instead of piling up pending updates.
 data HoleProps f
     = MkHProps
-    { _emptyHolesHP :: NatSet
+    { _emptyHolesHP :: !NatSet
     -- ^ Indices of all empty holes
-    , _filledHolesHP :: NatMap f
+    , _filledHolesHP :: !(NatMap f)
     -- ^ Map of all filled holes
-    , _pluggedHoleHP :: NatMap f
+    , _pluggedHoleHP :: !(NatMap f)
     -- ^ Map of all plugged holes
     }
 
@@ -322,28 +324,6 @@ pattern Chunk :: text -> HExp text filling
 pattern Chunk s <- (isChunk -> Just s)
   where
     Chunk = chunk
-
--- | Construct an t'HExp' from a hole-index list.
-fromHoleIndexList
-    :: (HoleFilling t f)
-    => NonEmpty HoleIndex
-    -> HoleProps f
-    -> HExp t f
-fromHoleIndexList h hprops =
-    foldl
-        ( \acc hindex ->
-            acc
-                +> case (hindex, hprops) of
-                    EmptyHole -> empty hindex
-                    FilledHole f -> filled hindex f
-                    PluggedHole t -> chunk . fillingToText $ t
-                    UndefHole ->
-                        error $
-                            "unrecognized hole index: "
-                                <> show hindex
-        )
-        emptyExp
-        h
 
 -- | Pattern synonym for the composition of holey expressions.
 pattern Compose
@@ -892,65 +872,49 @@ plugAll
     -> ([HoleIndex] -> (HoleIndex -> Maybe filling))
     -- ^ Plug function
     -> Maybe (HExp text filling)
-plugAll (HExp e hprops) plugFun'
+plugAll (HExp structure hprops) plugFunction
     | M.null (hprops ^. filledHolesHP) =
-        do
-            let pf
-                    :: Maybe (HoleProps filling)
-                    -> HoleIndex
-                    -> Maybe (HoleProps filling)
-                pf acc hindex =
-                    do
-                        hprops' <- acc
-                        filling <- plugFun hindex
-                        pure $ emptyHole2Plugged hprops' hindex filling
-            hprops' <- foldl pf (Just hprops) emptyIndices
-            pure $ HExp e hprops'
+        plugEvery <$> traverse fillingFor emptyIndices
     | otherwise = Nothing
   where
     emptyIndices :: [HoleIndex]
     emptyIndices = S.toAscList (hprops ^. emptyHolesHP)
 
-    plugFun :: HoleIndex -> Maybe filling
-    plugFun = plugFun' emptyIndices
+    fillingFor :: HoleIndex -> Maybe (HoleIndex, filling)
+    fillingFor holeIndex =
+        (,) holeIndex <$> plugFunction emptyIndices holeIndex
 
--- | Plugs every empty hole defined by the given plug function. Filled holes are
--- left untouched. The plug function is given the empty holes in ascending
--- order.
+    plugEvery :: [(HoleIndex, filling)] -> HExp text filling
+    plugEvery newPlugs =
+        HExp structure
+            $ emptyHolesHP %~ const S.empty
+            $ pluggedHolesHP %~ M.union (M.fromList newPlugs)
+            $ hprops
+
+-- | Plugs every empty hole that the plug function gives a filling for, and
+-- leaves the other holes as they are: an empty hole it gives no filling for
+-- stays empty, and filled and plugged holes are untouched. The plug
+-- function is given the empty holes in ascending order. Unlike 'plugAll',
+-- it never fails.
 plugSome
     :: forall text filling
      . HExp text filling
     -- ^ HExp to plug
     -> ([HoleIndex] -> (HoleIndex -> Maybe filling))
     -- ^ Plug function
-    -> Maybe (HExp text filling)
-plugSome (HExp e hprops) plugFun' =
-    do
-        let pf
-                :: Maybe (HoleProps filling)
-                -> HoleIndex
-                -> Maybe (HoleProps filling)
-            pf acc hindex =
-                do
-                    -- Just to 'Nothing' if we have a problem with the hole
-                    -- props.
-                    hprops' <- acc
-                    -- Case splitting here instead of using bind ensures
-                    -- that we keep trying to plug holes when the plug
-                    -- function returns 'Nothing'.
-                    pure $
-                        maybe
-                            hprops'
-                            (emptyHole2Plugged hprops' hindex)
-                            (plugFun hindex)
-        hprops' <- foldl pf (Just hprops) emptyIndices
-        pure $ HExp e hprops'
+    -> HExp text filling
+plugSome (HExp structure hprops) plugFunction =
+    HExp structure $ L.foldl' plugOne hprops emptyIndices
   where
     emptyIndices :: [HoleIndex]
     emptyIndices = S.toAscList (hprops ^. emptyHolesHP)
 
-    plugFun :: HoleIndex -> Maybe filling
-    plugFun = plugFun' emptyIndices
+    plugOne :: HoleProps filling -> HoleIndex -> HoleProps filling
+    plugOne propsSoFar holeIndex =
+        maybe
+            propsSoFar
+            (emptyHole2Plugged propsSoFar holeIndex)
+            (plugFunction emptyIndices holeIndex)
 
 -- | Commits every filled hole in the given expression.
 -- Empty holes are left untouched.
@@ -959,13 +923,11 @@ commitAll
      . HExp text filling
     -- ^ HExp to commit
     -> HExp text filling
-commitAll (HExp e hprops) = HExp e $ foldl pf hprops fHP
-  where
-    pf :: HoleProps filling -> HoleIndex -> HoleProps filling
-    pf acc hindex = filledHole2Plugged hindex acc
-
-    fHP :: [HoleIndex]
-    fHP = keys (hprops ^. filledHolesHP)
+commitAll (HExp structure hprops) =
+    HExp structure
+        $ filledHolesHP %~ const M.empty
+        $ pluggedHolesHP %~ M.union (hprops ^. filledHolesHP)
+        $ hprops
 
 -- | How 'render' treats a filled hole.
 data FilledAs
