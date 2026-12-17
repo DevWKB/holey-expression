@@ -22,6 +22,7 @@ import Test.QuickCheck        (Gen,
                                listOf,
                                oneof,
                                (===))
+import Test.QuickCheck.HExp   (topBitIndex)
 import Test.QuickCheckHelpers (atLeast,
                                covering,
                                genWordKey)
@@ -34,9 +35,9 @@ spec =
             prop "agrees with Data.Set" $
                 forAll (listOf genStep) prop_model
         describe "Unit Tests:" $ do
-            it "toAscList ascends past 2^63" $
-                S.toAscList (S.fromList [maxBound, 0, 2 ^ (63 :: Int), 1])
-                    `shouldBe` [0, 1, 2 ^ (63 :: Int), maxBound]
+            it "toAscList ascends past the top bit" $
+                S.toAscList (S.fromList [maxBound, 0, topBitIndex, 1])
+                    `shouldBe` [0, 1, topBitIndex, maxBound]
 
 -- | One step on a set, applied to a t`NatSet` and to its model alike.
 data SetStep
@@ -81,7 +82,7 @@ stepIndices = \case
 prop_model :: [SetStep] -> Property
 prop_model steps =
     covering
-        [ atLeast 25 "an index >= 2^63" (any (>= 2 ^ (63 :: Int)))
+        [ atLeast 25 "an index with its top bit set" (any (>= topBitIndex))
         , atLeast 35 "3+ elements" ((>= 3) . Set.size)
         ]
         model

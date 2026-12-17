@@ -34,7 +34,8 @@ import Test.QuickCheck.HExp   (genHExp,
                                genLinearDelimited,
                                genPluggedHExp,
                                genReachable,
-                               genSomePluggedHExp)
+                               genSomePluggedHExp,
+                               topBitIndex)
 import Test.Helpers           (UnitTest (..),
                                delimitedFold,
                                occurrences,
@@ -172,7 +173,8 @@ spec = do
             test_case "filled then empty" test_filledThenEmpty
             test_case "large indices keep their own kinds" $
                 test_largeIndicesKeepKinds
-            test_case "empty holes ascend, past 2^63" test_emptyHolesAscend
+            test_case "empty holes ascend, past the top bit" $
+                test_emptyHolesAscend
         describe "Equality:" $ do
             test_case "hole order matters" test_eqOrder
             test_case "indices up to renaming" test_eqRename
@@ -417,41 +419,40 @@ test_largeIndicesKeepKinds =
         { test_output =
             ( map (fillingInHole boundaryExp) boundaryIndices
             , filledHoles boundaryExp
-            , emptyHoles <$> update boundaryExp middle Nothing
+            , emptyHoles <$> update boundaryExp topBitIndex Nothing
             , show boundaryExp
             )
         , test_result =
             ( [Just "a", Just "b", Just "c"]
             , boundaryIndices
-            , Just [middle]
-            , "$0(a)$9223372036854775808(b)$18446744073709551615(c)"
+            , Just [topBitIndex]
+            , "$0(a)$"
+                <> show topBitIndex
+                <> "(b)$"
+                <> show (maxBound :: HoleIndex)
+                <> "(c)"
             )
         }
   where
-    middle :: HoleIndex
-    middle = 2 ^ (63 :: Int)
-
     boundaryIndices :: [HoleIndex]
-    boundaryIndices = [0, middle, maxBound]
+    boundaryIndices = [0, topBitIndex, maxBound]
 
     boundaryExp :: HExp Text Text
-    boundaryExp = filled 0 "a" +> filled middle "b" +> filled maxBound "c"
+    boundaryExp =
+        filled 0 "a" +> filled topBitIndex "b" +> filled maxBound "c"
 
--- | Composed out of order, and across 2^63, where a conversion that maps
--- the indices to negative keys would list them first.
+-- | Composed out of order, and across the top bit, where a conversion that
+-- maps the indices to negative keys would list them first.
 test_emptyHolesAscend :: UnitTest [HoleIndex]
 test_emptyHolesAscend =
     UnitTest
         { test_output = emptyHoles composed
-        , test_result = [0, 1, 2, middle, maxBound]
+        , test_result = [0, 1, 2, topBitIndex, maxBound]
         }
   where
-    middle :: HoleIndex
-    middle = 2 ^ (63 :: Int)
-
     composed :: HExp Text Text
     composed =
-        empty 2 +> empty middle +> empty 0 +> empty maxBound +> empty 1
+        empty 2 +> empty topBitIndex +> empty 0 +> empty maxBound +> empty 1
 
 -- | Holds when no index has two kinds.
 disjointKinds :: HExp Text Text -> Property
@@ -1390,11 +1391,17 @@ test_parseIndexBounds :: UnitTest (Maybe [HoleIndex], Maybe [HoleIndex])
 test_parseIndexBounds =
     UnitTest
         { test_output =
-            ( allHoles <$> parseTest testParseHExp "$18446744073709551615()"
-            , allHoles <$> parseTest testParseHExp "$18446744073709551616()"
+            ( allHoles <$> parseTest testParseHExp (holeAt largest)
+            , allHoles <$> parseTest testParseHExp (holeAt (largest + 1))
             )
         , test_result = (Just [maxBound], Nothing)
         }
+  where
+    largest :: Integer
+    largest = toInteger (maxBound :: HoleIndex)
+
+    holeAt :: Integer -> Text
+    holeAt index = "$" <> DT.pack (show index) <> "()"
 
 test_parseFail3 :: UnitTest (Maybe (HExp Text Text))
 test_parseFail3 =

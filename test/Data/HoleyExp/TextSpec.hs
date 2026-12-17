@@ -67,7 +67,9 @@ spec = do
         describe "Int fillings:" $ do
             test_case "-3" $ parsesInt "$1(-3)" (filledAs (-3))
             test_case "maxBound" $
-                parsesInt "$1(9223372036854775807)" (filledAs maxBound)
+                parsesInt
+                    ("$1(" <> DT.pack (show (maxBound :: Int)) <> ")")
+                    (filledAs maxBound)
             test_case "12x is rejected" $ parsesInt "$1(12x)" Nothing
             test_case "abc is rejected" $ parsesInt "$1(abc)" Nothing
             test_case "+3 is rejected" $ parsesInt "$1(+3)" Nothing

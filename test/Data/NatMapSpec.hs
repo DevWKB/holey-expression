@@ -27,6 +27,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                listOf,
                                oneof,
                                (===))
+import Test.QuickCheck.HExp   (topBitIndex)
 import Test.QuickCheckHelpers (atLeast,
                                covering,
                                genListPair,
@@ -42,16 +43,21 @@ spec = do
         describe "Unit Tests:" $ do
             it "show lists the Word keys in ascending order" $
                 show (NatMap.fromList [(maxBound, 2), (0, 1 :: Int)])
-                    `shouldBe` "fromList [(0,1),(18446744073709551615,2)]"
+                    `shouldBe` "fromList [(0,1),("
+                        <> show (maxBound :: Word)
+                        <> ",2)]"
             it "show parenthesizes under an application" $
                 show (Just (NatMap.singleton 0 (1 :: Int)))
                     `shouldBe` "Just (fromList [(0,1)])"
             it "maps built in different ways are equal" $
-                NatMap.fromList [(0, 1), (middle, 2)]
-                    `shouldBe` NatMap.insert middle 2 (NatMap.singleton 0 one)
+                NatMap.fromList [(0, 1), (topBitIndex, 2)]
+                    `shouldBe` NatMap.insert
+                        topBitIndex
+                        2
+                        (NatMap.singleton 0 one)
             it "maps with different values are not equal" $
-                NatMap.singleton middle one
-                    `shouldNotBe` NatMap.singleton middle 2
+                NatMap.singleton topBitIndex one
+                    `shouldNotBe` NatMap.singleton topBitIndex 2
     describe "NatMap comparisons" $ do
         describe "QuickCheck properties:" $ do
             prop "subset agrees with Set.isSubsetOf" $
@@ -72,10 +78,6 @@ spec = do
   where
     one :: Int
     one = 1
-
--- | The first key that a conversion to negative keys would misplace.
-middle :: Word
-middle = 2 ^ (63 :: Int)
 
 -- | One step on a map, applied to a t`NatMap` and to its model alike.
 data MapStep
@@ -126,7 +128,10 @@ stepKeys = \case
 prop_model :: [MapStep] -> Property
 prop_model steps =
     covering
-        [ atLeast 24 "a key >= 2^63" (any (>= middle) . Map.keys)
+        [ atLeast
+            24
+            "a key with its top bit set"
+            (any (>= topBitIndex) . Map.keys)
         , atLeast 35 "3+ entries" ((>= 3) . Map.size)
         ]
         model

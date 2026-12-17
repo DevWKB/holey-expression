@@ -37,8 +37,13 @@ and this project adheres to the
   and the text it read past its end.
 - `HoleIndex`, the type of hole indices.
 - The module `Data.NatSet`: a set of `Word`s backed by `Data.IntSet`.
-- `genLargeIndex` in `Test.QuickCheck.HExp`: a hole index just above 2^63
-  or just below `maxBound`.
+- `genLargeIndex` in `Test.QuickCheck.HExp`: a hole index at most 2 above
+  the least index with its top bit set, or at most 2 below `maxBound`, on
+  any word width (64-bit, or 32-bit such as wasm32).
+- `topBit`, `topBitIndex` and `genNearTopBit` in `Test.QuickCheck.HExp`:
+  the least value of a fixed-width type with its top bit set, that value
+  for hole indices, and a generator of values near it or near `maxBound`
+  for any fixed-width type.
 - `Show`, `Eq` and `Functor` instances for `NatMap`. `show` lists the
   `Word` keys in ascending order, as `Data.Map` does:
   `fromList [(0,"a")]`.

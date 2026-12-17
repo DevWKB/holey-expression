@@ -837,7 +837,7 @@ test_intMessages =
                 , "x"
                 , "12x"
                 , "99999999999999999999"
-                , "-9223372036854775808"
+                , DT.pack (show (minBound :: Int))
                 ]
         , test_result =
             [ Left "expecting '-' or a digit"

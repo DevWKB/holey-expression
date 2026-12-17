@@ -20,8 +20,8 @@ import Data.Bits (xor)
 
 -- | The key of a `Word`: a bijection that keeps the order, so that the
 -- ascending key order is the order of the `Word`s. A plain `fromIntegral`
--- is a bijection too, but puts the `Word`s from 2^63 up first, as negative
--- keys.
+-- is a bijection too, but puts the `Word`s with the top bit set first, as
+-- negative keys.
 wordToKey :: Word -> Int
 wordToKey word = fromIntegral word `xor` minBound
 

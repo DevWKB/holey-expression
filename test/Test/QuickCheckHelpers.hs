@@ -94,7 +94,7 @@ genExponentScale :: (Fractional number) => Gen number
 genExponentScale = elements [1, 1e-5, 1e9]
 
 -- | A key for a map or set of `Word`s: a small one most of the time, so that
--- the steps of a test meet on the same keys, or one just above 2^63 or just
--- below @maxBound@.
+-- the steps of a test meet on the same keys, or one just at or above the top
+-- bit or just below @maxBound@.
 genWordKey :: Gen Word
 genWordKey = frequency [(3, choose (0, 9)), (1, genLargeIndex)]

@@ -18,27 +18,34 @@ module Test.QuickCheck.HExp (
     genLinearDelimited,
     genReachable,
     genLargeIndex,
+    genNearTopBit,
+    topBit,
+    topBitIndex,
 ) where
 
-import Control.Monad (join)
+{- FOURMOLU_DISABLE -}
+import Control.Monad                  (join)
+import Data.Bits                      (FiniteBits (finiteBitSize),
+                                       bit,
+                                       zeroBits)
 import Data.HoleyExp.HExp
-import Data.Maybe (catMaybes, fromMaybe)
-import Test.QuickCheck (
-    Arbitrary (arbitrary),
-    Gen,
-    arbitrarySizedNatural,
-    choose,
-    elements,
-    frequency,
-    oneof,
-    resize,
-    shuffle,
-    sized,
-    suchThat,
-    suchThatMaybe,
-    vectorOf,
- )
+import Data.Maybe                     (catMaybes,
+                                       fromMaybe)
+import Test.QuickCheck                (Arbitrary (arbitrary),
+                                       Gen,
+                                       arbitrarySizedNatural,
+                                       choose,
+                                       elements,
+                                       frequency,
+                                       oneof,
+                                       resize,
+                                       shuffle,
+                                       sized,
+                                       suchThat,
+                                       suchThatMaybe,
+                                       vectorOf)
 import Test.QuickCheck.Instances.Text ()
+{- FOURMOLU_ENABLE -}
 
 -- | A few short, non-empty texts. The chunks of one expression are built
 -- from them, so that chunks, fillings and delimiters collide and overlap.
@@ -66,14 +73,31 @@ genFilling = frequency [(2, resize 3 arbitrary), (1, arbitrary)]
 genHoleFilling :: (Arbitrary filling) => Gen (Maybe filling)
 genHoleFilling = frequency [(1, pure Nothing), (2, Just <$> genFilling)]
 
--- | A hole index just above 2^63 or just below @maxBound@, where a key
--- conversion that wraps or drops bits would make two indices collide.
-genLargeIndex :: Gen HoleIndex
-genLargeIndex =
+-- | The least value of a fixed-width type with its top bit set: where a
+-- key conversion that wraps or drops bits makes two values collide. For an
+-- unsigned type it is @div maxBound 2 + 1@, whatever the target's word
+-- width. @word@ is the fixed-width type.
+topBit :: forall word. (FiniteBits word) => word
+topBit = bit (finiteBitSize (zeroBits :: word) - 1)
+
+-- | 'topBit' for hole indices.
+topBitIndex :: HoleIndex
+topBitIndex = topBit
+
+-- | A value at most 2 above 'topBit', or at most 2 below @maxBound@.
+-- @word@ is the fixed-width type.
+genNearTopBit :: (FiniteBits word, Bounded word, Num word) => Gen word
+genNearTopBit =
     oneof
-        [ (2 ^ (63 :: Int) +) <$> choose (0, 2)
-        , (maxBound -) <$> choose (0, 2)
+        [ (topBit +) . fromIntegral <$> choose (0, 2 :: Int)
+        , (maxBound -) . fromIntegral <$> choose (0, 2 :: Int)
         ]
+
+-- | A hole index at most 2 above the top bit ('topBitIndex'), or at most 2
+-- below @maxBound@, where a key conversion that wraps or drops bits would
+-- make two indices collide.
+genLargeIndex :: Gen HoleIndex
+genLargeIndex = genNearTopBit
 
 -- | @n@ holes, each between two chunks.
 genHExpNat

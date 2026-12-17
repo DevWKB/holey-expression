@@ -14,24 +14,36 @@ module Data.HoleyExp.GeneratorsSpec (spec) where
 import Data.HoleyExp.Text
 import Data.List              (nub)
 import Data.Text              qualified as DT
+import Data.Word              (Word16,
+                               Word32,
+                               Word8)
 import Test.Helpers           (chunkTexts,
                                occurrences)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
-import Test.QuickCheck        (Gen)
+import Test.QuickCheck        (Gen,
+                               Property,
+                               forAll)
 import Test.QuickCheck.HExp   (genHExp,
                                genLinear,
                                genLinearDelimited,
+                               genNearTopBit,
                                genPluggedHExp,
                                genReachable,
-                               genSomePluggedHExp)
+                               genSomePluggedHExp,
+                               topBit,
+                               topBitIndex)
 import Test.QuickCheckHelpers (Check,
                                atLeast,
+                               covering,
                                nonTrivial)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
-spec = describe "QuickCheck properties:" $ describe "generators" $ do
+spec = generators >> topBits
+
+generators :: Spec
+generators = describe "QuickCheck properties:" $ describe "generators" $ do
     prop "genHExp" $
         nonTrivial
             (genHExp :: Gen (HExp Text Text))
@@ -77,17 +89,66 @@ spec = describe "QuickCheck properties:" $ describe "generators" $ do
             , largeIndex 27
             ]
 
--- | An index of 2^63 or more beside a smaller one, where a key conversion
--- that wraps or drops bits makes indices collide.
+-- | An index with its top bit set beside a smaller one, where a key
+-- conversion that wraps or drops bits makes indices collide.
 largeIndex :: Double -> Check (HExp Text Text)
 largeIndex minimumRate =
-    (minimumRate, "an index >= 2^63 and a smaller one", both . occurrences)
+    ( minimumRate
+    , "an index with its top bit set and a smaller one"
+    , both . occurrences
+    )
   where
     both :: [HoleIndex] -> Bool
-    both indices = any (>= middle) indices && any (< middle) indices
+    both indices =
+        any (>= topBitIndex) indices && any (< topBitIndex) indices
 
-    middle :: HoleIndex
-    middle = 2 ^ (63 :: Int)
+-- | 'genNearTopBit' at each width, and 'topBit' at the fixed widths.
+topBits :: Spec
+topBits = describe "top bit" $ do
+    describe "QuickCheck properties:" $ do
+        prop "genNearTopBit at Word8" $
+            nearTopBit (genNearTopBit :: Gen Word8)
+        prop "genNearTopBit at Word16" $
+            nearTopBit (genNearTopBit :: Gen Word16)
+        prop "genNearTopBit at Word32" $
+            nearTopBit (genNearTopBit :: Gen Word32)
+        prop "genNearTopBit at HoleIndex" $
+            nearTopBit (genNearTopBit :: Gen HoleIndex)
+    describe "Unit Tests:" $ do
+        it "topBit at Word8" $ topBit `shouldBe` (128 :: Word8)
+        it "topBit at Word16" $ topBit `shouldBe` (32768 :: Word16)
+        it "topBit at Word32" $ topBit `shouldBe` (2147483648 :: Word32)
+
+-- | Each value of an unsigned generator is at most 2 above the top bit, or
+-- at most 2 below @maxBound@, and both happen often. The top bit is
+-- computed from @maxBound@ here, not taken from 'topBit', so a wrong
+-- 'topBit' fails. @word@ is the unsigned fixed-width type.
+nearTopBit
+    :: forall word
+     . (Bounded word, Integral word, Show word)
+    => Gen word
+    -> Property
+nearTopBit generator =
+    forAll generator $ \value ->
+        covering
+            [ atLeast 25 "at most 2 above the top bit" aboveTopBit
+            , atLeast 25 "at most 2 below maxBound" belowMaxBound
+            ]
+            value
+            (aboveTopBit value || belowMaxBound value)
+  where
+    largest :: Integer
+    largest = toInteger (maxBound :: word)
+
+    aboveTopBit :: word -> Bool
+    aboveTopBit = withinTwoAbove (largest `div` 2 + 1) . toInteger
+
+    belowMaxBound :: word -> Bool
+    belowMaxBound = withinTwoAbove (largest - 2) . toInteger
+
+    withinTwoAbove :: Integer -> Integer -> Bool
+    withinTwoAbove lowest candidate =
+        candidate >= lowest && candidate <= lowest + 2
 
 distinct8 :: HExp Text Text -> Bool
 distinct8 = (>= 8) . length . nub . occurrences
