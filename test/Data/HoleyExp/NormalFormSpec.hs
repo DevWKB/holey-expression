@@ -20,22 +20,20 @@ import Data.List                  (isPrefixOf,
                                    sort)
 import Data.List.NonEmpty         qualified as NE
 import Data.Text                  qualified as DT
-import Test.Helpers               (UnitTest (..),
+import Test.Helpers               (MatchedView (..),
+                                   UnitTest (..),
+                                   ViewKind (..),
+                                   ViewOrigin (..),
+                                   genWithViews,
                                    test_case)
 import Test.Hspec
 import Test.Hspec.QuickCheck      (prop)
-import Test.QuickCheck            (Arbitrary (arbitrary),
-                                   Gen,
-                                   Property,
+import Test.QuickCheck            (Property,
                                    checkCoverage,
-                                   choose,
                                    cover,
                                    forAll,
-                                   frequency,
-                                   suchThat,
                                    (.&&.),
                                    (===))
-import Test.QuickCheck.HExp       (genReachable)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -51,115 +49,6 @@ spec = do
         test_case
             "show marks an undefined index, and the parser rejects it"
             test_showUndefined
-
--- | Which view of a match result.
-data ViewKind
-    = -- | The schema view, 'incSchema'.
-      SchemaView
-    | -- | The prefix view, 'incPrefix'.
-      PrefixView
-    deriving (Eq, Show)
-
--- | The fold a match reads every hole with.
-data FoldChoice
-    = -- | 'textFold': reads to the end of input.
-      ReadsAll
-    | -- | Reads x's, so it ends at the first other character.
-      EndsAfterXs
-    | -- | 'rejectedFold': rejects every filling.
-      Rejects
-    deriving (Show)
-
--- | The fold of a 'FoldChoice'.
-foldOf :: FoldChoice -> FillingFold Text
-foldOf ReadsAll = textFold
-foldOf EndsAfterXs = spanFold "an x" (== 'x')
-foldOf Rejects = rejectedFold "takes no filling"
-
--- | A view of a match, with what it came from.
-data MatchedView = MatchedView
-    { matchedSchema :: HExp Text Text
-    -- ^ The schema matched on.
-    , matchedFold :: FoldChoice
-    -- ^ The fold every hole is read with.
-    , matchedFinished :: Bool
-    -- ^ Whether the end of input was signalled.
-    , matchedResult :: IncResult Text Text
-    -- ^ The result the view is taken from.
-    , matchedKind :: ViewKind
-    -- ^ Which view of the result.
-    }
-    deriving (Show)
-
--- | Where an expression of 'genWithViews' comes from.
-data ViewOrigin
-    = -- | Built by 'genReachable'.
-      Reached
-    | -- | A view of a match on a reachable schema.
-      Matched MatchedView
-    deriving (Show)
-
--- | A reachable expression, or a view (schema or prefix) the matcher built
--- from one with an empty hole, with where it comes from. The input is the
--- schema rendered with x's for its empty holes, cut short, and every hole is
--- read with one fold: one that reads to the end, one that ends after x's,
--- or one that rejects.
-genWithViews :: Gen (ViewOrigin, HExp Text Text)
-genWithViews =
-    frequency [(1, (,) Reached <$> genReachable), (1, matcherView)]
-  where
-    -- A view of a match on a reachable schema. The schema has an empty hole,
-    -- since only empty holes are read by the folds.
-    matcherView :: Gen (ViewOrigin, HExp Text Text)
-    matcherView = do
-        schema <- genReachable `suchThat` (not . null . emptyHoles)
-        let
-            -- The input that matches the whole schema.
-            rendered :: Text
-            rendered = renderWith FilledAsPlugged (const "x") schema
-        cutAt <-
-            frequency
-                [ (1, choose (0, DT.length rendered))
-                , (2, choose (DT.length rendered `div` 2, DT.length rendered))
-                , (1, pure (DT.length rendered))
-                ]
-        finished <- arbitrary
-        -- The x's fold twice as often, since only it both ends early and
-        -- leaves a hole empty while it waits for input.
-        foldChoice <-
-            frequency
-                [(1, pure ReadsAll), (2, pure EndsAfterXs), (1, pure Rejects)]
-        -- The prefix view twice as often: the schema view only fills
-        -- holes the schema has, while the prefix view is built anew.
-        kind <- frequency [(1, pure SchemaView), (2, pure PrefixView)]
-        let
-            -- The result on the input cut short.
-            matched :: IncResult Text Text
-            matched =
-                matchIncrementalWith
-                    schema
-                    (const (foldOf foldChoice))
-                    (DT.take cutAt rendered)
-
-            -- The result, after the end of input when it is finished.
-            result :: IncResult Text Text
-            result = if finished then finishIncremental matched else matched
-
-            -- The view of the result of each kind.
-            viewOf :: ViewKind -> HExp Text Text
-            viewOf SchemaView = incSchema result
-            viewOf PrefixView = incPrefix result
-        pure
-            ( Matched
-                MatchedView
-                    { matchedSchema = schema
-                    , matchedFold = foldChoice
-                    , matchedFinished = finished
-                    , matchedResult = result
-                    , matchedKind = kind
-                    }
-            , viewOf kind
-            )
 
 -- | Checks that the interesting cases are exercised.
 covered

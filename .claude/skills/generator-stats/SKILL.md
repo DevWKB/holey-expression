@@ -23,9 +23,11 @@ collide.
        | grep -E '^==|^  '
    ```
    (`stack ghci` refuses a file and a package target together, hence
-   `:add`.) `Stats.views` instead of `Stats.main` reports the matcher views that
-   `NormalFormSpec` uses. `samples` and `report` work for any new
-   generator of `HExp Text Text`.
+   `:add`.) `Stats.views` instead of `Stats.main` reports on the
+   expressions of `genWithViews` (`Test.Helpers`), the generator of the
+   normal-form properties: the share from the matcher, each outcome,
+   fold and view kind, then the histograms. `samples` and `report` work
+   for any new generator of `HExp Text Text`.
 3. **Read the histograms.** There are 1000 samples over sizes 0–99, as in
    a 100-test run. Look for:
    - a large share with 0 holes;
