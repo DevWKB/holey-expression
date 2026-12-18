@@ -227,14 +227,17 @@ genSchema delimit = do
 
 -- | An expression built by any public operation: composition, updating,
 -- placing, plugging (one, some or all) and committing holes, and the rest of
--- a 'Compose'.
+-- a 'Compose'. Now and then, at any size, it is a bare chunk.
 genReachable
     :: forall text filling
      . (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => Gen (HExp text filling)
 genReachable = do
     pool <- genPool
-    sized (go pool)
+    -- A bare chunk at any size, so that composing it with its neighbours
+    -- joins their chunks. Only at the top: inside, it would shrink the
+    -- large expressions.
+    frequency [(1, chunk <$> genChunkText pool), (7, sized (go pool))]
   where
     go :: [text] -> Int -> Gen (HExp text filling)
     go pool n

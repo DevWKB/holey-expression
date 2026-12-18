@@ -305,7 +305,7 @@ Proof.
       [intros; reflexivity | intros; reflexivity | | | |]
   end.
   - intros hole. destruct hole; reflexivity.
-  - intros holeIndex isDefined. cbv beta.
+  - intros holeIndex isDefined. cbv beta. unfold holeKind.
     destruct (caseHole_cases holeIndex (props expression)
                 (NUndef holeIndex) (NEmpty holeIndex) _
                 (NFilled holeIndex) (NPlugged holeIndex) eq_refl)

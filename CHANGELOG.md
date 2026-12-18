@@ -53,6 +53,9 @@ and this project adheres to the
   `fromList [(0,"a")]`.
 
 ### Changed
+- `genReachable` (`Test.QuickCheck.HExp`) gives a bare chunk one time in
+  eight, at any size, so that a law over several expressions sees the
+  chunks of its operands join. Its type is unchanged.
 - **Breaking:** `plugSome` returns `HExp text filling`, not
   `Maybe (HExp text filling)`. It never failed, so the `Nothing` case its
   callers handled could not happen.

@@ -75,10 +75,12 @@ spec :: Spec
 spec = do
     describe "QuickCheck properties:" $ do
         describe "composition" $ do
-            prop "associativity" $
-                prop_associativeCompose
-            prop "identity" $
-                prop_identityCompose
+            prop "associativity"
+                $ checkCoverage
+                $ forAll genReachableTriple prop_associativeCompose
+            prop "identity"
+                $ checkCoverage
+                $ forAll genReachable prop_identityCompose
         describe "render" $ do
             prop "show parses back to it when every hole is plugged" $
                 forAll genPluggedHExp prop_renderShow
@@ -223,21 +225,41 @@ spec = do
             test_case "every kind of hole" test_showASTKinds
             test_case "a run is shown unmerged" test_showASTRun
 
-prop_associativeCompose
-    :: HExp Text Text
-    -> HExp Text Text
-    -> HExp Text Text
-    -> Property
-prop_associativeCompose t1 t2 t3 =
-    property $
-        t1 +> (t2 +> t3) == (t1 +> t2) +> t3
+-- | Three public expressions, for a law over three operands.
+genReachableTriple :: Gen (HExp Text Text, HExp Text Text, HExp Text Text)
+genReachableTriple = (,,) <$> genReachable <*> genReachable <*> genReachable
 
-prop_identityCompose
-    :: HExp Text Text
-    -> Property
-prop_identityCompose t =
-    property $
-        (mempty +> t) == t && (t +> mempty) == t
+-- | Composition is associative, up to '=='.
+prop_associativeCompose
+    :: (HExp Text Text, HExp Text Text, HExp Text Text) -> Property
+prop_associativeCompose (first, second, third) =
+    cover 35 sharedIndex "an index defined in two operands"
+        . cover 10 (null (allHoles second)) "the middle operand has no hole"
+        $ first +> (second +> third) === (first +> second) +> third
+  where
+    -- Whether two of the operands define a common index, so that the
+    -- right one of them decides its kind.
+    sharedIndex :: Bool
+    sharedIndex =
+        or
+            [ any (`elem` allHoles right) (allHoles left)
+            | (left, right) <- operandPairs
+            ]
+
+    -- Each pair of operands, the left one first.
+    operandPairs :: [(HExp Text Text, HExp Text Text)]
+    operandPairs = [(first, second), (second, third), (first, third)]
+
+-- | 'mempty' is a unit of composition on both sides, up to '=='.
+prop_identityCompose :: HExp Text Text -> Property
+prop_identityCompose expression =
+    cover 25 hasPluggedHole "has a plugged hole" $
+        (mempty +> expression === expression)
+            .&&. (expression +> mempty === expression)
+  where
+    -- Whether the expression has a plugged hole.
+    hasPluggedHole :: Bool
+    hasPluggedHole = not (null (pluggedHoles expression))
 
 prop_renderShow :: HExp Text Text -> Property
 prop_renderShow e =

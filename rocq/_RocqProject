@@ -8,3 +8,4 @@ theories/Matcher.v
 theories/MatcherInvariants.v
 theories/PublicExpressions.v
 theories/Soundness.v
+theories/MonoidLaws.v

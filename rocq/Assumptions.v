@@ -2,7 +2,7 @@
     checks that each one is closed under the global context. *)
 
 From HoleyExp Require NatMap NatSet HExp Reachable Matcher
-  MatcherInvariants PublicExpressions Soundness.
+  MatcherInvariants PublicExpressions Soundness MonoidLaws.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -108,3 +108,17 @@ Print Assumptions Soundness.merge_head.
 Print Assumptions Soundness.merge_incl.
 Print Assumptions Soundness.wellFormed_sound.
 Print Assumptions Soundness.reachable_sound.
+Print Assumptions MonoidLaws.holeKind_undefined.
+Print Assumptions MonoidLaws.holeKind_union.
+Print Assumptions MonoidLaws.holeKind_union_assoc.
+Print Assumptions MonoidLaws.holeKind_union_empty_l.
+Print Assumptions MonoidLaws.holeKind_union_empty_r.
+Print Assumptions MonoidLaws.normalForm_ext.
+Print Assumptions MonoidLaws.nonEmptyAppend_assoc.
+Print Assumptions MonoidLaws.composeStructure_assoc.
+Print Assumptions MonoidLaws.composeStructure_unit_l.
+Print Assumptions MonoidLaws.composeStructure_unit_r.
+Print Assumptions MonoidLaws.compose_assoc.
+Print Assumptions MonoidLaws.compose_emptyExp_l.
+Print Assumptions MonoidLaws.compose_emptyExp_r.
+Print Assumptions MonoidLaws.reachable_compose_emptyExp_r.

@@ -45,10 +45,13 @@ spec = do
             forAll genWithViews (covered prop_propsAgree)
         prop "no two empty holes are adjacent in the normal form" $
             forAll genWithViews (covered prop_noEmptyRun)
-    describe "Unit Tests:" $
+    describe "Unit Tests:" $ do
         test_case
             "show marks an undefined index, and the parser rejects it"
             test_showUndefined
+        test_case
+            "right identity needs maximal runs"
+            test_rightIdentityNeedsMaximalRuns
 
 -- | Checks that the interesting cases are exercised.
 covered
@@ -206,3 +209,43 @@ test_showUndefined =
     -- The shown text, read back by the parser.
     parsedBack :: Either Text (HExp Text Text)
     parsedBack = parseHExp (DT.pack shownText)
+
+-- | An expression with filled holes 1 and 2 in two runs that are not
+-- maximal, since the second prefix is empty. Only the internal
+-- constructor can build it.
+nonMaximalExpression :: HExp Text Text
+nonMaximalExpression =
+    I.HExp (I.ICompose "a" (1 NE.:| []) secondRun) twoFilledProps
+  where
+    -- The run of hole 2, after an empty prefix, and the last chunk.
+    secondRun :: I.IHExp Text
+    secondRun = I.ICompose "" (2 NE.:| []) (I.IChunk "b")
+
+    -- The props of filled holes 1 and 2.
+    twoFilledProps :: I.HoleProps Text
+    twoFilledProps = case twoFilledHoles of
+        I.HExp _ hprops -> hprops
+
+    -- Filled holes 1 and 2, composed with the public API.
+    twoFilledHoles :: HExp Text Text
+    twoFilledHoles = filled 1 "x" +> filled 2 "y"
+
+-- | 'mempty' is a right unit of composition only for maximal runs:
+-- composing it with an expression whose runs are not maximal joins them.
+test_rightIdentityNeedsMaximalRuns :: UnitTest (Bool, Bool)
+test_rightIdentityNeedsMaximalRuns =
+    UnitTest
+        { test_output =
+            ( composedWithUnit == nonMaximalExpression
+            , composedWithUnit == joinedRuns
+            )
+        , test_result = (False, True)
+        }
+  where
+    -- The expression composed with 'mempty' on the right.
+    composedWithUnit :: HExp Text Text
+    composedWithUnit = nonMaximalExpression +> mempty
+
+    -- The same holes in one run, as the public API builds them.
+    joinedRuns :: HExp Text Text
+    joinedRuns = chunk "a" +> filled 1 "x" +> filled 2 "y" +> chunk "b"

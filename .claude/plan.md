@@ -1764,10 +1764,55 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Checks: stack 244/0 ×3, cabal 244/0, wasm 244/0 (3.8 s),
     metatheory (two pre-existing underfull boxes), rocq (104 closed),
     80 columns, plan references clean. No Haskell changed.
-- [ ] **P1.7 Monoid laws up to `==`** (T2), under the monoid laws.
+- [x] **P1.7 Monoid laws up to `==`** (T2), under the monoid laws.
+  Done 2026-12-17 (reviewed).
+  - Findings: right identity needs maximal runs (counterexample
+    `ICompose "a" [1] (ICompose "" [2] (IChunk "b"))`, which only
+    `HExpInternal` builds); associativity and left identity hold for every
+    expression, even as equal structures (GHCi probe, 20,000 raw
+    structures each); union kinds compose with no invariant; no
+    hypothesis on `isUnit` is needed.
+  - `MonoidLaws.v`: `holeKind_union` (and `_assoc`, `_empty_l`,
+    `_empty_r`), `normalForm_ext` (no funext: the table is rewritten as a
+    closed term, then generalized), `composeStructure_assoc`/`_unit_l`/
+    `_unit_r`, `compose_assoc`, `compose_emptyExp_l`/`_r`,
+    `reachable_compose_emptyExp_r`. The text laws are section
+    hypotheses. `HExp.v` gained `holeKind` (the library's), used by
+    `normalForm`; `Soundness.v` needed one `unfold holeKind`.
+  - Metatheory: section "Monoid laws": `fact:equality`,
+    `lem:union-kinds`, `lem:nf-kinds`, `lem:structure-monoid`,
+    `thm:monoid-laws`. The text laws are an assumption for `Text`:
+    `base` 4.20.2.0 says instances "should satisfy" them, and `text`
+    2.1.3 states no law for its instance (sources logged).
+  - Tests: associativity and identity over `genReachable` with
+    `checkCoverage`; the unit test "right identity needs maximal runs".
+  - Decision (your call): fix `genReachable` rather than a local operand
+    generator. A bare chunk inside the recursion dropped "8+ distinct
+    indices" to 3.1% (minimum 4), so it is at the top only, one time in
+    eight. Stats before/after: no hole 7.4%/21.3%, 8-15 distinct
+    12.5%/12.2%, all three kinds 31.3%/25.6%. CHANGELOG entry.
+  - Mutations (3 runs each): chunks appended in reverse, associativity
+    3/3 (1/3 before the generator fix), identity 0/3 (equivalent for
+    it); left's plugged holes dropped, both 3/3; union left-wins, both
+    0/3 (still a monoid), right-wins property 3/3.
+  - Checks: stack 245/0 ×3, cabal 245/0, wasm 245/0 (4.0 s), rocq (118
+    closed), metatheory (two pre-existing underfull boxes), fourmolu, 80
+    columns, plan references clean.
 - [ ] **P1.8 Hole-kind laws** (T3).
 - [ ] **P1.9 `allHoles`, `update` round trip, `decompose` kinds** (T4).
 - [ ] **P1.10 (future) The matcher's behaviour and rendering.** Not in this
   milestone; split and propose after P1.9. The matcher's round trip and
   respecting `==` on `isLinearDelimited` schemas (needs a model of `lit`,
   `scan` and the fold laws); `render`, `renderWith`, `FilledAs`.
+
+## Tooling
+
+- [x] **Repair `/generator-stats`.** Done 2026-12-17 (reviewed).
+  `Stats.hs` no longer compiled: its matcher-view sampler was a hand copy
+  of `NormalFormSpec`'s `genWithViews` that drifted. `genWithViews` and
+  its types (`ViewKind`, `FoldChoice`, `foldOf`, `MatchedView`,
+  `ViewOrigin`) moved to `Test.Helpers` (not the public `quickcheck`
+  sublibrary: no API change). `Stats.hs` rewritten to the house style
+  (`Text`, names, documentation, import layout) and reuses
+  `chunkTexts` and `genWithViews`. Finding, not acted on: `genWithViews`'
+  matcher outcomes are 23% partial, 10% done, 67% failed.

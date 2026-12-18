@@ -575,7 +575,7 @@ use the names of its definitions where they have one.
   ``each index has exactly one kind'' (\hs{HExpInternalSpec}): pairs of
   expressions from \hs{genSomePluggedHExp}, at least 10\% of them sharing
   an index, checked before and after $\compose$. Also, through
-  \hs{genReachable}, which composes at every step, the three
+  \hs{genReachable}, which composes at most steps, the three
   \hs{NormalFormSpec} properties of \cref{lem:reachable}.}{%
   \cref{fact:structure-translation,fact:rocq-invariants}, and
   \cref{ax:word-keyed-maps} for the step from the model to the library.}
@@ -762,6 +762,179 @@ use the names of its definitions where they have one.
   only through \hs{==}, the equality of normal forms, in the two
   properties about \hs{plugAll}.}{%
   \cref{ax:word-keyed-maps}.}
+
+\section{Monoid laws}\label{sec:monoid-laws}
+
+The library's \hs{Monoid} instance has \hs{<>} $=\compose$ and
+\hs{mempty} $=\hs{chunk}\;\unit=(\chunkS(\unit),\varnothing)$, and its
+\hs{mconcat} is a fold of $\compose$ from \hs{mempty}
+(\cref{fact:derived-operations}). Its laws hold up to the library's
+equality, under the monoid laws of the text type.
+
+\begin{designfact}[Equality is equality of normal forms]\label{fact:equality}
+  The library defines \hs{e1 == e2} as
+  \hs{normalForm e1 == normalForm e2}, and \hs{NExp} and \hs{NHole}
+  derive \hs{Eq}. So when \hs{==} on the text type and on the fillings is
+  equality, as it is for \hs{Text} and \hs{String}, \hs{e1 == e2} holds
+  exactly when $\nf(e_1)=\nf(e_2)$.
+\end{designfact}
+\record{design fact.}{none: the Rocq development states the claims of
+  this section as equalities of normal forms.}{the tests compare with
+  \hs{==}.}{nothing.}
+
+\begin{lemma}[Kinds of a union]\label{lem:union-kinds}
+  For props $\pi_1,\pi_2$ and every index $i$,
+  \[
+    \kind_{\pi_1\sqcup\pi_2}(i)=
+    \begin{cases}
+      \kind_{\pi_2}(i) & \text{if } i\in\defd(\pi_2),\\
+      \kind_{\pi_1}(i) & \text{otherwise.}
+    \end{cases}
+  \]
+  Hence $\kind_{(\pi_1\sqcup\pi_2)\sqcup\pi_3}
+  =\kind_{\pi_1\sqcup(\pi_2\sqcup\pi_3)}$ and
+  $\kind_{\varnothing\sqcup\pi}=\kind_{\pi\sqcup\varnothing}=\kind_\pi$.
+  No invariant is needed, \pred{HPropsOk} included.
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.MonoidLaws}: \hs{holeKind\_union}, with
+  \hs{holeKind\_undefined}; \hs{holeKind\_union\_assoc},
+  \hs{holeKind\_union\_empty\_l} and \hs{holeKind\_union\_empty\_r}.}{%
+  ``the right side decides a shared index'' and ``the left side keeps an
+  index the right lacks'' (\hs{HExpInternalSpec}), over pairs from
+  \hs{genSomePluggedHExp}, at least 10\% of them sharing an
+  index.}{nothing.}
+
+\begin{proof}
+  Write $\pi_j=(E_j,F_j,P_j)$ and $D_2=\defd(\pi_2)$. If $i\in D_2$, the
+  restriction removes $i$ from $\pi_1$'s part of the union, so
+  $i\in E_2\cup(E_1\setminus D_2)$ exactly when $i\in E_2$, and the two
+  maps of the union give $i$ the values $F_2(i)$ and $P_2(i)$, where
+  defined. The tests of \cref{def:kind} then give $\kind_{\pi_2}(i)$. If
+  $i\notin D_2$, then $i\notin E_2$, $F_2$ and $P_2$ are undefined at
+  $i$, and the restriction keeps $i$, so the tests give
+  $\kind_{\pi_1}(i)$. By the first part, and since
+  $\defd(\pi_2\sqcup\pi_3)=\defd(\pi_2)\cup\defd(\pi_3)$, both sides of
+  the second equation give $\kind_{\pi_3}(i)$ if $i\in\defd(\pi_3)$, else
+  $\kind_{\pi_2}(i)$ if $i\in\defd(\pi_2)$, else $\kind_{\pi_1}(i)$. For
+  the units, $\defd(\varnothing)=\emptyset$, and an index outside
+  $\defd(\pi)$ has the kind $\hUndef(i)$ in $\pi$ and in $\varnothing$.
+\end{proof}
+
+\begin{lemma}[Normal forms read only kinds]\label{lem:nf-kinds}
+  If $\kind_{\pi_1}(i)=\kind_{\pi_2}(i)$ for every index $i$, then
+  $\nf(s,\pi_1)=\nf(s,\pi_2)$ for every structure $s$.
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.MonoidLaws}: \hs{normalForm\_ext}. The proof uses no
+  functional extensionality: it rewrites the renumbering table, a term
+  closed under the local functions, and then goes by induction on the
+  structure.}{covered only through \cref{thm:monoid-laws}'s
+  tests.}{nothing.}
+
+\begin{proof}
+  \Cref{def:normal-form} reads the props only through $\kind_\pi$: in
+  $\merge(\mathrm{map}\;\kind_\pi\;\vec h)$ for each run $\vec h$, and in
+  $\relabel$, whose renaming is computed from those merged runs. Equal
+  kinds give equal merged runs, so the same renaming and the same normal
+  form.
+\end{proof}
+
+\begin{lemma}[Composing structures is associative, with a unit]
+  \label{lem:structure-monoid}
+  Suppose that $\cdot$ is associative and that $\unit$ is a unit of
+  $\cdot$ on both sides. Then for all structures $s,s_1,s_2,s_3$:
+  \begin{enumerate}
+    \item $(s_1\oplus s_2)\oplus s_3=s_1\oplus(s_2\oplus s_3)$, whether
+          the runs are maximal or not;
+    \item $\chunkS(\unit)\oplus s=s$;
+    \item $s\oplus\chunkS(\unit)=s$ if \pred{RunsMaximal}$(s)$.
+  \end{enumerate}
+  Part 3 needs maximal runs. If $\isUnit(\unit)$, as for \hs{Text}, then
+  \[
+    s=\composeS(a,[1],\composeS(\unit,[2],\chunkS(b)))
+    \quad\text{has}\quad
+    s\oplus\chunkS(\unit)=\composeS(a,[1,2],\chunkS(b)),
+  \]
+  whose normal form differs from $s$'s. No part needs any property of
+  $\isUnit$.
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.MonoidLaws}: \hs{composeStructure\_assoc} (part~1, with
+  \hs{nonEmptyAppend\_assoc}), \hs{composeStructure\_unit\_l} (part~2) and
+  \hs{composeStructure\_unit\_r} (part~3). The laws of $\cdot$ are section
+  hypotheses, so they are premises of these lemmas, not axioms.}{%
+  covered through \cref{thm:monoid-laws}'s tests. The unit test ``right
+  identity needs maximal runs'' (\hs{NormalFormSpec}) checks the
+  counterexample to part~3, with filled holes, and that the result equals
+  the same holes in one run.}{nothing.}
+
+\begin{proof}
+  Part 1, by induction on $s_1$. If $s_1=\chunkS(a)$ and
+  $s_2=\chunkS(b)$, both sides are $\chunkS$ or $\composeS$ of
+  $(a\cdot b)\cdot c$ against $a\cdot(b\cdot c)$, where $c$ is $s_3$'s
+  chunk or first prefix, and associativity makes them equal. If
+  $s_1=\chunkS(a)$ and $s_2=\composeS(q,\vec k,t)$, both sides are the
+  clause of \cref{def:composition} for $\composeS(q,\vec k,t)\oplus s_3$
+  with the prefix $q$ replaced by $a\cdot q$: the join is decided by the
+  first prefix of $t\oplus s_3$ on both sides. If
+  $s_1=\composeS(p,\vec h,r)$, the induction hypothesis gives
+  $r\oplus(s_2\oplus s_3)=(r\oplus s_2)\oplus s_3$. Composing never
+  changes the first prefix of a left operand that is a $\composeS$, so
+  both sides join or keep runs at the same places, and where both join
+  twice, $(\vec h\append\vec h')\append\vec h''
+  =\vec h\append(\vec h'\append\vec h'')$.
+
+  Part 2 is the first two clauses of $\oplus$ with $\unit\cdot c=c$.
+  Part 3, by induction on $s$: for $\chunkS(c)$ it is $c\cdot\unit=c$. For
+  $s=\composeS(p,\vec h,r)$, \pred{RunsMaximal}$(s)$ is $\later(r)$, which
+  gives \pred{RunsMaximal}$(r)$, so $r\oplus\chunkS(\unit)=r$; and $r$ is a
+  chunk or its first prefix is not a unit, so no run is joined.
+\end{proof}
+
+\begin{theorem}[Monoid laws up to equality]\label{thm:monoid-laws}
+  Suppose that $\cdot$ is associative, that $\unit$ is a unit of $\cdot$
+  on both sides, and that \hs{==} on the text type and on the fillings is
+  equality. Then for all expressions $e,e_1,e_2,e_3$, public or not:
+  \begin{align*}
+    (e_1\compose e_2)\compose e_3 &\;\hs{==}\;
+      e_1\compose(e_2\compose e_3),
+    & \hs{mempty}\compose e &\;\hs{==}\; e;
+  \end{align*}
+  and $e\compose\hs{mempty}$ \hs{==} $e$ when the runs of $e$ are
+  maximal, so for every $e\in\Reachable$. An expression whose runs are not
+  maximal, which only \hs{Data.HoleyExp.HExpInternal} can build, can fail
+  the last law (\cref{lem:structure-monoid}).
+\end{theorem}
+\record{proved in Rocq.}{proved, in \hs{HoleyExp.MonoidLaws}:
+  \hs{compose\_assoc}, \hs{compose\_emptyExp\_l},
+  \hs{compose\_emptyExp\_r} and \hs{reachable\_compose\_emptyExp\_r}, as
+  equalities of normal forms. The laws of $\cdot$ are premises. For
+  \hs{Text} they are an assumption: \hs{base} asks them of every
+  \hs{Monoid} instance \cite{base-monoid}, but the documentation of
+  \hs{Data.Text} states no law for its instance \cite{text-docs}.}{%
+  in \hs{HExpInternalSpec}: ``associativity'', over three operands from
+  \hs{genReachable}, which gives a bare chunk one time in eight, with at
+  least 35\% sharing an index between two operands and 10\% with a
+  middle operand that has no hole; ``identity'', over
+  \hs{genReachable}, with at least 25\% holding a plugged hole. Gap:
+  expressions that only \hs{Data.HoleyExp.HExpInternal} can build reach
+  associativity and the left unit only in Rocq.}{%
+  \cref{lem:union-kinds,lem:nf-kinds,lem:structure-monoid},
+  \cref{lem:reachable} for the right unit of a public expression, and
+  \cref{fact:equality}.}
+
+\begin{proof}
+  Write $e_j=(s_j,\pi_j)$. The two sides of associativity are
+  $((s_1\oplus s_2)\oplus s_3,(\pi_1\sqcup\pi_2)\sqcup\pi_3)$ and
+  $(s_1\oplus(s_2\oplus s_3),\pi_1\sqcup(\pi_2\sqcup\pi_3))$. Their
+  structures are equal by \cref{lem:structure-monoid}, part~1, and their
+  props give every index the same kind by \cref{lem:union-kinds}, so
+  \cref{lem:nf-kinds} gives them the same normal form, and
+  \cref{fact:equality} makes them \hs{==}. The units go the same way, with
+  parts 2 and 3 and the unit $\varnothing$; for $e\in\Reachable$,
+  \cref{lem:reachable} gives \pred{RunsMaximal}.
+\end{proof}
 
 \section{Word width}\label{sec:word-width}
 
@@ -980,7 +1153,7 @@ behind a proved lemma.
         & \cref{def:structure}\\
       \hs{HoleProps}, \hs{HExp}, \hs{restrictHP} & same names
         & \cref{def:props}\\
-      \hs{caseHole} & \hs{caseHole} & \cref{def:kind}\\
+      \hs{caseHole}, \hs{holeKind} & same names & \cref{def:kind}\\
       \hs{chunk}, \hs{empty}, \hs{filled}, \hs{plugged} & same names
         & \cref{def:leaves}\\
       \hs{union}, \hs{>+>}, \hs{+>} & \hs{union},
@@ -992,7 +1165,7 @@ behind a proved lemma.
       \bottomrule
     \end{tabular}
   \end{center}
-  The shapes differ in four places:
+  The shapes differ in five places:
   \begin{itemize}
     \item a \hs{NonEmpty} list is a pair of its head and its tail, with
           \hs{nonEmptyToList} and \hs{nonEmptyAppend} for \hs{toList} and
@@ -1250,7 +1423,8 @@ The only axiom is \cref{ax:word-keyed-maps}. Design facts
 fact:map-translation,fact:structure-translation,%
 fact:hole-operation-translation,fact:rocq-invariants,%
 fact:matcher-translation,fact:matcher-views-modelled,%
-fact:rocq-soundness,fact:linear-output,fact:show-undefined}) are read off the code and are not assumptions. The
+fact:rocq-soundness,fact:equality,fact:linear-output,%
+fact:show-undefined}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
 proved lemma as closed under the global context.
 
@@ -1278,6 +1452,16 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{thm:soundness} & Soundness & proved in Rocq & proved\\
     \ref{conj:plugging} & Plugging and committing & conjecture & none\\
+    \ref{fact:equality} & Equality is equality of normal forms
+      & design fact & none\\
+    \ref{lem:union-kinds} & Kinds of a union & proved in Rocq & proved\\
+    \ref{lem:nf-kinds} & Normal forms read only kinds & proved in Rocq
+      & proved\\
+    \ref{lem:structure-monoid}
+      & Composing structures is associative, with a unit
+      & proved in Rocq & proved\\
+    \ref{thm:monoid-laws} & Monoid laws up to equality & proved in Rocq
+      & proved\\
     \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\
@@ -1352,6 +1536,13 @@ build plan. The sources cited have no DOI; each was fetched on
     the map, the associated value is replaced with the supplied value''.
     \url{https://hackage-content.haskell.org/package/containers-0.7/src/src/Data/IntMap/Internal.hs},
     \url{https://hackage-content.haskell.org/package/containers-0.8/src/src/Data/IntMap/Internal.hs}.
+  \bibitem{base-monoid} The documentation of \hs{Data.Monoid},
+    \hs{base} 4.20.2.0 (stack's GHC): under the \hs{Monoid} class,
+    ``Instances should satisfy the following'': right identity
+    \hs{x <> mempty = x}, left identity \hs{mempty <> x = x},
+    associativity \hs{x <> (y <> z) = (x <> y) <> z}, and concatenation
+    \hs{mconcat = foldr (<>) mempty}.
+    \url{https://hackage-content.haskell.org/package/base-4.20.2.0/docs/Data-Monoid.html}.
   \bibitem{base-src} The source of \hs{GHC.Internal.Base},
     \hs{ghc-internal} 9.1003.0 (behind \hs{base} 4.20.2.0, which stack's
     GHC uses): \hs{instance Monoid [a]} has
@@ -1384,5 +1575,19 @@ a key's last value wins: the shape of the Rocq model's \hs{fromList}.
 A unit test in \hs{NatMapSpec} checks it in every build, and a mutation
 that keeps the first value instead fails both it and the model-based
 property of \cref{ax:word-keyed-maps}.
+
+For the monoid laws of \hs{Text}, the guess written down first was that
+\hs{Text}'s \hs{append} is lawful concatenation. Two pages were fetched
+on 2026-12-17, with no web search, and asked neutral questions. The
+documentation of \hs{Data.Text}, \hs{text} 2.1.3, was asked to quote
+\hs{append}, \hs{empty}, and anything it says about the \hs{Semigroup}
+and \hs{Monoid} instances or their laws, caveats included: it describes
+\hs{append} as a copy of both sides and states no law for either
+instance. The documentation of \hs{Data.Monoid}, \hs{base} 4.20.2.0, was
+asked to quote the laws it gives \hs{Monoid} instances and whether they
+are required: it says instances ``should satisfy'' them. Neither source
+supports the guess, so \cref{thm:monoid-laws} takes the laws as premises
+and names them an assumption for \hs{Text}. \hs{base} 4.22.0.0, which
+cabal's build uses, was not read.
 
 \end{document}

@@ -480,15 +480,18 @@ Definition holeIndexOf (hole : NHole Filling) : HoleIndex :=
   | NUndef holeIndex => holeIndex
   end.
 
+(** The kind of a hole, as equality sees it: the library's [holeKind]. *)
+Definition holeKind (hprops : HoleProps Filling) (holeIndex : HoleIndex)
+  : NHole Filling :=
+  caseHole holeIndex hprops (NUndef holeIndex) (NEmpty holeIndex)
+    (NFilled holeIndex) (NPlugged holeIndex).
+
 (** Consecutive empty holes in a run are merged, and indices are
     renumbered by first occurrence. *)
 Definition normalForm (expression : HExp Text Filling) : NExp Text Filling :=
   let hprops : HoleProps Filling := props expression in
-  let kind (holeIndex : HoleIndex) : NHole Filling :=
-    caseHole holeIndex hprops (NUndef holeIndex) (NEmpty holeIndex)
-      (NFilled holeIndex) (NPlugged holeIndex) in
   let run (holeRun : NonEmpty HoleIndex) : list (NHole Filling) :=
-    merge (List.map kind (nonEmptyToList holeRun)) in
+    merge (List.map (holeKind hprops) (nonEmptyToList holeRun)) in
   let add (labels : NatMap.NatMap HoleIndex) (holeIndex : HoleIndex)
     : NatMap.NatMap HoleIndex :=
     if NatMap.member holeIndex labels then labels
