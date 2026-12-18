@@ -580,6 +580,25 @@ use the names of its definitions where they have one.
   at every fold that $\phi$ reaches by reading pieces, not only at the
   folds it reaches in one step.
 
+  A \emph{machine} $(\sigma,\rho,\zeta,s_0)$ over a set of states $S$
+  has a step $\sigma:S\times C\to S$ on one character, a result
+  $\rho:S\to\Phi\uplus R$, a rejection $\zeta:S\to R\cup\{\bot\}$ and a
+  first state $s_0\in S$. It reads a text a character at a time from
+  $s_0$ and stops at the first state that $\zeta$ rejects: $s_{\langle
+  \rangle}=s_0$, and $s_{xa}=s_x$ if $\zeta(s_x)\ne\bot$, and
+  $s_{xa}=\sigma(s_x,a)$ otherwise. The \emph{fold of the machine},
+  built by \hs{foldFilling}, shows after reading $x$:
+  \begin{itemize}
+    \item if $\zeta(s_y)=\bot$ for every prefix $y$ of $x$: the whole
+          reading $\rho(s_x)$, neither rejected nor ended;
+    \item otherwise, with $p$ the shortest prefix of $x$ such that
+          $\zeta(s_p)=r\ne\bot$: if some prefix $c$ of $x$ shorter than
+          $p$ has $\rho(s_c)=v\in\Phi$, then, for the longest such $c$
+          and $x=cb$, it has ended with $(v,b)$, and its whole reading
+          is $\rho(s_p)$; and if there is none, it is rejected with $r$,
+          which is also its whole reading.
+  \end{itemize}
+
   The tests read empty holes with a \emph{delimited fold}
   $\delta^\zeta_d$, the test helper \hs{delimitedFold}, for a delimiter
   $d\in C^*$ and a rejection $\zeta:C^*\to R\cup\{\bot\}$. Having read
@@ -1631,7 +1650,7 @@ def:folds,def:matcher-function}).
   yet.}{%
   ``the fold laws'' (\hs{FillingFoldsSpec}), each over a text read
   whole, in pieces (at least 45\%), and then read further: for
-  \hs{textFold}; a \hs{foldFilling} fold that rejects at its first z;
+  \hs{textFold}; the tests' fold that rejects at its first z;
   \hs{naturalFold}; \hs{integerFold}; \hs{boundedFold} at \hs{Int},
   \hs{Int8}, \hs{Word8} and \hs{Word}; \hs{realFloatFold} at
   \hs{Double} and \hs{Float}; \hs{decimalFold}; \hs{clockFold};
@@ -1665,16 +1684,44 @@ reading is in $\Phi$, so a rejected fold showing it would break law~3.
 The experiment \hs{experiments/validatefold-rejection} found $\beta$
 (as \hs{bangFold}) on code that did so.
 
-The conjecture names the folds of \hs{foldFilling} it covers, because
-not every fold that \hs{foldFilling} builds is lawful; the
-counterexample is in the same experiment. Let $\alpha$
-(\hs{atMostThree}) accept any text, reject a state of more than 3
-characters, and make the result of every state, a rejected one too, its
-text. Read whole, abcde ends with (abc, de), and its whole reading is
-abcde. Read as abcd and then e, it ends the same way, but its whole
-reading is abcd, so law~1 fails. When a \hs{foldFilling} fold ends, its
-whole reading is the result of the state that the rejecting chunk
-reached, and that state depends on where the chunks were cut.
+\hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
+\hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and
+\hs{charFold} are folds of machines (\cref{conj:fold-filling-lawful}).
+\hs{wholeFold}, \hs{spanFold} and \hs{realFloatFold} keep their text a
+chunk at a time, so they are built with an internal builder whose step
+takes a whole chunk. That builder is lawful only when reading two chunks
+one after the other gives a state with the same result and rejection as
+reading them joined, and a rejected state stays as it is; the three
+folds meet both.
+
+\begin{conjecture}[Every fold of a machine is lawful]
+  \label{conj:fold-filling-lawful}
+  For every machine $(\sigma,\rho,\zeta,s_0)$, \hs{foldFilling} builds
+  the fold of the machine (\cref{def:folds}): after any text, read in
+  any pieces, it shows what that definition says. That fold is lawful.
+\end{conjecture}
+\record{conjecture.}{not modelled.}{%
+  ``foldFilling over any machine'' (\hs{FillingFoldsSpec}): machines
+  whose state is the text read, rejecting a text longer than a limit or
+  holding a z (the rejection stays), of exactly the limit's length (it
+  goes away), or of odd length past the limit (it comes and goes), for
+  limits from $-1$ to 5; with a fixed reason or the text as the reason;
+  and a result that is the text at chosen lengths, rejected or not. Over
+  texts of up to 9 characters of a, b and z, read whole, in pieces and
+  then further, it checks the fold laws and the definition; at least
+  23\% ended, 13\% rejected, 15\% with a rejection that went away, 18\%
+  with a first rejected state that makes a filling, and 18\% with a
+  reason that echoes the text.}{nothing.}
+
+A step on whole chunks could not give this. On the same machines, the
+earlier \hs{foldFilling}, whose step took whole chunks, built folds that
+break the laws; the experiment \hs{experiments/foldfilling-lawful}
+records them. One is $\alpha$ (\hs{atMostThree}): every state's result
+is its text, and a text of more than 3 characters is rejected. Read
+whole, abcde ended with (abc, de) and the whole reading abcde. Read as
+abcd and then e, it ended the same way, but with the whole reading abcd,
+so law~1 failed. With a step on one character, both readings stop at
+abcd.
 
 \begin{lemma}[The delimited fold is lawful]
   \label{lem:delimited-fold-lawful}
@@ -2625,6 +2672,8 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{conj:folds-lawful} & The library's folds are lawful
       & conjecture & in part\\
+    \ref{conj:fold-filling-lawful} & Every fold of a machine is lawful
+      & conjecture & none\\
     \ref{lem:delimited-fold-lawful} & The delimited fold is lawful
       & proved in Rocq & proved\\
     \ref{conj:round-trip} & The matcher recovers the fillings

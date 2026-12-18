@@ -42,6 +42,7 @@ import Data.Foldable              (toList)
 import Data.HoleyExp.HExpInternal (FillingFold (..),
                                    HExp (HExp),
                                    endedFold,
+                                   foldChunks,
                                    holeRuns,
                                    rejectedFold)
 import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
@@ -53,7 +54,6 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    ambiguousHoles,
                                    emptyHoles,
                                    finishIncremental,
-                                   foldFilling,
                                    hExpParser,
                                    incPrefix,
                                    incSchema,
@@ -146,18 +146,21 @@ rejectZ filling =
 
 -- | The fold of 'rejectZ' that rejects the filling for good at its first
 -- @z@. Its state is the chunks read so far in reverse, or 'Nothing' once
--- rejected.
+-- rejected, so it reads a chunk at a time with the internal 'foldChunks'.
 rejectZFold :: FillingFold Text
-rejectZFold = foldFilling readChunk result rejection (Just [])
+rejectZFold = foldChunks readChunk result rejection (Just [])
   where
+    -- Keep the chunk, or reject at a z; a rejected state stays as it is.
     readChunk :: Maybe [Text] -> Text -> Maybe [Text]
     readChunk chunks chunk
         | "z" `DT.isInfixOf` chunk = Nothing
         | otherwise = (chunk :) <$> chunks
 
+    -- The text read, or the reason once rejected.
     result :: Maybe [Text] -> Either Text Text
     result = maybe (Left "z") (Right . DT.concat . reverse)
 
+    -- A state is rejected once a z has come.
     rejection :: Maybe [Text] -> Maybe Text
     rejection = maybe (Just "z") (const Nothing)
 

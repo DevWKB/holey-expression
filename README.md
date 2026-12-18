@@ -148,16 +148,17 @@ IncFail "add $1() sets of $2()" "add $1()" "1x" "hole 1: unexpected 'x', expecti
 Each character of a filling is read once, so a step of the match costs only
 the new input, however long the filling grows. `matchIncrementalWith` takes
 a fold for each hole, by its index; `rejectedFold` is for a hole that takes
-no filling. `foldFilling` builds one from a strict fold over the
-text; `wholeFold` wraps a parser of a whole filling, which reads the filling
-again each time its result is looked at.
+no filling. `foldFilling` builds one from a state machine that reads a
+character at a time, and the fold it builds keeps the fold laws whatever
+the machine does; `wholeFold` wraps a parser of a whole filling, which
+reads the filling again each time its result is looked at.
 
 GHC can crash while it infers the type of a `foldFilling` state. Give the
 type with a type application to prevent this; the state is the first type
 argument:
 
 ```haskell
-foldFilling @IntReading (DT.foldl' readCharacter) result rejection IntStart
+foldFilling @IntReading readCharacter result rejection IntStart
 ```
 
 Matching is structural. It respects `==` exactly when `isLinearDelimited`

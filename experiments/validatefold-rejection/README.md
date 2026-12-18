@@ -136,4 +136,9 @@ script's row for `validateFold needsBang bangFold` reading `axba` gives
 `Left "no bang"`, and the second `prop_foldLaws` run passes. The suite's
 property, renamed "validateFold over folds that can end", now includes a
 fold like `bangFold` and no longer asks for folds clean at their end.
+`foldFilling` was also changed later, to take a step per character and
+to stop at the first rejected state. Given such a step, `atMostThree`'s
+machine is lawful, and both readings of `abcde` give `Right "abcd"` (see
+`experiments/foldfilling-lawful`). On later code this script doesn't
+load, since `foldFilling`'s step type has changed.
 The results above, and `logs/run.txt`, are those of the original run.

@@ -27,6 +27,7 @@ import Data.List                  qualified as L
 import Data.List.NonEmpty         (NonEmpty (..))
 import Data.List.NonEmpty         qualified as NL
 import Data.Maybe                 (fromMaybe,
+                                   isJust,
                                    isNothing)
 import Data.NatMap                (NatMap,
                                    delete,
@@ -1512,33 +1513,67 @@ instance Functor FillingFold where
             (first function <$> ended)
             (fmap function . more)
 
--- | A fold from a strict left fold over chunks: the step, the filling a
--- state makes, why a state is rejected for good, and the first state. The
--- state is forced after every chunk. Looking at 'fillingRejected' costs
--- what the rejection function costs, so keep it O(1).
+-- | A fold from a state machine read a character at a time: the step on
+-- one character, the filling a state makes, why a state is rejected for
+-- good, and the first state. The fold is lawful whatever the machine.
 --
--- When a chunk takes the fold to a rejected state, the fold ends at the
--- longest text it has read that makes a filling, and hands back the rest;
--- with no such text, it rejects. A rejecting chunk is read again one
--- character at a time to find where. Deciding whether a state makes a
--- filling forces only the 'Either' constructor of its result, so let the
--- filling itself be lazy. An ended or rejected fold no longer calls the
--- step.
+-- The fold steps the characters in turn and stops at the first rejected
+-- state: it never steps a rejected state. Then it ends at the longest text
+-- it has read that makes a filling, and hands back the rest; with no such
+-- text, it rejects. A rejected fold's 'fillingSoFar' is its reason; an
+-- ended fold's is the result of the first rejected state. The rejection
+-- function runs on every character, so keep it O(1). Deciding whether a
+-- state makes a filling forces only the 'Either' constructor of its
+-- result, so let the filling itself be lazy. An ended or rejected fold no
+-- longer calls the step.
 --
 -- GHC can crash while it infers the state's type. Give the type with a
 -- type application to prevent this; the state is the first type argument:
 --
--- > foldFilling @IntReading (DT.foldl' readCharacter) result rejection IntStart
+-- > foldFilling @IntReading readCharacter result rejection IntStart
 foldFilling
+    :: forall state filling
+     . (state -> Char -> state)
+    -> (state -> Either Text filling)
+    -> (state -> Maybe Text)
+    -> state
+    -> FillingFold filling
+foldFilling readCharacter result rejection =
+    foldChunks (DT.foldl' readUnlessRejected) result rejection
+  where
+    -- A rejected state is never stepped, so the fold stops at the first
+    -- rejection, wherever the chunks were cut.
+    readUnlessRejected :: state -> Char -> state
+    readUnlessRejected state character
+        | isJust (rejection state) = state
+        | otherwise = readCharacter state character
+
+-- | A fold from a strict left fold over chunks, for the library's folds
+-- that keep their text a chunk at a time: the step, the filling a state
+-- makes, why a state is rejected for good, and the first state. The state
+-- is forced after every chunk. Looking at 'fillingRejected' costs what the
+-- rejection function costs, so keep it O(1).
+--
+-- It is lawful only when the step reads in turn (reading two chunks one
+-- after the other gives a state with the same result and rejection as
+-- reading them joined) and a rejected state stays as it is. 'foldFilling'
+-- needs neither, so use it unless the step must take whole chunks.
+--
+-- When a chunk takes the fold to a rejected state, the fold ends at the
+-- longest text it has read that makes a filling, and hands back the rest;
+-- with no such text, it rejects, and its 'fillingSoFar' is its reason. A
+-- rejecting chunk is read again one character at a time to find where.
+-- An ended or rejected fold no longer calls the step.
+foldChunks
     :: forall state filling
      . (state -> Text -> state)
     -> (state -> Either Text filling)
     -> (state -> Maybe Text)
     -> state
     -> FillingFold filling
-foldFilling step result rejection start =
+foldChunks step result rejection start =
     case rejection start of
-        Just reason -> stopped start reason
+        Just reason -> rejectedFold reason
         Nothing -> reading start (completeAt start)
   where
     -- The fold at a state that isn't rejected, with the last state that
@@ -1570,7 +1605,9 @@ foldFilling step result rejection start =
                         Just (endState, handedBack)
                             | Right value <- result endState ->
                                 endedFold value (result next) handedBack
-                        _ -> stopped next reason
+                        -- The whole reading of a rejected fold must be a
+                        -- reason, whatever the state's result is.
+                        _ -> rejectedFold reason
 
     -- The state, if it makes a filling, with nothing read since.
     completeAt :: state -> Maybe (state, [Text])
@@ -1600,10 +1637,6 @@ foldFilling step result rejection start =
                         afterCharacter
                         later
             _ -> found
-
-    -- A rejected fold: it keeps its outputs whatever it reads.
-    stopped :: state -> Text -> FillingFold filling
-    stopped state reason = rejectedWith (result state) reason
 
 -- | A fold that has ended: its filling, what the whole text read makes,
 -- and the text read past its end, in reverse.
@@ -1636,7 +1669,7 @@ rejectedWith wholeReading reason = rejected
 -- never rejects early.
 wholeFold :: (Text -> Either Text filling) -> FillingFold filling
 wholeFold parser =
-    foldFilling (flip (:)) (parser . concatReversed) (const Nothing) []
+    foldChunks (flip (:)) (parser . concatReversed) (const Nothing) []
 
 -- | Every text is its own filling. Reading costs O(1) per chunk; looking at
 -- 'fillingSoFar' builds the text, which is O(n).

@@ -2198,7 +2198,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     254/0 (4.3 s), rocq (147 closed), metatheory clean (only the two
     older overfull boxes), fourmolu, 80 columns, names, plan references
     clean.
-- [ ] **P1.15 When is a `foldFilling` fold lawful?** Added 2026-12-18,
+- [x] **P1.15 When is a `foldFilling` fold lawful?** Added 2026-12-18,
   from P1.12's findings. Counterexample: `atMostThree`
   (`experiments/validatefold-rejection/`) breaks "chunking doesn't
   matter", since an ended `foldFilling` fold fixes its whole reading at
@@ -2206,6 +2206,73 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   for rejected states (or change `foldFilling` so it needs none), state
   it in `foldFilling`'s Haddock and the metatheory, and test it. A
   behaviour change goes through CHANGELOG and PVP. Related: P1.11.
+  Done 2026-12-18 (reviewed). Approved plan (third version):
+  `~/.claude/plans/robust-zooming-sunset.md`.
+  - Your corrections: the first plan was rejected for pushing the bug
+    onto users (outputs fixed at the first rejection, but two unchecked
+    conditions left on every machine: "the step reads in turn" and "a
+    rejected state stays rejected"); the second was sent back to answer
+    how the change affects incremental matching and partial parses.
+  - Decision (approved): public `foldFilling` takes a step per character
+    (`state -> Char -> state`), reads the characters itself and never
+    steps a rejected state, so no condition is left on the machine (the
+    trap is fixed in the type, not by a warning). The old chunk builder
+    becomes internal `foldChunks` (in `HExpInternal`, not exported by
+    `HExp` or `Text`), with its two conditions in its Haddock; only
+    `wholeFold`, `spanFold`, `realFloatFold` and the tests' `rejectZFold`
+    use it, since they keep whole chunks in O(1) per chunk. Both
+    builders give a rejected fold (and a rejected start) the whole
+    reading `rejectedFold reason`, the rule chosen for `validateFold`;
+    `stopped` removed.
+  - Incremental matching: the matcher never shows the whole reading of
+    an ended or rejected fold (only `orFold` reaches it indirectly), so
+    library matching is unchanged. For a user's machine the hole's end
+    no longer depends on how input arrives: schema `empty 1 +> "bc"` with
+    a machine rejecting exactly 2 characters gave `IncFail` for `abc`
+    pasted and `IncDone "$1(a)bc"` typed; now both give `IncDone`. Cost:
+    one O(1) `rejection` check per character more.
+  - Library outputs unchanged: `observeFold` of 17 library folds over
+    every text of up to 4 characters, read whole and a character at a
+    time, dumped before and after (3,547 lines), identical by `cmp`.
+    `digitsFold`, `decimalFold`, `clockFold`, `keywordFold` and
+    `charFold` pass `readCharacter`; their `rejected` clauses stay for
+    totality.
+  - Haskell (`FillingFoldsSpec`): new property "foldFilling over any
+    machine" under "the fold laws": `CharMachine` (`RejectionKind`:
+    rejection that stays, goes away at the limit, or comes and goes;
+    limit -1..5; fixed or echoed reason; filling lengths), checks
+    `prop_foldLaws` and the model `machineExpected`. Measured over 3
+    runs of 2,000: ended 47–49% (minimum 23), rejected 27–29% (13), the
+    rejection went away later 30–33% (15), a rejected state makes a
+    filling 37–38% (18), the reason echoes the text 37–38% (18).
+    `MarkedBeforeX`, `quotedFold` and `loudFold` step per character;
+    the `validateFold` property's exact case still covered (4.0–4.9%).
+    Suite 255 examples.
+  - Metatheory: the fold of a machine $(\sigma,\rho,\zeta,s_0)$ in
+    `def:folds`; new `conj:fold-filling-lawful` (record: property,
+    domain, covers; Rocq not modelled; rests on nothing) and its summary
+    row; `conj:folds-lawful` names the folds of machines and the chunk
+    builder's folds, and the `atMostThree` paragraph explains why a
+    whole-chunk step couldn't be lawful. Rocq unchanged.
+  - Docs: README paragraph and example, `HExp` export comment,
+    `foldFilling` Haddock (lawful for any machine, its example). CHANGELOG:
+    "Added" says a step per character; "Changed" gains a **Breaking**
+    line for the step and, for P1.14 (which had said none was needed),
+    the `validateFold` line (`"250x"` gives `Left "above 100"`).
+  - Experiment: `experiments/foldfilling-lawful/` (README, `probe.ghci`,
+    `logs/run.txt`, results only, no local paths), run on `8d3ef66`:
+    the old builder fails the laws, the per-character one passes, and
+    pasted and typed input matched differently before. The
+    `validatefold-rejection` README's "Later" note says its script no
+    longer loads (checked: the step type).
+  - Mutations (3 runs each, the new property, all caught 3/3): a
+    rejected state is stepped; a rejected fold shows
+    `rejectedWith (result next)`; a rejected start shows its result (the
+    blind-spot probe: only limit -1, or 0 with `RejectsAtLimit`).
+  - Checks: stack 255/0 ×3 (1.10–1.28 s; 1.14–1.18 s before), cabal
+    255/0 (no warnings), wasm 255/0 (4.4 s), rocq (147 closed),
+    metatheory clean (only the two older overfull boxes), fourmolu, 80
+    columns, names, plan references clean.
 
 ## Tooling
 

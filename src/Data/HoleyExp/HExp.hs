@@ -273,7 +273,7 @@ module Data.HoleyExp.HExp (
 
     -- | A t'FillingFold' reads a hole's filling a
     -- chunk at a time. Build one with 'foldFilling'
-    -- from a strict fold, with 'wholeFold' from a
+    -- from a step per character, with 'wholeFold' from a
     -- parser of a whole filling (O(n) each time its
     -- result is looked at), or use 'textFold'.
     -- 'rejectedFold' is for a hole that takes no

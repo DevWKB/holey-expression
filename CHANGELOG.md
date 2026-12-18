@@ -16,7 +16,8 @@ and this project adheres to the
   matched so far filled in.
 - Filling folds, which read a hole's filling a chunk at a time:
   `FillingFold` (with `fillingSoFar`, `fillingRejected` and `foldMore`),
-  `foldFilling`, `wholeFold`, `textFold` and `runFold`.
+  `foldFilling` (from a state machine that reads a character at a time),
+  `wholeFold`, `textFold` and `runFold`.
 - `rejectedFold`, a fold that rejects every filling, for a hole that takes
   no filling.
 - The module `Data.HoleyExp.FillingFolds`, re-exported by
@@ -85,6 +86,16 @@ and this project adheres to the
   filling. `runFold` and `fillingSoFar` are unchanged. The combinators end
   with their parts: `orFold` at the longer reading.
 - A stopped fold built with `foldFilling` no longer calls its step.
+- **Breaking:** `foldFilling` takes a step per character, not per chunk,
+  and the fold it builds keeps the fold laws whatever its state machine
+  does. It never steps a rejected state, so it stops at the first one,
+  and a rejected fold's `fillingSoFar` is its reason. Before, the step
+  took whole chunks, so where a hole ended could depend on how the input
+  was cut.
+- When `validateFold`'s check rejects the filling a fold has ended with,
+  the fold's `fillingSoFar` is the check's reason:
+  `runFold (validateFold percent naturalFold) "250x"` gives
+  `Left "above 100"`.
 - The `Int` and `Double` fillings are read by folds, with short messages
   such as `unexpected 'x', expecting a digit` instead of megaparsec's. They
   accept the same texts as before. The `Int`, `Double` and `Integer`

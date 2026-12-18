@@ -1757,7 +1757,7 @@ data QuotedReading
 quotedFold :: Text -> FillingFold Text
 quotedFold opening =
     foldFilling @QuotedReading
-        (DT.foldl' readCharacter)
+        readCharacter
         result
         rejection
         (QuotedOpening DT.empty)

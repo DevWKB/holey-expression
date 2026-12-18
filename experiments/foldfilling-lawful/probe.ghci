@@ -1,0 +1,208 @@
+-- An experiment: when is a fold built by foldFilling lawful, and does a
+-- step per character make every such fold lawful?
+-- Run from the repository root, on the code before foldFilling took a
+-- step per character:
+--   stack ghci holeyexp:test:holey-expression-test \
+--     < experiments/foldfilling-lawful/probe.ghci
+-- The README gives the question, the guesses and the results.
+
+:set -XOverloadedStrings -XTypeApplications -XScopedTypeVariables
+-- The spec's internals, for prop_foldLaws, genFoldInput and genShortText,
+-- so that none of them is copied here.
+:m + *Data.HoleyExp.FillingFoldsSpec
+import Control.Applicative ((<|>))
+import Data.Maybe (isJust, isNothing)
+import Data.HoleyExp.HExpInternal
+import Data.HoleyExp.Text (feedIncremental, finishIncremental, matchIncrementalWith, empty, (+>))
+import Data.Text qualified as DT
+import Test.QuickCheck
+
+:{
+-- | A copy of foldFilling as it was, with one change: a rejected fold's
+-- whole reading, and a rejected start's, is its reason. It is the
+-- candidate chunk builder, kept here only as the record of the trial.
+foldChunks
+    :: forall state filling
+     . (state -> DT.Text -> state)
+    -> (state -> Either DT.Text filling)
+    -> (state -> Maybe DT.Text)
+    -> state
+    -> FillingFold filling
+foldChunks step result rejection start =
+    case rejection start of
+        Just reason -> rejectedFold reason
+        Nothing -> reading start (completeAt start)
+  where
+    -- The fold at a state that isn't rejected, with the last state that
+    -- made a filling and the text read since it, in reverse.
+    reading :: state -> Maybe (state, [DT.Text]) -> FillingFold filling
+    reading state lastComplete =
+        FillingFold (result state) Nothing Nothing (more state lastComplete)
+
+    -- Read a chunk.
+    more :: state -> Maybe (state, [DT.Text]) -> DT.Text -> FillingFold filling
+    more state lastComplete chunk
+        | DT.null chunk = reading state lastComplete
+        | otherwise =
+            let next :: state
+                next = step state chunk
+
+                -- The last complete point before the end of the chunk.
+                sinceComplete :: Maybe (state, [DT.Text])
+                sinceComplete = latestWithin state chunk <|> fmap (chunk :) <$> lastComplete
+             in next `seq` case rejection next of
+                    Nothing -> reading next (completeAt next <|> sinceComplete)
+                    Just reason -> case sinceComplete of
+                        Just (endState, handedBack)
+                            | Right value <- result endState ->
+                                endedFold value (result next) handedBack
+                        _ -> rejectedFold reason
+
+    -- The state, if it makes a filling, with nothing read since.
+    completeAt :: state -> Maybe (state, [DT.Text])
+    completeAt state = either (const Nothing) (const (Just (state, []))) (result state)
+
+    -- The latest state that makes a filling after a non-empty proper
+    -- prefix of the chunk, before the chunk is rejected, and the rest.
+    latestWithin :: state -> DT.Text -> Maybe (state, [DT.Text])
+    latestWithin = go Nothing
+      where
+        -- Walk the chunk a character at a time.
+        go :: Maybe (state, [DT.Text]) -> state -> DT.Text -> Maybe (state, [DT.Text])
+        go found state remaining = case DT.uncons remaining of
+            Just (character, later)
+                | not (DT.null later)
+                , afterCharacter <- step state (DT.singleton character)
+                , isNothing (rejection afterCharacter) ->
+                    go ((afterCharacter, [later]) <$ completeAt afterCharacter <|> found) afterCharacter later
+            _ -> found
+
+-- | The candidate public builder: a step per character, never taken from
+-- a rejected state.
+foldByCharacter
+    :: forall state filling
+     . (state -> Char -> state)
+    -> (state -> Either DT.Text filling)
+    -> (state -> Maybe DT.Text)
+    -> state
+    -> FillingFold filling
+foldByCharacter readCharacter result rejection =
+    foldChunks (DT.foldl' readUnlessRejected) result rejection
+  where
+    -- A rejected state is never stepped.
+    readUnlessRejected :: state -> Char -> state
+    readUnlessRejected state character
+        | isJust (rejection state) = state
+        | otherwise = readCharacter state character
+
+-- | A machine over the text read: its kind of rejection (0: past the
+-- limit or at a z, and it stays; 1: at exactly the limit, and it goes
+-- away; 2: at odd lengths past the limit, and it comes and goes), its
+-- limit, whether the reason echoes the text, and the lengths at which
+-- the text makes a filling, rejected or not.
+data TextMachine = TextMachine
+    { rejectionKind :: Int
+    , limitLength :: Int
+    , echoesText :: Bool
+    , fillingLengths :: [Int]
+    }
+    deriving Show
+
+-- | Why the machine rejects a text, if it does.
+machineRejection :: TextMachine -> DT.Text -> Maybe DT.Text
+machineRejection machine text
+    | rejects = Just (if echoesText machine then text else "rejected")
+    | otherwise = Nothing
+  where
+    -- Whether the text is rejected, by the machine's kind.
+    rejects :: Bool
+    rejects = case rejectionKind machine of
+        0 -> DT.length text > limitLength machine || "z" `DT.isInfixOf` text
+        1 -> DT.length text == limitLength machine
+        _ -> DT.length text > limitLength machine && odd (DT.length text)
+
+-- | What the machine's text makes: Right at the filling lengths, even
+-- when rejected.
+machineResult :: TextMachine -> DT.Text -> Either DT.Text DT.Text
+machineResult machine text
+    | DT.length text `elem` fillingLengths machine = Right text
+    | otherwise = Left "incomplete"
+
+-- | A random machine.
+genTextMachine :: Gen TextMachine
+genTextMachine =
+    TextMachine <$> choose (0, 2) <*> choose (-1, 5) <*> arbitrary <*> sublistOf [0 .. 6]
+
+-- | Fold input of up to 9 characters over a, b and z.
+genMachineInput :: Gen (DT.Text, [DT.Text], DT.Text)
+genMachineInput = genFoldInput (mconcat <$> vectorOf 3 (genShortText "abz"))
+
+-- | The fold laws for every generated machine, under a way to build its
+-- fold.
+machineLaws :: (TextMachine -> FillingFold DT.Text) -> Property
+machineLaws foldOfMachine =
+    forAll genTextMachine $ \machine ->
+        forAll genMachineInput (prop_foldLaws (foldOfMachine machine))
+
+-- | The machine's fold, built by the foldFilling of this code, with a
+-- step that appends the chunk.
+foldFillingOfMachine :: TextMachine -> FillingFold DT.Text
+foldFillingOfMachine machine =
+    foldFilling @DT.Text (<>) (machineResult machine) (machineRejection machine) ""
+
+-- | The machine's fold, built by character.
+byCharacterOfMachine :: TextMachine -> FillingFold DT.Text
+byCharacterOfMachine machine =
+    foldByCharacter @DT.Text DT.snoc (machineResult machine) (machineRejection machine) ""
+
+-- | Rejected past 3 characters, with a fixed reason.
+tooLong :: DT.Text -> Maybe DT.Text
+tooLong text = if DT.length text > 3 then Just "too long" else Nothing
+
+-- | Rejected at exactly 2 characters: a rejection that goes away.
+atTwo :: DT.Text -> Maybe DT.Text
+atTwo text = if DT.length text == 2 then Just "two" else Nothing
+
+-- | Any non-empty text is a filling.
+nonEmptyText :: DT.Text -> Either DT.Text DT.Text
+nonEmptyText text = if DT.null text then Left "empty" else Right text
+
+-- | What a fold shows after reading the pieces in turn.
+readPieces :: FillingFold filling -> [DT.Text] -> (Either DT.Text filling, Maybe DT.Text, Maybe (filling, DT.Text))
+readPieces holeFold pieces = observeFold (foldl foldMore holeFold pieces)
+
+-- | A hole, then the literal bc.
+holeThenBC :: HExp DT.Text DT.Text
+holeThenBC = empty 1 +> "bc"
+
+-- | Match the pieces in turn against 'holeThenBC', with the fold on its
+-- hole, then end the input.
+matchPieces :: FillingFold DT.Text -> [DT.Text] -> IncResult DT.Text DT.Text
+matchPieces holeFold [] = finishIncremental (matchIncrementalWith holeThenBC (const holeFold) "")
+matchPieces holeFold (firstPiece : laterPieces) =
+    finishIncremental (foldl feedIncremental (matchIncrementalWith holeThenBC (const holeFold) firstPiece) laterPieces)
+
+-- | Print a value under its label.
+printLabelled :: Show shown => String -> shown -> IO ()
+printLabelled labelText shown = putStrLn (labelText <> ": " <> show shown)
+:}
+
+putStrLn "== Finding 1: this code's foldFilling breaks the laws on generated machines"
+quickCheckWith stdArgs {maxSuccess = 3000} (machineLaws foldFillingOfMachine)
+putStrLn "== Finding 1: and on atMostThree"
+quickCheckWith stdArgs {maxSuccess = 3000} (forAll genMachineInput (prop_foldLaws (foldFilling @DT.Text (<>) Right tooLong "")))
+printLabelled "foldFilling atMostThree, abcde" (readPieces (foldFilling @DT.Text (<>) Right tooLong "") ["abcde"])
+printLabelled "foldFilling atMostThree, abcd, e" (readPieces (foldFilling @DT.Text (<>) Right tooLong "") ["abcd", "e"])
+
+putStrLn "== Finding 2: a step per character makes every generated machine lawful"
+quickCheckWith stdArgs {maxSuccess = 5000} (machineLaws byCharacterOfMachine)
+putStrLn "== Finding 2: and atMostThree"
+quickCheckWith stdArgs {maxSuccess = 3000} (forAll genMachineInput (prop_foldLaws (foldByCharacter @DT.Text DT.snoc Right tooLong "")))
+printLabelled "foldByCharacter atMostThree, abcde" (readPieces (foldByCharacter @DT.Text DT.snoc Right tooLong "") ["abcde"])
+printLabelled "foldByCharacter atMostThree, abcd, e" (readPieces (foldByCharacter @DT.Text DT.snoc Right tooLong "") ["abcd", "e"])
+
+putStrLn "== Finding 3: with this code, where a hole ends depends on how the input arrives"
+printLabelled "foldFilling, abc pasted" (matchPieces (foldFilling @DT.Text (<>) nonEmptyText atTwo "") ["abc"])
+printLabelled "foldFilling, a, b, c typed" (matchPieces (foldFilling @DT.Text (<>) nonEmptyText atTwo "") ["a", "b", "c"])
+printLabelled "foldByCharacter, abc pasted" (matchPieces (foldByCharacter @DT.Text DT.snoc nonEmptyText atTwo "") ["abc"])
+printLabelled "foldByCharacter, a, b, c typed" (matchPieces (foldByCharacter @DT.Text DT.snoc nonEmptyText atTwo "") ["a", "b", "c"])

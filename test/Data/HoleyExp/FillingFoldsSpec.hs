@@ -27,7 +27,8 @@ import Data.Int               (Int8)
 import Data.List              (nub)
 import Data.Maybe             (fromMaybe,
                                isJust,
-                               isNothing)
+                               isNothing,
+                               listToMaybe)
 import Data.Text              qualified as DT
 import Data.Word              (Word8)
 import Numeric.Natural        (Natural)
@@ -54,6 +55,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                forAll,
                                frequency,
                                listOf,
+                               sublistOf,
                                vectorOf,
                                (.&&.),
                                (===))
@@ -74,6 +76,8 @@ spec = do
                 forAll genDelimitedFoldCase prop_delimitedFoldLaws
             prop "validateFold over folds that can end" $
                 forAll genValidateCase prop_validateFoldLaws
+            prop "foldFilling over any machine" $
+                forAll genMachineCase prop_machineFoldLaws
         numberChecks "naturalFold" naturalFold $
             expectedIntegral False (>= 0)
         numberChecks "integerFold" integerFold $
@@ -453,15 +457,18 @@ endingFoldOf endingFold = case endingFold of
     -- come.
     markedBeforeX :: FillingFold Text
     markedBeforeX =
-        foldFilling @(Text, Bool) readChunk resultOf rejectionOf ("", False)
+        foldFilling @(Text, Bool)
+            readCharacter
+            resultOf
+            rejectionOf
+            ("", False)
 
     -- Keep the text up to the first x, and note the x.
-    readChunk :: (Text, Bool) -> Text -> (Text, Bool)
-    readChunk (textSoFar, True) _ = (textSoFar, True)
-    readChunk (textSoFar, False) newText = case DT.breakOn "x" newText of
-        (beforeX, fromX)
-            | DT.null fromX -> (textSoFar <> newText, False)
-            | otherwise -> (textSoFar <> beforeX, True)
+    readCharacter :: (Text, Bool) -> Char -> (Text, Bool)
+    readCharacter (textSoFar, True) _ = (textSoFar, True)
+    readCharacter (textSoFar, False) 'x' = (textSoFar, True)
+    readCharacter (textSoFar, False) character =
+        (DT.snoc textSoFar character, False)
 
     -- The text, with a ! once the x has come.
     resultOf :: (Text, Bool) -> Either Text Text
@@ -491,6 +498,102 @@ checkOf WithoutB filling
     | "b" `DT.isInfixOf` filling = Left "has a b"
     | otherwise = Right filling
 checkOf AcceptsAll filling = Right filling
+
+-- | How a 'CharMachine' rejects the text read.
+data RejectionKind
+    = -- | Past the limit, or at a z: the rejection stays.
+      RejectsPastLimit
+    | -- | At exactly the limit: the rejection goes away.
+      RejectsAtLimit
+    | -- | At odd lengths past the limit: it comes and goes.
+      RejectsOddPastLimit
+    deriving (Bounded, Enum, Show)
+
+-- | A machine for 'foldFilling' whose state is the text read.
+data CharMachine = CharMachine
+    { machineRejects :: RejectionKind
+    -- ^ How it rejects.
+    , machineLimit :: Int
+    -- ^ The limit, from -1 (which rejects the start) to 5.
+    , machineEchoes :: Bool
+    -- ^ Whether the reason is the text read; otherwise it is fixed.
+    , machineFillingLengths :: [Int]
+    -- ^ The lengths at which the text makes a filling, rejected or not.
+    }
+    deriving (Show)
+
+-- | The fold of a 'CharMachine', built by 'foldFilling'.
+machineFold :: CharMachine -> FillingFold Text
+machineFold machine =
+    foldFilling @Text
+        DT.snoc
+        (machineResult machine)
+        (machineRejection machine)
+        ""
+
+-- | Why a 'CharMachine' rejects a text, if it does.
+machineRejection :: CharMachine -> Text -> Maybe Text
+machineRejection machine text
+    | rejects = Just (if machineEchoes machine then text else "rejected")
+    | otherwise = Nothing
+  where
+    -- The length of the text.
+    textLength :: Int
+    textLength = DT.length text
+
+    -- Whether the text is rejected, by the machine's kind.
+    rejects :: Bool
+    rejects = case machineRejects machine of
+        RejectsPastLimit ->
+            textLength > machineLimit machine || "z" `DT.isInfixOf` text
+        RejectsAtLimit -> textLength == machineLimit machine
+        RejectsOddPastLimit ->
+            textLength > machineLimit machine && odd textLength
+
+-- | What a 'CharMachine''s text makes: itself at the filling lengths,
+-- rejected or not.
+machineResult :: CharMachine -> Text -> Either Text Text
+machineResult machine text
+    | DT.length text `elem` machineFillingLengths machine = Right text
+    | otherwise = Left "incomplete"
+
+-- | The shortest prefix of a text that a 'CharMachine' rejects, if one
+-- is, with its reason.
+machineFirstRejection :: CharMachine -> Text -> Maybe (Text, Text)
+machineFirstRejection machine text =
+    listToMaybe
+        [ (prefix, reason)
+        | prefix <- DT.inits text
+        , Just reason <- [machineRejection machine prefix]
+        ]
+
+-- | What a 'CharMachine''s fold shows after reading a text, by the model
+-- of 'foldFilling': with no rejected prefix, what the text makes;
+-- otherwise, ended at the longest shorter prefix that makes a filling,
+-- with the first rejected prefix's result as its whole reading; or,
+-- with none, rejected with that prefix's reason.
+machineExpected
+    :: CharMachine
+    -> Text
+    -> (Either Text Text, Maybe Text, Maybe (Text, Text))
+machineExpected machine text = case machineFirstRejection machine text of
+    Nothing -> (machineResult machine text, Nothing, Nothing)
+    Just (firstRejected, reason) -> case listToMaybe (reverse fillings) of
+        Just value ->
+            ( machineResult machine firstRejected
+            , Nothing
+            , Just (value, DT.drop (DT.length value) text)
+            )
+        Nothing -> (Left reason, Just reason, Nothing)
+      where
+        -- The fillings that the prefixes shorter than the first rejected
+        -- one make, shortest first.
+        fillings :: [Text]
+        fillings =
+            [ value
+            | prefix <- takeWhile (/= firstRejected) (DT.inits text)
+            , Right value <- [machineResult machine prefix]
+            ]
 
 -- | What the tested 'pairFold' reads: a number, a space and a unit.
 expectedPair :: Text -> Maybe (Natural, Natural)
@@ -606,6 +709,18 @@ genValidateCase = do
     weightOf :: EndingFold -> Int
     weightOf MarkedBeforeX = 6
     weightOf _ = 1
+
+-- | A 'CharMachine', and fold input of up to 9 characters over @abz@.
+genMachineCase :: Gen (CharMachine, (Text, [Text], Text))
+genMachineCase = do
+    machine <-
+        CharMachine
+            <$> elements [minBound .. maxBound]
+            <*> choose (-1, 5)
+            <*> arbitrary
+            <*> sublistOf [0 .. 6]
+    input <- genFoldInput (mconcat <$> vectorOf 3 (genShortText "abz"))
+    pure (machine, input)
 
 -- | Decimals of up to 25 digits on each side of the point, some with no
 -- point or no digits after it, and some with a near miss at the end.
@@ -886,6 +1001,45 @@ prop_validateFoldLaws (endingFold, fillingCheck, input@(text, _, _)) =
     checkAcceptsWhole =
         checkRejectsEnd && isRight (fillingSoFar innerAfterText >>= check)
 
+-- | The fold laws for a 'CharMachine''s fold, and that it shows the model
+-- of 'foldFilling'.
+prop_machineFoldLaws :: (CharMachine, (Text, [Text], Text)) -> Property
+prop_machineFoldLaws (machine, input@(text, _, _)) =
+    checkCoverage
+        . cover 23 (isJust (fillingEnded afterText)) "ended"
+        . cover 13 (isJust (fillingRejected afterText)) "rejected"
+        . cover 15 rejectionWentAway "the rejection went away later"
+        . cover 18 rejectedMakesFilling "a rejected state makes a filling"
+        . cover 18 echoesReason "the reason echoes the text"
+        $ observeFold afterText === machineExpected machine text
+            .&&. prop_foldLaws holeFold input
+  where
+    -- The machine's fold.
+    holeFold :: FillingFold Text
+    holeFold = machineFold machine
+
+    -- The fold, having read the text.
+    afterText :: FillingFold Text
+    afterText = foldMore holeFold text
+
+    -- The shortest rejected prefix of the text, with its reason.
+    firstRejection :: Maybe (Text, Text)
+    firstRejection = machineFirstRejection machine text
+
+    -- Whether a prefix is rejected but the whole text isn't.
+    rejectionWentAway :: Bool
+    rejectionWentAway =
+        isJust firstRejection && isNothing (machineRejection machine text)
+
+    -- Whether the first rejected prefix makes a filling.
+    rejectedMakesFilling :: Bool
+    rejectedMakesFilling =
+        maybe False (isRight . machineResult machine . fst) firstRejection
+
+    -- Whether a rejected prefix gives a reason that echoes it.
+    echoesReason :: Bool
+    echoesReason = machineEchoes machine && isJust firstRejection
+
 -- | The fold reads what the oracle reads.
 prop_oracle
     :: forall number
@@ -971,21 +1125,29 @@ test_stoppedSkipsStep =
         , test_result = (Just "z", Just ("a", "zmore"))
         }
   where
+    -- The fold, with the text read so far, or why it is rejected.
     loudFold :: FillingFold Text
     loudFold =
-        foldFilling @(Either Text Text) readChunk result rejection (Right "")
+        foldFilling @(Either Text Text)
+            readCharacter
+            result
+            rejection
+            (Right "")
 
-    readChunk :: Either Text Text -> Text -> Either Text Text
-    readChunk (Left _) _ = error "stepped after stopping"
-    readChunk (Right textSoFar) newText
-        | "z" `DT.isInfixOf` newText = Left "z"
-        | otherwise = Right (textSoFar <> newText)
+    -- A z rejects the text; a step after stopping fails loudly.
+    readCharacter :: Either Text Text -> Char -> Either Text Text
+    readCharacter (Left _) _ = error "stepped after stopping"
+    readCharacter (Right _) 'z' = Left "z"
+    readCharacter (Right textSoFar) character =
+        Right (DT.snoc textSoFar character)
 
+    -- The text read, once it isn't empty.
     result :: Either Text Text -> Either Text Text
     result (Right textSoFar)
         | DT.null textSoFar = Left "expecting a character"
     result reading = reading
 
+    -- A state is rejected once a z has come.
     rejection :: Either Text Text -> Maybe Text
     rejection = either Just (const Nothing)
 

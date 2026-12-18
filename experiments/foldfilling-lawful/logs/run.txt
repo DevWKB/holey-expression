@@ -1,0 +1,22 @@
+== Finding 1: this code's foldFilling breaks the laws on generated machines
+*** Failed! Falsified (after 5 tests):
+TextMachine {rejectionKind = 0, limitLength = -1, echoesText = False, fillingLengths = [0,1,2,3,4]}
+("azzabzz",["azzabzz"],"baab")
+a rejection is final
+== Finding 1: and on atMostThree
+*** Failed! Falsified (after 5 tests):
+("bzzbzz",["b","zzb","zz"],"zbza")
+(Right "bzzb",Nothing,Just ("bzz","bzz")) /= (Right "bzzbzz",Nothing,Just ("bzz","bzz"))
+foldFilling atMostThree, abcde: (Right "abcde",Nothing,Just ("abc","de"))
+foldFilling atMostThree, abcd, e: (Right "abcd",Nothing,Just ("abc","de"))
+== Finding 2: a step per character makes every generated machine lawful
++++ OK, passed 5000 tests (94.86% read in pieces).
+== Finding 2: and atMostThree
++++ OK, passed 3000 tests (94.97% read in pieces).
+foldByCharacter atMostThree, abcde: (Right "abcd",Nothing,Just ("abc","de"))
+foldByCharacter atMostThree, abcd, e: (Right "abcd",Nothing,Just ("abc","de"))
+== Finding 3: with this code, where a hole ends depends on how the input arrives
+foldFilling, abc pasted: IncFail "$1(abc)bc" "$1(abc)" "" "unexpected end of input, expecting \"bc\""
+foldFilling, a, b, c typed: IncDone "$1(a)bc" ""
+foldByCharacter, abc pasted: IncDone "$1(a)bc" ""
+foldByCharacter, a, b, c typed: IncDone "$1(a)bc" ""

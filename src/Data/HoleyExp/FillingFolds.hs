@@ -74,6 +74,7 @@ import Data.HoleyExp.HExpInternal (FillingFold (..),
                                    HoleFilling (..),
                                    concatReversed,
                                    endedFold,
+                                   foldChunks,
                                    foldFilling,
                                    rejectedFold,
                                    rejectedWith)
@@ -201,7 +202,7 @@ digitsFold
     :: forall number. (Num number) => Bool -> Maybe Limits -> FillingFold number
 digitsFold allowsMinus limits =
     foldFilling @DigitsReading
-        (DT.foldl' readCharacter)
+        readCharacter
         result
         rejection
         DigitsStart
@@ -277,7 +278,7 @@ data FloatReading = FloatReading !FloatState [Text]
 -- Left "expecting a digit"
 realFloatFold :: forall number. (RealFloat number) => FillingFold number
 realFloatFold =
-    foldFilling @FloatReading
+    foldChunks @FloatReading
         readChunk
         result
         rejection
@@ -378,7 +379,7 @@ data DecimalReading
 decimalFold :: FillingFold Rational
 decimalFold =
     foldFilling @DecimalReading
-        (DT.foldl' readCharacter)
+        readCharacter
         result
         rejection
         DecimalStart
@@ -474,7 +475,7 @@ data ClockReading
 clockFold :: FillingFold Natural
 clockFold =
     foldFilling @ClockReading
-        (DT.foldl' readCharacter)
+        readCharacter
         result
         rejection
         ClockStart
@@ -567,7 +568,7 @@ data KeywordReading value
 keywordFold :: forall value. [(Text, value)] -> FillingFold value
 keywordFold keywords =
     foldFilling @(KeywordReading value)
-        (DT.foldl' readCharacter)
+        readCharacter
         result
         rejection
         start
@@ -649,7 +650,7 @@ data CharReading
 -- Left "unexpected 'b', expecting the end"
 charFold :: FillingFold Char
 charFold =
-    foldFilling @CharReading (DT.foldl' readCharacter) result rejection CharNone
+    foldFilling @CharReading readCharacter result rejection CharNone
   where
     readCharacter :: CharReading -> Char -> CharReading
     readCharacter CharNone character = CharRead character
@@ -685,7 +686,7 @@ data SpanReading
 -- expecting a letter"
 spanFold :: Text -> (Char -> Bool) -> FillingFold Text
 spanFold description accepts =
-    foldFilling @SpanReading readChunk result rejection (SpanRead [])
+    foldChunks @SpanReading readChunk result rejection (SpanRead [])
   where
     readChunk :: SpanReading -> Text -> SpanReading
     readChunk (SpanRead chunks) chunk
