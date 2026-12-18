@@ -37,7 +37,10 @@ stack.
   files you touch.
 - Experiments: `stack ghci holeyexp:test:holey-expression-test` loads the
   generators and the internals. Run `make bt` first, or ghci uses a stale
-  build.
+  build. Every loaded module starts in scope, the library's too, so names
+  such as `empty` clash: start a script with `:module` and the modules it
+  needs (`:module Data.HoleyExp.Text Test.Helpers`), then `import` the
+  internals qualified.
 - `make metatheory`: builds `docs/metatheory/metatheory.tex` into
   `docs/metatheory/build`; an error or an undefined reference fails it.
 - `make rocq`: builds the Rocq proofs in `rocq/` (Rocq 9.3.0, Stdlib
@@ -48,17 +51,27 @@ stack.
 
 ## Layout
 
-- `lib:holeyexp` (`src`):
-  - `Data.HoleyExp.HExpInternal` holds everything.
+- `lib:holeyexp` (`src/public` and `src/internal`):
+  - `Data.HoleyExp.HExpInternal` (`src/internal`) holds everything. It is
+    in `other-modules`, so users can't import it.
   - `Data.HoleyExp.HExp` is the public API.
   - `Data.HoleyExp.Text` re-exports it and adds the megaparsec parser for
     the `$i(f)` syntax.
-  - `Data.NatMap` and `Data.HoleyExp.Text.Helpers` are support modules.
-  - Users import `HExp` or `Text`, never `HExpInternal`.
+  - `Data.NatMap`, `Data.NatSet` and `Data.HoleyExp.Text.Helpers`
+    (`src/internal`) are exposed support modules; `Data.NatKey` is
+    hidden.
+  - `src/public` holds the modules users import, `src/internal` what
+    they build on.
 - `holeyexp:quickcheck` (`quickcheck/Test/QuickCheck/HExp.hs`): a public
   sublibrary with the generators and the `Arbitrary` instance.
 - `test:holey-expression-test` (`test`, hspec-discover). Every module must
   be listed in `holeyexp.cabal` (`-Wmissing-home-modules`).
+  - It doesn't depend on `holeyexp` or `holeyexp:quickcheck`: it compiles
+    their sources (`src/public`, `src/internal`, `quickcheck`) itself, so
+    that it can import `HExpInternal`. A module added to the library or
+    the generators is listed in the test suite's `other-modules` too.
+    A private sublibrary was tried instead; its Hackage docs lost every
+    re-exported definition's documentation.
   - `Test.Helpers`: unit-test and HExp helpers shared by the specs.
   - `Test.QuickCheckHelpers`: general QuickCheck code (`Check`,
     `covering`, `nonTrivial`, `genListPair`). Put shared QuickCheck code

@@ -1587,18 +1587,20 @@ foldChunks step result rejection start =
             , foldMore = more state lastComplete
             }
 
+    -- The fold after a state that isn't rejected reads the new text, with
+    -- the last state that made a filling and the text read since it.
     more :: state -> Maybe (state, [Text]) -> Text -> FillingFold filling
-    more state lastComplete chunk
-        | DT.null chunk = reading state lastComplete
+    more state lastComplete newText
+        | DT.null newText = reading state lastComplete
         | otherwise =
             let next :: state
-                next = step state chunk
+                next = step state newText
 
                 -- The last complete point before the end of the chunk.
                 sinceComplete :: Maybe (state, [Text])
                 sinceComplete =
-                    latestWithin state chunk
-                        <|> fmap (chunk :) <$> lastComplete
+                    latestWithin state newText
+                        <|> fmap (newText :) <$> lastComplete
              in next `seq` case rejection next of
                     Nothing -> reading next (completeAt next <|> sinceComplete)
                     Just reason -> case sinceComplete of
@@ -1646,7 +1648,8 @@ endedFold value wholeReading handedBack =
         { fillingSoFar = wholeReading
         , fillingRejected = Nothing
         , fillingEnded = Just (value, concatReversed handedBack)
-        , foldMore = \chunk -> endedFold value wholeReading (chunk : handedBack)
+        , foldMore = \newText ->
+            endedFold value wholeReading (newText : handedBack)
         }
 
 -- | A fold that has rejected its filling for good, with what the whole

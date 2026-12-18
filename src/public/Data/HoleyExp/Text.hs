@@ -171,7 +171,11 @@ varParser = do
         then
             customFailure $
                 HFExpParseError "variables must begin with a lower-case letter"
-        else DT.unpack <$> takeWhile1P Nothing (\c -> isAlphaNum c && isAscii c)
+        else
+            DT.unpack
+                <$> takeWhile1P
+                    Nothing
+                    (\character -> isAlphaNum character && isAscii character)
 
 -- | Add brackets `[]` around the input expressions.
 bracketHExp :: (ToHExp Text filling a) => a -> HExp Text filling
@@ -200,13 +204,16 @@ data TParseError
     = HFExpParseError Text
     deriving (Eq, Ord, Show)
 
+-- | Shows a parse error's message, after the parser's name.
 instance ShowErrorComponent TParseError where
     showErrorComponent :: TParseError -> String
     showErrorComponent err =
         "holy-expression-parser: " <> showErrorComponent' err
       where
+        -- The message a parse error carries.
         showErrorComponent' :: TParseError -> String
-        showErrorComponent' (HFExpParseError err) = DT.unpack err
+        showErrorComponent' (HFExpParseError errorMessage) =
+            DT.unpack errorMessage
 
 -- | Type of the parsers that operate on a stream of t`Text`.
 type Parser = Parsec TParseError Text

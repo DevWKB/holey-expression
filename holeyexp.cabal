@@ -83,36 +83,43 @@ common extensions
         FlexibleContexts
     default-language: Haskell2010
 
+-- The warnings of every library of the package.
+common library-warnings
+    ghc-options: -Wall
+                 -Wcompat
+                 -Widentities
+                 -Wincomplete-record-updates
+                 -Wincomplete-uni-patterns
+                 -Wmissing-export-lists
+                 -Wmissing-home-modules
+                 -Wpartial-fields
+                 -Wredundant-constraints
+                 -Wno-name-shadowing
+
 library
-  import: depends, extensions
+  import: depends, extensions, library-warnings
   exposed-modules:
       Data.HoleyExp.FillingFolds
       Data.HoleyExp.HExp
-      Data.HoleyExp.HExpInternal
       Data.HoleyExp.Text
       Data.HoleyExp.Text.Helpers
       Data.NatMap
       Data.NatSet
+  -- Data.HoleyExp.HExpInternal holds the internals, which users can't
+  -- import; the test suite compiles it from source.
   other-modules:
+      Data.HoleyExp.HExpInternal
       Data.NatKey
       Paths_holeyexp
   autogen-modules:
       Paths_holeyexp
   hs-source-dirs:
-      src
-  ghc-options: -Wall
-               -Wcompat
-               -Widentities
-               -Wincomplete-record-updates
-               -Wincomplete-uni-patterns
-               -Wmissing-export-lists
-               -Wmissing-home-modules
-               -Wpartial-fields
-               -Wredundant-constraints
-               -Wno-name-shadowing
+      src/public
+      src/internal
 
 library quickcheck
-  import: depends, extensions, quickcheck-depends
+  import: depends, extensions, quickcheck-depends,
+          library-warnings
   visibility: public
   exposed-modules:
       Test.QuickCheck.HExp
@@ -120,16 +127,6 @@ library quickcheck
       quickcheck
   build-depends:
       holeyexp
-  ghc-options: -Wall
-               -Wcompat
-               -Widentities
-               -Wincomplete-record-updates
-               -Wincomplete-uni-patterns
-               -Wmissing-export-lists
-               -Wmissing-home-modules
-               -Wpartial-fields
-               -Wredundant-constraints
-               -Wno-name-shadowing
 
 test-suite holey-expression-test
   import: depends, extensions, test-depends
@@ -146,10 +143,25 @@ test-suite holey-expression-test
       Data.NatSetSpec
       Test.Helpers
       Test.QuickCheckHelpers
+      -- The library's and the generators' modules, compiled from source.
+      Data.HoleyExp.FillingFolds
+      Data.HoleyExp.HExp
+      Data.HoleyExp.HExpInternal
+      Data.HoleyExp.Text
+      Data.HoleyExp.Text.Helpers
+      Data.NatKey
+      Data.NatMap
+      Data.NatSet
+      Test.QuickCheck.HExp
   autogen-modules:
       Paths_holeyexp
+  -- The test suite compiles the library's sources itself, so that it can
+  -- import the internal module, which the library keeps hidden.
   hs-source-dirs:
       test
+      src/public
+      src/internal
+      quickcheck
   ghc-options: -Wall
                -Wcompat
                -Widentities
@@ -164,6 +176,3 @@ test-suite holey-expression-test
   if !arch(wasm32)
     ghc-options: -threaded
                  -with-rtsopts=-N
-  build-depends:
-    ,holeyexp
-    ,holeyexp:quickcheck

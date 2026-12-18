@@ -1,6 +1,9 @@
 cradle:
   cabal:
-    - path: "src"
+    - path: "src/public"
+      component: "lib:holeyexp"
+
+    - path: "src/internal"
       component: "lib:holeyexp"
 
     - path: "quickcheck"

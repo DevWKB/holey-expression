@@ -131,6 +131,10 @@ and this project adheres to the
 ### Removed
 - **Breaking:** `Natural`, `naturalToInt` and `intToNatural` from
   `Data.NatMap`.
+- **Breaking:** the module `Data.HoleyExp.HExpInternal` is no longer
+  exposed. It was hidden from the documentation and never part of the
+  API, and it let code build expressions and folds that break the
+  library's laws.
 
 ### Fixed
 - On 32-bit targets such as wasm32, the number folds (`naturalFold`,

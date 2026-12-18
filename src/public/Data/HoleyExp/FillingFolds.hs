@@ -436,14 +436,17 @@ decimalFold =
 
     result :: DecimalReading -> Either Text Rational
     result state = case state of
-        DecimalWhole isNegative digits -> Right (decimal isNegative digits 0)
+        DecimalWhole isNegative digits ->
+            Right (decimalValue isNegative digits 0)
         DecimalFraction isNegative digits fractionLength ->
-            Right (decimal isNegative digits fractionLength)
+            Right (decimalValue isNegative digits fractionLength)
         DecimalRejected reason -> Left reason
         _ -> Left ("expecting " <> expecting state)
 
-    decimal :: Bool -> Magnitude -> Int -> Rational
-    decimal isNegative digits fractionLength =
+    -- The value of a decimal: whether it is negative, its digits, and how
+    -- many of them follow the point.
+    decimalValue :: Bool -> Magnitude -> Int -> Rational
+    decimalValue isNegative digits fractionLength =
         withSign isNegative (magnitudeValue digits) % (10 ^ fractionLength)
 
     rejection :: DecimalReading -> Maybe Text

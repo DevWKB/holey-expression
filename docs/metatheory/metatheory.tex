@@ -103,9 +103,11 @@
 The claims are about the expressions that a user of the modules
 \hs{Data.HoleyExp.HExp} and \hs{Data.HoleyExp.Text} can build, including
 the schema and prefix views (\hs{incSchema}, \hs{incPrefix}) of the
-matcher's results. The module \hs{Data.HoleyExp.HExpInternal} is exposed,
-but it is not part of the API: an expression built with its raw
-constructor is outside the scope of every claim here.
+matcher's results. The module \hs{Data.HoleyExp.HExpInternal} is hidden:
+only the library and its tests can import it, so a user can't build an
+expression with its raw constructor, or a fold with its internal
+builders. Its expressions that the public modules can't build are
+outside the scope of every claim here.
 
 \paragraph{Records.}
 Every claim is followed by a record of four parts.

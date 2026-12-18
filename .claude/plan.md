@@ -1383,7 +1383,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   the matcher's `incSchema`/`incPrefix` views (built with the constructor).
 - 2026-12-18 (your call): `Data.HoleyExp.HExpInternal` stays in
   `exposed-modules`, though it lets users build unlawful folds with
-  `endedFold` and `rejectedWith`.
+  `endedFold` and `rejectedWith`. Reversed the same day (your call):
+  P1.16 moves it to `other-modules`, and the tests compile its source.
 
 ### Findings (2026-12-16; from reading the code, not yet run)
 
@@ -1399,7 +1400,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
 2. `genReachable`'s indices are ≤ `size`, so tests never reach 2^63.
 3. `>+>`'s `HoleProps` argument was unused; removed in R2.10.
 4. `HExpInternal` is exposed (hidden from Haddock only); the theorem covers
-   users of `HExp`/`Text` only.
+   users of `HExp`/`Text` only. Since P1.16 it is hidden, so users can't
+   import it.
 5. Guess, untested: soundness needs no monoid law, only the boolean
    `(== mempty)`; the laws are needed from P1.7.
 
@@ -2273,6 +2275,60 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     255/0 (no warnings), wasm 255/0 (4.4 s), rocq (147 closed),
     metatheory clean (only the two older overfull boxes), fourmolu, 80
     columns, names, plan references clean.
+- [x] **P1.16 Make `Data.HoleyExp.HExpInternal` non-exposed.** Added
+  2026-12-18, at your request, reversing that day's decision to keep it
+  exposed. Users could import it and reach every trap the earlier tasks
+  kept out of the API (`endedFold`, `rejectedWith`, `foldChunks`, the raw
+  `HExp` constructor). Done 2026-12-18 (reviewed). Approved plan
+  (revised once, after a failed probe):
+  `~/.claude/plans/robust-zooming-sunset.md`.
+  - First approach, built and dropped: a private sublibrary
+    `holeyexp:internal` with `reexported-modules`. It built, passed every
+    suite and hid the module, but cabal 3.18.2's `--haddock-for-hackage`
+    didn't read the sublibrary's interface: every export of `HExp` lost
+    its documentation on the Hackage tarball, and the reexported modules
+    got no pages (local `make d` was fine). References: cabal #11475,
+    PR #11476 (fixed for `--haddock-all` in 3.18.1.0), haddock #563,
+    hackage-server #1523.
+  - Decision (approved): one library. `HExpInternal` and `NatKey` in
+    `other-modules`; the test suite drops its `holeyexp` and
+    `holeyexp:quickcheck` dependencies and compiles `src/public`,
+    `src/internal` and `quickcheck` from source, listing their modules
+    in its `other-modules`. Your corrections: sources split into
+    `src/public` and `src/internal` (not two folders at the root); and
+    "nothing is duplicated" made explicit (the moves are `git mv`).
+  - Your call on the 6 `-Wname-shadowing` warnings the library's sources
+    gave under the test suite's flags: rename the locals (`chunk` →
+    `newText` twice, `decimal` → `decimalValue`, `c` → `character`, `err`
+    → `errorMessage`, `genFilling` → `genPlugFilling`), not turn the
+    warning off for tests. Comments added to the touched locals (`more`,
+    `decimalValue`, `showErrorComponent'`) and the instance.
+  - `common library-warnings` replaces the copied warning lists of the
+    library and `quickcheck`. `hie.yaml` maps both folders to
+    `lib:holeyexp`.
+  - Probes: a scratchpad user package fails on `import
+    Data.HoleyExp.HExpInternal` ("Could not load module"; registered under
+    `hidden-modules`) and compiles the public imports; the Hackage docs
+    are 100% for all six modules with the prose back.
+  - `stack ghci` on the test suite now has the library's modules in
+    scope, so `empty` is ambiguous; `:module Data.HoleyExp.Text
+    Test.Helpers` fixes it (noted in `CLAUDE.md`).
+    `experiments/foldfilling-lawful/probe.ghci` fails on `2f709b3` too
+    (P1.15's step type), not because of this task.
+  - Docs: CHANGELOG "Removed" (**Breaking**); `CLAUDE.md` Layout and
+    experiments note; the metatheory's scope paragraph. The six "Gap:
+    expressions that only `HExpInternal` can build" records kept as they
+    are (still accurate, one name for one thing), not reworded as
+    planned.
+  - Cost: clean stack build 18.8 s → 21.6 s; clean cabal build 19.0 s →
+    17.0 s wall, 17.8 s → 22.1 s CPU.
+  - Findings: the `ld: warning: -U option is redundant` line on clean
+    builds predates this task (seen on `2f709b3`); `fromHoleIndexList` is
+    unused, and removing it no longer changes any API; the stale-pages
+    bug in `make hackage` (fixed under Tooling).
+  - Checks: stack 255/0 ×3 (1.08–1.15 s), cabal 255/0 (no warnings), wasm
+    255/0 (3.7 s), rocq (147 closed), metatheory clean (only the two
+    older overfull boxes), fourmolu, 80 columns, plan references clean.
 
 ## Tooling
 

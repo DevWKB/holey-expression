@@ -132,10 +132,10 @@ plugRandomly
     -> Gen (Maybe filling)
     -> HExp text filling
     -> Gen (HExp text filling)
-plugRandomly commitFirst genFilling expression = do
+plugRandomly commitFirst genPlugFilling expression = do
     fillings <-
         traverse
-            (\holeIndex -> (,) holeIndex <$> genFilling)
+            (\holeIndex -> (,) holeIndex <$> genPlugFilling)
             (emptyHoles committed)
     pure $
         plugSome committed (\_ holeIndex -> join (lookup holeIndex fillings))
