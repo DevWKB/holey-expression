@@ -19,7 +19,9 @@ module Test.Helpers (
     observeFold,
     rejectZ,
     rejectZFold,
-    zRejection,
+    ForbiddenCharacters (..),
+    forbidNothing,
+    forbidZ,
     delimitedFold,
 
     -- * Matcher views
@@ -159,21 +161,43 @@ rejectZFold = foldFilling readChunk result rejection (Just [])
     rejection :: Maybe [Text] -> Maybe Text
     rejection = maybe (Just "z") (const Nothing)
 
--- | 'rejectZ' as a rejection: why a filling with a @z@ is rejected.
-zRejection :: Text -> Maybe Text
-zRejection = either Just (const Nothing) . rejectZ
+-- | The characters that the tests' delimited fold forbids in a filling.
+-- It rejects a filling at its first forbidden character, with that
+-- character as the reason. A longer text that starts with the filling has
+-- the same first forbidden character, so the rejection keeps its reason as
+-- the text grows, and the fold is lawful. With no character forbidden, the
+-- fold never rejects.
+newtype ForbiddenCharacters = ForbiddenCharacters Text
+    deriving (Show)
+
+-- | No character is forbidden: the fold never rejects.
+forbidNothing :: ForbiddenCharacters
+forbidNothing = ForbiddenCharacters ""
+
+-- | The z is forbidden, with the reason @"z"@, the reason 'rejectZ' gives.
+forbidZ :: ForbiddenCharacters
+forbidZ = ForbiddenCharacters "z"
 
 -- | Any text up to the first occurrence of the delimiter, where the fold
 -- ends, handing back the delimiter and what follows it; with the empty
 -- delimiter, any text. It rejects as soon as the text known to be filling
--- (not a possible start of the delimiter) has a rejection. A test fold for
--- schemas whose fillings stop at their delimiter.
-delimitedFold :: (Text -> Maybe Text) -> Text -> FillingFold Text
-delimitedFold rejection delimiterText = readFrom DT.empty
+-- (not a possible start of the delimiter) holds a forbidden character,
+-- with the first one as the reason. A test fold for schemas whose fillings
+-- stop at their delimiter.
+delimitedFold :: ForbiddenCharacters -> Text -> FillingFold Text
+delimitedFold (ForbiddenCharacters forbiddenText) delimiterText =
+    readFrom DT.empty
   where
+    -- The first forbidden character of the text, as the reason it is
+    -- rejected.
+    firstForbidden :: Text -> Maybe Text
+    firstForbidden =
+        fmap DT.singleton . DT.find (`DT.elem` forbiddenText)
+
+    -- The fold after reading the given text.
     readFrom :: Text -> FillingFold Text
     readFrom textSoFar
-        | Just reason <- rejection certain = rejectedFold reason
+        | Just reason <- firstForbidden certain = rejectedFold reason
         | not (DT.null delimiterText)
         , not (DT.null fromDelimiter) =
             endedFold
@@ -188,6 +212,8 @@ delimitedFold rejection delimiterText = readFrom DT.empty
                 , foldMore = readFrom . (textSoFar <>)
                 }
       where
+        -- The text before the delimiter's first occurrence, and the text
+        -- from it on (empty when the delimiter hasn't occurred).
         beforeDelimiter, fromDelimiter :: Text
         (beforeDelimiter, fromDelimiter)
             | DT.null delimiterText = (textSoFar, DT.empty)
@@ -200,6 +226,8 @@ delimitedFold rejection delimiterText = readFrom DT.empty
             | not (DT.null fromDelimiter) = beforeDelimiter
             | otherwise = DT.dropEnd heldBack textSoFar
 
+        -- The length of the longest suffix of the text read that is a
+        -- proper prefix of the delimiter.
         heldBack :: Int
         heldBack =
             fromMaybe 0 $
@@ -210,6 +238,7 @@ delimitedFold rejection delimiterText = readFrom DT.empty
                     )
                     [longest, longest - 1 .. 1]
 
+        -- The longest suffix that may be held back.
         longest :: Int
         longest = min (DT.length delimiterText - 1) (DT.length textSoFar)
 

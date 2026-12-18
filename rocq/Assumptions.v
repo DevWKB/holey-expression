@@ -150,3 +150,5 @@ Print Assumptions RenderingAndSchemas.repeatedHoles_compose.
 Print Assumptions RenderingAndSchemas.reachable_repeatedHoles_compose.
 Print Assumptions Folds.rejectedFold_lawful.
 Print Assumptions Folds.delimitedFold_lawful.
+Print Assumptions Folds.forbiddenRejection_keepsReason.
+Print Assumptions Folds.forbiddenDelimitedFold_lawful.

@@ -1381,6 +1381,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   decompose, all in this milestone.
 - "Public API" is `Data.HoleyExp.HExp` and `Data.HoleyExp.Text`, including
   the matcher's `incSchema`/`incPrefix` views (built with the constructor).
+- 2026-12-18 (your call): `Data.HoleyExp.HExpInternal` stays in
+  `exposed-modules`, though it lets users build unlawful folds with
+  `endedFold` and `rejectedWith`.
 
 ### Findings (2026-12-16; from reading the code, not yet run)
 
@@ -2041,7 +2044,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   (recorded under `conj:folds-lawful`), or a counterexample. A fix
   changes the library's behaviour (CHANGELOG, PVP), so it becomes a task
   of its own, proposed with the counterexample.
-- [ ] **P1.13 `delimitedFold` takes only rejections that keep their
+- [x] **P1.13 `delimitedFold` takes only rejections that keep their
   reason.** Added 2026-12-18, from P1.10c's findings. The test helper
   takes any `Text -> Maybe Text`, but it is lawful only when a rejected
   text's extensions are rejected with the same reason
@@ -2056,6 +2059,48 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   `delimitedFold_lawful` applies with no condition left to check; the
   metatheory's `def:folds` and `lem:delimited-fold-lawful` updated. The
   type and its options are proposed at the task gate.
+  Done 2026-12-18 (reviewed). Approved plan:
+  `~/.claude/plans/robust-zooming-sunset.md`.
+  - Decisions (approved): `newtype ForbiddenCharacters = ForbiddenCharacters
+    Text` in `Test.Helpers`, rejecting at the first forbidden character
+    with that character as the reason (kept its reason by construction;
+    one argument, nothing to swap; extensible to any set), over a closed
+    sum (not extensible) or a newtype checked by a property (no
+    compile-time guarantee). `forbidNothing` and `forbidZ` replace
+    `const Nothing` and `zRejection`, which is removed.
+  - Deviations: `deriving (Show)`, not `deriving stock`, as the project
+    never uses deriving strategies; the existing local bindings of
+    `delimitedFold` documented, since it was touched; an extra Rocq lemma
+    `find_app_found`; a fourth shape difference in
+    `fact:fold-translation` (the Rocq fold takes any rejection, the
+    Haskell one only forbidden characters). The two Rocq examples with
+    `(fun _ => None)` are unchanged: that is $\zeta_\emptyset$.
+  - Haskell: `delimitedFolds` (`HExpInternalSpec`) takes
+    `ForbiddenCharacters`; ten `forbidNothing`, three `forbidZ` and the
+    per-hole choice. `genDelimitedFoldCase` (`FillingFoldsSpec`) draws
+    `""`, `"z"` or `"bz"`; new cover "rejected with b", measured
+    13.2–14.1% over 3 runs, minimum 7.
+  - Rocq (`Folds.v`): `memberOf`, `forbiddenRejection`,
+    `forbiddenRejection_keepsReason`, `forbiddenDelimitedFold_lawful`;
+    `z_held_back_then_rejected` uses `forbiddenRejection ["z"]` (the
+    example module's `zRejection` removed); new example
+    `first_forbidden_is_the_reason`; both checked in ghci with the same
+    values. The delimited fold's doc says "the tests' [delimitedFold]".
+    `Assumptions.v`: 147, all closed.
+  - Metatheory: $\zeta_Z$ in `def:folds`; `lem:delimited-fold-lawful`
+    part 2 with its paper proof and record; $\zeta_{\{z\}}$ in
+    `conj:match-views`, `conj:rejects-on-step`, `conj:early-failure`;
+    `fact:fold-translation` table row, shape difference and four
+    examples.
+  - Mutations (3 runs each, the changed property, all caught 3/3):
+    `endedFold` forgets the text past its end; `rejectedWith`'s
+    `foldMore` not rejected; `firstForbidden` reports the last forbidden
+    character (in `test/Test/Helpers.hs`, approved by the plan), caught on
+    chunking with `"bz"`.
+  - Checks: stack 253/0 ×3 (about 1 s), cabal 253/0 (no warnings), wasm
+    253/0 (4.2 s), rocq (147 closed), metatheory clean (only the two
+    older overfull boxes), fourmolu, 80 columns, names, plan references
+    clean.
 
 ## Tooling
 

@@ -588,13 +588,20 @@ use the names of its definitions where they have one.
   longest suffix that is a proper prefix of $d$. If $\zeta(c)$ is
   defined, the fold has rejected with it. Otherwise, if
   $d\ne\langle\rangle$ occurs in $y$, first at $y=cdz$, it has ended with
-  $(c,dz)$; and otherwise its filling so far is $y$. $\delta_d$ is
-  $\delta^\zeta_d$ with $\zeta$ nowhere defined.
+  $(c,dz)$; and otherwise its filling so far is $y$.
+
+  The tests' rejections forbid characters (the test helper
+  \hs{ForbiddenCharacters}): for a set $Z\subseteq C$,
+  $\zeta_Z(c)=\langle a\rangle$, where $a$ is the first character of $c$
+  that is in $Z$, and $\zeta_Z(c)$ is undefined when $c$ holds no
+  character of $Z$. The tests use $\zeta_\emptyset$, which is nowhere
+  defined (\hs{forbidNothing}), and $\zeta_{\{\mathrm{z}\}}$
+  (\hs{forbidZ}), whose reason is always z. $\delta_d$ is
+  $\delta^{\zeta_\emptyset}_d$.
 
   A rejection $\zeta$ \emph{keeps its reason} when $\zeta(c)=r$ implies
-  $\zeta(cc')=r$ for every $c'\in C^*$. The nowhere defined $\zeta$
-  keeps its reason, and so does the tests' $\zeta$ that rejects a text
-  holding a z, whose reason is always z.
+  $\zeta(cc')=r$ for every $c'\in C^*$. Every $\zeta_Z$ keeps its reason
+  (\cref{lem:delimited-fold-lawful}).
 \end{definition}
 
 \begin{definition}[The matcher as a function]\label{def:matcher-function}
@@ -1638,18 +1645,23 @@ def:folds,def:matcher-function}).
   \label{lem:delimited-fold-lawful}
   For every delimiter $d\in C^*$ and every rejection $\zeta$ that keeps
   its reason (\cref{def:folds}), the delimited fold $\delta^\zeta_d$ is
-  lawful. In particular, $\delta_d$ is lawful.
+  lawful. Every forbidden-character rejection $\zeta_Z$ keeps its reason,
+  so $\delta^{\zeta_Z}_d$ is lawful for every $Z\subseteq C$ and every
+  $d$. In particular, $\delta_d$ is lawful.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.Folds}: \hs{delimitedFold\_lawful}, with the reason an
   ended fold's whole reading gives as an argument
-  (\cref{fact:fold-translation}).}{%
+  (\cref{fact:fold-translation}); for $\zeta_Z$,
+  \hs{forbiddenRejection\_keepsReason} and
+  \hs{forbiddenDelimitedFold\_lawful}.}{%
   ``the tests' delimited fold'' (\hs{FillingFoldsSpec}), under ``the
-  fold laws'': $\delta^\zeta_d$ with $\zeta$ rejecting a text that holds
-  a z, and $\delta_d$, for $d$ among $\langle\rangle$, a, ab and aab,
-  over texts of up to 9 characters of a, b and z, read whole, in pieces
-  (at least 45\%) and then read further; at least 12\% ended and 12\%
-  rejected.}{\cref{ax:text-sequences}.}
+  fold laws'': $\delta^{\zeta_Z}_d$ for $Z$ among $\emptyset$,
+  $\{\mathrm{z}\}$ and $\{\mathrm{b},\mathrm{z}\}$, and $d$ among
+  $\langle\rangle$, a, ab and aab, over texts of up to 9 characters of
+  a, b and z, read whole, in pieces (at least 45\%) and then read
+  further; at least 12\% ended, 12\% rejected, and 7\% rejected with
+  b.}{\cref{ax:text-sequences}.}
 
 \begin{proof}
   Write $c(y)$ for the text known to be filling after reading $y$, as in
@@ -1700,6 +1712,12 @@ def:folds,def:matcher-function}).
   would give $\zeta(c)=r$, but $c=c(x)$ and $\zeta(c(x))$ is undefined.
   And $d$ does not occur in $c$, so
   $\mathit{run}(\phi,c)=\mathit{soFar}(\rho(c))=c$.
+
+  For $\zeta_Z$: if $\zeta_Z(c)=\langle a\rangle$, then $a$ is the first
+  character of $c$ in $Z$. The characters of $c$ come first in $cc'$, so
+  $a$ is also the first character of $cc'$ in $Z$, and
+  $\zeta_Z(cc')=\langle a\rangle$. So $\zeta_Z$ keeps its reason, and the
+  first part applies.
 \end{proof}
 
 Keeping its reason is needed. Let $\zeta(c)=c$ when $c$ holds a z, and
@@ -1789,8 +1807,8 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \begin{conjecture}[The views of a match]\label{conj:match-views}
   In the delimited setting, with each empty hole $i$ read by
   $\delta_{d_i}$, by $\delta_{d_i}$ under \hs{validateFold} with a check
-  that rejects a filling holding a z, or by $\delta^\zeta_{d_i}$ with
-  $\zeta$ rejecting a text that holds a z; for every
+  that rejects a filling holding a z, or by
+  $\delta^{\zeta_{\{\mathrm{z}\}}}_{d_i}$ (\cref{def:folds}); for every
   $y\sqsubseteq x$; and for $\varrho$ either
   $\mathit{match}_\Phi(e)(y)$ or its finish:
   \begin{enumerate}
@@ -1826,8 +1844,9 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \begin{conjecture}[A rejection fails the match on its step]
   \label{conj:rejects-on-step}
   Let $e$ be the schema $\hs{"<"} \compose \hs{empty}\;1\compose
-  \hs{">"}$, its hole read by $\delta^\zeta_{\hs{">"}}$ with $\zeta$
-  rejecting a text that holds a z, and $f$ a filling of a, b and z. For
+  \hs{">"}$, its hole read by
+  $\delta^{\zeta_{\{\mathrm{z}\}}}_{\hs{">"}}$ (\cref{def:folds}), and
+  $f$ a filling of a, b and z. For
   every split $x_1,\dots,x_k$ of $\hs{"<"}f\hs{">"}$, the first $j$ for
   which $\mathit{feed}(\dots\mathit{match}_\Phi(e)(x_1)\dots,x_j)$ is a
   failure is the first $j$ for which $x_1\cdots x_j$ holds a z; there is
@@ -1854,8 +1873,8 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \begin{conjecture}[Early and late rejection fail alike]
   \label{conj:early-failure}
   In the delimited setting, let each empty hole $i$ be read either by
-  $\delta^\zeta_{d_i}$, with $\zeta$ rejecting a text that holds a z
-  (early), or by $\delta_{d_i}$ under \hs{validateFold} with a check
+  $\delta^{\zeta_{\{\mathrm{z}\}}}_{d_i}$ (\cref{def:folds}), which
+  rejects a text that holds a z (early), or by $\delta_{d_i}$ under \hs{validateFold} with a check
   that rejects a filling holding a z (late). For every split of $x$, the
   two matches on it fail with the same message, or neither fails; and
   the first result that fails, among those after each piece is fed and
@@ -2279,6 +2298,7 @@ behind a proved lemma.
       \hs{FillingFold} and its fields & same names & a fold\\
       \hs{runFold} & same name & $\mathit{run}$\\
       \hs{delimitedFold} & same name & $\delta^\zeta_d$\\
+      \hs{ForbiddenCharacters} & \hs{forbiddenRejection} & $\zeta_Z$\\
       the laws of \hs{FillingFold} & \hs{Lawful} & lawful\\
       --- & \hs{KeepsReason} & keeps its reason\\
       \bottomrule
@@ -2288,7 +2308,7 @@ behind a proved lemma.
   and the text operations \hs{isPrefixOf}, \hs{breakOn}, \hs{takeEnd}
   and \hs{dropEnd}, are translated under their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
-  differ in three places:
+  differ in four places:
   \begin{itemize}
     \item a fold is a coinductive record, since a fold can read more
           text forever. The laws compare only a fold's outputs, so no
@@ -2297,6 +2317,10 @@ behind a proved lemma.
           delimited fold takes as an argument the reason an ended fold's
           whole reading gives (``read past the delimiter'' in the
           tests);
+    \item the Rocq delimited fold takes any rejection $\zeta$, while the
+          Haskell one takes only forbidden characters $Z$ and rejects
+          with $\zeta_Z$: it is the Rocq fold with
+          \hs{forbiddenRejection};
     \item the delimited fold's local definitions are at the top level,
           for proofs to use, and the search for the held-back suffix
           goes from the longest candidate down.
@@ -2310,12 +2334,15 @@ behind a proved lemma.
   \hs{rejectedFold\_lawful}.
 \end{designfact}
 \record{design fact.}{none.}{%
-  three worked examples in \hs{HoleyExp.Folds}, each proved by
+  four worked examples in \hs{HoleyExp.Folds}, each proved by
   computation in Rocq and evaluated against the tests'
   \hs{delimitedFold} in GHCi with the same expected value: with the
-  delimiter ab, reading xa and then bc ends with (x, abc); with $\zeta$
-  rejecting a z and the delimiter zz, az holds back its z and is not
-  rejected, and then reading b rejects with z; and the empty delimiter
+  delimiter ab, reading xa and then bc ends with (x, abc); with
+  $\zeta_{\{\mathrm{z}\}}$ and the delimiter zz, az holds back its z and
+  is not rejected, and then reading b rejects with z; with
+  $\zeta_{\{\mathrm{b},\mathrm{z}\}}$ and the delimiter ab, xab ends with
+  (x, ab), since the b of the delimiter is never filling, and xbz
+  rejects with b, its first forbidden character; and the empty delimiter
   never ends.}{nothing.}
 
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}

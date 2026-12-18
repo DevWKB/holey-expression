@@ -36,14 +36,16 @@ import Test.QuickCheck.HExp   (genHExp,
                                genReachable,
                                genSomePluggedHExp,
                                topBitIndex)
-import Test.Helpers           (UnitTest (..),
+import Test.Helpers           (ForbiddenCharacters,
+                               UnitTest (..),
                                delimitedFold,
+                               forbidNothing,
+                               forbidZ,
                                occurrences,
                                parseTest,
                                rejectZ,
                                testParseHExp,
-                               test_case,
-                               zRejection)
+                               test_case)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Arbitrary (arbitrary),
@@ -901,7 +903,7 @@ bad t = if t == "x" then Left "bad" else Right t
 
 -- | Each hole of 'twoHoles' up to its delimiter, checked by 'bad'.
 badInTwoHoles :: HoleIndex -> FillingFold Text
-badInTwoHoles = validateFold bad . delimitedFolds (const Nothing) twoHoles
+badInTwoHoles = validateFold bad . delimitedFolds forbidNothing twoHoles
 
 test_matchRejectSecond :: UnitTest (Maybe String)
 test_matchRejectSecond =
@@ -925,7 +927,7 @@ test_matchRejectFirst =
 rejectZInHole2 :: HoleIndex -> FillingFold Text
 rejectZInHole2 hole =
     delimitedFolds
-        (if hole == 2 then zRejection else const Nothing)
+        (if hole == 2 then forbidZ else forbidNothing)
         twoHoles
         hole
 
@@ -951,7 +953,7 @@ test_matchNoFoldForHole =
     noFoldForHole2 hole =
         if hole == 2
             then rejectedFold "no fold"
-            else delimitedFolds (const Nothing) twoHoles hole
+            else delimitedFolds forbidNothing twoHoles hole
 
 test_matchEndEarly :: UnitTest (Maybe String, Maybe String)
 test_matchEndEarly =
@@ -965,7 +967,7 @@ test_matchEndEarly =
     cutShort =
         matchIncrementalWith
             twoHoles
-            (delimitedFolds (const Nothing) twoHoles)
+            (delimitedFolds forbidNothing twoHoles)
             "a1bx"
 
 -- | The outcome and both views of matching @find $1() -name $2()@.
@@ -1016,9 +1018,9 @@ genMatch = do
     finished <- arbitrary
     holeFolds <-
         elements
-            [ delimitedFolds (const Nothing) schema
-            , validateFold rejectZ . delimitedFolds (const Nothing) schema
-            , delimitedFolds zRejection schema
+            [ delimitedFolds forbidNothing schema
+            , validateFold rejectZ . delimitedFolds forbidNothing schema
+            , delimitedFolds forbidZ schema
             ]
     let result :: IncResult Text Text
         result = matchIncrementalWith schema holeFolds (DT.take cutAt inputText)
@@ -1118,16 +1120,19 @@ delimiters e = go (pieces e)
         [] -> ""
 
 -- | Each empty hole of the schema read by 'delimitedFold' with the
--- rejection, up to its delimiter.
+-- forbidden characters, up to its delimiter.
 delimitedFolds
-    :: (Text -> Maybe Text) -> HExp Text Text -> HoleIndex -> FillingFold Text
-delimitedFolds rejection schema hole =
-    delimitedFold rejection (fromMaybe "" (lookup hole (delimiters schema)))
+    :: ForbiddenCharacters
+    -> HExp Text Text
+    -> HoleIndex
+    -> FillingFold Text
+delimitedFolds forbidden schema hole =
+    delimitedFold forbidden (fromMaybe "" (lookup hole (delimiters schema)))
 
 -- | Match a schema, each hole read up to its delimiter.
 matchDelimited :: HExp Text Text -> Text -> IncResult Text Text
 matchDelimited schema =
-    matchIncrementalWith schema (delimitedFolds (const Nothing) schema)
+    matchIncrementalWith schema (delimitedFolds forbidNothing schema)
 
 -- | Digits, letters, and characters other than spaces.
 digitsFold, lettersFold, wordFold :: FillingFold Text
@@ -1214,7 +1219,7 @@ prop_foldReadsNewInput =
                         (map fst fillings)
                         ( feedAll
                             ( chunkBounded bound
-                                . delimitedFolds (const Nothing) schema
+                                . delimitedFolds forbidNothing schema
                             )
                             schema
                             (DT.chunksOf pieceLength inputText)
@@ -1248,9 +1253,9 @@ prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
             pieces = DT.chunksOf pieceLength inputText
 
             early, atItsEnd :: HoleIndex -> FillingFold Text
-            early = delimitedFolds zRejection schema
+            early = delimitedFolds forbidZ schema
             atItsEnd =
-                validateFold rejectZ . delimitedFolds (const Nothing) schema
+                validateFold rejectZ . delimitedFolds forbidNothing schema
 
             firstFailure :: (HoleIndex -> FillingFold Text) -> Int
             firstFailure holeFolds =
@@ -1276,7 +1281,7 @@ prop_foldPerHole = forAll genFilledInput $ \(schema, fillings, inputText) ->
                 holeFold hole
                     | hole `elem` rejectedHoles =
                         rejectedFold ("no fold " <> DT.show hole)
-                    | otherwise = delimitedFolds (const Nothing) schema hole
+                    | otherwise = delimitedFolds forbidNothing schema hole
 
                 matchResult :: IncResult Text Text
                 matchResult =
@@ -1312,7 +1317,7 @@ prop_rejectsOnItsStep = forAll genFilling $ \filling ->
             firstFailure =
                 findIndex (isJust . failMsg) $
                     stepResults
-                        (const (delimitedFold zRejection ">"))
+                        (const (delimitedFold forbidZ ">"))
                         bracketed
                         pieces
 
@@ -1426,7 +1431,7 @@ prop_roundTrip = forAll genFilledInput $ \(schema, fillings, inputText) ->
                 $ fillingsOf
                     (map fst fillings)
                     ( feedAll
-                        (delimitedFolds (const Nothing) schema)
+                        (delimitedFolds forbidNothing schema)
                         schema
                         pieces
                     )

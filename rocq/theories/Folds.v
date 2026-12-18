@@ -252,7 +252,7 @@ CoFixpoint readFrom (textSoFar : list Character)
              (fun chunk => readFrom (textSoFar ++ chunk))
   end.
 
-(** The tests' delimited fold: the library's [delimitedFold]. *)
+(** The delimited fold: the tests' [delimitedFold]. *)
 Definition delimitedFold : FillingFold Character (list Character) :=
   readFrom [].
 
@@ -944,6 +944,55 @@ Qed.
 
 End DelimitedFoldLaws.
 
+(** ** Rejecting forbidden characters *)
+
+(** What [find] finds in a list, it finds in every longer list that starts
+    with it. *)
+Lemma find_app_found {Item : Type} (test : Item -> bool)
+    (items more : list Item) (found : Item) :
+  find test items = Some found -> find test (items ++ more) = Some found.
+Proof.
+  induction items as [| head tail tailFound]; simpl; [discriminate |].
+  destruct (test head); [intros same; exact same | exact tailFound].
+Qed.
+
+Section ForbiddenRejection.
+Context {Character : Type} `{CharacterEq Character}.
+
+(** Whether [character] is one of [characters]. *)
+Definition memberOf (characters : list Character) (character : Character)
+  : bool :=
+  existsb (fun candidate => if characterEqDec candidate character
+                            then true else false) characters.
+
+(** The rejection of a text holding one of [forbidden]: its first such
+    character, as the reason. The tests' [ForbiddenCharacters]. *)
+Definition forbiddenRejection (forbidden text : list Character)
+  : option (list Character) :=
+  option_map (fun character => [character]) (find (memberOf forbidden) text).
+
+(** A forbidden-character rejection keeps its reason. *)
+Lemma forbiddenRejection_keepsReason (forbidden : list Character) :
+  KeepsReason (forbiddenRejection forbidden).
+Proof.
+  intros text more reason. unfold forbiddenRejection.
+  destruct (find (memberOf forbidden) text) as [found |] eqn:foundIs;
+    [| discriminate].
+  rewrite (find_app_found _ _ more _ foundIs). exact (fun same => same).
+Qed.
+
+(** The tests' delimited fold is lawful, for every delimiter and every set
+    of forbidden characters. *)
+Theorem forbiddenDelimitedFold_lawful (pastDelimiter forbidden
+    delimiterText : list Character) :
+  Lawful (delimitedFold pastDelimiter (forbiddenRejection forbidden)
+            delimiterText).
+Proof.
+  apply delimitedFold_lawful. apply forbiddenRejection_keepsReason.
+Qed.
+
+End ForbiddenRejection.
+
 (** ** Worked examples
 
     Over [ascii] characters. Each is also evaluated against the tests'
@@ -964,13 +1013,6 @@ Definition textOf (literal : string) : list ascii :=
 Definition pastDelimiterReason : list ascii :=
   textOf "read past the delimiter".
 
-(** The tests' [zRejection]: a text with a z is rejected, with the reason
-    "z". *)
-Definition zRejection (text : list ascii) : option (list ascii) :=
-  if existsb (fun character => if ascii_dec character "z" then true else false)
-       text
-  then Some (textOf "z") else None.
-
 (** The delimiter can arrive split across two chunks. *)
 Example delimiter_read_across_chunks :
   let abFold :=
@@ -983,10 +1025,23 @@ Proof. reflexivity. Qed.
 (** A z that may start the delimiter is held back; once it can't, the
     fold rejects. *)
 Example z_held_back_then_rejected :
-  let zzFold := delimitedFold pastDelimiterReason zRejection (textOf "zz") in
+  let zzFold :=
+    delimitedFold pastDelimiterReason (forbiddenRejection ["z"]) (textOf "zz")
+  in
   (fillingRejected (foldMore zzFold (textOf "az")),
    fillingRejected (foldMore (foldMore zzFold (textOf "az")) (textOf "b")))
   = (None, Some (textOf "z")).
+Proof. reflexivity. Qed.
+
+(** With b and z forbidden, the b of the delimiter is never filling, and
+    the first forbidden character of the filling is the reason. *)
+Example first_forbidden_is_the_reason :
+  let abFold :=
+    delimitedFold pastDelimiterReason (forbiddenRejection ["b"; "z"])
+      (textOf "ab") in
+  (fillingEnded (foldMore abFold (textOf "xab")),
+   fillingRejected (foldMore abFold (textOf "xbz")))
+  = (Some (textOf "x", textOf "ab"), Some (textOf "b")).
 Proof. reflexivity. Qed.
 
 (** With the empty delimiter, the fold reads any text and never ends. *)

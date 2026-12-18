@@ -30,12 +30,12 @@ import Data.Maybe             (fromMaybe,
 import Data.Text              qualified as DT
 import Data.Word              (Word8)
 import Numeric.Natural        (Natural)
-import Test.Helpers           (UnitTest (..),
+import Test.Helpers           (ForbiddenCharacters (..),
+                               UnitTest (..),
                                delimitedFold,
                                observeFold,
                                rejectZFold,
-                               test_case,
-                               zRejection)
+                               test_case)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Arbitrary (arbitrary),
@@ -489,14 +489,17 @@ genFoldInput genText = do
     more <- genText
     pure (text, pieces, more)
 
--- | Whether to reject a @z@, a delimiter that the text often holds or
--- starts, and fold input of up to 9 characters over @abz@.
-genDelimitedFoldCase :: Gen (Bool, Text, (Text, [Text], Text))
+-- | The characters to forbid (none, @z@, or @b@ and @z@, where the first
+-- one in the text decides the reason, and @b@ may belong to the
+-- delimiter), a delimiter that the text often holds or starts, and fold
+-- input of up to 9 characters over @abz@.
+genDelimitedFoldCase
+    :: Gen (ForbiddenCharacters, Text, (Text, [Text], Text))
 genDelimitedFoldCase = do
-    rejectsZ <- arbitrary
+    forbidden <- ForbiddenCharacters <$> elements ["", "z", "bz"]
     delimiterText <- elements ["", "a", "ab", "aab"]
     input <- genFoldInput (mconcat <$> vectorOf 3 (genShortText "abz"))
-    pure (rejectsZ, delimiterText, input)
+    pure (forbidden, delimiterText, input)
 
 -- | Decimals of up to 25 digits on each side of the point, some with no
 -- point or no digits after it, and some with a near miss at the end.
@@ -717,22 +720,20 @@ prop_foldLaws holeFold (text, pieces, more) =
                 && runFold holeFold (DT.dropEnd (DT.length handedBack) text)
                     == Right value
 
--- | The fold laws for the tests' delimited fold, with the @z@ rejection or
--- with none, for the delimiter and the fold input given.
-prop_delimitedFoldLaws :: (Bool, Text, (Text, [Text], Text)) -> Property
-prop_delimitedFoldLaws (rejectsZ, delimiterText, input@(text, _, _)) =
+-- | The fold laws for the tests' delimited fold, with the forbidden
+-- characters, the delimiter and the fold input given.
+prop_delimitedFoldLaws
+    :: (ForbiddenCharacters, Text, (Text, [Text], Text)) -> Property
+prop_delimitedFoldLaws (forbidden, delimiterText, input@(text, _, _)) =
     checkCoverage
         . cover 12 (isJust (fillingEnded afterText)) "ended"
         . cover 12 (isJust (fillingRejected afterText)) "rejected"
+        . cover 7 (fillingRejected afterText == Just "b") "rejected with b"
         $ prop_foldLaws holeFold input
   where
     -- The fold under test.
     holeFold :: FillingFold Text
-    holeFold = delimitedFold rejection delimiterText
-
-    -- Why a filling is rejected: for a z, or never.
-    rejection :: Text -> Maybe Text
-    rejection = if rejectsZ then zRejection else const Nothing
+    holeFold = delimitedFold forbidden delimiterText
 
     -- The fold, having read the text.
     afterText :: FillingFold Text
