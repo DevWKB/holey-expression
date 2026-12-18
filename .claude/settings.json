@@ -20,7 +20,23 @@
       "Edit(dist-newstyle/**)",
       "Write(dist-newstyle/**)",
       "Edit(report.html)",
-      "Write(report.html)"
+      "Write(report.html)",
+      "Edit(dist-wasm/**)",
+      "Write(dist-wasm/**)",
+      "Edit(docs/metatheory/build/**)",
+      "Write(docs/metatheory/build/**)",
+      "Edit(rocq/Makefile.rocq*)",
+      "Write(rocq/Makefile.rocq*)",
+      "Edit(rocq/.assumptions.out)",
+      "Write(rocq/.assumptions.out)",
+      "Edit(rocq/**/*.vo)",
+      "Write(rocq/**/*.vo)",
+      "Edit(rocq/**/*.vok)",
+      "Write(rocq/**/*.vok)",
+      "Edit(rocq/**/*.vos)",
+      "Write(rocq/**/*.vos)",
+      "Edit(rocq/**/*.glob)",
+      "Write(rocq/**/*.glob)"
     ]
   }
 }

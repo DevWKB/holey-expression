@@ -2154,3 +2154,12 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Checks: stack 251/0 ×3 (0.9–1.2 s), cabal 251/0 (no warnings), wasm
     251/0 (3.7 s), rocq (124 closed), metatheory, fourmolu, 80 columns,
     plan references clean.
+
+- [x] **Deny list covers every generated path.** Done 2026-12-18
+  (reviewed). `.claude/settings.json` denies `Edit` and `Write` on
+  `dist-wasm/**`, `docs/metatheory/build/**` and the Rocq build products
+  (`rocq/Makefile.rocq*`, `rocq/.assumptions.out`, `rocq/**/*.vo`,
+  `*.vok`, `*.vos`, `*.glob`), so it matches the contract's generated
+  list. Your call: no git denies (a deny would block a push or commit you
+  ask for), and `settings.local.json` left as it is. A deny on the file
+  tools doesn't stop the shell; the contract still governs.
