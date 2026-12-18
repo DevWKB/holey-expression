@@ -2391,3 +2391,28 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   list. Your call: no git denies (a deny would block a push or commit you
   ask for), and `settings.local.json` left as it is. A deny on the file
   tools doesn't stop the shell; the contract still governs.
+
+- [x] **`make hackage` builds the docs from a clean folder.** Added and
+  done 2026-12-18 (reviewed), from a P1.16 finding. Approved plan:
+  `~/.claude/plans/robust-zooming-sunset.md`.
+  - Bug: the target deleted old tarballs but not the HTML folder they are
+    packed from, and Haddock leaves the pages of modules it no longer
+    documents. A P1.16 probe's tarball held `Data-NatMap.html` and
+    `Data-HoleyExp-Text-Helpers.html` from the 0.4.0.0 build (Dec 8).
+  - Fix: the target starts with `cabal clean` (the two `rm -f` lines,
+    now redundant, removed), with a comment saying why; the file's final
+    newline added. Cost: the release build compiles from scratch, about
+    17 s.
+  - `CLAUDE.md` Releases: "the haddock must include the `quickcheck`
+    sublibrary" corrected. The docs tarball holds the main library only,
+    since cabal packs one library's docs per tarball (cabal #12364; its
+    fix, PR #12366, is open and blocked on `tar` 0.7, last activity
+    2026-12-07), and Hackage is reported to reject tarballs with several
+    (hackage-server #1523, open). **At the next release, check whether
+    PR #12366 has shipped.** My prior was that it was merged but not in
+    3.18.2; it isn't merged at all.
+  - Checks: `make hackage` exits 0; the docs are 100% for the six
+    exposed modules, with no `HExpInternal` or `NatKey` page, and every
+    file is from this run; the sdist holds `src/public`, `src/internal`,
+    `quickcheck/` and all ten test files, and unpacked in the scratchpad
+    it builds with no warnings and tests at 255/0. Plan references clean.

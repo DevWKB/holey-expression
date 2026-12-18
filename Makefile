@@ -42,9 +42,13 @@ metatheory:
 	latexmk -pdf -Werror -halt-on-error -interaction=nonstopmode \
 	  -outdir=docs/metatheory/build docs/metatheory/metatheory.tex
 
-hackage: 
-	rm -f dist-newstyle/*-docs.tar.gz
-	rm -f dist-newstyle/sdist/*.tar.gz
+# Builds the sdist and the Hackage docs tarball of the main library. It
+# starts from an empty dist-newstyle: Haddock leaves the pages of modules
+# it no longer documents, and they would ship in the tarball. The
+# quickcheck sublibrary's docs can't go in, since cabal packs one
+# library's docs per tarball.
+hackage:
+	cabal clean
 	stack clean --full
 	cabal build
 	cabal sdist

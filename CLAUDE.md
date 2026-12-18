@@ -194,7 +194,12 @@ stack.
 - `/hackage-release` (global) in this repo:
   - the sdist and docs come from `make hackage`;
   - the sdist must contain the `quickcheck` sources and every test
-    module, and the haddock must include the `quickcheck` sublibrary;
+    module;
+  - the docs tarball holds the main library only: cabal's Hackage mode
+    packs one library's docs per tarball (cabal #12364), and Hackage is
+    reported to reject tarballs with several (hackage-server #1523). The
+    `quickcheck` sublibrary's docs aren't uploaded until that changes;
+    check that its pages build (`make d`);
   - the release's task notes are the "Done" notes in `.claude/plan.md`;
   - `tested-with` covers both GHCs: stack's and cabal's;
   - `make wasm` passes.
