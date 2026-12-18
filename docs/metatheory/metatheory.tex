@@ -719,9 +719,9 @@ use the names of its definitions where they have one.
   \cref{lem:well-formed-sound} applies.
 \end{proof}
 
-\begin{conjecture}[Plugging and committing]\label{conj:plugging}
-  Let $e=(s,(E,F,P))\in\Reachable$, let $L$ be the indices of $E$ in
-  ascending order, and let $g$ be a plug function: for each list of
+\begin{lemma}[Plugging and committing]\label{lem:plugging}
+  Let $e=(s,(E,F,P))$ be any expression, let $L$ be the indices of $E$
+  in ascending order, and let $g$ be a plug function: for each list of
   indices, a partial function $\Idx\rightharpoonup\Phi$. Let
   $G=\{\,i\mapsto g(L)(i)\mid i\in E\cap\dom g(L)\,\}$, the fillings $g$
   gives the empty holes. Then, with equal structures and equal props:
@@ -735,9 +735,16 @@ use the names of its definitions where they have one.
       \end{cases}\\
     \hs{commitAll}\;e &= (s,\;(E,\;\emptyset,\;F\uplus P)).
   \end{align*}
-\end{conjecture}
-\record{conjecture, stated over the model of
-  \cref{def:hole-operations}.}{none.}{%
+  No invariant is needed: the expression need not be public.
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved. The
+  lemmas are in \hs{HoleyExp.HoleKindLaws}. For \hs{plugSome}, the
+  lemma \hs{plugSome\_props}; for the three cases of \hs{plugAll}, the
+  lemmas \hs{plugAll\_plugSome}, \hs{plugAll\_filled} and
+  \hs{plugAll\_missing}; for \hs{commitAll}, the lemma
+  \hs{commitAll\_props}. The equalities are equalities of expressions, since two
+  props with the same lookups are equal in the model
+  (\cref{lem:map-model}).}{%
   In \hs{HExpInternalSpec}, over expressions from \hs{genReachable}:
   \begin{itemize}
     \item ``plugSome plugs exactly the empty holes its function fills'',
@@ -760,8 +767,37 @@ use the names of its definitions where they have one.
   \hs{filledHoles}, \hs{pluggedHoles}, \hs{holePlug},
   \hs{fillingInHole}), which determine them. The structure is compared
   only through \hs{==}, the equality of normal forms, in the two
-  properties about \hs{plugAll}.}{%
-  \cref{ax:word-keyed-maps}.}
+  properties about \hs{plugAll}. Gap: expressions that only
+  \hs{Data.HoleyExp.HExpInternal} can build reach the lemma only in
+  Rocq.}{%
+  \cref{def:hole-operations,lem:map-model}, and
+  \cref{ax:word-keyed-maps} for the step from the model to the library.}
+
+\begin{proof}
+  For \hs{plugSome}: it folds over $L$ a step that, at an index $i$ with
+  $g(L)(i)=f$, removes $i$ from the empty holes and sets the plug of $i$
+  to $f$, and otherwise changes nothing; no step touches $F$. By
+  induction on the list folded, from any props, an index $i$ ends up out
+  of the empty holes and plugged with $g(L)(i)$ exactly when it is in the
+  list and $g(L)$ is defined at $i$; every other index keeps its
+  membership and its plug. A repeated index changes nothing, since $g(L)$
+  gives it the same filling each time. As $L$ lists exactly $E$, the
+  indices moved are those of $\dom G$, which gives
+  $(E\setminus\dom G,F,G\uplus P)$.
+
+  For \hs{plugAll}: if $F\neq\emptyset$, it gives \hs{Nothing}.
+  Otherwise it traverses $L$, asking $g(L)$ for a filling at each index.
+  If some $i\in E$ gets none, so that $\dom G\neq E$, the traversal and
+  \hs{plugAll} give \hs{Nothing}. If every one gets one, so that
+  $\dom G=E$, the traversal gives the pairs $(i,g(L)(i))$ for $i$ in $L$,
+  and \hs{fromList} builds $G$ from them. The result is
+  $(s,(\emptyset,F,G\uplus P))$, which has the lookups of
+  \hs{plugSome}'s result, since $E\setminus\dom G=\emptyset$; props with
+  the same lookups are equal.
+
+  For \hs{commitAll}, the equation is its definition
+  (\cref{def:hole-operations}).
+\end{proof}
 
 \section{Monoid laws}\label{sec:monoid-laws}
 
@@ -934,6 +970,93 @@ equality, under the monoid laws of the text type.
   \cref{fact:equality} makes them \hs{==}. The units go the same way, with
   parts 2 and 3 and the unit $\varnothing$; for $e\in\Reachable$,
   \cref{lem:reachable} gives \pred{RunsMaximal}.
+\end{proof}
+
+\section{Hole-kind laws}\label{sec:hole-kind-laws}
+
+These laws say how the kind of an index (\cref{def:kind}) behaves: in a
+public expression, under composition, and when a hole is committed.
+
+\begin{theorem}[Hole-kind laws]\label{thm:hole-kind-laws}
+  \begin{enumerate}
+    \item Every index $i$ in the structure of $e=(s,(E,F,P))\in\Reachable$
+          is in exactly one of $E$, $\dom F$ and $\dom P$, so its kind is
+          $\hEmpty(i)$, $\hFilled(i,F(i))$ or $\hPlugged(i,P(i))$, and never
+          $\hUndef(i)$.
+    \item In a composition $e_1\compose e_2$ of any expressions, an index
+          that $e_2$ defines has its kind in $e_2$, and any other index
+          has its kind in $e_1$ (\cref{lem:union-kinds}).
+    \item For every expression $e$, index $i$ and filling $f$,
+          \[
+            \hs{commit}\;(e\compose\hs{filled}\;i\;f)\;i
+            =\hs{Just}\,(e\compose\hs{plugged}\;i\;f),
+          \]
+          as equal expressions, and so also under \hs{==}.
+    \item For every expression $e=(s,(E,F,P))$, \hs{emptyHoles}\;$e$
+          lists $E$ in strictly ascending order.
+  \end{enumerate}
+\end{theorem}
+\record{proved in Rocq; the proof on paper follows.}{proved. Part~1:
+  \hs{reachable\_wellFormed} (\hs{HoleyExp.PublicExpressions}); its
+  invariants \pred{PropsAgree} and \pred{HPropsOk} give the two halves
+  of the part. Part~2:
+  \hs{holeKind\_union} (\hs{HoleyExp.MonoidLaws}). Part~3:
+  \hs{commit\_compose\_filled} (\hs{HoleyExp.HoleKindLaws}), for every
+  expression, with no invariant. Part~4: \hs{toAscList\_ascend}
+  (\hs{HoleyExp.NatSet}).}{%
+  in \hs{HExpInternalSpec}, under ``hole kinds'':
+  \begin{itemize}
+    \item part~1: ``each index has exactly one kind'', over pairs from
+          \hs{genSomePluggedHExp}, at least 10\% of them sharing an index,
+          checked before and after $\compose$; and, for the matcher's
+          views, ``each index has one kind along the way'', over
+          \hs{genHExp};
+    \item part~2: ``the right side decides a shared index'' and ``the
+          left side keeps an index the right lacks'', over the same
+          pairs;
+    \item part~3: ``a plugged hole is a committed filled hole'', over
+          \hs{genSomePluggedHExp}, with an index from the expression's
+          holes or from 0 to 3, at least 20\% of them an index the
+          expression has;
+    \item part~4: ``emptyHoles ascends'', over \hs{genReachable}, at
+          least 22\% with two or more empty holes.
+  \end{itemize}
+  Gap: expressions that only \hs{Data.HoleyExp.HExpInternal} can build
+  reach parts~3 and~4 only in Rocq.}{%
+  \cref{lem:reachable,lem:union-kinds,lem:map-model}, and
+  \cref{ax:word-keyed-maps} for the step from the model to the library.}
+
+\begin{proof}
+  Part~1: by \cref{lem:reachable}, $e$ is \pred{WellFormed}.
+  \pred{PropsAgree} puts $i$ in $\defd(\pi)=E\cup\dom F\cup\dom P$, and
+  \pred{HPropsOk} makes the three disjoint, so the tests of
+  \cref{def:kind} give exactly the kind named. Part~2 is
+  \cref{lem:union-kinds}.
+
+  Part~3: let $\pi=(E,F,P)$ be the props of $e=(s,\pi)$, and $u$ the
+  structure of a single hole at $i$ (\cref{def:leaves}).
+  Both $\hs{filled}\;i\;f$ and $\hs{plugged}\;i\;f$ have the structure
+  $u$ and define only $i$, so by \cref{def:composition}
+  \begin{align*}
+    e\compose\hs{filled}\;i\;f &= \bigl(s\oplus u,\;
+      (E\setminus\{i\},\;\{i\mapsto f\}\uplus F\setminus i,\;
+       P\setminus i)\bigr),\\
+    e\compose\hs{plugged}\;i\;f &= \bigl(s\oplus u,\;
+      (E\setminus\{i\},\;F\setminus i,\;
+       \{i\mapsto f\}\uplus P\setminus i)\bigr).
+  \end{align*}
+  In the first, $i$ is not empty and is filled with $f$, so \hs{commit}
+  applies $\hs{filledHole2Plugged}$ (\cref{def:hole-operations}). It
+  removes $i$ from the filled holes, leaving $F\setminus i$, and plugs it
+  with $f$, giving $\{i\mapsto f\}\uplus P\setminus i$: the props of the
+  second. The structures are equal too, so the expressions are, and
+  equal expressions have equal normal forms, so they are \hs{==}
+  (\cref{fact:equality}).
+
+  Part~4: the library's \hs{emptyHoles} is \hs{toAscList} of the set of
+  empty holes. The model's \hs{toAscList} strictly ascends
+  (\cref{lem:map-model}), and by \cref{ax:word-keyed-maps} so does the
+  library's.
 \end{proof}
 
 \section{Word width}\label{sec:word-width}
@@ -1451,7 +1574,8 @@ proved lemma as closed under the global context.
     \ref{lem:reachable} & Public expressions are well-formed
       & proved in Rocq & proved\\
     \ref{thm:soundness} & Soundness & proved in Rocq & proved\\
-    \ref{conj:plugging} & Plugging and committing & conjecture & none\\
+    \ref{lem:plugging} & Plugging and committing & proved in Rocq
+      & proved\\
     \ref{fact:equality} & Equality is equality of normal forms
       & design fact & none\\
     \ref{lem:union-kinds} & Kinds of a union & proved in Rocq & proved\\
@@ -1462,6 +1586,7 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{thm:monoid-laws} & Monoid laws up to equality & proved in Rocq
       & proved\\
+    \ref{thm:hole-kind-laws} & Hole-kind laws & proved in Rocq & proved\\
     \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\

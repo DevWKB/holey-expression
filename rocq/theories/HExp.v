@@ -79,6 +79,37 @@ Proof.
     constructor; [exact attempted | apply laterResults; reflexivity].
 Qed.
 
+(** [traverseOption] succeeds when [attempt] succeeds on every element. *)
+Lemma traverseOption_succeeds {Element Result : Type}
+    (attempt : Element -> option Result) (elements : list Element) :
+  (forall element, In element elements -> attempt element <> None) ->
+  exists results, traverseOption attempt elements = Some results.
+Proof.
+  induction elements as [| element later laterSucceeds]; intros allSucceed.
+  - exists []. reflexivity.
+  - simpl. destruct (attempt element) as [result |] eqn:attempted.
+    + destruct laterSucceeds as [laterResults traversed].
+      * intros laterElement inLater. apply allSucceed. right. exact inLater.
+      * exists (result :: laterResults). rewrite traversed. reflexivity.
+    + exfalso.
+      apply (allSucceed element); [left; reflexivity | exact attempted].
+Qed.
+
+(** [traverseOption] fails when [attempt] fails on some element. *)
+Lemma traverseOption_fails {Element Result : Type}
+    (attempt : Element -> option Result) (elements : list Element) :
+  (exists element, In element elements /\ attempt element = None) ->
+  traverseOption attempt elements = None.
+Proof.
+  intros [failing [inElements failed]].
+  induction elements as [| element later laterFails];
+    [contradiction inElements |].
+  simpl. destruct inElements as [isFailing | inLater].
+  - subst element. rewrite failed. reflexivity.
+  - destruct (attempt element); [| reflexivity].
+    rewrite (laterFails inLater). reflexivity.
+Qed.
+
 (** ** Hole properties *)
 
 (** The empty holes, and the filled and the plugged holes with their

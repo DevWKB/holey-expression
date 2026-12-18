@@ -1798,7 +1798,35 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Checks: stack 245/0 ×3, cabal 245/0, wasm 245/0 (4.0 s), rocq (118
     closed), metatheory (two pre-existing underfull boxes), fourmolu, 80
     columns, plan references clean.
-- [ ] **P1.8 Hole-kind laws** (T3).
+- [x] **P1.8 Hole-kind laws** (T3). Done 2026-12-17 (reviewed).
+  - Scope (approved plan): the commit law, `conj:plugging` (stated
+    earlier with no owning task), and the metatheory statement of the
+    already-proved laws (one kind per index, right decides / left keeps,
+    `emptyHoles` ascends).
+  - Finding: the guess held. Neither the commit law nor the plugging laws
+    need an invariant; both hold for every expression, as equalities of
+    expressions (the map model is canonical, so no `normalForm_ext` and
+    no proof irrelevance). `fold_plugStep` needs no `NoDup` either: a
+    repeated index gets the same filling each time.
+  - `HoleKindLaws.v`: `commit_compose_filled`, `plugSome_props`,
+    `plugAll_plugSome`, `plugAll_filled`, `plugAll_missing`,
+    `commitAll_props`; helpers `hasFilling` (Stdlib has no `isSome`),
+    `plugStep`, `fold_plugStep`, `existsb_toAscList`, `chosenEntries`,
+    `lookup_fromList_chosen`. `HExp.v` gained `traverseOption_succeeds`
+    and `traverseOption_fails` beside `traverseOption_some`.
+    `Assumptions.v`: 124, all closed.
+  - Metatheory: `conj:plugging` became `lem:plugging`, for every
+    expression, with a paper proof; new section "Hole-kind laws",
+    `thm:hole-kind-laws` (four parts), records and paper proof; summary
+    rows.
+  - Mutations (3 runs each): `filledHole2Plugged` keeps the filled entry,
+    caught 3/3 by "a plugged hole is a committed filled hole"; `union`
+    keeps the left's empties, 3/3 by "each index has exactly one kind";
+    `emptyHoles` reversed, 3/3 by "emptyHoles ascends". No Haskell
+    change.
+  - Checks: stack 245/0 ×3, cabal 245/0, wasm 245/0 (3.9 s), rocq (124
+    closed), metatheory (two pre-existing underfull boxes), plan
+    references clean.
 - [ ] **P1.9 `allHoles`, `update` round trip, `decompose` kinds** (T4).
 - [ ] **P1.10 (future) The matcher's behaviour and rendering.** Not in this
   milestone; split and propose after P1.9. The matcher's round trip and
