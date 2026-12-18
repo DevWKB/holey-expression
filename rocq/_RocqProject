@@ -14,3 +14,4 @@ theories/HoleQueries.v
 theories/RenderingAndSchemas.v
 theories/Folds.v
 theories/MatcherFunction.v
+theories/MatcherFunctionViews.v

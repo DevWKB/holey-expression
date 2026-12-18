@@ -2091,10 +2091,36 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         (3.8 s), rocq 150 closed, metatheory clean (only the two older
         overfull boxes, the 52pt one confirmed on HEAD), fourmolu, 80
         columns, plan references clean.
-    - [ ] **P1.10d2 The functional matcher's views are `Matcher.v`'s**
-      (~400): every view of every result the functional matcher reaches
-      is in `MatcherView`; `fact:matcher-views-modelled` becomes a lemma.
-      Needs d1.
+    - [x] **P1.10d2 The functional matcher's views are `Matcher.v`'s**
+      (~400, came to ~270): every view of every result the functional
+      matcher reaches is in `MatcherView`; `fact:matcher-views-modelled`
+      became `lem:matcher-function-views`. Done 2026-12-18 (reviewed).
+      Approved plan: `~/.claude/plans/robust-zooming-sunset.md`.
+      - Decisions (approved): new file `MatcherFunctionViews.v`;
+        `EveryView` a plain `forall` over further pieces, like
+        `SameResult`; `IsModelViewPair` (a reachable state shows the
+        pair) rather than two `MatcherView`s; a corollary to `Reachable`
+        (so well formed) via `R_matcherView`; no new Haskell property
+        (membership in the model's views isn't observable), the record
+        names the `genWithViews` properties.
+      - Rocq: `EveryView`, `everyView_intro`, `everyView_failed`,
+        `everyView_done`, `everyView_literalFrom`, `everyView_scanFrom`,
+        `IsModelViewPair`, `node_views`, `matchIncrementalWith_views`,
+        `matchIncrementalWith_reachable`. `Assumptions.v`: 152, all
+        closed.
+      - Pitfalls: the nested `fix holes` unfolds with
+        `cbv beta iota zeta` (no lifting needed); after `destruct` on a
+        stuck scrutinee, `simpl` again to reduce the projection; give the
+        further pieces explicitly (`restHold r (piece :: laterPieces)`):
+        `_` can't be inferred through `fold_left`.
+      - Metatheory: the design fact removed; `lem:matcher-function-views`
+        after `lem:matcher-views`, with paper proof and record; citations
+        in `lem:reachable`, `fact:matcher-function-translation` and
+        `fact:matcher-translation` moved to it; Assumptions list and
+        summary updated.
+      - Checks: stack 256/0 ×3, cabal 256/0, wasm 256/0 (4.1 s), rocq
+        152 closed, metatheory clean (only the two older overfull boxes),
+        80 columns, plan references clean.
     - [ ] **P1.10d3 Folds, rejections and new input** (~500):
       `conj:own-fold` where a hole rejects (the case with no rejection
       needs P1.10e's round trip); `conj:rejects-on-step`;

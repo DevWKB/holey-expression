@@ -752,8 +752,8 @@ use the names of its definitions where they have one.
           another empty hole'', and $\mu_{\mathrm{hole}}(i,\varrho)$
           ``hole $i$: $\varrho$'', each with the library's quoting.
   \end{itemize}
-  Its views are among those of \cref{def:matcher-views}, as
-  \cref{fact:matcher-views-modelled} reads off the library.
+  Its views are among those of \cref{def:matcher-views}, by
+  \cref{lem:matcher-function-views}.
 \end{designfact}
 \record{design fact.}{translated, in \hs{HoleyExp.MatcherFunction}
   (\cref{fact:matcher-function-rocq}).}{%
@@ -1022,6 +1022,54 @@ use the names of its definitions where they have one.
   exactly the structure's indices. So $(t,\rho')$ is \pred{WellFormed}.
 \end{proof}
 
+\begin{lemma}[Every view of a matcher result is a model view]
+  \label{lem:matcher-function-views}
+  For every schema $e$, folds $\Phi$ and first input $x$, the schema and
+  prefix views of $\mathit{match}_\Phi(e)(x)$
+  (\cref{def:matcher-function}), and of every result reached from it by
+  $\mathit{feed}$ (so by $\mathit{finish}$ too), are a pair that a state
+  the match reaches shows (\cref{def:matcher-views}). Both are in
+  $\mathrm{View}(e)$. If $e\in\Reachable$, both are in $\Reachable$, so
+  they are \pred{WellFormed} (\cref{lem:reachable}).
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.MatcherFunctionViews}: \hs{matchIncrementalWith\_views},
+  and \hs{matchIncrementalWith\_reachable} for $\Reachable$.}{%
+  the worked examples of \cref{fact:matcher-translation}, and the
+  properties of \cref{lem:reachable} over the matcher's views that
+  \hs{genWithViews} builds, with its coverage. Whether a view is in
+  $\mathrm{View}(e)$ is not observable in the library, so no property
+  tests the lemma itself.}{%
+  nothing, in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation}.}
+
+\begin{proof}
+  Each clause of \cref{def:matcher-function} either shows a pair of
+  \cref{def:matcher-views} at the state it stands for, or goes on at a
+  state that a step reaches. While $\mathit{lit}$ reads a node's leading
+  text, the views are $\mathit{chunkView}$'s, a pair of the state at that
+  node, for any text read. At a hole, $\eta=\mathit{runView}$ is the pair
+  of the state before the hole; it is shown when the hole is undefined or
+  ambiguous, and while $\mathit{lit}$ reads a filled or plugged hole's
+  filling. While $\mathit{scan}$ reads an empty hole, $\tau$ is the pair
+  for the empty hole, with the fold's reading or none. A done result
+  shows $(s_0,\sigma)$ twice, the pair past the schema, reached by the
+  step at a chunk. The calls go on at reached states: $\mathit{holes}$
+  after a node's prefix, $\mathit{node}$ when a run has no hole left, and
+  $\mathit{next}$ after a hole, with the props of the step past it.
+  Feeding input only passes it to a continuation, and a failure or a
+  done result keeps its views, so every result reached shows such a
+  pair. The proof goes by induction on the rest of the schema, with an
+  inner induction on the holes of a run, and on the pieces fed. On a
+  reachable schema, each view is in $\Reachable$, which is closed under
+  $\mathrm{View}$ (\cref{def:reachable}).
+
+  \hs{matchIncremental} with no fold for the instance gives the schema
+  and \hs{emptyExp}, which are not views: the schema is $e$, and
+  \hs{emptyExp} is the leaf $\hs{chunk}\;\unit$. Both are in
+  $\Reachable$.
+\end{proof}
+
 \begin{lemma}[Public expressions are well-formed]\label{lem:reachable}
   Every $e\in\Reachable$ is \pred{WellFormed}.
 \end{lemma}
@@ -1041,8 +1089,9 @@ use the names of its definitions where they have one.
   3\% are a prefix view with an empty hole, 4\% follow a rejected
   filling, and 3\% a fold that ended before the input did.}{%
   \cref{lem:composition,lem:hole-operations,lem:matcher-views}, and
-  \cref{ax:word-keyed-maps,fact:matcher-views-modelled} for the step
-  from the model to the library.}
+  \cref{ax:word-keyed-maps,lem:matcher-function-views,%
+  fact:matcher-function-translation} for the step from the model to the
+  library.}
 
 \begin{theorem}[Soundness]\label{thm:soundness}
   Every $e\in\Reachable$ is \pred{Sound}: its normal form has no
@@ -2619,8 +2668,9 @@ behind a proved lemma.
           text read, the fold's reading and the filling it reads are any
           values;
     \item the test for an ambiguous hole (\hs{delimiter}) and the
-          failures of \hs{lit} and \hs{scan} are left out
-          (\cref{fact:matcher-views-modelled});
+          failures of \hs{lit} and \hs{scan} are left out: they only
+          stop the match, at a view the model already has
+          (\cref{lem:matcher-function-views});
     \item \hs{asSchemaText} turns the text read into the schema's text
           type; in the model it is any text;
     \item the fold's reading is an \hs{Either Text filling} whose reason
@@ -2646,41 +2696,6 @@ behind a proved lemma.
 \record{proved in Rocq.}{proved: \hs{inContext\_snoc} of
   \hs{HoleyExp.Matcher}.}{covered only through \cref{lem:reachable}'s
   tests.}{nothing.}
-
-\begin{designfact}[Every view of a matcher result is a model view]
-  \label{fact:matcher-views-modelled}
-  For every schema $e$, fold of each hole and input, the schema and
-  prefix views (\hs{incSchema}, \hs{incPrefix}) of every result of
-  \hs{matchIncrementalWith} on $e$, and of every result reached from it by
-  \hs{feedIncremental} or \hs{finishIncremental}, are in
-  $\mathrm{View}(e)$ (\cref{def:matcher-views}). Read off the code:
-  \begin{itemize}
-    \item every result takes its views from \hs{chunkView}, for the text
-          \hs{lit} has read of a node's leading text; from \hs{here}
-          (\hs{runView}) at a hole, when it is undefined or ambiguous, or
-          while \hs{lit} reads a filled or plugged hole's filling; from
-          \hs{tentativeViews}, while \hs{scan} reads an empty hole, or
-          when its fold rejects or has no filling at the end of input; or
-          is \hs{IncDone}'s schema with its props;
-    \item each call of \hs{node} and \hs{holes} is made from a state the
-          steps reach: \hs{holes} after \hs{lit} matches a node's prefix,
-          \hs{node} from \hs{holes} with no hole left, and \hs{next} from
-          a branch of \hs{caseHole}, with the props \hs{nextProps} gives,
-          once \hs{lit} or \hs{scan} has read the hole;
-    \item the test for an ambiguous hole and the failures of \hs{lit} and
-          \hs{scan} only stop the match, at views the model already has,
-          so the model's steps are a superset of the library's;
-    \item \hs{feedIncremental} and \hs{finishIncremental} only pass input
-          to a result's continuation.
-  \end{itemize}
-  \hs{matchIncremental} with no fold for the instance gives the schema
-  and \hs{emptyExp}, which are not views: the schema is $e$, and
-  \hs{emptyExp} is the leaf $\hs{chunk}\;\unit$.
-\end{designfact}
-\record{design fact.}{none.}{%
-  the worked examples of \cref{fact:matcher-translation}, and the
-  properties of \cref{lem:reachable} over the matcher's views.}{%
-  nothing.}
 
 \begin{designfact}[Translation of the matcher function]
   \label{fact:matcher-function-rocq}
@@ -2778,7 +2793,7 @@ The axioms are \cref{ax:word-keyed-maps,ax:text-sequences}. Design
 facts (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
 fact:map-translation,fact:structure-translation,%
 fact:hole-operation-translation,fact:rocq-invariants,%
-fact:matcher-translation,fact:matcher-views-modelled,%
+fact:matcher-translation,%
 fact:rocq-soundness,fact:equality,fact:linear-output,%
 fact:show-undefined,fact:matcher-function-translation,%
 fact:matcher-function-rocq,%
@@ -2806,6 +2821,9 @@ proved lemma as closed under the global context.
     \ref{lem:hole-operations} & The hole operations keep the invariants
       & proved in Rocq & proved\\
     \ref{lem:matcher-views} & Matcher views are well formed
+      & proved in Rocq & proved\\
+    \ref{lem:matcher-function-views}
+      & Every view of a matcher result is a model view
       & proved in Rocq & proved\\
     \ref{lem:reachable} & Public expressions are well-formed
       & proved in Rocq & proved\\
@@ -2913,9 +2931,6 @@ proved lemma as closed under the global context.
       & design fact & none\\
     \ref{lem:in-context-snoc} & Adding a node to the context
       & proved in Rocq & proved\\
-    \ref{fact:matcher-views-modelled}
-      & Every view of a matcher result is a model view & design fact
-      & none\\
     \ref{fact:matcher-function-rocq}
       & Translation of the matcher function & design fact & translated\\
     \ref{fact:rocq-soundness} & Soundness in Rocq & design fact & none\\
