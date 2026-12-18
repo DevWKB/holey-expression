@@ -555,8 +555,10 @@ use the names of its definitions where they have one.
   \end{itemize}
   Write $\mathit{out}(\phi)$ for the three outputs, and
   $\mathit{run}(\phi,x)=\mathit{soFar}(\phi\langle x\rangle)$
-  (\hs{runFold}). A fold $\phi$ is \emph{lawful} when, for all
-  $x,y\in C^*$, with $\psi=\phi\langle x\rangle$:
+  (\hs{runFold}). A fold $\phi$ is \emph{lawful} when, for all pieces
+  $x_1,\dots,x_n\in C^*$ ($n\ge0$), with $x=x_1\cdots x_n$ and
+  $\psi=\phi\langle x_1\rangle\cdots\langle x_n\rangle$ the fold reached
+  by reading them in turn, and for all $y\in C^*$:
   \begin{enumerate}
     \item chunking doesn't matter: $\mathit{out}(\psi\langle y\rangle)
           =\mathit{out}(\phi\langle xy\rangle)$;
@@ -574,7 +576,9 @@ use the names of its definitions where they have one.
     \item where it ends: if $\mathit{end}(\psi)=(v,b)$, then $x=x'b$ for
           some $x'$, and $\mathit{run}(\phi,x')=v$.
   \end{enumerate}
-  These are the laws in the documentation of \hs{FillingFold}.
+  These are the laws in the documentation of \hs{FillingFold}. They hold
+  at every fold that $\phi$ reaches by reading pieces, not only at the
+  folds it reaches in one step.
 
   The tests read empty holes with a \emph{delimited fold}
   $\delta^\zeta_d$, the test helper \hs{delimitedFold}, for a delimiter
@@ -586,6 +590,11 @@ use the names of its definitions where they have one.
   $d\ne\langle\rangle$ occurs in $y$, first at $y=cdz$, it has ended with
   $(c,dz)$; and otherwise its filling so far is $y$. $\delta_d$ is
   $\delta^\zeta_d$ with $\zeta$ nowhere defined.
+
+  A rejection $\zeta$ \emph{keeps its reason} when $\zeta(c)=r$ implies
+  $\zeta(cc')=r$ for every $c'\in C^*$. The nowhere defined $\zeta$
+  keeps its reason, and so does the tests' $\zeta$ that rejects a text
+  holding a z, whose reason is always z.
 \end{definition}
 
 \begin{definition}[The matcher as a function]\label{def:matcher-function}
@@ -1609,7 +1618,10 @@ def:folds,def:matcher-function}).
   \hs{eitherFold}, \hs{validateFold}, \hs{pairFold} and \hs{listFold}
   build from lawful folds.
 \end{conjecture}
-\record{conjecture.}{none.}{%
+\record{conjecture.}{in part. \hs{HoleyExp.Folds} proves
+  \hs{rejectedFold} lawful, in \hs{rejectedFold\_lawful}
+  (\cref{fact:fold-translation}); the other folds are not modelled
+  yet.}{%
   ``the fold laws'' (\hs{FillingFoldsSpec}), each over a text read
   whole, in pieces (at least 45\%), and then read further: for
   \hs{textFold}; a \hs{foldFilling} fold that rejects at its first z;
@@ -1619,8 +1631,81 @@ def:folds,def:matcher-function}).
   \hs{keywordFold}; \hs{enumFold} at \hs{Ordering}; \hs{charFold};
   \hs{spanFold}; \hs{nonEmptyFold}; and one fold each from \hs{orFold},
   \hs{eitherFold}, \hs{validateFold}, \hs{pairFold} and \hs{listFold}.
-  Gap: \hs{wholeFold}, \hs{rejectedFold}, the other folds of
-  \hs{foldFilling} and of the combinators.}{nothing.}
+  Gap: \hs{wholeFold}, \hs{rejectedFold} (proved in Rocq), the other
+  folds of \hs{foldFilling} and of the combinators.}{nothing.}
+
+\begin{lemma}[The delimited fold is lawful]
+  \label{lem:delimited-fold-lawful}
+  For every delimiter $d\in C^*$ and every rejection $\zeta$ that keeps
+  its reason (\cref{def:folds}), the delimited fold $\delta^\zeta_d$ is
+  lawful. In particular, $\delta_d$ is lawful.
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.Folds}: \hs{delimitedFold\_lawful}, with the reason an
+  ended fold's whole reading gives as an argument
+  (\cref{fact:fold-translation}).}{%
+  ``the tests' delimited fold'' (\hs{FillingFoldsSpec}), under ``the
+  fold laws'': $\delta^\zeta_d$ with $\zeta$ rejecting a text that holds
+  a z, and $\delta_d$, for $d$ among $\langle\rangle$, a, ab and aab,
+  over texts of up to 9 characters of a, b and z, read whole, in pieces
+  (at least 45\%) and then read further; at least 12\% ended and 12\%
+  rejected.}{\cref{ax:text-sequences}.}
+
+\begin{proof}
+  Write $c(y)$ for the text known to be filling after reading $y$, as in
+  \cref{def:folds}, and $\rho(y)$ for the fold having read $y$, so that
+  $\delta^\zeta_d=\rho(\langle\rangle)$. By its definition,
+  $\rho(y)\langle z\rangle$ is: if $\zeta(c(y))=r$, a fold that has
+  rejected with $r$ and stays so; otherwise, if $d\ne\langle\rangle$
+  occurs in $y$, first at $y=cdw$, a fold that has ended with $(c,dw)$
+  and adds what it reads to the text it hands back; otherwise
+  $\rho(yz)$. Two facts carry the proof.
+  \begin{enumerate}
+    \item \emph{The text known to be filling only grows}: $c(y)$ is a
+          prefix of $c(yz)$. Both are prefixes of $yz$, so it is enough
+          that $|c(y)|\le|c(yz)|$. With $d=\langle\rangle$, $c(y)=y$ and
+          $c(yz)=yz$. If $d$ occurs in $y$, its first occurrence in $yz$
+          is the same one, and $c(yz)=c(y)$. Otherwise $c(y)$ is $y$
+          without its longest suffix $h$ that is a proper prefix of $d$.
+          If $d$ occurs in $yz$, its first occurrence crosses the end of
+          $y$, so the part of $y$ from where it starts is a proper prefix
+          of $d$, no longer than $h$; that occurrence starts no earlier
+          than $|c(y)|$, and $c(yz)$ is the text before it. If $d$ does
+          not occur in $yz$, $c(yz)$ is $yz$ without its longest suffix
+          $h'$ that is a proper prefix of $d$: if $h'$ starts in $z$,
+          $|c(yz)|\ge|y|$; if it starts in $y$, the part of $y$ from
+          there is a proper prefix of $d$, no longer than $h$. Either way
+          $|c(yz)|\ge|c(y)|$.
+    \item \emph{An end does not move}: if $d\ne\langle\rangle$ occurs in
+          $y$, first at $y=cdw$, then it occurs first at the same place
+          in $yz=cd(wz)$, and $c(yz)=c(y)=c$.
+  \end{enumerate}
+  By fact~1 and keeping its reason, if $\zeta(c(y))=r$ then
+  $\zeta(c(yz))=r$; by fact~2, if $\rho(y)$ has ended with $(c,dw)$ and
+  is not rejected, $\rho(yz)$ has ended with $(c,dwz)$ and is not
+  rejected. So, by induction on the pieces,
+  $\mathit{out}(\rho(y)\langle z_1\rangle\cdots\langle z_m\rangle)
+  =\mathit{out}(\rho(yz_1\cdots z_m))$. Take $\phi=\rho(\langle\rangle)$,
+  pieces $x_1,\dots,x_n$ with $x=x_1\cdots x_n$, and
+  $\psi=\phi\langle x_1\rangle\cdots\langle x_n\rangle$. Then
+  $\mathit{out}(\psi)=\mathit{out}(\rho(x))$,
+  $\mathit{out}(\psi\langle y\rangle)=\mathit{out}(\rho(xy))$, and
+  $\mathit{out}(\phi\langle xy\rangle)=\mathit{out}(\rho(xy))$. Laws 1
+  and 2 follow at once. Law 3: if $\rho(x)$ has rejected with $r$, its
+  filling so far is $r\in R$, and $\rho(xy)$ has rejected with $r$. Law
+  4 is fact~2 with $\zeta(c(xy))=\zeta(c(x))$ undefined. Law 5 holds by
+  the cases of the definition. Law 6: if $\rho(x)$ has ended with
+  $(c,dw)$, then $x=c\,dw$. The text $c$ holds no occurrence of $d$, so
+  $c(c)$ is a prefix of $c$; were $\zeta(c(c))=r$, keeping its reason
+  would give $\zeta(c)=r$, but $c=c(x)$ and $\zeta(c(x))$ is undefined.
+  And $d$ does not occur in $c$, so
+  $\mathit{run}(\phi,c)=\mathit{soFar}(\rho(c))=c$.
+\end{proof}
+
+Keeping its reason is needed. Let $\zeta(c)=c$ when $c$ holds a z, and
+$d=\langle\rangle$. Reading z and then a, the fold rejects with z after
+the first piece and stays so; reading za at once, it rejects with za. So
+chunking matters, and law~1 fails.
 
 \subsection{Matching}
 
@@ -1658,7 +1743,8 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
   sets the generator's minimums: 50\% with two or more empty holes, 20\%
   with a filling of four or more characters, 20\% with a filling that
   holds the first character of its delimiter, and 10\% with a filling
-  that ends in part of its delimiter.}{\cref{ax:text-sequences}.}
+  that ends in part of its delimiter.}{%
+  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[Every proper prefix of the input is partial]
   \label{conj:prefix-partial}
@@ -1667,7 +1753,7 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \end{conjecture}
 \record{conjecture.}{none.}{%
   ``every proper prefix of an input is partial''
-  (\hs{HExpInternalSpec}).}{\cref{ax:text-sequences}.}
+  (\hs{HExpInternalSpec}).}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[A delimited schema matches]
   \label{conj:delimited-matches}
@@ -1682,7 +1768,7 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
   (\hs{HExpInternalSpec}), over \hs{genLinearDelimited}, at least 10\%
   each with two or more empty holes, with a filled hole, and with a
   plugged hole; it also checks that \hs{isLinearDelimited} holds for
-  the generator's schemas.}{\cref{ax:text-sequences}.}
+  the generator's schemas.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[ambiguousHoles agrees with the matcher]
   \label{conj:ambiguous-matcher}
@@ -1698,7 +1784,7 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \record{conjecture.}{none.}{%
   ``ambiguousHoles agrees with the matcher'' (\hs{HExpInternalSpec}),
   over \hs{genLinear}, at least 10\% ambiguous and 10\%
-  not.}{\cref{ax:text-sequences}.}
+  not.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[The views of a match]\label{conj:match-views}
   In the delimited setting, with each empty hole $i$ read by
@@ -1720,7 +1806,7 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
   failed; and ``the schema view agrees with the prefix view'' (part~2),
   at least 40\% whose prefix view fills a hole; both in
   \hs{HExpInternalSpec}, over the generator \hs{genMatch}.}{%
-  \cref{ax:text-sequences}.}
+  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[Each hole is read by its own fold]
   \label{conj:own-fold}
@@ -1735,7 +1821,7 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \record{conjecture.}{none.}{%
   ``each hole is read by its own fold'' (\hs{HExpInternalSpec}), at
   least 7\% with no hole rejected, and 20\% with a hole rejected that is
-  not the first.}{\cref{ax:text-sequences}.}
+  not the first.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[A rejection fails the match on its step]
   \label{conj:rejects-on-step}
@@ -1750,7 +1836,7 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \record{conjecture.}{none.}{%
   ``a rejection fails the match on its step'' (\hs{HExpInternalSpec}),
   at least 40\% with a z, and 40\% read in three or more
-  pieces.}{\cref{ax:text-sequences}.}
+  pieces.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[The fold reads only new input]\label{conj:new-input}
   In the delimited setting, for every split of $x$, each text $y$ that
@@ -1763,7 +1849,7 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
   mostly short pieces, at least 25\% with a filling longer than a piece
   and the longest delimiter together. It checks the bound the claim
   gives: no text read in one step is longer than a piece and the longest
-  delimiter.}{\cref{ax:text-sequences}.}
+  delimiter.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[Early and late rejection fail alike]
   \label{conj:early-failure}
@@ -1779,7 +1865,7 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \record{conjecture.}{none.}{%
   ``early failure agrees with a whole-text parse''
   (\hs{HExpInternalSpec}), at least 35\% with a filling that holds a
-  z.}{\cref{ax:text-sequences}.}
+  z.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[Matching respects equality on linear, delimited
   schemas]\label{conj:respects-eq}
@@ -1796,7 +1882,7 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \record{conjecture.}{none.}{%
   ``matching respects == when folds end at delimiters''
   (\hs{HExpInternalSpec}), at least 10\% with indices renamed; it also
-  checks $e\;\hs{==}\;e'$.}{\cref{ax:text-sequences}.}
+  checks $e\;\hs{==}\;e'$.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \section{Word width}\label{sec:word-width}
 
@@ -2180,6 +2266,58 @@ behind a proved lemma.
   hole leaves none ambiguous; and a filling whose text is the unit is no
   delimiter, so the next hole decides.}{nothing.}
 
+\begin{designfact}[Translation of the folds]\label{fact:fold-translation}
+  \hs{HoleyExp.Folds} translates the folds of
+  \hs{Data.HoleyExp.HExpInternal}, and the tests' delimited fold of
+  \hs{Test.Helpers}, under the same names. Each Rocq definition
+  implements part of \cref{def:folds}:
+  \begin{center}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
+      \hs{FillingFold} and its fields & same names & a fold\\
+      \hs{runFold} & same name & $\mathit{run}$\\
+      \hs{delimitedFold} & same name & $\delta^\zeta_d$\\
+      the laws of \hs{FillingFold} & \hs{Lawful} & lawful\\
+      --- & \hs{KeepsReason} & keeps its reason\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  The builders \hs{rejectedWith}, \hs{rejectedFold} and \hs{endedFold},
+  and the text operations \hs{isPrefixOf}, \hs{breakOn}, \hs{takeEnd}
+  and \hs{dropEnd}, are translated under their own names too. The input
+  text is a list of characters, by \cref{ax:text-sequences}. The shapes
+  differ in three places:
+  \begin{itemize}
+    \item a fold is a coinductive record, since a fold can read more
+          text forever. The laws compare only a fold's outputs, so no
+          equality of folds is needed;
+    \item the characters are abstract, with decidable equality, so the
+          delimited fold takes as an argument the reason an ended fold's
+          whole reading gives (``read past the delimiter'' in the
+          tests);
+    \item the delimited fold's local definitions are at the top level,
+          for proofs to use, and the search for the held-back suffix
+          goes from the longest candidate down.
+  \end{itemize}
+  \hs{endedFold} and \hs{rejectedWith} are states that other folds
+  reach, not lawful folds on their own. Started with text already handed
+  back, \hs{endedFold} has read no text that the handed-back text ends,
+  which law~6 asks for; and \hs{rejectedWith}, started with a filling as
+  its whole reading, breaks law~3. \hs{rejectedFold}, which starts
+  \hs{rejectedWith} with its reason, is lawful:
+  \hs{rejectedFold\_lawful}.
+\end{designfact}
+\record{design fact.}{none.}{%
+  three worked examples in \hs{HoleyExp.Folds}, each proved by
+  computation in Rocq and evaluated against the tests'
+  \hs{delimitedFold} in GHCi with the same expected value: with the
+  delimiter ab, reading xa and then bc ends with (x, abc); with $\zeta$
+  rejecting a z and the delimiter zz, az holds back its z and is not
+  rejected, and then reading b rejects with z; and the empty delimiter
+  never ends.}{nothing.}
+
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
   over the model. \pred{RunsMaximal}, \pred{HPropsOk},
@@ -2352,7 +2490,8 @@ fact:hole-operation-translation,fact:rocq-invariants,%
 fact:matcher-translation,fact:matcher-views-modelled,%
 fact:rocq-soundness,fact:equality,fact:linear-output,%
 fact:show-undefined,fact:matcher-function-translation,%
-fact:repeated-holes}) are read off the code and are not assumptions. The
+fact:repeated-holes,fact:rendering-translation,%
+fact:fold-translation}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
 proved lemma as closed under the global context.
 
@@ -2423,7 +2562,9 @@ proved lemma as closed under the global context.
     \ref{lem:repeated-compose} & Repeated holes of a composition
       & proved in Rocq & proved\\
     \ref{conj:folds-lawful} & The library's folds are lawful
-      & conjecture & none\\
+      & conjecture & in part\\
+    \ref{lem:delimited-fold-lawful} & The delimited fold is lawful
+      & proved in Rocq & proved\\
     \ref{conj:round-trip} & The matcher recovers the fillings
       & conjecture & none\\
     \ref{conj:prefix-partial}
@@ -2467,6 +2608,8 @@ proved lemma as closed under the global context.
       & Translation of the hole operations & design fact & none\\
     \ref{fact:rendering-translation}
       & Translation of rendering and schemas & design fact & none\\
+    \ref{fact:fold-translation} & Translation of the folds & design fact
+      & none\\
     \ref{fact:rocq-invariants} & The invariants in Rocq & design fact
       & none\\
     \ref{fact:matcher-translation} & Translation of the matcher

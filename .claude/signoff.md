@@ -1,50 +1,51 @@
-# Sign-off, 2026-12-17
+# Sign-off, 2026-12-18
 
 ## Where we are
 - Branch `claude-dev` (confirmed at sign-on this session; never `main`).
-- Last commit `c3944dd` "Prove the hole-kind laws in Rocq" (P1.8).
-  Before it: `7aaa72e` (P1.7, monoid laws, with the `genReachable`
-  bare-chunk change), `8f9f875` (`/generator-stats` repair).
-- Last closed task: P1.8 (hole-kind laws), ticked with Done notes.
-  P1.5 to P1.7 and the Tooling entry are closed too.
+- Last commit: P1.10c, "Prove the delimited fold lawful in Rocq". Before
+  it: `793b425` (P1.10b), `41ec840` (P1.10a), `9ec3f6e` (P1.9),
+  `d9d40ae` (`genWithViews` fewer wasted views).
+- Last closed task: P1.10c (input text and folds in Rocq), ticked with
+  Done notes. P1.9, P1.10a and P1.10b are closed too; the plan's closed
+  P1 and Tooling entries now carry their commit hashes.
 
 ## Uncommitted
 Nothing: the tree is clean.
 
 ## In progress
-Nothing. Every task this session was reviewed, closed and committed.
+Nothing.
 
 ## Last check
-`/verify` passed on the P1.8 tree, now `c3944dd`: stack 245/0 ×3
-(about 1.1 s), cabal 245/0 (no warnings), wasm 245/0 (3.9 s), rocq 124
-closed, metatheory (two pre-existing underfull boxes), plan references
-clean. Only `.claude/plan.md` changed after it.
+`/verify` passed on the P1.10c tree: stack 253/0 ×3 (about 1 s), cabal
+253/0 (no warnings), wasm 253/0 (3.1 s), rocq 145 closed, metatheory
+(no undefined references; two older overfull boxes), fourmolu, 80
+columns, plan references clean. Only `.claude/plan.md` and this file
+changed after it.
 
 ## Open questions
-- Offered, not taken: extend the project deny list; look into why
-  `genWithViews`' matcher outcomes are 67% failed (Tooling finding).
+- Offered, not taken: whether `Data.HoleyExp.HExpInternal` stays in
+  `exposed-modules` (it lets users build unlawful folds with
+  `endedFold`/`rejectedWith`; a public API change, your call).
+- Offered earlier, not taken: extend the project deny list.
 
 ## Next
-P1.9: `allHoles`, `update` round trip, `decompose` kinds (T4). Start
-at "explain". Read the P1 "Approach" and the P1.9 line in
-`.claude/plan.md`. Existing tests to state and prove:
-"allHoles is every index in the structure, each once" (`genReachable`),
-"filling then emptying a hole changes nothing" (`genHExp`), "the rest
-keeps the kinds of its holes" (`genSomePluggedHExp`), all in
-`HExpInternalSpec`. Rocq already models `update`, `decompose`,
-`holeIndices`; `allHoles` and the hole queries are not modelled yet.
-P1.10 (matcher behaviour, rendering) is split and proposed after P1.9.
+Three open tasks; the order is yours:
+- P1.10d, a functional matcher in Rocq (~650, now with `lit` and its
+  split lemma): propose a split first if the proposal shows the need.
+- P1.12, does `validateFold` keep "a rejection is final"? A property
+  hunting for a counterexample; a fix would be a task of its own.
+- P1.13, `delimitedFold` takes only rejections that keep their reason:
+  fix the test helper's trap in its type, plus a Rocq lemma.
+Each starts at "explain".
 
 ## Notes
-- Proof patterns that worked: state props laws as equalities and prove
-  them with `NatMap.extensionality`/`NatSet.extensionality` (the model is
-  canonical); `cbn [... emptyHolesHP filledHolesHP pluggedHolesHP]` to
-  reduce record projections; `change` to name leaf props fields;
-  `cbv beta` after `member_filter`/`lookup_filterKeys` before rewriting
-  under the kept predicate.
-- Stdlib has no `isSome`; `HoleKindLaws.v` defines `hasFilling`.
-- The mutation script `mutate-kinds.py` in the session scratchpad
-  counted only "examples"; hspec prints "1 example" for one property.
-- The global Stop hook (`~/.claude/hooks/notify-done.sh`) was added
-  this session; whether its banner shows was not confirmed.
-- The plan's `## History` has no entry after R1; no status section.
+- Rocq pitfalls (P1.10b, P1.10c): `count_occ N.eq_dec` elaborates at
+  `N` or `HoleIndex` (state helpers with `@count_occ HoleIndex`); `lia`
+  doesn't see `set` bodies; `simpl` unfolds a `cofix` under a projection
+  (use `cbn [fold_left concat]` or equation lemmas); importing `String`
+  shadows `length`.
+- `make rocq` greps `rocq/theories` for `admit`, `Axiom`, `Parameter`,
+  `Conjecture` and their plurals as words, so they can't appear even in
+  comments.
+- hspec prints "1 example" for one property: grep for "example", not
+  "examples", when running one spec.

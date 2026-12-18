@@ -1751,7 +1751,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       metatheory (two pre-existing underfull boxes), rocq (99 closed),
       80 columns, plan references clean. No Haskell changed.
 - [x] **P1.6 Soundness** (`Soundness.v`, `Assumptions.v`): T1.
-  Done 2026-12-17 (reviewed). Option (a), your call: `NoAdjacentEmpty`
+  Done 2026-12-17 (`b7906dc`, reviewed). Option (a), your call: `NoAdjacentEmpty`
   is a recursive predicate.
   - `Soundness.v`: `Tok` (`TEmpty`/`TSep`/`TUndef`), `tok`, `tokens`,
     `textTokens`, `Sound`, with the names of `NormalFormSpec`'s test
@@ -1776,7 +1776,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     metatheory (two pre-existing underfull boxes), rocq (104 closed),
     80 columns, plan references clean. No Haskell changed.
 - [x] **P1.7 Monoid laws up to `==`** (T2), under the monoid laws.
-  Done 2026-12-17 (reviewed).
+  Done 2026-12-17 (`7aaa72e`, reviewed).
   - Findings: right identity needs maximal runs (counterexample
     `ICompose "a" [1] (ICompose "" [2] (IChunk "b"))`, which only
     `HExpInternal` builds); associativity and left identity hold for every
@@ -1809,7 +1809,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Checks: stack 245/0 ×3, cabal 245/0, wasm 245/0 (4.0 s), rocq (118
     closed), metatheory (two pre-existing underfull boxes), fourmolu, 80
     columns, plan references clean.
-- [x] **P1.8 Hole-kind laws** (T3). Done 2026-12-17 (reviewed).
+- [x] **P1.8 Hole-kind laws** (T3). Done 2026-12-17 (`c3944dd`,
+  reviewed).
   - Scope (approved plan): the commit law, `conj:plugging` (stated
     earlier with no owning task), and the metatheory statement of the
     already-proved laws (one kind per index, right decides / left keeps,
@@ -1839,7 +1840,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     closed), metatheory (two pre-existing underfull boxes), plan
     references clean.
 - [x] **P1.9 `allHoles`, `update` round trip, `decompose` kinds** (T4).
-  Done 2026-12-18 (reviewed).
+  Done 2026-12-18 (`9ec3f6e`, reviewed).
   - Decisions (yours): the expression `decompose`/`Compose` gives after
     the first run is `expAfterFirstRun` ("the expression after the first
     run"), everywhere: Haskell, Rocq (`R_expAfterFirstRun`), metatheory
@@ -1897,7 +1898,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     finish); axiom "`Data.Text` is a sequence of characters"
     (version-pinned, verified references); design fact for the paper
     matcher's translation; every claim a conjecture with its covering
-    properties; summary rows. Done 2026-12-18 (reviewed).
+    properties; summary rows. Done 2026-12-18 (`41ec840`, reviewed).
     - Size: 663 lines of LaTeX, against the ~350 guess; the matcher's
       cases written out took most of it.
     - Definitions: `def:rendering`, `def:schema-analysis`,
@@ -1926,7 +1927,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - [x] **P1.10b Rendering and schema analysis in Rocq** (~300): `Piece`,
     `expressionPieces`, `render`, `renderWith`, `repeatedHoles`,
     `ambiguousHoles`, `isLinearDelimited`; the render and `repeatedHoles`
-    laws. Needs a. Done 2026-12-18 (reviewed).
+    laws. Needs a. Done 2026-12-18 (`793b425`, reviewed).
     - Decisions: `fillingToText` as a Rocq class `HoleFilling` (only that
       method; the fold can join it later, as in the library); one
       `pieceText` shared by `render` (in `option`, via `traverseOption`)
@@ -1957,13 +1958,63 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - Checks: `make rocq` exit 0 (143 closed); metatheory clean (only the
       two older overfull boxes); stack 252/0; plan references clean;
       80 columns.
-  - [ ] **P1.10c Input text and folds in Rocq** (~300): text model,
-    `FillingFold` with the fold laws as a predicate, `lit`; `lit` over any
-    split acts as over the whole. Needs a.
-  - [ ] **P1.10d A functional matcher in Rocq** (~500): clause for clause;
-    its views are `Matcher.v`'s (turns `fact:matcher-views-modelled` into
-    a lemma); each hole its own fold, a rejection fails on its step, the
-    fold reads only new input. Needs c.
+  - [x] **P1.10c Input text and folds in Rocq** (~300, came to ~1000
+    lines of `Folds.v`): text model, `FillingFold` (coinductive) with the
+    fold laws as a predicate (`Lawful`, hereditary over pieces), the
+    builders `rejectedWith`, `rejectedFold`, `endedFold`, and the tests'
+    `delimitedFold`, proved lawful when its rejection keeps its reason
+    (`KeepsReason`). `lit` moved to d: it returns `IncResult`. Needs a.
+    Done 2026-12-18 (reviewed). Approved plan:
+    `~/.claude/plans/smooth-doodling-octopus.md`.
+    - Decisions (approved): `FillingFold` a `#[projections(primitive)]`
+      coinductive record (probed first: projections of a `cofix` reduce,
+      assumptions closed); abstract characters with `CharacterEq`, the
+      examples over `ascii`; the ended reason ("read past the delimiter")
+      an argument; `lit` and its split lemma moved to P1.10d.
+    - Findings: (1) the paper's *lawful* covered only one read
+      ($\psi=\phi\langle x\rangle$); `Lawful` and `def:folds` now state
+      it over pieces read in turn. (2) `endedFold` and `rejectedWith` are
+      not lawful on their own (started with text handed back, or with a
+      `Right` reading, they break "where it ends" and "a rejection is
+      final"); deviation from the plan: `rejectedFold_lawful` proved in
+      their place. (3) the delimited fold needs a rejection that keeps
+      its reason; a rejection echoing its text is the counterexample.
+      Follow-ups: P1.12 (`validateFold`, possible law break) and P1.13
+      (close the `delimitedFold` trap).
+    - Rocq: `Folds.v` (new): text (`isPrefixOf`, `breakOn`, `takeEnd`,
+      `dropEnd`), folds, `runFold`, `Lawful`, the builders, the delimited
+      fold (`readFrom`, `delimiterSplit`, `heldBackFrom`, `heldBack`,
+      `certainText`, `delimiterRead`); lemmas on `breakOn` and the
+      held-back text (`certainText_extends`: the text known to be filling
+      only grows), `readFrom_reached`, `rejectedFold_lawful`,
+      `delimitedFold_lawful`; three examples checked in ghci with the
+      same values. `Assumptions.v`: 145, all closed.
+    - Pitfalls: `lia` doesn't see `set` bodies; `simpl` unfolds a `cofix`
+      under a projection, so use `cbn [fold_left concat]` or equation
+      lemmas; importing `String` shadows `length` (import it qualified).
+    - Haskell: property "the tests' delimited fold" under "the fold laws"
+      (`FillingFoldsSpec`): with and without `zRejection`, delimiters
+      `""`, `a`, `ab`, `aab`, texts of up to 9 characters over `abz`
+      (three `genShortText` pieces; the plan said 8). Measured 23–31%
+      ended, 27–31% rejected; minimums 12 each.
+    - Mutations (3 runs each, the new property): `endedFold` forgets the
+      text past its end, 3/3; `rejectedWith`'s `foldMore` not rejected,
+      3/3.
+    - Metatheory: `def:folds` (hereditary *lawful*, "keeps its reason");
+      new `lem:delimited-fold-lawful` with paper proof and the
+      counterexample; new `fact:fold-translation`; `conj:folds-lawful`
+      Rocq status "in part"; the ten matching conjectures rest on the new
+      lemma; summary rows; `fact:rendering-translation` added to the
+      Assumptions section's design-fact list (missed in P1.10b).
+    - Checks: stack 253/0 ×3, cabal 253/0, wasm 253/0 (3.1 s), rocq (145
+      closed), metatheory clean (only the two older overfull boxes),
+      fourmolu, 80 columns, plan references clean.
+  - [ ] **P1.10d A functional matcher in Rocq** (~650): clause for clause,
+    with `lit` and its split lemma (`lit` over any split acts as over the
+    whole), moved here from c; split before it starts if its proposal
+    shows the need. Its views are `Matcher.v`'s (turns
+    `fact:matcher-views-modelled` into a lemma); each hole its own fold, a
+    rejection fails on its step, the fold reads only new input. Needs c.
   - [ ] **P1.10e The round trip on linear, delimited schemas** (~500):
     with folds ending at their delimiter, matching the rendering gives
     back the fillings for every split; a delimited schema matches;
@@ -1974,10 +2025,42 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
   the ready-made folds of `FillingFolds` meet the fold laws, on which the
   matcher claims rest. Not in this milestone. Needs P1.10c.
+- [ ] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
+  2026-12-18, from P1.10c's findings. When the inner fold has ended and
+  the check rejects its value, `validateFold` becomes
+  `rejectedWith checkedSoFar reason`, with
+  `checkedSoFar = fillingSoFar holeFold >>= check`. If the inner fold's
+  whole reading is a `Right` that passes the check while its ended value
+  fails it, the fold is rejected with a `Right` reading, against the law
+  (a rejected fold's reading is a `Left`). Unconfirmed: no such inner fold
+  is known yet. Approach: search for a counterexample with a property over
+  `validateFold` applied to several inner folds (ended ones whose whole
+  reading differs from their value: `delimitedFold`, `listFold`, a
+  `foldFilling` fold) and checks that reject only some values; then
+  `/mutation-check` it. Outcome: either a property that covers the case
+  (recorded under `conj:folds-lawful`), or a counterexample. A fix
+  changes the library's behaviour (CHANGELOG, PVP), so it becomes a task
+  of its own, proposed with the counterexample.
+- [ ] **P1.13 `delimitedFold` takes only rejections that keep their
+  reason.** Added 2026-12-18, from P1.10c's findings. The test helper
+  takes any `Text -> Maybe Text`, but it is lawful only when a rejected
+  text's extensions are rejected with the same reason
+  (`lem:delimited-fold-lawful`). A rejection that echoes its text
+  compiles and gives a fold that breaks the laws, so matcher tests built
+  on it could pass or fail for the wrong reason. Fix the trap in the
+  types: the helper takes a value that can only express rejections that
+  keep their reason (for example, a set of forbidden characters with a
+  fixed reason; the tests use none, and z), and its callers in
+  `FillingFoldsSpec` and `HExpInternalSpec` move to it. Rocq: a lemma
+  that such a rejection meets `KeepsReason`, so
+  `delimitedFold_lawful` applies with no condition left to check; the
+  metatheory's `def:folds` and `lem:delimited-fold-lawful` updated. The
+  type and its options are proposed at the task gate.
 
 ## Tooling
 
-- [x] **Repair `/generator-stats`.** Done 2026-12-17 (reviewed).
+- [x] **Repair `/generator-stats`.** Done 2026-12-17 (`8f9f875`,
+  reviewed).
   `Stats.hs` no longer compiled: its matcher-view sampler was a hand copy
   of `NormalFormSpec`'s `genWithViews` that drifted. `genWithViews` and
   its types (`ViewKind`, `FoldChoice`, `foldOf`, `MatchedView`,
@@ -1987,7 +2070,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   `chunkTexts` and `genWithViews`. Finding, not acted on: `genWithViews`'
   matcher outcomes are 23% partial, 10% done, 67% failed.
 - [x] **`genWithViews`: fewer wasted matcher views.** Done 2026-12-18
-  (reviewed). From the finding above (67% of matcher outcomes failed).
+  (`d9d40ae`, reviewed). From the finding above (67% of matcher outcomes failed).
   - Finding: the failures were mostly not the folds. 35% of the matcher's
     schemas had an ambiguous first empty hole, so the match failed before
     reading anything: their schema views repeated the schema (89%) and

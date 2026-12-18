@@ -3,7 +3,7 @@
 
 From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherInvariants PublicExpressions Soundness MonoidLaws HoleKindLaws
-  HoleQueries RenderingAndSchemas.
+  HoleQueries RenderingAndSchemas Folds.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -148,3 +148,5 @@ Print Assumptions RenderingAndSchemas.renderWith_render.
 Print Assumptions RenderingAndSchemas.repeatedHoles_spec.
 Print Assumptions RenderingAndSchemas.repeatedHoles_compose.
 Print Assumptions RenderingAndSchemas.reachable_repeatedHoles_compose.
+Print Assumptions Folds.rejectedFold_lawful.
+Print Assumptions Folds.delimitedFold_lawful.
