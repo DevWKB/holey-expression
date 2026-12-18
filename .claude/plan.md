@@ -1923,10 +1923,40 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       overfull boxes near the end predate this change); all 20 quoted
       property names match the spec text; stack 252/0 once; plan
       references and task-id grep clean.
-  - [ ] **P1.10b Rendering and schema analysis in Rocq** (~300): `Piece`,
+  - [x] **P1.10b Rendering and schema analysis in Rocq** (~300): `Piece`,
     `expressionPieces`, `render`, `renderWith`, `repeatedHoles`,
     `ambiguousHoles`, `isLinearDelimited`; the render and `repeatedHoles`
-    laws. Needs a.
+    laws. Needs a. Done 2026-12-18 (reviewed).
+    - Decisions: `fillingToText` as a Rocq class `HoleFilling` (only that
+      method; the fold can join it later, as in the library); one
+      `pieceText` shared by `render` (in `option`, via `traverseOption`)
+      and `renderWith` (identity), with `pure` as an argument;
+      `repeatedHoles` clause for clause (Stdlib merge sort over `N`,
+      structural `groupEqual`), not a `NatMap` count; `delimiter`,
+      `ambiguousHoles`, `isLinearDelimited` translated with examples only,
+      their lemmas wait for the matcher.
+    - Rocq: `HExp.v` gains the translation (header lists five shape
+      differences) and five examples, each evaluated in ghci against the
+      library with the same values. New `RenderingAndSchemas.v`:
+      `render_defined`, `reachable_render_defined`, `renderWith_render`,
+      `repeatedHoles_spec` (strictly ascending, membership iff count ≥ 2),
+      `repeatedHoles_compose`, `reachable_repeatedHoles_compose`, with
+      group helpers. `Assumptions.v`: 143, all closed (mergesort
+      axiom-free, checked first in the scratchpad).
+    - Pitfall: `count_occ N.eq_dec` elaborates at `N` or at `HoleIndex`
+      depending on context, and `rewrite`/`lia` treat the two as
+      different; state helper lemmas with `@count_occ HoleIndex`, or
+      `change` before `lia`.
+    - Metatheory: the three lemmas "proved in Rocq" (paper proofs kept);
+      `fact:repeated-holes` records `repeatedHoles_spec`; new
+      `fact:rendering-translation`; summary rows; `base-monoid` extended
+      to base 4.22.0.0 with the check logged (guess first, one
+      disconfirming question).
+    - No mutation check: the contract allows mutations only in `src/`
+      and `quickcheck/`; faithfulness rests on the ghci-checked examples.
+    - Checks: `make rocq` exit 0 (143 closed); metatheory clean (only the
+      two older overfull boxes); stack 252/0; plan references clean;
+      80 columns.
   - [ ] **P1.10c Input text and folds in Rocq** (~300): text model,
     `FillingFold` with the fold laws as a predicate, `lit`; `lit` over any
     split acts as over the whole. Needs a.

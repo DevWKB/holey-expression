@@ -10,12 +10,24 @@
       it;
     - a map's size is a [nat];
     - [caseHole] spells out the tests that the library's view patterns
-      stand for.
+      stand for;
+    - [renderA], generic over an applicative, is its two uses: [render]
+      (in [option]) and [renderWith] (in the identity), which share
+      [pieceText], with the applicative's [pure] as an argument;
+    - [mconcat] is [concatTexts], a [fold_right] of the append, as the
+      Monoid class's Concatenation law makes it;
+    - the local [piecesFrom] of [expressionPieces] is at the top level,
+      for proofs to induct over;
+    - [group] is [groupEqual], written structurally, and [sort] is the
+      Stdlib's merge sort;
+    - [delimiter] is a nested fixpoint: over the rest of the run, then
+      over the structure.
 
     Type parameters: [Text] is the type of the text between holes, and
     [Filling] the type of the fillings. *)
 
 From Stdlib Require Import NArith List Bool String.
+From Stdlib Require Mergesort Orders.
 From HoleyExp Require NatMap NatSet.
 Import ListNotations.
 
@@ -28,6 +40,13 @@ Class TextMonoid (Text : Type) := {
   textAppend : Text -> Text -> Text;
   textUnit : Text;
   isUnit : Text -> bool
+}.
+
+(** What a filling needs, to stand as text between holes: the library's
+    [HoleFilling], with its [fillingToText]. [Text] is the type of the
+    text, and [Filling] the type of the fillings. *)
+Class HoleFilling (Text Filling : Type) := {
+  fillingToText : Filling -> Text
 }.
 
 (** ** Non-empty lists: a head and a tail, of type [Element] *)
@@ -586,6 +605,217 @@ Definition allHoles (expression : HExp Text Filling) : list HoleIndex :=
 
 End HoleQueries.
 
+(** ** Rendering
+
+    The text of an expression, as the library's [render] and
+    [renderWith] give it. *)
+
+(** How [render] treats a filled hole. *)
+Inductive FilledAs : Type :=
+(** A filled hole has no text yet. *)
+| FilledAsHole
+(** A filled hole gives the text of its filling, as a plugged one does. *)
+| FilledAsPlugged.
+
+(** A piece of an expression, in reading order. *)
+Inductive Piece (Text Filling : Type) : Type :=
+(** A chunk of text. *)
+| ChunkPiece (chunkText : Text)
+(** A hole, with its kind. *)
+| HolePiece (hole : NHole Filling).
+Arguments ChunkPiece {Text Filling}.
+Arguments HolePiece {Text Filling}.
+
+Section Rendering.
+Context {Text : Type} `{TextMonoid Text} {Filling : Type}
+  `{HoleFilling Text Filling}.
+
+(** The pieces of [subStructure], in reading order, each hole with its
+    kind in [hprops]: the library's local [piecesFrom]. *)
+Fixpoint piecesFrom (hprops : HoleProps Filling) (subStructure : IHExp Text)
+  : list (Piece Text Filling) :=
+  match subStructure with
+  | IChunk chunkText => [ChunkPiece chunkText]
+  | ICompose prefix holeRun rest =>
+      ChunkPiece prefix
+      :: List.map (fun holeIndex => HolePiece (holeKind hprops holeIndex))
+           (nonEmptyToList holeRun)
+      ++ piecesFrom hprops rest
+  end.
+
+(** The chunks and holes of [expression], in reading order, each hole
+    with its kind. *)
+Definition expressionPieces (expression : HExp Text Filling)
+  : list (Piece Text Filling) :=
+  piecesFrom (props expression) (structure expression).
+
+(** The text of [piece], through [withText], or [placeholder i] for a
+    hole [i] that has no text in [mode]: the library's local [pieceText]
+    of [renderA], with the applicative's [pure] as [withText]. [Result]
+    is the type of the result. *)
+Definition pieceText {Result : Type} (withText : Text -> Result)
+    (placeholder : HoleIndex -> Result) (mode : FilledAs)
+    (piece : Piece Text Filling) : Result :=
+  match piece with
+  | ChunkPiece chunkText => withText chunkText
+  | HolePiece (NEmpty holeIndex) => placeholder holeIndex
+  | HolePiece (NFilled holeIndex filling) =>
+      match mode with
+      | FilledAsHole => placeholder holeIndex
+      | FilledAsPlugged => withText (fillingToText filling)
+      end
+  | HolePiece (NPlugged _ filling) => withText (fillingToText filling)
+  | HolePiece (NUndef holeIndex) => placeholder holeIndex
+  end.
+
+(** [texts] joined in order: the library's [mconcat]. *)
+Definition concatTexts (texts : list Text) : Text :=
+  fold_right textAppend textUnit texts.
+
+(** The text of [expression]: its chunks and the texts of its holes, in
+    order. [None] if a hole is empty or undefined, or filled under
+    [FilledAsHole]. *)
+Definition render (mode : FilledAs) (expression : HExp Text Filling)
+  : option Text :=
+  option_map concatTexts
+    (traverseOption (pieceText Some (fun _ => None) mode)
+       (expressionPieces expression)).
+
+(** The text of [expression], with [placeholder i] in place of each hole
+    [i] that [render] gives no text for. *)
+Definition renderWith (mode : FilledAs) (placeholder : HoleIndex -> Text)
+    (expression : HExp Text Filling) : Text :=
+  concatTexts
+    (List.map (pieceText (fun text => text) placeholder mode)
+       (expressionPieces expression)).
+
+End Rendering.
+
+(** ** Schema analysis
+
+    The library's [repeatedHoles], [delimiter], [ambiguousHoles] and
+    [isLinearDelimited]: what keeps a schema from matching structurally. *)
+
+(** Hole indices in ascending order, by [N.leb]: the order the Stdlib's
+    merge sort needs. *)
+Module HoleIndexOrder <: Orders.TotalLeBool.
+  (** The type of the elements: hole indices. *)
+  Definition t : Type := HoleIndex.
+  (** Less than or equal, as a test. *)
+  Definition leb : HoleIndex -> HoleIndex -> bool := N.leb.
+  (** Any two indices are ordered one way or the other. *)
+  Theorem leb_total (first second : HoleIndex) :
+    leb first second = true \/ leb second first = true.
+  Proof.
+    unfold leb. rewrite !N.leb_le. apply N.le_ge_cases.
+  Qed.
+End HoleIndexOrder.
+
+(** The Stdlib's merge sort, over hole indices: the library's [sort]. *)
+Module HoleIndexSort := Mergesort.Sort HoleIndexOrder.
+
+(** [indices] cut into runs of equal neighbours, each the run's first
+    element and the rest of the run: the library's [group]. *)
+Fixpoint groupEqual (indices : list HoleIndex) : list (NonEmpty HoleIndex) :=
+  match indices with
+  | [] => []
+  | holeIndex :: later =>
+      match groupEqual later with
+      | (groupHead, groupTail) :: laterGroups =>
+          if N.eqb holeIndex groupHead
+          then (holeIndex, groupHead :: groupTail) :: laterGroups
+          else (holeIndex, []) :: (groupHead, groupTail) :: laterGroups
+      | [] => [(holeIndex, [])]
+      end
+  end.
+
+(** The index of [indexGroup], if it holds two or more. *)
+Definition repeatedIndex (indexGroup : NonEmpty HoleIndex) : list HoleIndex :=
+  match snd indexGroup with
+  | [] => []
+  | _ :: _ => [fst indexGroup]
+  end.
+
+Section SchemaAnalysis.
+Context {Text : Type} `{TextMonoid Text} {Filling : Type}
+  `{HoleFilling Text Filling}.
+
+(** The hole indices that occur more than once in [expression],
+    ascending. *)
+Definition repeatedHoles (expression : HExp Text Filling) : list HoleIndex :=
+  flat_map repeatedIndex
+    (groupEqual (HoleIndexSort.sort (holeIndices (structure expression)))).
+
+(** The literal ending the filling of an empty hole followed by the holes
+    [laterHoles] of its run and the structure [rest]: the first literal
+    that is not the unit. [None] if an empty or undefined hole comes
+    first; at the end of the expression, its last chunk. *)
+Fixpoint delimiter (hprops : HoleProps Filling)
+    (laterHoles : list HoleIndex) (rest : IHExp Text) {struct rest}
+  : option Text :=
+  (* The delimiter from the holes [runHoles] of the run on. *)
+  let fix inRun (runHoles : list HoleIndex) : option Text :=
+    match runHoles with
+    | holeIndex :: afterHole =>
+        (* The filling's text, or what follows if that is the unit. *)
+        let literalOr (filling : Filling) : option Text :=
+          if isUnit (fillingToText filling) then inRun afterHole
+          else Some (fillingToText filling) in
+        caseHole holeIndex hprops None None literalOr literalOr
+    | [] =>
+        match rest with
+        | IChunk chunkText => Some chunkText
+        | ICompose prefix holeRun afterNode =>
+            if isUnit prefix
+            then delimiter hprops (nonEmptyToList holeRun) afterNode
+            else Some prefix
+        end
+    end in
+  inRun laterHoles.
+
+(** The empty holes of [expression], in reading order, that have no
+    delimiter: those [matchIncremental] reports as ambiguous. Exact when
+    [repeatedHoles] is empty. *)
+Definition ambiguousHoles (expression : HExp Text Filling) : list HoleIndex :=
+  let hprops : HoleProps Filling := props expression in
+  (* Whether the hole at [holeIndex] is empty. *)
+  let isEmpty (holeIndex : HoleIndex) : bool :=
+    caseHole holeIndex hprops false true (fun _ => false) (fun _ => false) in
+  (* The ambiguous holes among [runHoles], the rest of a run before
+     [rest]. *)
+  let fix inRun (runHoles : list HoleIndex) (rest : IHExp Text)
+    : list HoleIndex :=
+    match runHoles with
+    | [] => []
+    | holeIndex :: afterHole =>
+        (* Whether no literal ends the hole's filling. *)
+        let noDelimiter : bool :=
+          match delimiter hprops afterHole rest with
+          | None => true
+          | Some _ => false
+          end in
+        if isEmpty holeIndex && noDelimiter
+        then holeIndex :: inRun afterHole rest
+        else inRun afterHole rest
+    end in
+  (* The ambiguous holes of [subStructure]. *)
+  let fix fromNode (subStructure : IHExp Text) : list HoleIndex :=
+    match subStructure with
+    | IChunk _ => []
+    | ICompose _ holeRun rest =>
+        inRun (nonEmptyToList holeRun) rest ++ fromNode rest
+    end in
+  fromNode (structure expression).
+
+(** Whether [expression] has no repeated and no ambiguous holes. *)
+Definition isLinearDelimited (expression : HExp Text Filling) : bool :=
+  match repeatedHoles expression, ambiguousHoles expression with
+  | [], [] => true
+  | _, _ => false
+  end.
+
+End SchemaAnalysis.
+
 (** ** Worked examples
 
     Each one is also evaluated against the Haskell library, with the same
@@ -600,6 +830,11 @@ Local Open Scope N_scope.
   textAppend := String.append;
   textUnit := "";
   isUnit := fun text => String.eqb text ""
+}.
+
+(** String fillings, which stand as their own text. *)
+#[export] Instance stringHoleFilling : HoleFilling string string := {
+  fillingToText := fun filling => filling
 }.
 
 Definition StringExp : Type := HExp string string.
@@ -723,4 +958,43 @@ Proof. reflexivity. Qed.
 Example commitAll_plugs_the_filled_holes :
   propsView (commitAll (filled 1 "a" +> empty 2 +> plugged 3 "c"))
   = ([2], [], [(1, "a"); (3, "c")]).
+Proof. reflexivity. Qed.
+
+(** [renderWith] puts the placeholder in place of an empty hole. *)
+Example renderWith_an_empty_hole :
+  renderWith FilledAsHole (fun _ => "_")
+    (chunk "new " +> empty 1 +> chunk " program" : StringExp)
+  = "new _ program".
+Proof. reflexivity. Qed.
+
+(** A filled hole has text only when filled holes count as plugged. *)
+Example render_a_filled_hole_in_both_modes :
+  let newProgram : StringExp :=
+    chunk "new " +> filled 1 "4 week" +> chunk " program" in
+  (render FilledAsHole newProgram, render FilledAsPlugged newProgram,
+   renderWith FilledAsHole (fun _ => "_") newProgram,
+   renderWith FilledAsPlugged (fun _ => "_") newProgram)
+  = (None, Some "new 4 week program", "new _ program", "new 4 week program").
+Proof. reflexivity. Qed.
+
+(** [repeatedHoles] lists each repeated index once, ascending. *)
+Example repeatedHoles_once_each_ascending :
+  repeatedHoles
+    (empty 3 +> chunk "a" +> empty 1 +> chunk "b" +> empty 3 +> chunk "c"
+     +> empty 1 +> chunk "d" +> empty 2 : StringExp)
+  = [1; 3].
+Proof. reflexivity. Qed.
+
+(** A literal after each empty hole delimits it. *)
+Example ambiguousHoles_of_a_delimited_schema :
+  ambiguousHoles
+    (chunk "set " +> empty 1 +> plugged 2 " to " +> empty 3 : StringExp)
+  = [].
+Proof. reflexivity. Qed.
+
+(** A filling whose text is the unit is no delimiter: the next hole
+    decides. *)
+Example ambiguousHoles_skips_a_unit_filling :
+  let schema : StringExp := empty 1 +> plugged 2 "" +> empty 3 in
+  (ambiguousHoles schema, isLinearDelimited schema) = ([1], false).
 Proof. reflexivity. Qed.

@@ -11,3 +11,4 @@ theories/Soundness.v
 theories/MonoidLaws.v
 theories/HoleKindLaws.v
 theories/HoleQueries.v
+theories/RenderingAndSchemas.v

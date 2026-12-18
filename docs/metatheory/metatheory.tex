@@ -1502,7 +1502,9 @@ def:folds,def:matcher-function}).
   $\mathit{render}_{\mathsf{plugged}}(e)\ne\bot$ exactly when
   $E=\emptyset$.
 \end{lemma}
-\record{proved on paper.}{none.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.RenderingAndSchemas}: \hs{render\_defined}; for public
+  expressions, \hs{reachable\_render\_defined}.}{%
   ``FilledAsHole: Just iff no empty or filled holes'' and
   ``FilledAsPlugged: Just iff no empty holes'' (\hs{HExpInternalSpec}),
   over \hs{genSomePluggedHExp}, each with at least 20\% that render and
@@ -1526,7 +1528,8 @@ def:folds,def:matcher-function}).
   For every expression $e$, mode $m$ and placeholder $\varphi$: if
   $\mathit{render}_m(e)=t$, then $\mathit{renderWith}_m(\varphi)(e)=t$.
 \end{lemma}
-\record{proved on paper.}{none.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.RenderingAndSchemas}: \hs{renderWith\_render}.}{%
   ``renderWith agrees with render (FilledAsHole)'' and ``renderWith
   agrees with render (FilledAsPlugged)'' (\hs{HExpInternalSpec}), over
   \hs{genSomePluggedHExp}, with a placeholder that names the index, at
@@ -1559,7 +1562,11 @@ def:folds,def:matcher-function}).
   (\cref{def:schema-analysis}): it groups the sorted list $\idx(s)$ and
   keeps the index of each group of two or more.
 \end{designfact}
-\record{design fact.}{none.}{%
+\record{design fact; that the Rocq translation of \hs{repeatedHoles}
+  (\cref{fact:rendering-translation}) is $\mathit{repeated}$ is proved
+  in Rocq.}{proved, in \hs{HoleyExp.RenderingAndSchemas}:
+  \hs{repeatedHoles\_spec}, the translation lists, strictly ascending,
+  exactly the indices that occur at least twice in $\idx(s)$.}{%
   ``repeatedHoles agrees with the hole occurrences''
   (\hs{HExpInternalSpec}), over \hs{genHExp}, at least 10\% with a
   repeat, against the hole occurrences the test reads through the public
@@ -1571,7 +1578,9 @@ def:folds,def:matcher-function}).
   $\mathit{repeated}(e_1)$, in $\mathit{repeated}(e_2)$, or in both
   $\hs{allHoles}\;e_1$ and $\hs{allHoles}\;e_2$.
 \end{lemma}
-\record{proved on paper.}{none.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.RenderingAndSchemas}: \hs{repeatedHoles\_compose}; for
+  public expressions, \hs{reachable\_repeatedHoles\_compose}.}{%
   ``repeated holes of a composition'' (\hs{HExpInternalSpec}): pairs
   of expressions, each from \hs{genSomePluggedHExp}, at least 10\% of
   them sharing an index.}{\cref{thm:hole-listing}, \cref{lem:reachable} and
@@ -2117,6 +2126,60 @@ behind a proved lemma.
   the containers documentation's own example \cite{containers-0.7}, has
   a GHCi twin too.}{nothing.}
 
+\begin{designfact}[Translation of rendering and schemas]
+  \label{fact:rendering-translation}
+  \hs{HoleyExp.HExp} translates rendering and the schema analysis of
+  \hs{Data.HoleyExp.HExpInternal} under the same names. Each Rocq
+  definition implements part of \cref{def:rendering,def:schema-analysis}:
+  \begin{center}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
+      \hs{HoleFilling}'s \hs{fillingToText} & same names
+        & $\mathit{fillingText}$\\
+      \hs{Piece}, \hs{expressionPieces} & same names
+        & $\mathit{pieces}$\\
+      \hs{FilledAs}, \hs{render}, \hs{renderWith} & same names
+        & $\mathit{render}_m$, $\mathit{renderWith}_m$\\
+      \hs{repeatedHoles} & same name & $\mathit{repeated}$\\
+      \hs{delimiter}, \hs{ambiguousHoles} & same names
+        & $\mathit{delim}_\pi$, $\mathit{ambiguous}$\\
+      \hs{isLinearDelimited} & same name & linear and delimited\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  The Rocq class \hs{HoleFilling} has only \hs{fillingToText}, the one
+  method these definitions use. The shapes differ in five places:
+  \begin{itemize}
+    \item \hs{renderA}, generic over an \hs{Applicative}, is its two
+          uses: \hs{render} runs it in \hs{option}, through
+          \hs{traverseOption}, and \hs{renderWith} in the identity. They
+          share its clauses, \hs{pieceText}, with the applicative's
+          \hs{pure} as an argument;
+    \item \hs{mconcat} is \hs{concatTexts}, a right fold of the append
+          from the unit, as the \hs{Monoid} class's concatenation law
+          makes it \cite{base-monoid};
+    \item \hs{expressionPieces}'s local \hs{piecesFrom} is a top-level
+          function, for proofs to induct over;
+    \item \hs{group} is \hs{groupEqual}, written by structural recursion,
+          and \hs{sort} is the merge sort of Rocq's standard library. Any
+          sort gives the same sorted list, and \hs{repeatedHoles\_spec}
+          holds whichever sort is used;
+    \item \hs{delimiter} is a nested fixpoint: over the rest of the run,
+          then over the structure.
+  \end{itemize}
+\end{designfact}
+\record{design fact.}{none.}{%
+  five worked examples in \hs{HoleyExp.HExp}, each proved by computation
+  in Rocq and evaluated against the library in GHCi with the same
+  expected value: \hs{renderWith} puts the placeholder in place of an
+  empty hole; a filled hole has text only when filled holes count as
+  plugged, in \hs{render} and in \hs{renderWith}; \hs{repeatedHoles}
+  lists each repeated index once, ascending; a literal after each empty
+  hole leaves none ambiguous; and a filling whose text is the unit is no
+  delimiter, so the next hole decides.}{nothing.}
+
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
   over the model. \pred{RunsMaximal}, \pred{HPropsOk},
@@ -2351,14 +2414,14 @@ proved lemma as closed under the global context.
     \ref{fact:matcher-function-translation}
       & The matcher function follows the library & design fact & none\\
     \ref{lem:render-defined} & When rendering gives text
-      & proved on paper & none\\
+      & proved in Rocq & proved\\
     \ref{lem:render-with} & renderWith agrees with render
-      & proved on paper & none\\
+      & proved in Rocq & proved\\
     \ref{conj:show-parse} & A plugged expression shows as its text
       & conjecture & none\\
-    \ref{fact:repeated-holes} & repeatedHoles & design fact & none\\
+    \ref{fact:repeated-holes} & repeatedHoles & design fact & proved\\
     \ref{lem:repeated-compose} & Repeated holes of a composition
-      & proved on paper & none\\
+      & proved in Rocq & proved\\
     \ref{conj:folds-lawful} & The library's folds are lawful
       & conjecture & none\\
     \ref{conj:round-trip} & The matcher recovers the fillings
@@ -2402,6 +2465,8 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{fact:hole-operation-translation}
       & Translation of the hole operations & design fact & none\\
+    \ref{fact:rendering-translation}
+      & Translation of rendering and schemas & design fact & none\\
     \ref{fact:rocq-invariants} & The invariants in Rocq & design fact
       & none\\
     \ref{fact:matcher-translation} & Translation of the matcher
@@ -2471,8 +2536,12 @@ build plan. The sources cited have no DOI; each was fetched on
     ``Instances should satisfy the following'': right identity
     \hs{x <> mempty = x}, left identity \hs{mempty <> x = x},
     associativity \hs{x <> (y <> z) = (x <> y) <> z}, and concatenation
-    \hs{mconcat = foldr (<>) mempty}.
-    \url{https://hackage-content.haskell.org/package/base-4.20.2.0/docs/Data-Monoid.html}.
+    \hs{mconcat = foldr (<>) mempty}; of \hs{mconcat}: ``Fold a list
+    using the monoid'', with ``an optimized version'' allowed for
+    specific types. \hs{base} 4.22.0.0 (cabal's GHC) gives the same four
+    laws and the same text.
+    \url{https://hackage-content.haskell.org/package/base-4.20.2.0/docs/Data-Monoid.html},
+    \url{https://hackage-content.haskell.org/package/base-4.22.0.0/docs/Data-Monoid.html}.
   \bibitem{base-src} The source of \hs{GHC.Internal.Base},
     \hs{ghc-internal} 9.1003.0 (behind \hs{base} 4.20.2.0, which stack's
     GHC uses): \hs{instance Monoid [a]} has
@@ -2536,5 +2605,20 @@ U+FFFD when it enters a \hs{Text}; that happens only in $\mathit{fromText}$'s
 \hs{unpack} and \hs{fromString} for a text type built from
 \hs{String}s, not to the matcher's input. The examples of
 \hs{stripPrefix} were not in the fetched page.
+
+For \hs{concatTexts} in \cref{fact:rendering-translation}, the guess
+written down first was that the \hs{Monoid} class makes \hs{mconcat}
+equal to \hs{foldr (<>) mempty}. The base versions were read from
+stack's GHC (\hs{base} 4.20.2.0) and cabal's build plan (4.22.0.0). The
+documentation of \hs{Data.Monoid} at both versions was fetched on
+2026-12-18, with no web search, and asked to quote the documentation of
+\hs{mconcat}, its default and the class's laws; the question aimed at
+the guess asked whether an instance's \hs{mconcat} may give a different
+result from joining with \hs{<>} and \hs{mempty}. Both list the
+concatenation law \hs{mconcat = foldr (<>) mempty}, and allow an
+instance its own \hs{mconcat} only as an optimization
+\cite{base-monoid}. Like the other laws, it is one instances ``should
+satisfy''; \hs{Text}'s instance is taken to keep it, as
+\cref{thm:monoid-laws} takes \hs{Text}'s laws.
 
 \end{document}
