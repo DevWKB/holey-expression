@@ -23,8 +23,10 @@ import Data.Text                  qualified as DT
 import Test.Helpers               (MatchedView (..),
                                    UnitTest (..),
                                    ViewKind (..),
-                                   ViewOrigin (..),
+                                   ViewOrigin,
                                    genWithViews,
+                                   hasEmptyRun,
+                                   matchedViewOf,
                                    test_case)
 import Test.Hspec
 import Test.Hspec.QuickCheck      (prop)
@@ -64,13 +66,12 @@ covered property (origin, expression) =
         . cover 3 prefixWithEmptyHole "a prefix view with an empty hole"
         . cover 4 foldRejected "a fold rejected a filling"
         . cover 3 foldEndedEarly "a fold ended before the input did"
+        . cover 4 ambiguousSchema "a matched schema with an ambiguous hole"
         $ property expression
   where
     -- The match the expression is a view of, if it is one.
     matchedView :: Maybe MatchedView
-    matchedView = case origin of
-        Reached -> Nothing
-        Matched matched -> Just matched
+    matchedView = matchedViewOf origin
 
     -- Whether the expression is a view of a match.
     fromMatcher :: Bool
@@ -83,6 +84,12 @@ covered property (origin, expression) =
     -- Whether a fold ended before the input did in the match.
     foldEndedEarly :: Bool
     foldEndedEarly = any endedEarly matchedView
+
+    -- Whether the expression is a view of a match on a schema with an
+    -- ambiguous hole.
+    ambiguousSchema :: Bool
+    ambiguousSchema =
+        any (not . null . ambiguousHoles . matchedSchema) matchedView
 
     -- Whether the expression is a prefix view with an empty hole, which
     -- only a hole whose fold has no filling yet puts there.
@@ -131,16 +138,6 @@ goesOnAfter hole (I.HExp structure _) =
     afterHole :: [Either Text HoleIndex]
     afterHole =
         reverse (takeWhile (/= Right hole) (reverse (pieces structure)))
-
--- | Two empty holes next to each other in one run of the structure.
-hasEmptyRun :: HExp Text Text -> Bool
-hasEmptyRun e@(I.HExp ie _) = any (pairs . NE.toList) (I.holeRuns ie)
-  where
-    pairs :: [HoleIndex] -> Bool
-    pairs hs = or (zipWith both hs (drop 1 hs))
-
-    both :: HoleIndex -> HoleIndex -> Bool
-    both i j = i `elem` emptyHoles e && j `elem` emptyHoles e
 
 prop_runsMaximal :: HExp Text Text -> Property
 prop_runsMaximal (I.HExp ie _) = case ie of

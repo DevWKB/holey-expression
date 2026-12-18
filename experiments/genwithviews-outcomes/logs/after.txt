@@ -1,0 +1,80 @@
+matcher views: 1950 of 4000 samples
+== schemas
+ 1592  81.6%  unambiguous
+  358  18.4%  ambiguous later empty hole
+== outcome kinds
+  623  31.9%  partial
+  513  26.3%  failed: unexpected end of input,
+  414  21.2%  failed: takes no filling
+  253  13.0%  done
+  102   5.2%  failed: ambiguous hole
+   28   1.4%  failed: expecting an x
+   17   0.9%  failed: expected
+== by fold, end of input and outcome
+  345  17.7%  EndsAfterXs open     partial
+  260  13.3%  EndsAfterXs finished failed: unexpected end of input,
+  238  12.2%  ReadsAll    open     partial
+  225  11.5%  ReadsAll    finished failed: unexpected end of input,
+  216  11.1%  Rejects     open     failed: takes no filling
+  198  10.2%  Rejects     finished failed: takes no filling
+  123   6.3%  EndsAfterXs finished done
+   95   4.9%  EndsAfterXs open     done
+   55   2.8%  EndsAfterXs finished failed: ambiguous hole
+   47   2.4%  EndsAfterXs open     failed: ambiguous hole
+   40   2.1%  Rejects     open     partial
+   35   1.8%  ReadsAll    finished done
+   28   1.4%  EndsAfterXs finished failed: expecting an x
+   28   1.4%  Rejects     finished failed: unexpected end of input,
+   10   0.5%  EndsAfterXs finished failed: expected
+    7   0.4%  EndsAfterXs open     failed: expected
+== view shapes by outcome and view kind
+partial                           PrefixView   416  =schema   2%  noHole  13%  empty   6%  holes 2.2 / 4.7
+failed: unexpected end of input,  PrefixView   345  =schema   0%  noHole  12%  empty   0%  holes 2.1 / 4.7
+failed: takes no filling          PrefixView   285  =schema  14%  noHole   0%  empty 100%  holes 1.8 / 4.6
+partial                           SchemaView   207  =schema  26%  noHole   0%  empty  59%  holes 4.4 / 4.4
+done                              PrefixView   168  =schema   0%  noHole   0%  empty   0%  holes 3.8 / 3.8
+failed: unexpected end of input,  SchemaView   168  =schema  29%  noHole   0%  empty  64%  holes 5.0 / 5.0
+failed: takes no filling          SchemaView   129  =schema 100%  noHole   0%  empty 100%  holes 4.6 / 4.6
+done                              SchemaView    85  =schema   0%  noHole   0%  empty   0%  holes 3.5 / 3.5
+failed: ambiguous hole            PrefixView    69  =schema   0%  noHole   0%  empty   0%  holes 3.6 / 7.5
+failed: ambiguous hole            SchemaView    33  =schema   0%  noHole   0%  empty 100%  holes 7.2 / 7.2
+failed: expecting an x            PrefixView    18  =schema  78%  noHole   0%  empty 100%  holes 1.7 / 2.3
+failed: expected                  PrefixView    15  =schema   0%  noHole   0%  empty   0%  holes 3.5 / 7.0
+failed: expecting an x            SchemaView    10  =schema  70%  noHole   0%  empty 100%  holes 3.1 / 3.1
+failed: expected                  SchemaView     2  =schema   0%  noHole   0%  empty 100%  holes 7.0 / 7.0
+== views with several empty holes (new: not the schema)
+2+ empty holes   all  166  new   83  of 1950
+an empty run     all   98  new   70  of 1950
+== genWithViews
+  from the matcher    52.1%
+  outcome            partial: 31.1% done: 10.7% failed: 58.2%
+  fold               reads all: 21.9% ends after x's: 51.1% rejects: 27.1%
+  view kind          schema: 34.4% prefix: 65.6%
+== all expressions
+  hole occurrences   0: 11.2% 1: 16.9% 2-3: 25.3% 4-7: 31.3% 8-15: 13.4% 16-31:  1.9% 32+:  0.0%
+  distinct indices   0: 11.2% 1: 17.1% 2-3: 31.2% 4-7: 32.4% 8-15:  8.1% 16-31:  0.0% 32+:  0.0%
+  empty holes        0: 47.6% 1: 28.1% 2-3: 18.4% 4-7:  5.8% 8-15:  0.1% 16-31:  0.0% 32+:  0.0%
+  filled holes       0: 28.3% 1: 25.6% 2-3: 31.7% 4-7: 13.9% 8-15:  0.5% 16-31:  0.0% 32+:  0.0%
+  plugged holes      0: 54.7% 1: 28.2% 2-3: 16.3% 4-7:  0.8% 8-15:  0.0% 16-31:  0.0% 32+:  0.0%
+  has empty           52.4%
+  has filled          71.7%
+  has plugged         45.3%
+  has all three       20.9%
+  run length >= 2     67.3%
+  chunk lengths      0: 50.5% 1:  4.8% 2-3: 13.7% 4-7: 12.0% 8-15:  4.7% 16-31:  4.8% 32+:  9.4%
+  filling lengths    0: 11.4% 1: 23.1% 2-3: 21.6% 4-7:  3.8% 8-15:  8.3% 16-31: 11.0% 32+: 20.8%
+  total text length  0: 11.8% 1:  2.8% 2-3:  6.8% 4-7:  8.4% 8-15:  9.6% 16-31: 12.7% 32+: 47.9%
+== matcher views
+  hole occurrences   0:  4.4% 1: 24.4% 2-3: 30.3% 4-7: 29.4% 8-15: 10.4% 16-31:  1.2% 32+:  0.0%
+  distinct indices   0:  4.4% 1: 24.4% 2-3: 36.1% 4-7: 29.8% 8-15:  5.4% 16-31:  0.0% 32+:  0.0%
+  empty holes        0: 59.7% 1: 30.7% 2-3:  7.3% 4-7:  2.3% 8-15:  0.0% 16-31:  0.0% 32+:  0.0%
+  filled holes       0: 20.9% 1: 29.0% 2-3: 33.8% 4-7: 15.4% 8-15:  1.0% 16-31:  0.0% 32+:  0.0%
+  plugged holes      0: 56.8% 1: 29.2% 2-3: 13.4% 4-7:  0.6% 8-15:  0.0% 16-31:  0.0% 32+:  0.0%
+  has empty           40.3%
+  has filled          79.1%
+  has plugged         43.2%
+  has all three       12.5%
+  run length >= 2     65.5%
+  chunk lengths      0: 55.6% 1:  4.9% 2-3: 11.7% 4-7: 10.9% 8-15:  4.5% 16-31:  4.0% 32+:  8.4%
+  filling lengths    0: 10.0% 1: 31.7% 2-3: 20.0% 4-7:  3.1% 8-15:  7.6% 16-31:  9.2% 32+: 18.5%
+  total text length  0: 12.7% 1:  3.3% 2-3:  6.0% 4-7:  8.4% 8-15: 11.5% 16-31: 14.0% 32+: 44.1%

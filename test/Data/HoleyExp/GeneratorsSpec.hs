@@ -14,11 +14,16 @@ module Data.HoleyExp.GeneratorsSpec (spec) where
 import Data.HoleyExp.Text
 import Data.Int               (Int8)
 import Data.List              (nub)
+import Data.Maybe             (isJust)
 import Data.Text              qualified as DT
 import Data.Word              (Word16,
                                Word32,
                                Word8)
-import Test.Helpers           (chunkTexts,
+import Test.Helpers           (MatchedView (matchedSchema),
+                               chunkTexts,
+                               firstEmptyAmbiguous,
+                               genWithViews,
+                               matchedViewOf,
                                occurrences)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
@@ -41,7 +46,7 @@ import Test.QuickCheckHelpers (Check,
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
-spec = generators >> topBits
+spec = generators >> topBits >> firstEmptyAmbiguities
 
 generators :: Spec
 generators = describe "QuickCheck properties:" $ describe "generators" $ do
@@ -89,6 +94,41 @@ generators = describe "QuickCheck properties:" $ describe "generators" $ do
             , adjacent 40
             , largeIndex 27
             ]
+    prop "genWithViews" $
+        forAll genWithViews $ \originAndView ->
+            covering
+                [atLeast 25 "from the matcher" (isJust . matchedViewOf . fst)]
+                originAndView
+                ( not
+                    (any startsAmbiguous (matchedViewOf (fst originAndView)))
+                )
+
+-- | Whether a match's schema has an ambiguous first empty hole, which
+-- 'genWithViews' never gives.
+startsAmbiguous :: MatchedView -> Bool
+startsAmbiguous = firstEmptyAmbiguous . matchedSchema
+
+-- | 'firstEmptyAmbiguous' on schemas built by hand, so that a wrong
+-- predicate can't pass by agreeing with the generator that uses it.
+firstEmptyAmbiguities :: Spec
+firstEmptyAmbiguities =
+    describe "firstEmptyAmbiguous" $ describe "Unit Tests:" $ do
+        it "two empty holes first" $
+            firstEmptyAmbiguous (empty 1 +> empty 2 +> chunk "a")
+                `shouldBe` True
+        it "an ambiguous hole after the first empty one" $
+            firstEmptyAmbiguous
+                (chunk "a" +> empty 1 +> chunk "b" +> empty 2 +> empty 3)
+                `shouldBe` False
+        it "a filled hole before two empty holes" $
+            firstEmptyAmbiguous (filled 1 "x" +> empty 2 +> empty 3)
+                `shouldBe` True
+        it "first in the structure, not the lowest index" $
+            firstEmptyAmbiguous (empty 5 +> chunk "a" +> empty 1 +> empty 2)
+                `shouldBe` False
+        it "no empty hole" $
+            firstEmptyAmbiguous (chunk "a" +> filled 1 "x")
+                `shouldBe` False
 
 -- | An index with its top bit set beside a smaller one, where a key
 -- conversion that wraps or drops bits makes indices collide.

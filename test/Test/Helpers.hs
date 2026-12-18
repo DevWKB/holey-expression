@@ -29,13 +29,18 @@ module Test.Helpers (
     MatchedView (..),
     ViewOrigin (..),
     genWithViews,
+    matchedViewOf,
+    firstEmptyAmbiguous,
+    hasEmptyRun,
 ) where
 
 {- FOURMOLU_DISABLE -}
 import Data.Either.Extra          (eitherToMaybe)
 import Data.Foldable              (toList)
 import Data.HoleyExp.HExpInternal (FillingFold (..),
+                                   HExp (HExp),
                                    endedFold,
+                                   holeRuns,
                                    rejectedFold)
 import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    HExp (Chunk, Compose),
@@ -43,6 +48,7 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    IncResult,
                                    Parser,
                                    Text,
+                                   ambiguousHoles,
                                    emptyHoles,
                                    finishIncremental,
                                    foldFilling,
@@ -54,6 +60,7 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    spanFold,
                                    textFold)
 import Data.List                  (find)
+import Data.List.NonEmpty         qualified as NE
 import Data.Maybe                 (fromMaybe,
                                    isJust)
 import Data.Text                  qualified as DT
@@ -257,7 +264,8 @@ data ViewOrigin
 -- from one with an empty hole, with where it comes from. The input is the
 -- schema rendered with x's for its empty holes, cut short, and every hole is
 -- read with one fold: one that reads to the end, one that ends after x's,
--- or one that rejects.
+-- or one that rejects. Its schemas never have an ambiguous first empty
+-- hole.
 genWithViews :: Gen (ViewOrigin, HExp Text Text)
 genWithViews =
     frequency [(1, (,) Reached <$> genReachable), (1, matcherView)]
@@ -266,7 +274,14 @@ genWithViews =
     -- since only empty holes are read by the folds.
     matcherView :: Gen (ViewOrigin, HExp Text Text)
     matcherView = do
-        schema <- genReachable `suchThat` (not . null . emptyHoles)
+        -- A schema whose first empty hole is ambiguous fails before
+        -- reading anything, so its views repeat the schema or hold no hole.
+        schema <-
+            genReachable
+                `suchThat` ( \candidate ->
+                                not (null (emptyHoles candidate))
+                                    && not (firstEmptyAmbiguous candidate)
+                           )
         let
             -- The input that matches the whole schema.
             rendered :: Text
@@ -314,3 +329,32 @@ genWithViews =
                     }
             , viewOf kind
             )
+
+-- | The match an expression of 'genWithViews' is a view of, if it is one.
+matchedViewOf :: ViewOrigin -> Maybe MatchedView
+matchedViewOf Reached = Nothing
+matchedViewOf (Matched matchedView) = Just matchedView
+
+-- | Whether the first empty hole of a schema, in the order of its
+-- structure, is ambiguous: a match fails there before reading anything.
+-- False for a schema with no empty hole. Linear in the structure, times
+-- the number of empty holes for the membership tests.
+firstEmptyAmbiguous :: HExp Text Text -> Bool
+firstEmptyAmbiguous schema =
+    case filter (`elem` emptyHoles schema) (occurrences schema) of
+        firstEmpty : _ -> firstEmpty `elem` ambiguousHoles schema
+        [] -> False
+
+-- | Two empty holes next to each other in one run of the structure.
+hasEmptyRun :: HExp Text Text -> Bool
+hasEmptyRun expression@(HExp structure _) =
+    any (adjacentEmpty . NE.toList) (holeRuns structure)
+  where
+    -- Whether two neighbours of a run are both empty.
+    adjacentEmpty :: [HoleIndex] -> Bool
+    adjacentEmpty run = or (zipWith bothEmpty run (drop 1 run))
+
+    -- Whether both holes are empty.
+    bothEmpty :: HoleIndex -> HoleIndex -> Bool
+    bothEmpty leftHole rightHole =
+        all (`elem` emptyHoles expression) [leftHole, rightHole]

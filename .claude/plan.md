@@ -1675,8 +1675,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - Checks: stack 244/0 ×3, cabal 244/0 (no warnings), wasm 244/0
       (3.4 s), metatheory (two pre-existing underfull boxes), rocq (95
       closed), 80 columns, plan references clean. No Haskell changed.
-- [ ] **P1.5 Matcher views** (`Matcher.v`): M1–M2; adds `R_matcherView`.
-  Split 2026-12-17 before any code, along P1.3's and P1.4's line.
+- [x] **P1.5 Matcher views** (`Matcher.v`): M1–M2; adds `R_matcherView`.
+  Split 2026-12-17 before any code, along P1.3's and P1.4's line. Done
+  2026-12-17: P1.5a and P1.5b both closed (ticked 2026-12-18).
   - [x] **P1.5a Model the views; widen `genWithViews`.** States,
     transitions and views in `Matcher.v`, worked examples with GHCi twins,
     metatheory model and translation fact; `genWithViews` matches with
@@ -1844,3 +1845,43 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   (`Text`, names, documentation, import layout) and reuses
   `chunkTexts` and `genWithViews`. Finding, not acted on: `genWithViews`'
   matcher outcomes are 23% partial, 10% done, 67% failed.
+- [x] **`genWithViews`: fewer wasted matcher views.** Done 2026-12-18
+  (reviewed). From the finding above (67% of matcher outcomes failed).
+  - Finding: the failures were mostly not the folds. 35% of the matcher's
+    schemas had an ambiguous first empty hole, so the match failed before
+    reading anything: their schema views repeated the schema (89%) and
+    half their prefix views held no hole. A cut-short input that ends,
+    and the rejecting fold, fail usefully (rich views; the rejecting
+    fold's prefix views give most views with an empty hole).
+  - First change (your call, option B): three quarters of the schemas
+    with no ambiguous hole at all. Side effect, measured: it also dropped
+    the schemas whose ambiguous hole comes later, which build the new
+    views with an empty run (59 → 15 per ~2000 matcher views). Replaced
+    (your call) by the filter below.
+  - Change: `matcherView` drops only schemas whose first empty hole, in
+    structure order, is ambiguous (`firstEmptyAmbiguous`, new in
+    `Test.Helpers`, using `occurrences`). Result: ambiguous failures
+    30.6% → 5.2%; new views with an empty run 59 → 70, with 2+ empty
+    holes 75 → 83; views with no hole 13.3% → 4.4%. Acceptance 67%.
+  - Shared helpers in `Test.Helpers`: `firstEmptyAmbiguous`,
+    `hasEmptyRun` (moved from `NormalFormSpec`, names renamed),
+    `matchedViewOf` (replaces `NormalFormSpec`'s local copy).
+  - Tests: `NormalFormSpec` cover "a matched schema with an ambiguous
+    hole" at 4% (8.2–11.2% measured). `GeneratorsSpec`: property
+    `genWithViews` (no matched schema has an ambiguous first empty hole;
+    "from the matcher" at 25%, 46–50% measured) and five unit tests on
+    `firstEmptyAmbiguous` built by hand, so a wrong predicate can't pass
+    by agreeing with the generator.
+  - Mutations (3 runs each, all caught 3/3): unfiltered share 0 (the
+    interim change's cover); filter to every ambiguous schema (cover);
+    filter removed (property); `firstEmptyAmbiguous` always False (2 unit
+    tests); lowest index instead of structure order (the "structure
+    order" unit test).
+  - Not tested, your call: a drift back to few empty-run views would need
+    a ~1.7% coverage minimum, which slows `checkCoverage`; left to
+    `/generator-stats` and the experiment.
+  - Evidence: `experiments/genwithviews-outcomes/` (`Breakdown.hs`,
+    README, logs `before`, `filter-all`, `after`).
+  - Checks: stack 251/0 ×3 (0.9–1.2 s), cabal 251/0 (no warnings), wasm
+    251/0 (3.7 s), rocq (124 closed), metatheory, fourmolu, 80 columns,
+    plan references clean.
