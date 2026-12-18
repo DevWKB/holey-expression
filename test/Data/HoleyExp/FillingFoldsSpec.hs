@@ -33,6 +33,8 @@ import Numeric.Natural        (Natural)
 import Test.Helpers           (ForbiddenCharacters (..),
                                UnitTest (..),
                                delimitedFold,
+                               forbidNothing,
+                               forbidZ,
                                observeFold,
                                rejectZFold,
                                test_case)
@@ -69,6 +71,8 @@ spec = do
                 forAll (genFoldInput genNumberText) (prop_foldLaws rejectZFold)
             prop "the tests' delimited fold" $
                 forAll genDelimitedFoldCase prop_delimitedFoldLaws
+            prop "validateFold over folds clean at their end" $
+                forAll genValidateCase prop_validateFoldLaws
         numberChecks "naturalFold" naturalFold $
             expectedIntegral False (>= 0)
         numberChecks "integerFold" integerFold $
@@ -406,6 +410,61 @@ startsAWordOf keywords = startsAKeyword (map fst keywords)
 atMost100 :: Natural -> Either Text Natural
 atMost100 value = if value > 100 then Left "above 100" else Right value
 
+-- | A text fold that can end, for the 'validateFold' laws. Each is clean
+-- at its end: once ended, its whole reading is a reason or its value.
+data EndingFold
+    = -- | 'spanFold' over a and b.
+      LettersAB
+    | -- | 'keywordFold' over a, ab and abb.
+      KeywordsAB
+    | -- | The tests' 'delimitedFold' up to an x, forbidding nothing.
+      BeforeX
+    | -- | The tests' 'delimitedFold' up to ab, forbidding z.
+      ForbidZBeforeAB
+    | -- | 'listFold' of 'LettersAB' at commas, joined back with commas.
+      ListOfLetters
+    | -- | 'orFold' of 'LettersAB' and 'KeywordsAB'.
+      LettersOrKeyword
+    deriving (Bounded, Enum, Show)
+
+-- | The fold of an 'EndingFold'.
+endingFoldOf :: EndingFold -> FillingFold Text
+endingFoldOf endingFold = case endingFold of
+    LettersAB -> lettersAB
+    KeywordsAB -> keywordsAB
+    BeforeX -> delimitedFold forbidNothing "x"
+    ForbidZBeforeAB -> delimitedFold forbidZ "ab"
+    ListOfLetters -> DT.intercalate "," <$> listFold ',' lettersAB
+    LettersOrKeyword -> orFold lettersAB keywordsAB
+  where
+    -- A run of a's and b's.
+    lettersAB :: FillingFold Text
+    lettersAB = spanFold "a or b" (`DT.elem` "ab")
+
+    -- One of the words a, ab and abb, as itself.
+    keywordsAB :: FillingFold Text
+    keywordsAB = keywordFold [(word, word) | word <- ["a", "ab", "abb"]]
+
+-- | A check for 'validateFold' that rejects some fillings.
+data FillingCheck
+    = -- | Rejects a filling of odd length.
+      EvenLength
+    | -- | Rejects a filling with a b.
+      WithoutB
+    | -- | Accepts every filling.
+      AcceptsAll
+    deriving (Bounded, Enum, Show)
+
+-- | The check of a 'FillingCheck'.
+checkOf :: FillingCheck -> Text -> Either Text Text
+checkOf EvenLength filling
+    | odd (DT.length filling) = Left "odd length"
+    | otherwise = Right filling
+checkOf WithoutB filling
+    | "b" `DT.isInfixOf` filling = Left "has a b"
+    | otherwise = Right filling
+checkOf AcceptsAll filling = Right filling
+
 -- | What the tested 'pairFold' reads: a number, a space and a unit.
 expectedPair :: Text -> Maybe (Natural, Natural)
 expectedPair text = do
@@ -500,6 +559,15 @@ genDelimitedFoldCase = do
     delimiterText <- elements ["", "a", "ab", "aab"]
     input <- genFoldInput (mconcat <$> vectorOf 3 (genShortText "abz"))
     pure (forbidden, delimiterText, input)
+
+-- | An ending fold, a check, and fold input of up to 9 characters over
+-- @abxz,@.
+genValidateCase :: Gen (EndingFold, FillingCheck, (Text, [Text], Text))
+genValidateCase = do
+    endingFold <- elements [minBound .. maxBound]
+    fillingCheck <- elements [minBound .. maxBound]
+    input <- genFoldInput (mconcat <$> vectorOf 3 (genShortText "abxz,"))
+    pure (endingFold, fillingCheck, input)
 
 -- | Decimals of up to 25 digits on each side of the point, some with no
 -- point or no digits after it, and some with a near miss at the end.
@@ -738,6 +806,52 @@ prop_delimitedFoldLaws (forbidden, delimiterText, input@(text, _, _)) =
     -- The fold, having read the text.
     afterText :: FillingFold Text
     afterText = foldMore holeFold text
+
+-- | The fold laws for 'validateFold' over a fold clean at its end; and
+-- that the fold is clean at its end, after the text and after more.
+prop_validateFoldLaws
+    :: (EndingFold, FillingCheck, (Text, [Text], Text)) -> Property
+prop_validateFoldLaws (endingFold, fillingCheck, input@(text, _, more)) =
+    checkCoverage
+        . cover 11 (isJust (fillingEnded innerAfterText)) "ended"
+        . cover 5 checkRejectsEnd "the check rejects an ended filling"
+        . cover 24 innerRejected "rejected by its fold"
+        $ counterexample
+            "the fold is not clean at its end"
+            (endsCleanly innerAfterText && endsCleanly innerAfterMore)
+            .&&. prop_foldLaws (validateFold check innerFold) input
+  where
+    -- The fold the check is put on.
+    innerFold :: FillingFold Text
+    innerFold = endingFoldOf endingFold
+
+    -- The check.
+    check :: Text -> Either Text Text
+    check = checkOf fillingCheck
+
+    -- The inner fold, having read the text.
+    innerAfterText :: FillingFold Text
+    innerAfterText = foldMore innerFold text
+
+    -- The inner fold, having read the text and then more.
+    innerAfterMore :: FillingFold Text
+    innerAfterMore = foldMore innerAfterText more
+
+    -- Whether the inner fold has rejected the text.
+    innerRejected :: Bool
+    innerRejected = isJust (fillingRejected innerAfterText)
+
+    -- Whether the inner fold has ended with a filling the check rejects.
+    checkRejectsEnd :: Bool
+    checkRejectsEnd =
+        maybe False (isLeft . check . fst) (fillingEnded innerAfterText)
+
+-- | Whether a fold is clean at its end: once ended with a value, its whole
+-- reading is a reason or that value.
+endsCleanly :: (Eq filling) => FillingFold filling -> Bool
+endsCleanly holeFold = case fillingEnded holeFold of
+    Nothing -> True
+    Just (value, _) -> either (const True) (== value) (fillingSoFar holeFold)
 
 -- | The fold reads what the oracle reads.
 prop_oracle

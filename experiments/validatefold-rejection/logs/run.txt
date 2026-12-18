@@ -1,0 +1,43 @@
+== Finding 1: library folds that end with a Right whole reading (empty: none)
+naturalFold: []
+integerFold: []
+decimalFold: []
+realFloatFold @Double: []
+clockFold: []
+charFold: []
+keywordFold a, ab: []
+spanFold a: []
+listFold ',' naturalFold: []
+orFold naturalFold keyword 1a: []
+orFold keyword 1, naturalFold: []
+== Traces: a fold's outputs (whole reading, rejected, ended)
+lettersAB ab: (Right "ab",Nothing,Nothing)
+lettersAB abx: (Left "unexpected 'x', expecting a or b",Nothing,Just ("ab","x"))
+lettersAB abx, yz: (Left "unexpected 'x', expecting a or b",Nothing,Just ("ab","xyz"))
+validateFold withoutB lettersAB abx: (Left "unexpected 'x', expecting a or b",Just "has a b",Nothing)
+validateFold withoutB lettersAB aax: (Left "unexpected 'x', expecting a or b",Nothing,Just ("aa","x"))
+delimitedFold forbidNothing x, axba: (Left "read past the delimiter",Nothing,Just ("a","xba"))
+validateFold needsBang (delimitedFold forbidNothing x), axba: (Left "read past the delimiter",Just "no bang",Nothing)
+== Finding 2: bangFold is lawful, validateFold needsBang bangFold is not
+bangFold a: (Right "a",Nothing,Nothing)
+bangFold axba: (Right "a!",Nothing,Just ("a","xba"))
+bangFold a, x, ba: (Right "a!",Nothing,Just ("a","xba"))
+validateFold needsBang bangFold axba: (Right "a!",Just "no bang",Nothing)
++++ OK, passed 3000 tests (94.77% read in pieces).
+*** Failed! Falsified (after 1 test):
+("xbax",["xbax"],"baba")
+a rejection is final
+== Finding 3: atMostThree breaks chunking
+atMostThree abc: (Right "abc",Nothing,Nothing)
+atMostThree abcde: (Right "abcde",Nothing,Just ("abc","de"))
+atMostThree abcd, e: (Right "abcd",Nothing,Just ("abc","de"))
+*** Failed! Falsified (after 7 tests):
+("aabababa",["aa","baba","ba"],"bba")
+(Right "aababa",Nothing,Just ("aab","ababa")) /= (Right "aabababa",Nothing,Just ("aab","ababa"))
+== The property's inner folds, each reading ab,ax
+LettersAB: (Left "unexpected ',', expecting a or b",Nothing,Just ("ab",",ax"))
+KeywordsAB: (Left "unexpected ',', expecting 'b' or the end",Nothing,Just ("ab",",ax"))
+BeforeX: (Left "read past the delimiter",Nothing,Just ("ab,a","x"))
+ForbidZBeforeAB: (Left "read past the delimiter",Nothing,Just ("","ab,ax"))
+ListOfLetters: (Left "unexpected 'x', expecting a or b",Nothing,Just ("ab,a","x"))
+LettersOrKeyword: (Left "unexpected ',', expecting a or b; unexpected ',', expecting 'b' or the end",Nothing,Just ("ab",",ax"))

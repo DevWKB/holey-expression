@@ -1,0 +1,145 @@
+-- An experiment: does validateFold keep the fold law "a rejection is final"?
+-- Run from the repository root:
+--   stack ghci holeyexp:test:holey-expression-test \
+--     < experiments/validatefold-rejection/counterexamples.ghci
+-- The README gives the question, the guess and the results.
+
+:set -XOverloadedStrings -XTypeApplications
+-- The spec's internals, for prop_foldLaws, genFoldInput, genShortText,
+-- EndingFold and endingFoldOf, so that none of them is copied here.
+:m + *Data.HoleyExp.FillingFoldsSpec
+import Control.Monad (replicateM)
+import Data.Either (isRight)
+import Data.HoleyExp.FillingFolds
+import Data.HoleyExp.HExpInternal
+import Data.Maybe (isJust)
+import Data.Text qualified as DT
+import Test.Helpers
+import Test.QuickCheck
+
+:{
+-- | What a fold shows after reading the pieces in turn.
+readPieces :: FillingFold filling -> [DT.Text] -> (Either DT.Text filling, Maybe DT.Text, Maybe (filling, DT.Text))
+readPieces holeFold pieces = observeFold (foldl foldMore holeFold pieces)
+
+-- | Every text of up to 4 characters over the alphabet.
+textsOver :: String -> [DT.Text]
+textsOver alphabet =
+    [DT.pack word | wordLength <- [0 .. 4], word <- replicateM wordLength alphabet]
+
+-- | Whether the fold, having read the text, has ended with a Right whole
+-- reading.
+endsWithRightReading
+    :: forall filling. FillingFold filling -> DT.Text -> Bool
+endsWithRightReading holeFold text =
+    isJust (fillingEnded afterText) && isRight (fillingSoFar afterText)
+  where
+    -- The fold, having read the text.
+    afterText :: FillingFold filling
+    afterText = foldMore holeFold text
+
+-- | The texts over the alphabet on which the fold ends with a Right whole
+-- reading: none means the search found no such text.
+rightReadingTexts :: FillingFold filling -> String -> [DT.Text]
+rightReadingTexts holeFold alphabet =
+    filter (endsWithRightReading holeFold) (textsOver alphabet)
+
+-- | A run of a's and b's.
+lettersAB :: FillingFold DT.Text
+lettersAB = spanFold "a or b" (`DT.elem` "ab")
+
+-- | A check that rejects a filling holding a b.
+withoutB :: DT.Text -> Either DT.Text DT.Text
+withoutB text = if "b" `DT.isInfixOf` text then Left "has a b" else Right text
+
+-- | The state of 'bangFold': the text before any x, and whether an x has
+-- come.
+type BangState = (DT.Text, Bool)
+
+-- | The text before the first x. At the x it ends, with that text as its
+-- value, but its whole reading is that text with a ! added. It passes the
+-- fold laws.
+bangFold :: FillingFold DT.Text
+bangFold = foldFilling @BangState readChunk resultOf rejectionOf ("", False)
+  where
+    -- Keep the text up to the first x, and note the x.
+    readChunk :: BangState -> DT.Text -> BangState
+    readChunk (textSoFar, True) _ = (textSoFar, True)
+    readChunk (textSoFar, False) chunk = case DT.breakOn "x" chunk of
+        (beforeX, fromX)
+            | DT.null fromX -> (textSoFar <> chunk, False)
+            | otherwise -> (textSoFar <> beforeX, True)
+
+    -- The text, with a ! once the x has come.
+    resultOf :: BangState -> Either DT.Text DT.Text
+    resultOf (textSoFar, seenX) =
+        Right (if seenX then textSoFar <> "!" else textSoFar)
+
+    -- A state is rejected once the x has come.
+    rejectionOf :: BangState -> Maybe DT.Text
+    rejectionOf (_, seenX) = if seenX then Just "an x" else Nothing
+
+-- | A check that accepts only a text ending in !.
+needsBang :: DT.Text -> Either DT.Text DT.Text
+needsBang text =
+    if "!" `DT.isSuffixOf` text then Right text else Left "no bang"
+
+-- | Any text, rejected once a state holds more than 3 characters; the
+-- result of every state, a rejected one too, is Right of its text. It
+-- breaks the fold law "chunking doesn't matter".
+atMostThree :: FillingFold DT.Text
+atMostThree = foldFilling @DT.Text (<>) Right tooLong ""
+  where
+    -- A text longer than 3 characters is rejected.
+    tooLong :: DT.Text -> Maybe DT.Text
+    tooLong text = if DT.length text > 3 then Just "too long" else Nothing
+
+-- | Fold input of up to 9 characters over the alphabet, read whole, in
+-- pieces and then further.
+genLongerInput :: String -> Gen (DT.Text, [DT.Text], DT.Text)
+genLongerInput alphabet =
+    genFoldInput (mconcat <$> vectorOf 3 (genShortText alphabet))
+
+-- | Print a line under its label.
+printLabelled :: Show shown => String -> shown -> IO ()
+printLabelled labelText shown = putStrLn (labelText <> ": " <> show shown)
+:}
+
+putStrLn "== Finding 1: library folds that end with a Right whole reading (empty: none)"
+printLabelled "naturalFold" (rightReadingTexts naturalFold "1a.-")
+printLabelled "integerFold" (rightReadingTexts integerFold "1a.-")
+printLabelled "decimalFold" (rightReadingTexts decimalFold "1a.-e")
+printLabelled "realFloatFold @Double" (rightReadingTexts (realFloatFold @Double) "1a.-e")
+printLabelled "clockFold" (rightReadingTexts clockFold "1:a")
+printLabelled "charFold" (rightReadingTexts charFold "ab")
+printLabelled "keywordFold a, ab" (rightReadingTexts (keywordFold [("a", 1 :: Int), ("ab", 2)]) "abc")
+printLabelled "spanFold a" (rightReadingTexts (spanFold "a" (== 'a')) "ab")
+printLabelled "listFold ',' naturalFold" (rightReadingTexts (listFold ',' naturalFold) "1,a")
+printLabelled "orFold naturalFold keyword 1a" (rightReadingTexts (orFold naturalFold (keywordFold [("1a", 7)])) "1a,")
+printLabelled "orFold keyword 1, naturalFold" (rightReadingTexts (orFold (keywordFold [("1", 5)]) naturalFold) "1a2")
+
+putStrLn "== Traces: a fold's outputs (whole reading, rejected, ended)"
+printLabelled "lettersAB ab" (readPieces lettersAB ["ab"])
+printLabelled "lettersAB abx" (readPieces lettersAB ["abx"])
+printLabelled "lettersAB abx, yz" (readPieces lettersAB ["abx", "yz"])
+printLabelled "validateFold withoutB lettersAB abx" (readPieces (validateFold withoutB lettersAB) ["abx"])
+printLabelled "validateFold withoutB lettersAB aax" (readPieces (validateFold withoutB lettersAB) ["aax"])
+printLabelled "delimitedFold forbidNothing x, axba" (readPieces (delimitedFold forbidNothing "x") ["axba"])
+printLabelled "validateFold needsBang (delimitedFold forbidNothing x), axba" (readPieces (validateFold needsBang (delimitedFold forbidNothing "x")) ["axba"])
+
+putStrLn "== Finding 2: bangFold is lawful, validateFold needsBang bangFold is not"
+printLabelled "bangFold a" (readPieces bangFold ["a"])
+printLabelled "bangFold axba" (readPieces bangFold ["axba"])
+printLabelled "bangFold a, x, ba" (readPieces bangFold ["a", "x", "ba"])
+printLabelled "validateFold needsBang bangFold axba" (readPieces (validateFold needsBang bangFold) ["axba"])
+quickCheckWith stdArgs {maxSuccess = 3000} (forAll (genLongerInput "abx") (prop_foldLaws bangFold))
+quickCheckWith stdArgs {maxSuccess = 3000} (forAll (genLongerInput "abx") (prop_foldLaws (validateFold needsBang bangFold)))
+
+putStrLn "== Finding 3: atMostThree breaks chunking"
+printLabelled "atMostThree abc" (readPieces atMostThree ["abc"])
+printLabelled "atMostThree abcde" (readPieces atMostThree ["abcde"])
+printLabelled "atMostThree abcd, e" (readPieces atMostThree ["abcd", "e"])
+quickCheckWith stdArgs {maxSuccess = 3000} (forAll (genLongerInput "ab") (prop_foldLaws atMostThree))
+
+putStrLn "== The property's inner folds, each reading ab,ax"
+mapM_ (\endingFold -> printLabelled (show endingFold) (readPieces (endingFoldOf endingFold) ["ab,ax"])) [minBound .. maxBound :: EndingFold]

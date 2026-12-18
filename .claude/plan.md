@@ -2028,7 +2028,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
   the ready-made folds of `FillingFolds` meet the fold laws, on which the
   matcher claims rest. Not in this milestone. Needs P1.10c.
-- [ ] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
+- [x] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
   2026-12-18, from P1.10c's findings. When the inner fold has ended and
   the check rejects its value, `validateFold` becomes
   `rejectedWith checkedSoFar reason`, with
@@ -2044,6 +2044,53 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   (recorded under `conj:folds-lawful`), or a counterexample. A fix
   changes the library's behaviour (CHANGELOG, PVP), so it becomes a task
   of its own, proposed with the counterexample.
+  Done 2026-12-18 (reviewed). Approved plan (rewritten once, with ghci
+  traces, after the first was rejected for too little explanation):
+  `~/.claude/plans/robust-zooming-sunset.md`, choice "record and cover".
+  Library unchanged.
+  - Answer: not always. Over the library's folds the law holds (bounded
+    search: no library fold ends with a `Right` whole reading on any
+    text of up to 4 characters). It breaks for a lawful user fold:
+    `bangFold` (public `foldFilling`; ends at the first x with the text
+    before it, whole reading that text with `!`) passes the laws over
+    3000 tests, but `validateFold needsBang bangFold` reading `axba` is
+    rejected with whole reading `Right "a!"`. Fix: P1.14.
+  - Second finding, separate: not every `foldFilling` fold is lawful.
+    `atMostThree` (rejects a state past 3 characters, every result a
+    `Right`) reads `abcde` whole as `Right "abcde"` but `abcd`, `e` as
+    `Right "abcd"`: an ended `foldFilling` fold fixes its whole reading
+    at the state the rejecting chunk reached. Fix: P1.15.
+  - Condition found: *clean at its end* (once ended with `v`, the whole
+    reading is a `Left` or exactly `Right v`). Conjecture: `validateFold`
+    of a lawful fold clean at its end is lawful.
+  - Haskell (`FillingFoldsSpec`): property "validateFold over folds clean
+    at their end" under "the fold laws": `EndingFold` (six inner folds:
+    `spanFold`, `keywordFold`, two `delimitedFold`s, `listFold`,
+    `orFold`) × `FillingCheck` (`EvenLength`, `WithoutB`, `AcceptsAll`),
+    texts of up to 9 characters over `abxz,`; checks `prop_foldLaws` of
+    the `validateFold` and `endsCleanly` of the inner fold. Measured over
+    3 runs: ended 22–31% (minimum 11), the check rejects an ended filling
+    11–13% (minimum 5), rejected by its fold 47–55% (minimum 24).
+  - Experiment: `experiments/validatefold-rejection/` (README,
+    `counterexamples.ghci`, `logs/run.txt`, results only, no local paths).
+  - Metatheory: *clean at its end* in `def:folds`; `conj:folds-lawful`
+    restated (`validateFold` needs an inner fold also clean at its end;
+    the general `foldFilling` clause dropped, the named folds kept and
+    claimed clean at their end; the number folds, `clockFold` and
+    `charFold` have only the bounded search: gap); both counterexamples
+    written out; the record names the property and the experiment. Rocq
+    unchanged.
+  - Mutations (3 runs each): `validateFold`'s ended branch drops the
+    handed-back text, 3/3; `foldMore` drops the first character of each
+    chunk, 3/3; the approved test mutation (a `bangFold`-like inner fold,
+    the `endsCleanly` conjunct removed), 3/3 on "a rejection is final".
+    Missed: `foldMore` ignores the chunk (0/3), since a fold that reads
+    nothing meets every law; the `validateFold` oracle properties catch
+    it 3/3.
+  - Checks: stack 254/0 ×3 (about 1.1 s), cabal 254/0 (no warnings), wasm
+    254/0 (4.9 s), rocq (147 closed), metatheory clean (only the two
+    older overfull boxes), fourmolu, 80 columns, names, plan references
+    clean.
 - [x] **P1.13 `delimitedFold` takes only rejections that keep their
   reason.** Added 2026-12-18, from P1.10c's findings. The test helper
   takes any `Text -> Maybe Text`, but it is lawful only when a rejected
@@ -2101,6 +2148,24 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     253/0 (4.2 s), rocq (147 closed), metatheory clean (only the two
     older overfull boxes), fourmolu, 80 columns, names, plan references
     clean.
+- [ ] **P1.14 `validateFold` keeps "a rejection is final" for every
+  lawful fold.** Added 2026-12-18, from P1.12's findings. Counterexample:
+  `bangFold` (`experiments/validatefold-rejection/`): lawful, but
+  `validateFold needsBang bangFold` reading `axba` is rejected with whole
+  reading `Right "a!"`. Options to propose at the task gate: when the
+  check rejects an ended value, the whole reading becomes
+  `Left reason`; or *clean at its end* becomes a fold law that the
+  builders enforce. Changes library behaviour (CHANGELOG, PVP). Then
+  `conj:folds-lawful`'s `validateFold` clause drops "clean at its end",
+  and the property widens to inner folds that aren't.
+- [ ] **P1.15 When is a `foldFilling` fold lawful?** Added 2026-12-18,
+  from P1.12's findings. Counterexample: `atMostThree`
+  (`experiments/validatefold-rejection/`) breaks "chunking doesn't
+  matter", since an ended `foldFilling` fold fixes its whole reading at
+  the state the rejecting chunk reached. Find the condition on `result`
+  for rejected states (or change `foldFilling` so it needs none), state
+  it in `foldFilling`'s Haddock and the metatheory, and test it. A
+  behaviour change goes through CHANGELOG and PVP. Related: P1.11.
 
 ## Tooling
 
