@@ -1882,10 +1882,68 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Checks: stack 252/0 ×3, cabal 252/0, wasm 252/0 (3.7 s), rocq (137
     closed), metatheory clean, fourmolu, 80 columns, naming, plan
     references clean.
-- [ ] **P1.10 (future) The matcher's behaviour and rendering.** Not in this
-  milestone; split and propose after P1.9. The matcher's round trip and
-  respecting `==` on `isLinearDelimited` schemas (needs a model of `lit`,
-  `scan` and the fold laws); `render`, `renderWith`, `FilledAs`.
+- [ ] **P1.10 The matcher's behaviour and rendering.** Split 2026-12-18
+  (approved plan `~/.claude/plans/smooth-doodling-octopus.md`). Findings:
+  `Matcher.v` is a relational superset (enough for well-formed views, not
+  for which result or fillings); behaviour needs a text model, a fold
+  model with its laws, and a functional matcher. About fifteen tested
+  claims (rendering, schema analysis, fold laws, matcher behaviour) are
+  in no metatheory entry: a gap against the metatheory rule.
+  - [x] **P1.10a State the missing claims in the metatheory** (doc only,
+    ~350 lines): paper model of pieces and rendering, schema analysis
+    (`repeatedHoles`, `delimiter`, `ambiguousHoles`, linear and
+    delimited), input text, folds and the predicate *lawful*, and the
+    matcher as a function (`lit`, `scan`, `node`, `holes`, feed,
+    finish); axiom "`Data.Text` is a sequence of characters"
+    (version-pinned, verified references); design fact for the paper
+    matcher's translation; every claim a conjecture with its covering
+    properties; summary rows. Done 2026-12-18 (reviewed).
+    - Size: 663 lines of LaTeX, against the ~350 guess; the matcher's
+      cases written out took most of it.
+    - Definitions: `def:rendering`, `def:schema-analysis`,
+      `def:input-text`, `def:folds` (six-part *lawful*, the delimited
+      fold), `def:matcher-function`. Axiom `ax:text-sequences`, backed by
+      the `text` 2.1.3 docs (the version stack and cabal resolve), fetched
+      2026-12-18; guess written first, one disconfirming question (code
+      units, normalization); caveat: U+FFFD for non-scalar `Char`s, only
+      on conversion from `String`. Design facts
+      `fact:matcher-function-translation` (four named differences) and
+      `fact:repeated-holes`.
+    - New section "Rendering, schemas and matching". Proved on paper,
+      not conjectures: `lem:render-defined`, `lem:render-with`,
+      `lem:repeated-compose` (Rocq: none yet). Conjectures:
+      `conj:show-parse`, `conj:folds-lawful`, `conj:round-trip`,
+      `conj:prefix-partial`, `conj:delimited-matches`,
+      `conj:ambiguous-matcher`, `conj:match-views`, `conj:own-fold`,
+      `conj:rejects-on-step`, `conj:new-input`, `conj:early-failure`,
+      `conj:respects-eq`.
+    - Summary split into two tables (it outgrew a page); the
+      hole-listing record reworded (an overfull line from P1.9).
+    - Checks: `make metatheory` exit 0, no undefined references (two
+      overfull boxes near the end predate this change); all 20 quoted
+      property names match the spec text; stack 252/0 once; plan
+      references and task-id grep clean.
+  - [ ] **P1.10b Rendering and schema analysis in Rocq** (~300): `Piece`,
+    `expressionPieces`, `render`, `renderWith`, `repeatedHoles`,
+    `ambiguousHoles`, `isLinearDelimited`; the render and `repeatedHoles`
+    laws. Needs a.
+  - [ ] **P1.10c Input text and folds in Rocq** (~300): text model,
+    `FillingFold` with the fold laws as a predicate, `lit`; `lit` over any
+    split acts as over the whole. Needs a.
+  - [ ] **P1.10d A functional matcher in Rocq** (~500): clause for clause;
+    its views are `Matcher.v`'s (turns `fact:matcher-views-modelled` into
+    a lemma); each hole its own fold, a rejection fails on its step, the
+    fold reads only new input. Needs c.
+  - [ ] **P1.10e The round trip on linear, delimited schemas** (~500):
+    with folds ending at their delimiter, matching the rendering gives
+    back the fillings for every split; a delimited schema matches;
+    `ambiguousHoles` agrees with the matcher; every proper prefix is
+    partial. Needs b, d.
+  - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
+    matching a renamed schema gives the renamed results. Needs d, e.
+- [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
+  the ready-made folds of `FillingFolds` meet the fold laws, on which the
+  matcher claims rest. Not in this milestone. Needs P1.10c.
 
 ## Tooling
 

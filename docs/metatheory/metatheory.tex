@@ -443,6 +443,281 @@ use the names of its definitions where they have one.
 \record{design fact.}{none.}{the generator \hs{genReachable} builds with
   these operations.}{nothing.}
 
+\begin{definition}[Pieces and rendering]\label{def:rendering}
+  Let $\mathit{fillingText}:\Phi\to\Text$ be the library's
+  \hs{fillingToText}. The pieces of an expression $e=(s,\pi)$, in reading
+  order, are its chunks and its holes, each hole with its kind
+  (\cref{def:kind}): $\mathit{pieces}(e)=\mathit{pieces}_\pi(s)$, where
+  \begin{align*}
+    \mathit{pieces}_\pi(\chunkS(c)) &= [c]\\
+    \mathit{pieces}_\pi(\composeS(p,[i_1,\dots,i_k],r)) &=
+      [p,\kind_\pi(i_1),\dots,\kind_\pi(i_k)]\append\mathit{pieces}_\pi(r).
+  \end{align*}
+  A mode $m$ is $\mathsf{hole}$ or $\mathsf{plugged}$, the library's
+  \hs{FilledAsHole} and \hs{FilledAsPlugged}. A chunk $c$ has the text
+  $c$; $\hPlugged(i,f)$ has $\mathit{fillingText}(f)$; $\hFilled(i,f)$
+  has $\mathit{fillingText}(f)$ in mode $\mathsf{plugged}$ and no text in
+  mode $\mathsf{hole}$; $\hEmpty(i)$ and $\hUndef(i)$ have no text. Then
+  \begin{itemize}
+    \item $\mathit{render}_m(e)=x_1\cdot\ldots\cdot x_n$ when every piece
+          of $e$ has a text, $x_j$ that of the $j$th, and
+          $\mathit{render}_m(e)=\bot$ (the library's \hs{Nothing})
+          otherwise;
+    \item for a placeholder $\varphi:\Idx\to\Text$,
+          $\mathit{renderWith}_m(\varphi)(e)=x_1\cdot\ldots\cdot x_n$,
+          where $x_j$ is the text of the $j$th piece, or $\varphi(i)$ for
+          a hole at $i$ with none.
+  \end{itemize}
+  The library joins the texts with one \hs{mconcat}, which
+  $x_1\cdot\ldots\cdot x_n$ stands for.
+\end{definition}
+
+\begin{definition}[Schema analysis]\label{def:schema-analysis}
+  For an expression $e=(s,\pi)$:
+  \begin{itemize}
+    \item $\mathit{repeated}(e)$, the library's \hs{repeatedHoles}, is
+          the ascending list of the indices that occur at least twice in
+          $\idx(s)$.
+    \item The delimiter of an empty hole, the library's \hs{delimiter},
+          is the first literal after it that is not a unit, unless an
+          empty or undefined hole comes first. For the holes $L$ after
+          the hole in its run, and the structure $r$ after the run,
+          $\mathit{delim}_\pi(L,r)\in\Text\cup\{\bot\}$ is
+          \begin{align*}
+            \mathit{delim}_\pi(i:L,r) &=
+              \begin{cases}
+                \bot & \text{if } \kind_\pi(i)
+                  \in\{\hEmpty(i),\hUndef(i)\},\\
+                \mathit{delim}_\pi(L,r)
+                  & \text{if } \kind_\pi(i)\in\{\hFilled(i,f),
+                    \hPlugged(i,f)\}\\
+                  & \quad\text{and } \isUnit(\mathit{fillingText}(f)),\\
+                \mathit{fillingText}(f) & \text{otherwise, for that } f,
+              \end{cases}\\
+            \mathit{delim}_\pi([],\chunkS(c)) &= c\\
+            \mathit{delim}_\pi([],\composeS(p,\vec h,r)) &=
+              \begin{cases}
+                \mathit{delim}_\pi(\vec h,r) & \text{if } \isUnit(p),\\
+                p & \text{otherwise.}
+              \end{cases}
+          \end{align*}
+    \item $\mathit{ambiguous}(e)$, the library's \hs{ambiguousHoles},
+          lists in reading order the empty holes with no delimiter: each
+          $i$ at a position $i:L$ of the run $\vec h$ of a node
+          $\composeS(p,\vec h,r)$ of $s$, with $\kind_\pi(i)=\hEmpty(i)$
+          and $\mathit{delim}_\pi(L,r)=\bot$.
+    \item $e$ is \emph{linear and delimited}, the library's
+          \hs{isLinearDelimited}, when $\mathit{repeated}(e)$ and
+          $\mathit{ambiguous}(e)$ are both empty.
+  \end{itemize}
+\end{definition}
+
+\begin{definition}[Input text]\label{def:input-text}
+  The matcher reads input text from $C^*$, the finite sequences over a
+  set $C$ of characters with decidable equality. For $x,y\in C^*$, $xy$
+  is their concatenation, $\langle\rangle$ the empty sequence and $|x|$
+  the length; $x\sqsubseteq y$ holds when $y=xz$ for some $z$, and then
+  $y/x=z$. A schema's text becomes input by
+  $\mathit{toText}:\Text\to C^*$, the library's \hs{toText} (of the
+  class \hs{TextLike}), and input becomes a schema's text by
+  $\mathit{fromText}:C^*\to\Text$, the library's
+  \hs{fromString . DT.unpack}.
+\end{definition}
+
+\begin{axiom}[Text is a sequence of characters]\label{ax:text-sequences}
+  The library's \hs{Data.Text} is $C^*$, for $C$ the Unicode scalar
+  values. Its \hs{append} (\hs{<>}), \hs{empty}, \hs{null},
+  \hs{length}, \hs{drop}, \hs{isPrefixOf} and \hs{stripPrefix} are
+  concatenation, $\langle\rangle$, the test for $\langle\rangle$, $|x|$,
+  dropping the first characters, $\sqsubseteq$, and $y/x$ (with
+  \hs{Nothing} when $x\not\sqsubseteq y$)
+  \cite{text-docs,text-docs-sequences}.
+\end{axiom}
+\record{axiom.}{not expressible in Rocq: it relates the Haskell code to
+  the model.}{%
+  covered only through the matcher's properties
+  (\cref{sec:matching}), which run on \hs{Data.Text}.}{nothing.}
+
+\begin{definition}[Folds]\label{def:folds}
+  Let $R$ be a set of reasons: texts that say why there is no filling. A
+  fold $\phi$ over $\Phi$, the library's \hs{FillingFold}, has three
+  outputs and a transition:
+  \begin{itemize}
+    \item $\mathit{soFar}(\phi)\in\Phi\uplus R$ (\hs{fillingSoFar}): the
+          filling the text read so far makes, or why it makes none yet;
+    \item $\mathit{rej}(\phi)\in R\cup\{\bot\}$ (\hs{fillingRejected}):
+          why no further text can make a filling, once that is so;
+    \item $\mathit{end}(\phi)\in(\Phi\times C^*)\cup\{\bot\}$
+          (\hs{fillingEnded}): the filling, once the fold has ended, and
+          the text it read past its end;
+    \item for each $x\in C^*$, the fold $\phi\langle x\rangle$ after
+          reading $x$ (\hs{foldMore}).
+  \end{itemize}
+  Write $\mathit{out}(\phi)$ for the three outputs, and
+  $\mathit{run}(\phi,x)=\mathit{soFar}(\phi\langle x\rangle)$
+  (\hs{runFold}). A fold $\phi$ is \emph{lawful} when, for all
+  $x,y\in C^*$, with $\psi=\phi\langle x\rangle$:
+  \begin{enumerate}
+    \item chunking doesn't matter: $\mathit{out}(\psi\langle y\rangle)
+          =\mathit{out}(\phi\langle xy\rangle)$;
+    \item reading nothing changes nothing:
+          $\mathit{out}(\psi\langle\langle\rangle\rangle)
+          =\mathit{out}(\psi)$;
+    \item a rejection is final: if $\mathit{rej}(\psi)\ne\bot$, then
+          $\mathit{soFar}(\psi)\in R$ and
+          $\mathit{rej}(\psi\langle y\rangle)\ne\bot$;
+    \item an end is final: if $\mathit{end}(\psi)=(v,b)$, then
+          $\mathit{end}(\psi\langle y\rangle)=(v,by)$ and
+          $\mathit{rej}(\psi\langle y\rangle)=\bot$;
+    \item a fold is never both: $\mathit{rej}(\psi)=\bot$ or
+          $\mathit{end}(\psi)=\bot$;
+    \item where it ends: if $\mathit{end}(\psi)=(v,b)$, then $x=x'b$ for
+          some $x'$, and $\mathit{run}(\phi,x')=v$.
+  \end{enumerate}
+  These are the laws in the documentation of \hs{FillingFold}.
+
+  The tests read empty holes with a \emph{delimited fold}
+  $\delta^\zeta_d$, the test helper \hs{delimitedFold}, for a delimiter
+  $d\in C^*$ and a rejection $\zeta:C^*\to R\cup\{\bot\}$. Having read
+  $y$, let $c$ be the text before the first occurrence of $d$ in $y$ if
+  $d\ne\langle\rangle$ occurs in $y$, and otherwise $y$ without its
+  longest suffix that is a proper prefix of $d$. If $\zeta(c)$ is
+  defined, the fold has rejected with it. Otherwise, if
+  $d\ne\langle\rangle$ occurs in $y$, first at $y=cdz$, it has ended with
+  $(c,dz)$; and otherwise its filling so far is $y$. $\delta_d$ is
+  $\delta^\zeta_d$ with $\zeta$ nowhere defined.
+\end{definition}
+
+\begin{definition}[The matcher as a function]\label{def:matcher-function}
+  A \emph{result} is $\mathsf{partial}(w,k)$, $\mathsf{done}(v,x)$ or
+  $\mathsf{fail}(w,x,\mu)$, the library's \hs{IncPartial},
+  \hs{IncDone} and \hs{IncFail}. Here $w$ is a pair of views, the
+  schema view first; $k$ takes the next input to a result, and the
+  empty input ends the input; $v$ is the matched schema; $x\in C^*$ is
+  the input left over, or not read; and $\mu$ is a message. The
+  \emph{schema} and \emph{prefix views} of a result (\hs{incSchema},
+  \hs{incPrefix}) are the two parts of $w$, and $v$ for both in
+  $\mathsf{done}(v,x)$. Feeding input $y$ to a result is
+  $\mathit{feed}(\mathsf{partial}(w,k),y)=k(y)$ and
+  $\mathit{feed}(\mathsf{done}(v,x),y)=\mathsf{done}(v,xy)$; a failure
+  stays as it is. $\mathit{finish}(\varrho)
+  =\mathit{feed}(\varrho,\langle\rangle)$.
+
+  Fix a schema $e_0=(s_0,\pi_0)$ and a fold $\Phi_i$ for each index $i$.
+  With the states and views of \cref{def:matcher-views}, let
+  \begin{align*}
+    \mathit{chunkView}(N,\rho,\sigma)(a)
+      &=((s_0,\sigma),(N[\chunkS(\mathit{fromText}(a))],\rho)),\\
+    \mathit{runView}(N,p,D,\rho,\sigma)&=((s_0,\sigma),(N[u_D],\rho)).
+  \end{align*}
+  A literal $l\in C^*$, with views $\omega$ of the part read and a
+  continuation $\kappa$ on the input after it, is matched by
+  $\mathit{lit}(l,\omega,\kappa)=\mathit{go}(\langle\rangle,l)$. Here
+  $\mathit{go}(a,l)(x)$, with $a$ the part of the literal read and $l$
+  the part still to read, is:
+  \begin{itemize}
+    \item $\kappa(x/l)$, if $l\sqsubseteq x$;
+    \item else, if $x\sqsubseteq l$, $\mathsf{partial}(\omega(ax),k)$,
+          where $k(\langle\rangle)=\mathsf{fail}(\omega(ax),
+          \langle\rangle,\mu_{\mathrm{end}}(l/x))$, and
+          $k(y)=\mathit{go}(ax,l/x)(y)$ for $y\ne\langle\rangle$;
+    \item otherwise, $\mathsf{fail}(\omega(a),x,
+          \mu_{\mathrm{expect}}(l))$.
+  \end{itemize}
+  The nodes, with $\omega_N=\mathit{chunkView}(N,\rho,\sigma)$:
+  \begin{align*}
+    &\mathit{node}(N,\rho,\sigma,\chunkS(c))
+      =\mathit{lit}(\mathit{toText}(c),\omega_N,
+        x\mapsto\mathsf{done}((s_0,\sigma),x)),\\
+    &\mathit{node}(N,\rho,\sigma,\composeS(p,\vec h,r))\\
+    &\qquad=\mathit{lit}(\mathit{toText}(p),\omega_N,
+        \mathit{holes}(N,p,\vec h,[],\rho,\sigma,\vec h,r)),\\
+    &\mathit{holes}(N,p,\vec h,D,\rho,\sigma,[],r)
+      =\mathit{node}(N\append[(p,\vec h)],\rho,\sigma,r).
+  \end{align*}
+  At a hole, in $\mathit{holes}(N,p,\vec h,D,\rho,\sigma,i:L,r)$, let
+  $\eta=\mathit{runView}(N,p,D,\rho,\sigma)$ and
+  $\mathit{next}(\rho',\sigma')
+  =\mathit{holes}(N,p,\vec h,i:D,\rho',\sigma',L,r)$. By
+  $\kind_\sigma(i)$, it is:
+  \begin{itemize}
+    \item for $\hUndef(i)$: $x\mapsto\mathsf{fail}(\eta,x,
+          \mu_{\mathrm{undef}}(i))$;
+    \item for $\hFilled(i,f)$ or $\hPlugged(i,f)$:
+          $\mathit{lit}(\mathit{toText}(\mathit{fillingText}(f)),
+          a\mapsto\eta,\mathit{next}(\rho\oplus\kind_\sigma(i),\sigma))$;
+    \item for $\hEmpty(i)$: $x\mapsto\mathsf{fail}(\eta,x,
+          \mu_{\mathrm{amb}}(i))$ if $\mathit{delim}_\sigma(L,r)=\bot$,
+          and $\mathit{scan}(\Phi_i,\langle\rangle)$ otherwise.
+  \end{itemize}
+  The scan of the empty hole $i$, $\mathit{scan}(\phi,a)(x)$, with the
+  fold $\phi$ and the text $a$ it has read, is, for
+  $\psi=\phi\langle x\rangle$:
+  \begin{itemize}
+    \item $\mathsf{fail}(\tau(\varrho),ax,\mu_{\mathrm{hole}}(i,\varrho))$,
+          if $\mathit{rej}(\psi)=\varrho\ne\bot$;
+    \item else $\mathit{next}(\mathit{filledWith}(v))(b)$, if
+          $\mathit{end}(\psi)=(v,b)$;
+    \item otherwise $\mathsf{partial}(\tau(\mathit{soFar}(\psi)),k)$,
+          where $k(\langle\rangle)=\mathit{stop}(\psi,ax)$, and
+          $k(y)=\mathit{scan}(\psi,ax)(y)$ for $y\ne\langle\rangle$;
+  \end{itemize}
+  where:
+  \begin{itemize}
+    \item $\mathit{filledWith}(v)=(\rho\oplus\hFilled(i,v),\;
+          \hs{emptyHole2Filled}(\sigma,i,v))$;
+    \item $\tau(v)=\mathit{runView}(N,p,i:D,\mathit{filledWith}(v))$ for
+          a filling $v$, and
+          $\tau(\varrho)=\mathit{runView}(N,p,i:D,\rho\oplus\hEmpty(i),
+          \sigma)$ for a reason $\varrho$;
+    \item at the end of input, $\mathit{stop}(\psi,a)
+          =\mathit{finish}(\mathit{next}(\mathit{filledWith}(v))
+          (\langle\rangle))$ if $\mathit{soFar}(\psi)=v\in\Phi$, and
+          $\mathsf{fail}(\tau(\varrho),a,\mu_{\mathrm{hole}}(i,\varrho))$
+          if it is a reason $\varrho$.
+  \end{itemize}
+  The match of $e_0$ on a first input $x$ is
+  $\mathit{match}_\Phi(e_0)(x)
+  =\mathit{node}([],\varnothing,\pi_0,s_0)(x)$. On pieces
+  $x_1,\dots,x_k$ it is
+  \[
+    \mathit{match}_\Phi(e_0)(x_1,\dots,x_k)
+    =\mathit{finish}(\mathit{feed}(\dots\mathit{feed}(
+      \mathit{match}_\Phi(e_0)(x_1),x_2)\dots,x_k)),
+  \]
+  and $\mathit{finish}(\mathit{match}_\Phi(e_0)(\langle\rangle))$ on no
+  pieces: the input is fed in turn, then ended.
+\end{definition}
+
+\begin{designfact}[The matcher function follows the library]
+  \label{fact:matcher-function-translation}
+  \Cref{def:matcher-function} follows \hs{matchIncrementalWith},
+  \hs{feedIncremental} and \hs{finishIncremental} clause for clause,
+  under the names of their local functions (\hs{lit}, \hs{node},
+  \hs{holes}, \hs{next}, \hs{scan}, \hs{filledWith},
+  \hs{tentativeViews}, \hs{finish}). The shapes differ in four places:
+  \begin{itemize}
+    \item the input is $C^*$, by \cref{ax:text-sequences};
+    \item the library keeps the context of matched nodes as a function,
+          and the model as the list $N$ of \cref{def:matcher-views};
+    \item \hs{scan} keeps the chunks a hole has read in reverse, and
+          joins them with \hs{concatReversed} only on a failure; the
+          model keeps their concatenation $a$;
+    \item the messages are named, not spelled out:
+          $\mu_{\mathrm{expect}}(l)$ is ``expected $l$'',
+          $\mu_{\mathrm{end}}(l)$ ``unexpected end of input, expecting
+          $l$'', $\mu_{\mathrm{undef}}(i)$ ``undefined hole index $i$'',
+          $\mu_{\mathrm{amb}}(i)$ ``ambiguous hole $i$: followed by
+          another empty hole'', and $\mu_{\mathrm{hole}}(i,\varrho)$
+          ``hole $i$: $\varrho$'', each with the library's quoting.
+  \end{itemize}
+  Its views are among those of \cref{def:matcher-views}, as
+  \cref{fact:matcher-views-modelled} reads off the library.
+\end{designfact}
+\record{design fact.}{none.}{%
+  the properties of \cref{sec:matching} run the library; none compares
+  it with this definition.}{nothing.}
+
 \section{Invariants}\label{sec:invariants}
 
 \begin{definition}[Invariants]\label{def:invariants}
@@ -1094,8 +1369,8 @@ expression after the first run keeps.
   occur in $\idx(s)$, each once.
 \end{theorem}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
-  \hs{HoleyExp.HoleQueries}: \hs{allHoles\_structure}, and
-  \hs{reachable\_allHoles} for public expressions.}{%
+  \hs{HoleyExp.HoleQueries}: \hs{allHoles\_structure}; for public
+  expressions, \hs{reachable\_allHoles}.}{%
   ``allHoles is every index in the structure, each once''
   (\hs{HExpInternalSpec}), over \hs{genReachable}, at least 20\% with
   three or more holes. Gap: well-formed expressions that only
@@ -1210,6 +1485,309 @@ expression after the first run keeps.
   (\cref{lem:map-model}). So each test of \cref{def:kind} gives the
   same answer in $\pi'$ as in $\pi$.
 \end{proof}
+
+\section{Rendering, schemas and matching}\label{sec:matching}
+
+These claims say when an expression renders to text, what the schema
+analysis finds, that the library's folds keep their laws, and what the
+matcher reads from its input (\cref{def:rendering,def:schema-analysis,%
+def:folds,def:matcher-function}).
+
+\subsection{Rendering}
+
+\begin{lemma}[When rendering gives text]\label{lem:render-defined}
+  For every \pred{WellFormed} expression $e=(s,(E,F,P))$, and so for
+  every $e\in\Reachable$: $\mathit{render}_{\mathsf{hole}}(e)\ne\bot$
+  exactly when $E=F=\emptyset$, and
+  $\mathit{render}_{\mathsf{plugged}}(e)\ne\bot$ exactly when
+  $E=\emptyset$.
+\end{lemma}
+\record{proved on paper.}{none.}{%
+  ``FilledAsHole: Just iff no empty or filled holes'' and
+  ``FilledAsPlugged: Just iff no empty holes'' (\hs{HExpInternalSpec}),
+  over \hs{genSomePluggedHExp}, each with at least 20\% that render and
+  20\% that don't.}{\cref{lem:reachable}.}
+
+\begin{proof}
+  Let $\pi=(E,F,P)$. The holes among the pieces of $e$ are
+  $\kind_\pi(i)$ for the indices $i$ of $\idx(s)$, which
+  \pred{PropsAgree} makes exactly those of $\defd(\pi)$. So no piece is
+  $\hUndef$, and every index of $E$, $\dom F$ and $\dom P$ gives a piece.
+  By \pred{HPropsOk} and \cref{def:kind}, $\kind_\pi(i)=\hEmpty(i)$
+  exactly when $i\in E$, and $\kind_\pi(i)=\hFilled(i,F(i))$ exactly when
+  $i\in\dom F$. In mode $\mathsf{hole}$, a piece has no text exactly when
+  it is empty or filled, so every piece has a text exactly when
+  $E=F=\emptyset$; in mode $\mathsf{plugged}$, exactly when
+  $E=\emptyset$. A public expression is \pred{WellFormed} by
+  \cref{lem:reachable}.
+\end{proof}
+
+\begin{lemma}[renderWith agrees with render]\label{lem:render-with}
+  For every expression $e$, mode $m$ and placeholder $\varphi$: if
+  $\mathit{render}_m(e)=t$, then $\mathit{renderWith}_m(\varphi)(e)=t$.
+\end{lemma}
+\record{proved on paper.}{none.}{%
+  ``renderWith agrees with render (FilledAsHole)'' and ``renderWith
+  agrees with render (FilledAsPlugged)'' (\hs{HExpInternalSpec}), over
+  \hs{genSomePluggedHExp}, with a placeholder that names the index, at
+  least 20\% that render.}{nothing.}
+
+\begin{proof}
+  When $\mathit{render}_m(e)=t$, every piece has a text, so
+  $\mathit{renderWith}_m(\varphi)$ takes no placeholder and joins the
+  same texts in the same order.
+\end{proof}
+
+\begin{conjecture}[A plugged expression shows as its text]
+  \label{conj:show-parse}
+  For every $e\in\Reachable$ over \hs{Text} texts and fillings whose
+  holes are all plugged, and each mode $m$:
+  $\mathit{render}_m(e)=t$ for some $t$, and \hs{parseHExp} of
+  \hs{show}~$e$ is $\hs{Right}\,(\hs{chunk}\;t)$, up to \hs{==}.
+\end{conjecture}
+\record{conjecture; that $\mathit{render}_m(e)$ is defined is
+  \cref{lem:render-defined}.}{none: the model has no \hs{show} and no
+  parser.}{%
+  ``show parses back to it when every hole is plugged''
+  (\hs{HExpInternalSpec}), over \hs{genPluggedHExp}.}{%
+  \cref{lem:render-defined}.}
+
+\subsection{Schema analysis}
+
+\begin{designfact}[repeatedHoles]\label{fact:repeated-holes}
+  The library's \hs{repeatedHoles} is $\mathit{repeated}$
+  (\cref{def:schema-analysis}): it groups the sorted list $\idx(s)$ and
+  keeps the index of each group of two or more.
+\end{designfact}
+\record{design fact.}{none.}{%
+  ``repeatedHoles agrees with the hole occurrences''
+  (\hs{HExpInternalSpec}), over \hs{genHExp}, at least 10\% with a
+  repeat, against the hole occurrences the test reads through the public
+  API.}{nothing.}
+
+\begin{lemma}[Repeated holes of a composition]\label{lem:repeated-compose}
+  For all $e_1,e_2\in\Reachable$, $\mathit{repeated}(e_1\compose e_2)$
+  is the ascending list, without repeats, of the indices that are in
+  $\mathit{repeated}(e_1)$, in $\mathit{repeated}(e_2)$, or in both
+  $\hs{allHoles}\;e_1$ and $\hs{allHoles}\;e_2$.
+\end{lemma}
+\record{proved on paper.}{none.}{%
+  ``repeated holes of a composition'' (\hs{HExpInternalSpec}): pairs
+  of expressions, each from \hs{genSomePluggedHExp}, at least 10\% of
+  them sharing an index.}{\cref{thm:hole-listing}, \cref{lem:reachable} and
+  \cref{lem:composition}.}
+
+\begin{proof}
+  Let $e_j=(s_j,\pi_j)$. The structure of $e_1\compose e_2$ is
+  $s_1\oplus s_2$, and $\idx(s_1\oplus s_2)=\idx(s_1)\append\idx(s_2)$
+  (\hs{holeIndices\_composeStructure}, in the record of
+  \cref{lem:composition}). An index occurs at least twice in that list
+  exactly when it occurs twice in $\idx(s_1)$, twice in $\idx(s_2)$, or
+  once in each. Each $e_j$ is \pred{WellFormed} (\cref{lem:reachable}),
+  so an index occurs in $\idx(s_j)$ exactly when it is in
+  $\hs{allHoles}\;e_j$ (\cref{thm:hole-listing}).
+\end{proof}
+
+\subsection{Folds}
+
+\begin{conjecture}[The library's folds are lawful]\label{conj:folds-lawful}
+  Every fold the library provides is lawful (\cref{def:folds}):
+  \hs{textFold}, \hs{wholeFold}, \hs{rejectedFold}, every fold that
+  \hs{foldFilling} builds, \hs{naturalFold}, \hs{integerFold},
+  \hs{boundedFold}, \hs{realFloatFold}, \hs{decimalFold},
+  \hs{clockFold}, \hs{keywordFold}, \hs{enumFold}, \hs{charFold},
+  \hs{spanFold} and \hs{nonEmptyFold}; and the folds that \hs{orFold},
+  \hs{eitherFold}, \hs{validateFold}, \hs{pairFold} and \hs{listFold}
+  build from lawful folds.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``the fold laws'' (\hs{FillingFoldsSpec}), each over a text read
+  whole, in pieces (at least 45\%), and then read further: for
+  \hs{textFold}; a \hs{foldFilling} fold that rejects at its first z;
+  \hs{naturalFold}; \hs{integerFold}; \hs{boundedFold} at \hs{Int},
+  \hs{Int8}, \hs{Word8} and \hs{Word}; \hs{realFloatFold} at
+  \hs{Double} and \hs{Float}; \hs{decimalFold}; \hs{clockFold};
+  \hs{keywordFold}; \hs{enumFold} at \hs{Ordering}; \hs{charFold};
+  \hs{spanFold}; \hs{nonEmptyFold}; and one fold each from \hs{orFold},
+  \hs{eitherFold}, \hs{validateFold}, \hs{pairFold} and \hs{listFold}.
+  Gap: \hs{wholeFold}, \hs{rejectedFold}, the other folds of
+  \hs{foldFilling} and of the combinators.}{nothing.}
+
+\subsection{Matching}
+
+The claims below hold in the \emph{delimited setting}, which the
+generator \hs{genFilledInput} builds:
+\begin{itemize}
+  \item $e=(s,\pi)$ is linear and delimited, with props $(E,F,P)$;
+  \item each empty hole $i$ has its delimiter $d_i
+        =\mathit{toText}(\mathit{delim}_\pi(L,r))$ at its position, and
+        a filling $f_i\in C^*$ that ends where its delimiter starts:
+        when $d_i\ne\langle\rangle$, the first occurrence of $d_i$ in
+        $f_id_i$ starts at position $|f_i|$;
+  \item the input is
+        $x=\mathit{toText}(\mathit{renderWith}_{\mathsf{plugged}}
+        (\varphi)(e))$, with $\varphi(i)=\mathit{fromText}(f_i)$;
+  \item each empty hole $i$ is read by the delimited fold
+        $\Phi_i=\delta_{d_i}$ (\cref{def:folds}), unless a claim says
+        otherwise.
+\end{itemize}
+A \emph{split} of $x$ is a list of non-empty pieces $x_1,\dots,x_k$ with
+$x=x_1\cdots x_k$. The tests split $x$ into pieces of one length. For
+$\mathit{match}$ on pieces, see \cref{def:matcher-function}.
+
+\begin{conjecture}[The matcher recovers the fillings]
+  \label{conj:round-trip}
+  In the delimited setting, for every split $x_1,\dots,x_k$ of $x$,
+  $\mathit{match}_\Phi(e)(x_1,\dots,x_k)=\mathsf{done}(v,\langle\rangle)$,
+  where $v$ fills each empty hole $i$ of $e$ with
+  $\mathit{fromText}(f_i)$.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``the matcher recovers fillings, however input is split''
+  (\hs{HExpInternalSpec}), at least 10\% with two or more empty holes
+  and 10\% with a non-empty filling. ``genFilledInput is non-trivial''
+  sets the generator's minimums: 50\% with two or more empty holes, 20\%
+  with a filling of four or more characters, 20\% with a filling that
+  holds the first character of its delimiter, and 10\% with a filling
+  that ends in part of its delimiter.}{\cref{ax:text-sequences}.}
+
+\begin{conjecture}[Every proper prefix of the input is partial]
+  \label{conj:prefix-partial}
+  In the delimited setting, $\mathit{match}_\Phi(e)(y)$ is a
+  $\mathsf{partial}$ result for every $y\sqsubseteq x$ with $|y|<|x|$.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``every proper prefix of an input is partial''
+  (\hs{HExpInternalSpec}).}{\cref{ax:text-sequences}.}
+
+\begin{conjecture}[A delimited schema matches]
+  \label{conj:delimited-matches}
+  For every linear and delimited $e$, with $\Phi_i=\delta_{d_i}$, the
+  input $x_0=\mathit{toText}(\mathit{renderWith}_{\mathsf{plugged}}
+  (i\mapsto\unit)(e))$ gives
+  $\mathit{finish}(\mathit{match}_\Phi(e)(x_0))
+  =\mathsf{done}(v,\langle\rangle)$ for some $v$.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``a delimited schema matches with no ambiguous hole''
+  (\hs{HExpInternalSpec}), over \hs{genLinearDelimited}, at least 10\%
+  each with two or more empty holes, with a filled hole, and with a
+  plugged hole; it also checks that \hs{isLinearDelimited} holds for
+  the generator's schemas.}{\cref{ax:text-sequences}.}
+
+\begin{conjecture}[ambiguousHoles agrees with the matcher]
+  \label{conj:ambiguous-matcher}
+  For every $e$ with $\mathit{repeated}(e)$ empty, each empty hole $i$
+  read by $\delta_{d_i}$, where $d_i$ is the first non-empty literal
+  after $i$ before the next empty hole, or $\langle\rangle$, and the
+  input $x_0$ of \cref{conj:delimited-matches}: if
+  $\mathit{ambiguous}(e)=i:L$, then
+  $\mathit{finish}(\mathit{match}_\Phi(e)(x_0))$ fails with
+  $\mu_{\mathrm{amb}}(i)$; if $\mathit{ambiguous}(e)$ is empty, it does
+  not fail.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``ambiguousHoles agrees with the matcher'' (\hs{HExpInternalSpec}),
+  over \hs{genLinear}, at least 10\% ambiguous and 10\%
+  not.}{\cref{ax:text-sequences}.}
+
+\begin{conjecture}[The views of a match]\label{conj:match-views}
+  In the delimited setting, with each empty hole $i$ read by
+  $\delta_{d_i}$, by $\delta_{d_i}$ under \hs{validateFold} with a check
+  that rejects a filling holding a z, or by $\delta^\zeta_{d_i}$ with
+  $\zeta$ rejecting a text that holds a z; for every
+  $y\sqsubseteq x$; and for $\varrho$ either
+  $\mathit{match}_\Phi(e)(y)$ or its finish:
+  \begin{enumerate}
+    \item emptying again, in the schema view of $\varrho$, the holes of
+          $E$ that it has filled gives back $e$;
+    \item every hole of the prefix view of $\varrho$ has the same kind
+          in the schema view.
+  \end{enumerate}
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``the schema view is the schema with holes filled'' (part~1), at
+  least 35\% with a hole the match filled, 15\% partial and 30\%
+  failed; and ``the schema view agrees with the prefix view'' (part~2),
+  at least 40\% whose prefix view fills a hole; both in
+  \hs{HExpInternalSpec}, over the generator \hs{genMatch}.}{%
+  \cref{ax:text-sequences}.}
+
+\begin{conjecture}[Each hole is read by its own fold]
+  \label{conj:own-fold}
+  In the delimited setting, let $Q$ be a set of the empty holes of $e$,
+  and let each $i\in Q$ be read by \hs{rejectedFold}~$\varrho_i$, a fold
+  that has rejected with $\varrho_i$ before reading anything. For every
+  split of $x$: if $Q$ is empty, $\mathit{match}_\Phi(e)$ on the split
+  is \cref{conj:round-trip}'s $\mathsf{done}(v,\langle\rangle)$; if not,
+  it fails with $\mu_{\mathrm{hole}}(i,\varrho_i)$, for the first $i\in
+  Q$ in reading order.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``each hole is read by its own fold'' (\hs{HExpInternalSpec}), at
+  least 7\% with no hole rejected, and 20\% with a hole rejected that is
+  not the first.}{\cref{ax:text-sequences}.}
+
+\begin{conjecture}[A rejection fails the match on its step]
+  \label{conj:rejects-on-step}
+  Let $e$ be the schema $\hs{"<"} \compose \hs{empty}\;1\compose
+  \hs{">"}$, its hole read by $\delta^\zeta_{\hs{">"}}$ with $\zeta$
+  rejecting a text that holds a z, and $f$ a filling of a, b and z. For
+  every split $x_1,\dots,x_k$ of $\hs{"<"}f\hs{">"}$, the first $j$ for
+  which $\mathit{feed}(\dots\mathit{match}_\Phi(e)(x_1)\dots,x_j)$ is a
+  failure is the first $j$ for which $x_1\cdots x_j$ holds a z; there is
+  neither when $f$ holds no z.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``a rejection fails the match on its step'' (\hs{HExpInternalSpec}),
+  at least 40\% with a z, and 40\% read in three or more
+  pieces.}{\cref{ax:text-sequences}.}
+
+\begin{conjecture}[The fold reads only new input]\label{conj:new-input}
+  In the delimited setting, for every split of $x$, each text $y$ that
+  \emph{scan} gives a fold to read in one step, $\phi\langle y\rangle$
+  in \cref{def:matcher-function}, is a suffix of one piece $x_j$, or a
+  suffix of the text the fold of the empty hole before it handed back.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``the fold reads only new input'' (\hs{HExpInternalSpec}), with
+  mostly short pieces, at least 25\% with a filling longer than a piece
+  and the longest delimiter together. It checks the bound the claim
+  gives: no text read in one step is longer than a piece and the longest
+  delimiter.}{\cref{ax:text-sequences}.}
+
+\begin{conjecture}[Early and late rejection fail alike]
+  \label{conj:early-failure}
+  In the delimited setting, let each empty hole $i$ be read either by
+  $\delta^\zeta_{d_i}$, with $\zeta$ rejecting a text that holds a z
+  (early), or by $\delta_{d_i}$ under \hs{validateFold} with a check
+  that rejects a filling holding a z (late). For every split of $x$, the
+  two matches on it fail with the same message, or neither fails; and
+  the first result that fails, among those after each piece is fed and
+  after the input ends, comes no later with the early folds than with
+  the late ones.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``early failure agrees with a whole-text parse''
+  (\hs{HExpInternalSpec}), at least 35\% with a filling that holds a
+  z.}{\cref{ax:text-sequences}.}
+
+\begin{conjecture}[Matching respects equality on linear, delimited
+  schemas]\label{conj:respects-eq}
+  In the delimited setting, let $\theta$ be a permutation of the indices
+  of $e$, and $e'$ the schema $e$ with every index $i$ renamed
+  $\theta(i)$, in its structure and its props, so $e'\;\hs{==}\;e$. Read
+  each empty hole $\theta(i)$ of $e'$ by $\delta_{d_i}$. For each
+  $y\sqsubseteq x$, the results $\mathit{match}_\Phi(e)(y)$ and
+  $\mathit{match}_{\Phi'}(e')(y)$, their finishes, and the finishes of
+  the matches on $x$, have pairwise the same outcome ($\mathsf{partial}$,
+  or $\mathsf{done}$ or $\mathsf{fail}$ with the same input left over),
+  and schema and prefix views equal under \hs{==}.
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  ``matching respects == when folds end at delimiters''
+  (\hs{HExpInternalSpec}), at least 10\% with indices renamed; it also
+  checks $e\;\hs{==}\;e'$.}{\cref{ax:text-sequences}.}
 
 \section{Word width}\label{sec:word-width}
 
@@ -1704,13 +2282,14 @@ behind a proved lemma.
 
 \section{Assumptions}\label{sec:assumptions}
 
-The only axiom is \cref{ax:word-keyed-maps}. Design facts
-(\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
+The axioms are \cref{ax:word-keyed-maps,ax:text-sequences}. Design
+facts (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
 fact:map-translation,fact:structure-translation,%
 fact:hole-operation-translation,fact:rocq-invariants,%
 fact:matcher-translation,fact:matcher-views-modelled,%
 fact:rocq-soundness,fact:equality,fact:linear-output,%
-fact:show-undefined}) are read off the code and are not assumptions. The
+fact:show-undefined,fact:matcher-function-translation,%
+fact:repeated-holes}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
 proved lemma as closed under the global context.
 
@@ -1758,6 +2337,50 @@ proved lemma as closed under the global context.
       & proved\\
     \ref{thm:decompose-kinds} & Decompose kinds & proved in Rocq
       & proved\\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\begin{center}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    & Claim & Status & Rocq\\
+    \midrule
+    \ref{ax:text-sequences} & Text is a sequence of characters & axiom
+      & none\\
+    \ref{fact:matcher-function-translation}
+      & The matcher function follows the library & design fact & none\\
+    \ref{lem:render-defined} & When rendering gives text
+      & proved on paper & none\\
+    \ref{lem:render-with} & renderWith agrees with render
+      & proved on paper & none\\
+    \ref{conj:show-parse} & A plugged expression shows as its text
+      & conjecture & none\\
+    \ref{fact:repeated-holes} & repeatedHoles & design fact & none\\
+    \ref{lem:repeated-compose} & Repeated holes of a composition
+      & proved on paper & none\\
+    \ref{conj:folds-lawful} & The library's folds are lawful
+      & conjecture & none\\
+    \ref{conj:round-trip} & The matcher recovers the fillings
+      & conjecture & none\\
+    \ref{conj:prefix-partial}
+      & Every proper prefix of the input is partial & conjecture & none\\
+    \ref{conj:delimited-matches} & A delimited schema matches
+      & conjecture & none\\
+    \ref{conj:ambiguous-matcher}
+      & ambiguousHoles agrees with the matcher & conjecture & none\\
+    \ref{conj:match-views} & The views of a match & conjecture & none\\
+    \ref{conj:own-fold} & Each hole is read by its own fold
+      & conjecture & none\\
+    \ref{conj:rejects-on-step} & A rejection fails the match on its step
+      & conjecture & none\\
+    \ref{conj:new-input} & The fold reads only new input & conjecture
+      & none\\
+    \ref{conj:early-failure} & Early and late rejection fail alike
+      & conjecture & none\\
+    \ref{conj:respects-eq}
+      & Matching respects equality on linear, delimited schemas
+      & conjecture & none\\
     \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\
@@ -1801,7 +2424,7 @@ backend. The Rocq proofs were checked with Rocq 9.3.0.
 
 Both builds use \hs{text} 2.1.3: stack's dependency list, and cabal's
 build plan. The sources cited have no DOI; each was fetched on
-2026-12-17.
+2026-12-17, except \cite{text-docs-sequences}, fetched on 2026-12-18.
 
 \begin{thebibliography}{9}
   \raggedright
@@ -1813,6 +2436,17 @@ build plan. The sources cited have no DOI; each was fetched on
     2.1.3: \hs{append} is ``O(n) Appends one Text to the other by
     copying both of them into a new Text'', and \hs{concat} is ``O(n)
     Concatenate a list of Texts''.
+    \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/Data-Text.html}.
+  \bibitem{text-docs-sequences} The same documentation of
+    \hs{Data.Text}, \hs{text} 2.1.3: ``A Text value is a sequence of
+    Unicode scalar values''; ``This package uses the term character to
+    denote Unicode code points''; \hs{stripPrefix}: ``Return the suffix
+    of the second string if its prefix matches the entire first
+    string''; \hs{isPrefixOf}: ``returns True if and only if the first
+    is a prefix of the second''; \hs{drop}: ``returns the suffix of the
+    Text after the first n characters''; \hs{length}: ``Returns the
+    number of characters in a Text''; \hs{null}: ``Tests whether a Text
+    is empty or not''.
     \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/Data-Text.html}.
   \bibitem{containers-0.7} The documentation of \hs{Data.IntMap.Lazy},
     \hs{containers} 0.7 (the version stack uses): \hs{fromList} ``Create[s]
@@ -1885,5 +2519,22 @@ are required: it says instances ``should satisfy'' them. Neither source
 supports the guess, so \cref{thm:monoid-laws} takes the laws as premises
 and names them an assumption for \hs{Text}. \hs{base} 4.22.0.0, which
 cabal's build uses, was not read.
+
+For \cref{ax:text-sequences}, the guess written down first was that
+\hs{stripPrefix}, \hs{isPrefixOf}, \hs{drop} and \hs{length} act on a
+sequence of characters, not of bytes or code units. The documentation of
+\hs{Data.Text}, \hs{text} 2.1.3 (the version both builds use), was
+fetched on 2026-12-18, with no web search, and asked to quote the
+documentation of \hs{stripPrefix}, \hs{isPrefixOf}, \hs{drop},
+\hs{length}, \hs{null} and \hs{breakOn}, what a \hs{Text} is made of,
+and any caveat that these functions work on code units, normalize, or
+fold case; the last question was aimed at the guess. It describes each
+function on characters, a \hs{Text} as a sequence of Unicode scalar
+values, and code units nowhere \cite{text-docs-sequences}. Its one
+caveat is that a \hs{Char} that is not a scalar value is replaced by
+U+FFFD when it enters a \hs{Text}; that happens only in $\mathit{fromText}$'s
+\hs{unpack} and \hs{fromString} for a text type built from
+\hs{String}s, not to the matcher's input. The examples of
+\hs{stripPrefix} were not in the fetched page.
 
 \end{document}
