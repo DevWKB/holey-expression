@@ -1,11 +1,11 @@
 (** * The expressions the public API builds
 
     [Reachable] holds every expression a user of the public API can
-    build: the leaves, and whatever composition, the rest of a
-    composition, mapping, the hole operations and the matcher's views
-    make of such expressions. [reachable_wellFormed] proves each of them
-    well formed, from the lemmas of [HoleyExp.Reachable] and
-    [HoleyExp.MatcherInvariants].
+    build: the leaves, and whatever composition, the expression after the
+    first run of a composition, mapping, the hole operations and the
+    matcher's views make of such expressions. [reachable_wellFormed]
+    proves each of them well formed, from the lemmas of
+    [HoleyExp.Reachable] and [HoleyExp.MatcherInvariants].
 
     Type parameters: [Text] is the type of the text between holes,
     [Filling] the type of the fillings, and [Result] the type of the
@@ -19,10 +19,10 @@ Section Reachability.
 Context {Text : Type} `{TextMonoid Text}.
 
 (** The expressions the public API builds: the least set that holds the
-    leaves and is closed under composition, the rest of a composition,
-    mapping, the hole operations whenever they give an expression, and
-    the views of a match. It is indexed by the filling type, since
-    mapping changes it. *)
+    leaves and is closed under composition, the expression after the
+    first run of a composition, mapping, the hole operations whenever they
+    give an expression, and the views of a match. It is indexed by the
+    filling type, since mapping changes it. *)
 Inductive Reachable : forall Filling : Type, HExp Text Filling -> Prop :=
 (** A chunk. *)
 | R_chunk (Filling : Type) (chunkText : Text) :
@@ -40,12 +40,13 @@ Inductive Reachable : forall Filling : Type, HExp Text Filling -> Prop :=
 | R_compose (Filling : Type) (left right : HExp Text Filling) :
     Reachable Filling left -> Reachable Filling right ->
     Reachable Filling (left +> right)
-(** The rest of a reachable composition. *)
-| R_rest (Filling : Type) (expression rest : HExp Text Filling)
+(** The expression after the first run of a reachable composition. *)
+| R_expAfterFirstRun (Filling : Type)
+    (expression expAfterFirstRun : HExp Text Filling)
     (prefix : Text) (holeRun : NonEmpty HoleIndex) :
     Reachable Filling expression ->
-    decompose expression = Some (prefix, holeRun, rest) ->
-    Reachable Filling rest
+    decompose expression = Some (prefix, holeRun, expAfterFirstRun) ->
+    Reachable Filling expAfterFirstRun
 (** A mapping over the fillings of a reachable expression. *)
 | R_fmap (Filling Result : Type) (change : Filling -> Result)
     (expression : HExp Text Filling) :

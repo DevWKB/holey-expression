@@ -2,7 +2,8 @@
     checks that each one is closed under the global context. *)
 
 From HoleyExp Require NatMap NatSet HExp Reachable Matcher
-  MatcherInvariants PublicExpressions Soundness MonoidLaws HoleKindLaws.
+  MatcherInvariants PublicExpressions Soundness MonoidLaws HoleKindLaws
+  HoleQueries.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -12,9 +13,13 @@ Print Assumptions NatMap.member_lookup.
 Print Assumptions NatMap.lookup_union.
 Print Assumptions NatMap.keys_member.
 Print Assumptions NatMap.keys_ascend.
+Print Assumptions NatMap.keys_noDup.
 Print Assumptions NatMap.size_keys.
 Print Assumptions NatMap.null_empty.
 Print Assumptions NatMap.extensionality.
+Print Assumptions NatMap.insert_delete.
+Print Assumptions NatMap.delete_insert.
+Print Assumptions NatMap.insert_insert.
 Print Assumptions NatMap.lookup_map.
 Print Assumptions NatMap.fromList_nil.
 Print Assumptions NatMap.lookup_fromList_snoc.
@@ -37,6 +42,9 @@ Print Assumptions NatSet.toAscList_ascend.
 Print Assumptions NatSet.size_toAscList.
 Print Assumptions NatSet.null_empty.
 Print Assumptions NatSet.extensionality.
+Print Assumptions NatSet.toAscList_noDup.
+Print Assumptions NatSet.insert_delete.
+Print Assumptions NatSet.delete_insert.
 Print Assumptions HExp.traverseOption_some.
 Print Assumptions HExp.merge_nil.
 Print Assumptions HExp.merge_emptyEmpty.
@@ -44,7 +52,7 @@ Print Assumptions HExp.merge_otherwise.
 Print Assumptions HExp.runs_join_across_a_unit_prefix.
 Print Assumptions HExp.empty_holes_merge.
 Print Assumptions HExp.right_side_decides.
-Print Assumptions HExp.decompose_keeps_rest_holes.
+Print Assumptions HExp.decompose_keeps_holes_after_first_run.
 Print Assumptions HExp.relabel_by_first_occurrence.
 Print Assumptions HExp.update_fills_and_refills.
 Print Assumptions HExp.update_empties_a_filled_hole.
@@ -128,3 +136,9 @@ Print Assumptions HoleKindLaws.plugAll_plugSome.
 Print Assumptions HoleKindLaws.plugAll_filled.
 Print Assumptions HoleKindLaws.plugAll_missing.
 Print Assumptions HoleKindLaws.commitAll_props.
+Print Assumptions HoleQueries.allHoles_structure.
+Print Assumptions HoleQueries.reachable_allHoles.
+Print Assumptions HoleQueries.update_restore.
+Print Assumptions HoleQueries.update_fillThenEmpty.
+Print Assumptions HoleQueries.update_emptyThenRefill.
+Print Assumptions HoleQueries.decompose_kinds.

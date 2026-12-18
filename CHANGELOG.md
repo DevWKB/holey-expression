@@ -131,8 +131,10 @@ and this project adheres to the
   hole: they used to share a key, so one could lose its filling or be left
   with no kind, and `show` then failed.
 - A filled or plugged hole with an index of 2^63 or more no longer throws
-  an arithmetic underflow in `+>`, the rest of a `Compose`, `filledHoles`,
-  `pluggedHoles`, `allHoles` or `commitAll`.
+  an arithmetic underflow in `+>`, the expression after the first run of a
+  `Compose`, `filledHoles`, `pluggedHoles`, `allHoles` or `commitAll`.
+- `update`'s documentation said it gives `Nothing` for a filled hole. It
+  refills a filled hole; it gives `Nothing` for a plugged or undefined one.
 - `show` takes time linear in its output. It was quadratic in the
   length of a run of holes. `render` and `renderWith` on `Text` are
   linear too; they were quadratic in the number of runs.

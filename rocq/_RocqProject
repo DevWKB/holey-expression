@@ -10,3 +10,4 @@ theories/PublicExpressions.v
 theories/Soundness.v
 theories/MonoidLaws.v
 theories/HoleKindLaws.v
+theories/HoleQueries.v

@@ -506,6 +506,16 @@ Qed.
 Lemma keys_ascend (natMap : NatMap Value) : Sorted N.lt (keys natMap).
 Proof. apply StronglySorted_Sorted, entriesSorted. Qed.
 
+(** The keys of a map have no repeats, since they strictly ascend. *)
+Lemma keys_noDup (natMap : NatMap Value) : NoDup (keys natMap).
+Proof.
+  pose proof (entriesSorted natMap) as sortedKeys. unfold keys.
+  induction sortedKeys as [| firstKey laterKeys _ laterNoDup laterAbove];
+    constructor; [| exact laterNoDup].
+  intros inLater. rewrite Forall_forall in laterAbove.
+  apply (N.lt_irrefl firstKey), laterAbove, inLater.
+Qed.
+
 Lemma size_keys (natMap : NatMap Value) :
   size natMap = length (keys natMap).
 Proof. unfold size, keys. rewrite length_map. reflexivity. Qed.
@@ -525,6 +535,43 @@ Proof.
   intros sameLookups. apply entries_injective.
   apply rawLookup_extensionality;
     [apply entriesSorted | apply entriesSorted | exact sameLookups].
+Qed.
+
+(** Putting back the value a key had, after deleting the key, gives back
+    the map. *)
+Lemma insert_delete (key : N) (value : Value) (natMap : NatMap Value) :
+  lookup key natMap = Some value ->
+  insert key value (delete key natMap) = natMap.
+Proof.
+  intros holdsValue. apply extensionality. intros someKey.
+  rewrite lookup_insert, lookup_delete.
+  destruct (N.eqb someKey key) eqn:sameKey; [| reflexivity].
+  apply N.eqb_eq in sameKey. subst someKey. symmetry. exact holdsValue.
+Qed.
+
+(** Deleting a key just inserted into a map that lacked it gives back the
+    map. *)
+Lemma delete_insert (key : N) (value : Value) (natMap : NatMap Value) :
+  lookup key natMap = None ->
+  delete key (insert key value natMap) = natMap.
+Proof.
+  intros lacksKey. apply extensionality. intros someKey.
+  rewrite lookup_delete, lookup_insert.
+  destruct (N.eqb someKey key) eqn:sameKey; [| reflexivity].
+  apply N.eqb_eq in sameKey. subst someKey. symmetry. exact lacksKey.
+Qed.
+
+(** Inserting the value a key already has, over any value inserted
+    before, gives back the map. *)
+Lemma insert_insert (key : N) (value otherValue : Value)
+    (natMap : NatMap Value) :
+  lookup key natMap = Some value ->
+  insert key value (insert key otherValue natMap) = natMap.
+Proof.
+  intros holdsValue. apply extensionality. intros someKey.
+  rewrite !lookup_insert.
+  destruct (N.eqb someKey key) eqn:sameKey; [| reflexivity].
+  apply N.eqb_eq in sameKey. subst someKey. symmetry. exact holdsValue.
 Qed.
 
 (** The empty list gives the empty map. *)

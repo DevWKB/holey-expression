@@ -20,6 +20,7 @@
 \theoremstyle{plain}
 \newtheorem{theorem}{Theorem}[section]
 \newclaimkind{lemma}{Lemma}
+\newclaimkind{corollary}{Corollary}
 \newclaimkind{conjecture}{Conjecture}
 \newclaimkind{axiom}{Axiom}
 \theoremstyle{definition}
@@ -28,6 +29,7 @@
 
 \crefname{theorem}{theorem}{theorems}
 \crefname{lemma}{lemma}{lemmas}
+\crefname{corollary}{corollary}{corollaries}
 \crefname{conjecture}{conjecture}{conjectures}
 \crefname{axiom}{axiom}{axioms}
 \crefname{definition}{definition}{definitions}
@@ -227,6 +229,22 @@ use the names of its definitions where they have one.
   \]
 \end{definition}
 
+\begin{definition}[Hole queries]\label{def:hole-queries}
+  For an expression $e=(s,(E,F,P))$, the library lists its holes by
+  kind, each list in ascending order: \hs{emptyHoles}\;$e$ lists $E$,
+  \hs{filledHoles}\;$e$ lists $\dom F$, \hs{pluggedHoles}\;$e$ lists
+  $\dom P$, and
+  \[
+    \hs{allHoles}\;e=\hs{emptyHoles}\;e\append\hs{filledHoles}\;e
+      \append\hs{pluggedHoles}\;e.
+  \]
+  An index $i$ of an empty or a filled hole holds a value for an update,
+  in the form \hs{update} takes: $\mathrm{held}_\pi(i)=\hs{Nothing}$ if
+  $\kind_\pi(i)=\hEmpty(i)$, and $\mathrm{held}_\pi(i)=\hs{Just}\,f$ if
+  $\kind_\pi(i)=\hFilled(i,f)$. A plugged or undefined hole holds no
+  such value.
+\end{definition}
+
 \begin{definition}[Leaves]\label{def:leaves}
   For $c\in\Text$, $i\in\Idx$ and $f\in\Phi$, with
   $u=\composeS(\unit,[i],\chunkS(\unit))$:
@@ -265,11 +283,14 @@ use the names of its definitions where they have one.
   $(s_1,\pi_1)\compose(s_2,\pi_2)=(s_1\oplus s_2,\;\pi_1\sqcup\pi_2)$.
 \end{definition}
 
-\begin{definition}[Rest and mapping]\label{def:rest-and-mapping}
-  The rest of a composition, which the library's \hs{Compose} view
-  returns (through \hs{decompose}), keeps only the holes the rest uses:
+\begin{definition}[The expression after the first run, and mapping]
+  \label{def:exp-after-first-run-and-mapping}
+  The expression after the first run of a composition, which the
+  library's \hs{Compose} view returns (through \hs{decompose}), keeps
+  only the holes it uses:
   \[
-    \mathit{rest}(\composeS(p,\vec h,r),\pi)=(r,\;\pi|_{\mathrm{set}(\idx(r))}).
+    \mathit{expAfterFirstRun}(\composeS(p,\vec h,r),\pi)
+      =(r,\;\pi|_{\mathrm{set}(\idx(r))}).
   \]
   Mapping a function $g:\Phi\to\Phi'$ over an expression, the library's
   \hs{fmap}, is $(s,(E,F,P))\mapsto(s,(E,g\circ F,g\circ P))$.
@@ -395,8 +416,9 @@ use the names of its definitions where they have one.
 
 \begin{definition}[Public expressions]\label{def:reachable}
   $\Reachable$ is the least set of expressions that contains every leaf
-  (\cref{def:leaves}) and is closed under $\compose$, $\mathit{rest}$,
-  mapping (\cref{def:rest-and-mapping}), each operation of
+  (\cref{def:leaves}) and is closed under $\compose$,
+  $\mathit{expAfterFirstRun}$, mapping
+  (\cref{def:exp-after-first-run-and-mapping}), each operation of
   \cref{def:hole-operations} whenever it gives an expression, and the
   matcher views: $\mathrm{View}(e)\subseteq\Reachable$ for every
   $e\in\Reachable$ (\cref{def:matcher-views}).
@@ -558,7 +580,8 @@ use the names of its definitions where they have one.
   Every leaf of \cref{def:leaves} is \pred{WellFormed}. If $e_1$ and
   $e_2$ are \pred{WellFormed}, then so is $e_1\compose e_2$. If $e$ is
   \pred{WellFormed}, then so is every mapping of $e$, and so is
-  $\mathit{rest}(e)$ when $e$'s structure is a $\composeS$. No law of
+  $\mathit{expAfterFirstRun}(e)$ when $e$'s structure is a $\composeS$.
+  No law of
   $\cdot$ or $\unit$ is needed.
 \end{lemma}
 \record{proved in Rocq, over the invariants of
@@ -1059,6 +1082,135 @@ public expression, under composition, and when a hole is committed.
   library's.
 \end{proof}
 
+\section{Hole queries and updates}\label{sec:hole-queries}
+
+These laws say what the hole queries list (\cref{def:hole-queries}),
+what updating a hole and then restoring it gives, and which kinds the
+expression after the first run keeps.
+
+\begin{theorem}[Hole listing]\label{thm:hole-listing}
+  For every \pred{WellFormed} expression $e=(s,\pi)$, and so for every
+  $e\in\Reachable$, $\hs{allHoles}\;e$ lists exactly the indices that
+  occur in $\idx(s)$, each once.
+\end{theorem}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.HoleQueries}: \hs{allHoles\_structure}, and
+  \hs{reachable\_allHoles} for public expressions.}{%
+  ``allHoles is every index in the structure, each once''
+  (\hs{HExpInternalSpec}), over \hs{genReachable}, at least 20\% with
+  three or more holes. Gap: well-formed expressions that only
+  \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq.}{%
+  \cref{lem:reachable,lem:map-model}, and \cref{ax:word-keyed-maps} for
+  the step from the model to the library.}
+
+\begin{proof}
+  Let $\pi=(E,F,P)$. By \cref{def:hole-queries}, $i$ is in
+  $\hs{allHoles}\;e$ exactly when $i\in E\cup\dom F\cup\dom P=\defd(\pi)$,
+  and \pred{PropsAgree} makes this the set of indices in $\idx(s)$. Each
+  of the three lists strictly ascends (\cref{lem:map-model}), so none
+  repeats an index, and \pred{HPropsOk} makes $E$, $\dom F$ and $\dom P$
+  disjoint, so no index is in two of them. A public expression is
+  \pred{WellFormed} by \cref{lem:reachable}.
+\end{proof}
+
+\begin{lemma}[Update restore]\label{lem:update-restore}
+  Let $e=(s,\pi)$ with \pred{HPropsOk}$(\pi)$, and let $i$ be an empty or
+  a filled hole of $e$, so that it holds $\mathrm{held}_\pi(i)$
+  (\cref{def:hole-queries}). For every $v$, either \hs{Nothing} or
+  $\hs{Just}\,f$ for a filling $f$, there is an $e'$ with
+  $\hs{update}\;e\;i\;v=\hs{Just}\,e'$, and
+  $\hs{update}\;e'\;i\;\mathrm{held}_\pi(i)=\hs{Just}\,e$, as equal
+  expressions.
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.HoleQueries}: \hs{update\_restore}, with
+  \hs{HoldsForUpdate} for $\mathrm{held}$.}{%
+  through its two corollaries, \cref{cor:fill-then-empty} and
+  \cref{cor:empty-then-refill}. Gap: its other two cases, refilling a
+  filled hole and then giving back its filling, and emptying an empty
+  hole twice, are proved but not tested.}{%
+  \cref{lem:map-model}, and \cref{ax:word-keyed-maps} for the step from
+  the model to the library.}
+
+\begin{corollary}[Fill then empty]\label{cor:fill-then-empty}
+  For every $e\in\Reachable$, empty hole $i$ of $e$ and filling $f$,
+  $\hs{update}\;e\;i\;(\hs{Just}\,f)=\hs{Just}\,e'$ for some $e'$, and
+  $\hs{update}\;e'\;i\;\hs{Nothing}=\hs{Just}\,e$.
+\end{corollary}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.HoleQueries}: \hs{update\_fillThenEmpty}.}{%
+  ``filling then emptying a hole changes nothing''
+  (\hs{HExpInternalSpec}), over \hs{genHExp}, which builds only with
+  public operations, at least 10\% with an empty hole. Gap: the test
+  compares with \hs{==}, while Rocq proves the two expressions equal.}{%
+  \cref{lem:update-restore,lem:reachable}.}
+
+\begin{corollary}[Empty then refill]\label{cor:empty-then-refill}
+  For every $e=(s,(E,F,P))\in\Reachable$ and $i\in\dom F$,
+  $\hs{update}\;e\;i\;\hs{Nothing}=\hs{Just}\,e'$ for some $e'$, and
+  $\hs{update}\;e'\;i\;(\hs{Just}\,F(i))=\hs{Just}\,e$.
+\end{corollary}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.HoleQueries}: \hs{update\_emptyThenRefill}.}{%
+  ``emptying then refilling a hole changes nothing''
+  (\hs{HExpInternalSpec}), over \hs{genHExp}, at least 45\% with a filled
+  hole. Gap: the test compares with \hs{==}, while Rocq proves the two
+  expressions equal.}{%
+  \cref{lem:update-restore,lem:reachable}.}
+
+\begin{proof}[Proof of \cref{lem:update-restore} and its corollaries]
+  Let $\pi=(E,F,P)$. \Cref{def:hole-operations} gives each step; there
+  are four cases.
+  \begin{itemize}
+    \item $i\in E$ and $v=\hs{Just}\,f$: $e'$ has the props
+          $(E\setminus\{i\},F[i\mapsto f],P)$, where $i$ is filled, so
+          emptying it gives
+          $(E\setminus\{i\}\cup\{i\},\;F[i\mapsto f]\setminus i,\;P)$.
+          This is $(E,F,P)$, since $i\in E$ and, by \pred{HPropsOk},
+          $i\notin\dom F$.
+    \item $i\in E$ and $v=\hs{Nothing}$: \hs{update} leaves $e$ as it
+          is, twice.
+    \item $i\notin E$, $F(i)=g$ and $v=\hs{Nothing}$: $e'$ has the props
+          $(E\cup\{i\},F\setminus i,P)$, where $i$ is empty, so filling it
+          with $g$ gives
+          $((E\cup\{i\})\setminus\{i\},\;(F\setminus i)[i\mapsto g],\;P)
+          =(E,F,P)$, since $i\notin E$ and $F(i)=g$.
+    \item $i\notin E$, $F(i)=g$ and $v=\hs{Just}\,f$: $e'$ has the props
+          $(E,F[i\mapsto f],P)$, where $i$ is still filled, so refilling
+          it with $g$ gives $(E,F[i\mapsto f][i\mapsto g],P)=(E,F,P)$.
+  \end{itemize}
+  Each equation of sets and maps holds by \cref{lem:map-model}, and the
+  structure never changes, so the expressions are equal. For the
+  corollaries, \cref{lem:reachable} gives \pred{HPropsOk}. An empty hole
+  holds \hs{Nothing}. A hole $i\in\dom F$ is not in $E$, by
+  \pred{HPropsOk}, so it holds $\hs{Just}\,F(i)$.
+\end{proof}
+
+\begin{theorem}[Decompose kinds]\label{thm:decompose-kinds}
+  For every expression $e$ whose structure is a $\composeS$, let
+  $(r,\pi')=\mathit{expAfterFirstRun}(e)$
+  (\cref{def:exp-after-first-run-and-mapping}). Every index
+  $i\in\defd(\pi')$ has $\kind_{\pi'}(i)=\kind_\pi(i)$, where $\pi$ is
+  the props of $e$.
+\end{theorem}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.HoleQueries}: \hs{decompose\_kinds}, for every expression,
+  with no invariant.}{%
+  ``the expression after the first run keeps its hole kinds''
+  (\hs{HExpInternalSpec}), over \hs{genSomePluggedHExp}, reading kinds
+  through the public API. Gap: expressions that only
+  \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq.}{%
+  \cref{lem:map-model}, and \cref{ax:word-keyed-maps} for the step from
+  the model to the library.}
+
+\begin{proof}
+  $\pi'=\pi|_S$ with $S=\mathrm{set}(\idx(r))$. An index
+  $i\in\defd(\pi|_S)$ is in $S$, and restricting to $S$ keeps $i$'s
+  membership in $E$ and its entries in $F$ and $P$
+  (\cref{lem:map-model}). So each test of \cref{def:kind} gives the
+  same answer in $\pi'$ as in $\pi$.
+\end{proof}
+
 \section{Word width}\label{sec:word-width}
 
 Hole indices are read from text, and stored as \hs{Int} keys, at whatever
@@ -1238,6 +1390,12 @@ behind a proved lemma.
   $\mathit{null}(m)$ holds exactly when $m=\mathit{empty}$;
   $\mathit{member}(k,\mathit{fromList}(l))$ holds exactly when some pair
   in $l$ has the key $k$; and two maps with the same lookups are equal.
+  So $\mathit{keys}(m)$ has no repeats, and, when
+  $\mathit{lookup}(k,m)=\mathsf{Some}(v)$,
+  $\mathit{insert}(k,v,\mathit{delete}(k,m))=m$ and
+  $\mathit{insert}(k,v,\mathit{insert}(k,w,m))=m$ for every $w$; when
+  $\mathit{lookup}(k,m)=\mathsf{None}$,
+  $\mathit{delete}(k,\mathit{insert}(k,v,m))=m$.
   Sets satisfy the same equations through
   \hs{member}, with $\mathit{member}(k,\mathit{fromList}(l))$ exactly when
   $k$ is in $l$, and $\mathit{toAscList}$ in the place of
@@ -1247,11 +1405,13 @@ behind a proved lemma.
 \record{proved in Rocq.}{proved: the lemmas \hs{lookup\_empty},
   \hs{lookup\_insert}, \hs{lookup\_delete}, \hs{lookup\_union},
   \hs{lookup\_filterKeys}, \hs{lookup\_map}, \hs{member\_lookup},
-  \hs{keys\_member}, \hs{keys\_ascend}, \hs{size\_keys}, \hs{null\_empty}
-  and \hs{extensionality} of \hs{HoleyExp.NatMap}, and the
-  corresponding \hs{member\_} lemmas, \hs{member\_fromList},
-  \hs{toAscList\_member}, \hs{toAscList\_ascend}, \hs{size\_toAscList},
-  \hs{null\_empty} and \hs{extensionality} of \hs{HoleyExp.NatSet}. For
+  \hs{keys\_member}, \hs{keys\_ascend}, \hs{keys\_noDup}, \hs{size\_keys},
+  \hs{null\_empty}, \hs{extensionality}, \hs{insert\_delete},
+  \hs{delete\_insert} and \hs{insert\_insert} of \hs{HoleyExp.NatMap},
+  and the corresponding \hs{member\_} lemmas, \hs{member\_fromList},
+  \hs{toAscList\_member}, \hs{toAscList\_ascend}, \hs{toAscList\_noDup},
+  \hs{size\_toAscList}, \hs{null\_empty}, \hs{extensionality},
+  \hs{insert\_delete} and \hs{delete\_insert} of \hs{HoleyExp.NatSet}. For
   the map's \hs{fromList}: \hs{fromList\_nil} and
   \hs{lookup\_fromList\_snoc}. For the map's \hs{member}, from these:
   \hs{member\_empty}, \hs{member\_insert}, \hs{member\_union},
@@ -1282,7 +1442,9 @@ behind a proved lemma.
       \hs{union}, \hs{>+>}, \hs{+>} & \hs{union},
         \hs{composeStructure}, \hs{compose} & \cref{def:composition}\\
       \hs{decompose}, \hs{fmap} & same names
-        & \cref{def:rest-and-mapping}\\
+        & \cref{def:exp-after-first-run-and-mapping}\\
+      \hs{emptyHoles}, \hs{filledHoles}, \hs{pluggedHoles},
+        \hs{allHoles} & same names & \cref{def:hole-queries}\\
       \hs{NHole}, \hs{NExp}, \hs{normalForm}, \hs{merge} & same names
         & \cref{def:normal-form}\\
       \bottomrule
@@ -1314,7 +1476,8 @@ behind a proved lemma.
   in Rocq and evaluated against the library in GHCi with the same expected
   value: two empty holes join into one run across a unit prefix, and
   merge in the normal form; the right operand decides a shared index;
-  the rest of a composition keeps only its own holes; and indices are
+  the expression after the first run of a composition keeps only its
+  own holes; and indices are
   renumbered by first occurrence.}{nothing.}
 
 \begin{lemma}[The structural merge satisfies the library's equations]
@@ -1587,6 +1750,14 @@ proved lemma as closed under the global context.
     \ref{thm:monoid-laws} & Monoid laws up to equality & proved in Rocq
       & proved\\
     \ref{thm:hole-kind-laws} & Hole-kind laws & proved in Rocq & proved\\
+    \ref{thm:hole-listing} & Hole listing & proved in Rocq & proved\\
+    \ref{lem:update-restore} & Update restore & proved in Rocq & proved\\
+    \ref{cor:fill-then-empty} & Fill then empty & proved in Rocq
+      & proved\\
+    \ref{cor:empty-then-refill} & Empty then refill & proved in Rocq
+      & proved\\
+    \ref{thm:decompose-kinds} & Decompose kinds & proved in Rocq
+      & proved\\
     \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\

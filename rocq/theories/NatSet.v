@@ -100,6 +100,10 @@ Proof. apply NatMap.keys_member. Qed.
 Lemma toAscList_ascend (natSet : NatSet) : Sorted N.lt (toAscList natSet).
 Proof. apply NatMap.keys_ascend. Qed.
 
+(** The members of a set, listed, have no repeats. *)
+Lemma toAscList_noDup (natSet : NatSet) : NoDup (toAscList natSet).
+Proof. apply NatMap.keys_noDup. Qed.
+
 Lemma size_toAscList (natSet : NatSet) :
   size natSet = length (toAscList natSet).
 Proof. apply NatMap.size_keys. Qed.
@@ -112,4 +116,25 @@ Theorem extensionality (first second : NatSet) :
 Proof.
   intros sameMembers. apply NatMap.extensionality.
   intros index. rewrite !lookup_member, sameMembers. reflexivity.
+Qed.
+
+(** Putting back a member, after deleting it, gives back the set. *)
+Lemma insert_delete (index : N) (natSet : NatSet) :
+  member index natSet = true -> insert index (delete index natSet) = natSet.
+Proof.
+  intros isMember. apply extensionality. intros someIndex.
+  rewrite member_insert, member_delete.
+  destruct (N.eqb someIndex index) eqn:sameIndex; [| reflexivity].
+  apply N.eqb_eq in sameIndex. subst someIndex. symmetry. exact isMember.
+Qed.
+
+(** Deleting an index just inserted into a set that lacked it gives back
+    the set. *)
+Lemma delete_insert (index : N) (natSet : NatSet) :
+  member index natSet = false -> delete index (insert index natSet) = natSet.
+Proof.
+  intros notMember. apply extensionality. intros someIndex.
+  rewrite member_delete, member_insert.
+  destruct (N.eqb someIndex index) eqn:sameIndex; [| reflexivity].
+  apply N.eqb_eq in sameIndex. subst someIndex. symmetry. exact notMember.
 Qed.

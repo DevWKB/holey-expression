@@ -327,16 +327,21 @@ pattern Compose c h t <- (decompose -> Just (c, h, t))
 
 {-# COMPLETE Chunk, Compose #-}
 
--- | Decompose an expression into the top-level compose. The rest keeps only
--- the holes it uses.
+-- | Decompose an expression into the top-level compose. The expression after
+-- the first run keeps only the holes it uses.
 decompose
     :: HExp text filling
     -> Maybe (text, NonEmpty HoleIndex, HExp text filling)
 decompose (HExp (ICompose prefix holeRun rest) hprops) =
-    Just (prefix, holeRun, HExp rest $ restrictHP (`S.member` restHoles) hprops)
+    Just
+        ( prefix
+        , holeRun
+        , HExp rest $ restrictHP (`S.member` holesAfterFirstRun) hprops
+        )
   where
-    restHoles :: NatSet
-    restHoles = S.fromList (holeIndices rest)
+    -- The holes of the structure after the first run.
+    holesAfterFirstRun :: NatSet
+    holesAfterFirstRun = S.fromList (holeIndices rest)
 decompose _ = Nothing
 
 -- | Decide if an element of a monoid is the unit.
@@ -821,8 +826,8 @@ place t@(HExp it hprops) i c =
 -- | Update a hole adding or removing a filling. If the hole is already filled,
 -- then the filling is updated with the new value. Filling a hole doesn't
 -- replace the hole, but simply puts the input @filling@ inside the hole.
--- Returns @Nothing@ if the hole doesn't exist or has already been filled. If
--- the input filling is `Nothing`, then the hole is emptied. The complexity of
+-- Returns @Nothing@ if the hole doesn't exist or is plugged. If the input
+-- filling is `Nothing`, then the hole is emptied. The complexity of
 -- this operation is \(\mathcal{O}(\max(n_0,\min(n_1,W)))\), where \(n_0\) is
 -- the number of empty holes, and \(n_1\) is the number of filled holes with a
 -- max of \(W\) the number of bits in an `Int` (32 or 64).

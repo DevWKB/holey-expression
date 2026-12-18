@@ -285,15 +285,19 @@ Fixpoint holeRuns (subStructure : IHExp Text) : list (NonEmpty HoleIndex) :=
 Definition holeIndices (subStructure : IHExp Text) : list HoleIndex :=
   flat_map nonEmptyToList (holeRuns subStructure).
 
-(** The top-level composition; the rest keeps only the holes it uses. *)
+(** The top-level composition; the expression after the first run keeps
+    only the holes it uses. *)
 Definition decompose (expression : HExp Text Filling)
   : option (Text * NonEmpty HoleIndex * HExp Text Filling) :=
   match structure expression with
   | ICompose prefix holeRun rest =>
-      let restHoles : NatSet.NatSet := NatSet.fromList (holeIndices rest) in
+      (* The holes of the structure after the first run. *)
+      let holesAfterFirstRun : NatSet.NatSet :=
+        NatSet.fromList (holeIndices rest) in
       Some (prefix, holeRun,
             MkHExp rest
-              (restrictHP (fun holeIndex => NatSet.member holeIndex restHoles)
+              (restrictHP
+                 (fun holeIndex => NatSet.member holeIndex holesAfterFirstRun)
                  (props expression)))
   | IChunk _ => None
   end.
@@ -554,6 +558,34 @@ Definition normalForm (expression : HExp Text Filling) : NExp Text Filling :=
 
 End NormalForm.
 
+(** ** Hole queries
+
+    The holes an expression's props define, by kind, as the library's
+    [emptyHoles], [filledHoles], [pluggedHoles] and [allHoles] list
+    them. *)
+
+Section HoleQueries.
+Context {Text Filling : Type}.
+
+(** The empty holes of [expression], in ascending order. *)
+Definition emptyHoles (expression : HExp Text Filling) : list HoleIndex :=
+  NatSet.toAscList (emptyHolesHP (props expression)).
+
+(** The filled holes of [expression], in ascending order. *)
+Definition filledHoles (expression : HExp Text Filling) : list HoleIndex :=
+  NatMap.keys (filledHolesHP (props expression)).
+
+(** The plugged holes of [expression], in ascending order. *)
+Definition pluggedHoles (expression : HExp Text Filling) : list HoleIndex :=
+  NatMap.keys (pluggedHolesHP (props expression)).
+
+(** Every hole of [expression]: the empty ones, then the filled, then the
+    plugged. *)
+Definition allHoles (expression : HExp Text Filling) : list HoleIndex :=
+  emptyHoles expression ++ filledHoles expression ++ pluggedHoles expression.
+
+End HoleQueries.
+
 (** ** Worked examples
 
     Each one is also evaluated against the Haskell library, with the same
@@ -586,13 +618,12 @@ Example right_side_decides :
   = NCompose "" [NEmpty 0] (NChunk "").
 Proof. reflexivity. Qed.
 
-Example decompose_keeps_rest_holes :
+Example decompose_keeps_holes_after_first_run :
   match decompose
           (chunk "a" +> filled 1 "x" +> chunk "b" +> empty 2 : StringExp)
   with
-  | Some (_, _, rest) =>
-      (NatMap.keys (filledHolesHP (props rest)),
-       NatSet.toAscList (emptyHolesHP (props rest)))
+  | Some (_, _, expAfterFirstRun) =>
+      (filledHoles expAfterFirstRun, emptyHoles expAfterFirstRun)
   | None => ([], [])
   end
   = ([], [2]).

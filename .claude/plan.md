@@ -943,10 +943,20 @@ scratchpad.
       the property alone.
   - **Checks:** 209 examples, 0 failures: 3 stack runs and 1 cabal run.
     No warnings. fourmolu and 80 columns pass. Haddock coverage is 100%.
-- [ ] **R2.8 Fewer `FillingFolds` combinators.** Added 2026-12-09, from
-  R2.7; deferred.
+- [x] **R2.8 Fewer `FillingFolds` combinators.** Added 2026-12-09, from
+  R2.7; deferred. Closed 2026-12-18 with no change (your call).
   - Now that each hole has its own fold, see which combinators are still
     needed: `orFold`, `eitherFold`, `pairFold`, `listFold`.
+  - Finding (from reading the code; nothing measured): the use R2.7
+    removed, different kinds across holes, needs no combinator: `fmap` per
+    hole (`Left <$> naturalFold`, `Right <$> clockFold`) does it. Inside
+    one hole each combinator still does what nothing else does: an
+    alternative (`orFold`, a number or `none`); an optional compound part
+    (`pairFold` inside `orFold`, as in `durationHoleFold`, `create$1()
+    program`: holes can't be optional); a varying count (`listFold`,
+    `1,2,3`). `eitherFold` is one line over `orFold` and `fmap`, kept as a
+    convenience: removing it would break users (a PVP major version) for
+    about three lines.
 - [x] **R2.9 The fold decides where its hole ends.** Done 2026-12-10
   (reviewed; `ee6804c`).
   - **Checks:** 214 examples, 0 failures: 3 stack and 3 cabal runs, about
@@ -1828,7 +1838,50 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Checks: stack 245/0 ×3, cabal 245/0, wasm 245/0 (3.9 s), rocq (124
     closed), metatheory (two pre-existing underfull boxes), plan
     references clean.
-- [ ] **P1.9 `allHoles`, `update` round trip, `decompose` kinds** (T4).
+- [x] **P1.9 `allHoles`, `update` round trip, `decompose` kinds** (T4).
+  Done 2026-12-18 (reviewed).
+  - Decisions (yours): the expression `decompose`/`Compose` gives after
+    the first run is `expAfterFirstRun` ("the expression after the first
+    run"), everywhere: Haskell, Rocq (`R_expAfterFirstRun`), metatheory
+    (`def:exp-after-first-run-and-mapping`), CHANGELOG. Expression-valued
+    names take the `exp` prefix (project memory). Structure binders keep
+    `rest`. Add the converse round trip; both round trips are corollaries
+    of one general law.
+  - Finding: the guesses held. allHoles needs `WellFormed`; update
+    restore needs only `HPropsOk`, and only in the fill-then-empty case;
+    decompose kinds holds for every expression. All exact equalities.
+  - `HoleQueries.v` (new): `allHoles_structure`, `reachable_allHoles`,
+    `HoldsForUpdate`, `update_restore` (four cases), corollaries
+    `update_fillThenEmpty` and `update_emptyThenRefill` (reachable),
+    `decompose_kinds`. `HExp.v`: `emptyHoles`, `filledHoles`,
+    `pluggedHoles`, `allHoles`; example renamed
+    `decompose_keeps_holes_after_first_run`. `NatMap.v`: `keys_noDup`,
+    `insert_delete`, `delete_insert`, `insert_insert`; `NatSet.v`:
+    `toAscList_noDup`, `insert_delete`, `delete_insert` (map lemmas put
+    with the maps, not in the new file). `Assumptions.v`: 137, all closed.
+  - Haskell: new property "emptying then refilling a hole changes
+    nothing" over `genHExp` (93% with a filled hole, minimum 45);
+    `prop_updateRoundTrip` renamed `prop_fillThenEmpty`; the decompose
+    prop text shortened to "…keeps its hole kinds" for 80 columns.
+    `update`'s Haddock fixed (it said a filled hole gives `Nothing`; a
+    plugged one does), with a CHANGELOG entry.
+  - Metatheory: `def:hole-queries` (with $\mathrm{held}$), new section
+    "Hole queries and updates": `thm:hole-listing`,
+    `lem:update-restore`, `cor:fill-then-empty`,
+    `cor:empty-then-refill`, `thm:decompose-kinds`; a corollary claim
+    kind; `lem:map-model` extended; summary rows.
+  - Mutations (3 runs each, full suite): `allHoles` repeats empties, 3/3
+    (allHoles, agree); drops plugged, 3/3 (same); `filledHole2Empty`
+    doesn't re-insert, 3/3 (both round trips, allHoles, agree); filling
+    an empty hole leaves it empty, 3/3 **only by the converse**;
+    `decompose` swaps filled/plugged, 3/3 (kinds); probe: `decompose`
+    unrestricted, missed by kinds as expected, caught 3/3 by "structure
+    and props agree" and 25 others.
+  - Gap noted: update restore's other two cases (refill twice, empty
+    twice) are proved but not tested.
+  - Checks: stack 252/0 ×3, cabal 252/0, wasm 252/0 (3.7 s), rocq (137
+    closed), metatheory clean, fourmolu, 80 columns, naming, plan
+    references clean.
 - [ ] **P1.10 (future) The matcher's behaviour and rendering.** Not in this
   milestone; split and propose after P1.9. The matcher's round trip and
   respecting `==` on `isLinearDelimited` schemas (needs a model of `lit`,

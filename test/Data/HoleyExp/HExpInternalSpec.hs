@@ -108,9 +108,11 @@ spec = do
                 forAll genReachable prop_emptyHolesAscend
         describe "equality" $ do
             prop "filling then emptying a hole changes nothing" $
-                forAll genHExp prop_updateRoundTrip
+                forAll genHExp prop_fillThenEmpty
+            prop "emptying then refilling a hole changes nothing" $
+                forAll genHExp prop_emptyThenRefill
         describe "decompose" $ do
-            prop "the rest keeps the kinds of its holes" $
+            prop "the expression after the first run keeps its hole kinds" $
                 forAll genSomePluggedHExp prop_decomposeKinds
         describe "plugging" $ do
             prop "plugSome plugs exactly the empty holes its function fills" $
@@ -198,7 +200,8 @@ spec = do
             test_case "a repeated empty hole is one hole" test_eqRepeat
             test_case "consecutive empty holes are one" test_eqEmptyRun
         describe "Decompose:" $ do
-            test_case "the rest can be a chunk" test_decomposeChunk
+            test_case "the expression after the first run can be a chunk" $
+                test_decomposeChunk
         describe "Incremental matching:" $ do
             test_case "a repeated index, same text" test_matchRepeatSame
             test_case "a repeated index, other text" test_matchRepeatOther
@@ -663,20 +666,47 @@ test_emptyHolesAscend =
 disjointKinds :: HExp Text Text -> Property
 disjointKinds e = nub (allHoles e) === allHoles e
 
-prop_updateRoundTrip :: HExp Text Text -> Property
-prop_updateRoundTrip e =
-    forAll arbitrary $ \f ->
+-- | Filling an empty hole, then emptying it, gives back the expression.
+prop_fillThenEmpty :: HExp Text Text -> Property
+prop_fillThenEmpty expression =
+    forAll arbitrary $ \filling ->
         checkCoverage
-            . cover 10 (not (null (emptyHoles e))) "has empty holes"
+            . cover 10 (not (null (emptyHoles expression))) "has empty holes"
             $ conjoin
-                [ (update e i (Just f) >>= \e' -> update e' i Nothing)
-                    === Just e
-                | i <- emptyHoles e
+                [ ( update expression holeIndex (Just filling)
+                        >>= \expFilled -> update expFilled holeIndex Nothing
+                  )
+                    === Just expression
+                | holeIndex <- emptyHoles expression
                 ]
 
+-- | Emptying a filled hole, then refilling it with its filling, gives back
+-- the expression.
+prop_emptyThenRefill :: HExp Text Text -> Property
+prop_emptyThenRefill expression =
+    checkCoverage
+        . cover 45 (not (null (filledHoles expression))) "has filled holes"
+        $ conjoin
+            [ ( update expression holeIndex Nothing
+                    >>= \expEmptied ->
+                        update
+                            expEmptied
+                            holeIndex
+                            (fillingInHole expression holeIndex)
+              )
+                === Just expression
+            | holeIndex <- filledHoles expression
+            ]
+
+-- | Each hole of the expression after the first run has the kind it has in
+-- the whole expression.
 prop_decomposeKinds :: HExp Text Text -> Property
-prop_decomposeKinds e = case e of
-    Compose _ _ t -> conjoin [kindOf t i === kindOf e i | i <- allHoles t]
+prop_decomposeKinds expression = case expression of
+    Compose _ _ expAfterFirstRun ->
+        conjoin
+            [ kindOf expAfterFirstRun holeIndex === kindOf expression holeIndex
+            | holeIndex <- allHoles expAfterFirstRun
+            ]
     _ -> property True
 
 -- | Each result of feeding the pieces in turn, then ending the input.

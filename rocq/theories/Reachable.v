@@ -5,7 +5,8 @@
     two kinds, and its structure and props name the same indices. The
     normal form's soundness rests on these. This file states them over
     the model of [HoleyExp.HExp], and proves that the leaves, composition,
-    the rest of a composition, mapping and the hole operations keep them.
+    the expression after the first run of a composition, mapping and the
+    hole operations keep them.
     [HoleyExp.PublicExpressions] builds on these lemmas. None of the
     proofs needs a law of the text type.
 
@@ -232,7 +233,8 @@ Qed.
 
 End PropsLemmas.
 
-(** ** The leaves, composition and the rest keep the invariants *)
+(** ** The leaves, composition and the expression after the first run
+    keep the invariants *)
 
 Section Preservation.
 Context {Text : Type} `{TextMonoid Text} {Filling : Type}.
@@ -325,13 +327,14 @@ Proof.
     tauto.
 Qed.
 
-(** The rest of a well-formed composition is well formed. *)
+(** The expression after the first run of a well-formed composition is
+    well formed. *)
 Lemma wellFormed_decompose (expression : HExp Text Filling)
     (prefix : Text) (holeRun : NonEmpty HoleIndex)
-    (rest : HExp Text Filling) :
+    (expAfterFirstRun : HExp Text Filling) :
   WellFormed expression ->
-  decompose expression = Some (prefix, holeRun, rest) ->
-  WellFormed rest.
+  decompose expression = Some (prefix, holeRun, expAfterFirstRun) ->
+  WellFormed expAfterFirstRun.
 Proof.
   destruct expression as [subStructure hprops].
   unfold decompose. simpl.
@@ -339,7 +342,7 @@ Proof.
     [discriminate |].
   intros [compositionMaximal [compositionDisjoint compositionAgree]]
     isDecomposed.
-  injection isDecomposed as _ _ isRest. subst rest.
+  injection isDecomposed as _ _ isExpAfterFirstRun. subst expAfterFirstRun.
   split; [| split]; simpl;
     unfold HPropsOk, PropsAgree, IsEmpty, IsFilled, IsPlugged, IsDefined in *.
   - apply noUnitPrefixes_runsMaximal. exact compositionMaximal.

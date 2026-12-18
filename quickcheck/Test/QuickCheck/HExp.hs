@@ -226,8 +226,9 @@ genSchema delimit = do
         pure $ mk f <> chunk c <> rest
 
 -- | An expression built by any public operation: composition, updating,
--- placing, plugging (one, some or all) and committing holes, and the rest of
--- a 'Compose'. Now and then, at any size, it is a bare chunk.
+-- placing, plugging (one, some or all) and committing holes, and the
+-- expression after the first run of a 'Compose'. Now and then, at any size, it
+-- is a bare chunk.
 genReachable
     :: forall text filling
      . (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
@@ -284,7 +285,7 @@ genReachable = do
                 , (1, pure (commitAll current))
                 , (1, plugSome current . only holeIndex <$> arbitrary)
                 , (1, keep . plugAll current . everyHole <$> arbitrary)
-                , (1, pure (rest current))
+                , (1, pure (expAfterFirstRun current))
                 ]
       where
         keep :: Maybe (HExp text filling) -> HExp text filling
@@ -296,9 +297,11 @@ genReachable = do
     everyHole :: filling -> [HoleIndex] -> HoleIndex -> Maybe filling
     everyHole filling _ _ = Just filling
 
-    rest :: HExp text filling -> HExp text filling
-    rest (Compose _ _ t) = t
-    rest e = e
+    -- The expression after the first run of a 'Compose', or the expression
+    -- itself if it is a chunk.
+    expAfterFirstRun :: HExp text filling -> HExp text filling
+    expAfterFirstRun (Compose _ _ expAfterRun) = expAfterRun
+    expAfterFirstRun expression = expression
 
 instance
     (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
