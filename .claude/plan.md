@@ -2014,12 +2014,91 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - Checks: stack 253/0 ×3, cabal 253/0, wasm 253/0 (3.1 s), rocq (145
       closed), metatheory clean (only the two older overfull boxes),
       fourmolu, 80 columns, plan references clean.
-  - [ ] **P1.10d A functional matcher in Rocq** (~650): clause for clause,
-    with `lit` and its split lemma (`lit` over any split acts as over the
-    whole), moved here from c; split before it starts if its proposal
-    shows the need. Its views are `Matcher.v`'s (turns
-    `fact:matcher-views-modelled` into a lemma); each hole its own fold, a
-    rejection fails on its step, the fold reads only new input. Needs c.
+  - **P1.10d A functional matcher in Rocq** (~650 as one task; split
+    2026-12-18, before it started, into d1–d3, since its parts are
+    independent proofs and P1.10c's estimate tripled). `lit` and its
+    split lemma moved here from c. The old wording "`lit` over any split
+    acts as over the whole" was wrong: it holds where the literal is read
+    or the input stops inside it, not where a piece breaks the literal
+    (d1's finding).
+    - [x] **P1.10d1 The functional matcher and `lit` in pieces** (~550
+      Rocq, ~80 Haskell; came to ~830 lines of `MatcherFunction.v`).
+      Done 2026-12-18 (reviewed). Approved plan:
+      `~/.claude/plans/robust-zooming-sunset.md`.
+      - Decisions (approved): a result is a `#[projections(primitive)]`
+        coinductive record (`resultViews`, `resultOutcome`,
+        `resultMore`) with `Outcome` inductive (option A; the manual for
+        9.3.0 advises negative coinductive types); messages as
+        `FailureMessage` constructors; `TextLike` for `toText` and
+        `fromString . unpack`; `LiteralProgress` and `HoleProgress`
+        records for `go`'s arguments (no swappable lists); the views are
+        `Matcher.v`'s functions, shared.
+      - Probe (scratchpad): an inductive result is refused, both as a
+        `Fixpoint` (recursive call on new input, not a subterm) and as a
+        `CoFixpoint` (codomain must be coinductive); the record version,
+        `literalFrom`, `scanFrom` and the full `node` pass the guard
+        checker; examples reduce by `reflexivity`; assumptions closed.
+      - Deviations from the plan: (1) the plan's `ax` example was wrong:
+        `ax` whole fails with `ax` unread wanting `ab`; only the split
+        `a`, `x` leaves `x` unread wanting `b`. (2) A primitive
+        coinductive record has no eta and a `cofix` unfolds only under a
+        projection (probed), so `lit … = onRest rest` is unprovable; the
+        lemma states sameness as `SameResult` (no further pieces tell two
+        results apart by views or outcome, a plain `forall`, proofs by
+        induction), and is three lemmas `lit_pieces_read`,
+        `lit_pieces_partial`, `lit_pieces_failed`. (3) `genPieces` of
+        `prop_rejectsOnItsStep` also moved to `Test.QuickCheckHelpers`
+        as `genNonEmptySplits` (no duplication). (4) `Matcher.v` gained
+        `reachedFilled` and `reachedPlugged`, used by `nextProps`, so the
+        new `node` doesn't copy its branches; `MatcherInvariants.v`
+        needed two `unfold`s, no statement changed. (5) The translation
+        is its own design fact, `fact:matcher-function-rocq`, in the
+        Rocq section, as for the folds and `Matcher.v`. (6)
+        `lem:lit-pieces` gained part 4 (every input is in one case),
+        proved on paper only. (7) The property's literal is up to 6
+        characters, not 4.
+      - Rocq: `MatcherFunction.v` (new, listed after `Folds.v`):
+        `TextLike`, `FailureMessage`, `Outcome`, `IncResult`, `feed`,
+        `finish`, `feedPieces`, `matchPieces`, `doneResult`,
+        `failedResult`, `SameResult` and its lemmas, `literalFrom`, `lit`,
+        `holeFailure`, `scanFrom`, `node`, `matchIncrementalWith`; step
+        lemmas `literalFrom_read`/`_partial`/`_failed`,
+        `literalPieces_step`, the general pieces lemmas, the three `lit`
+        lemmas; five examples over `ascii`. `Folds.v`: `stripPrefix`,
+        `stripPrefix_spec`, `stripPrefix_none`. `Assumptions.v`: 150,
+        all closed.
+      - Pitfall: equalities between results don't hold by computation
+        unless one side is under a projection; follow `readFrom_more`'s
+        pattern, or use `SameResult`.
+      - Haskell: property "a literal read in pieces"
+        (`HExpInternalSpec`); `genShortText` and `genNonEmptySplits` in
+        `Test.QuickCheckHelpers`; `feedPieces` split out of `feedAll`.
+        Measured over 4 runs: read 46–58%, partial 16–21%, failed at the
+        first piece 13–17%, at a later piece 13–21%; minimums 20, 8, 6, 6.
+      - Mutations (3 runs each, the new property, in `lit`'s `go`): the
+        whole literal in the message, 3/3; the failure's views from the
+        empty text (blind-spot probe: wrong only at a later piece), 3/3;
+        `seen` for `seen'` in the partial views, 3/3.
+      - Experiment: `experiments/matcher-function-examples/` (five
+        examples, all agree with the library).
+      - Metatheory: `def:matcher-function` defines $\approx$; new
+        `lem:lit-pieces` (paper proof, record); new
+        `fact:matcher-function-rocq`; `fact:matcher-function-translation`
+        Rocq status "translated"; `fact:matcher-translation` table gains
+        `reachedFilled`/`reachedPlugged`; `fact:fold-translation` lists
+        `stripPrefix`; summary rows.
+      - Checks: stack 256/0 ×3, cabal 256/0 (no warnings), wasm 256/0
+        (3.8 s), rocq 150 closed, metatheory clean (only the two older
+        overfull boxes, the 52pt one confirmed on HEAD), fourmolu, 80
+        columns, plan references clean.
+    - [ ] **P1.10d2 The functional matcher's views are `Matcher.v`'s**
+      (~400): every view of every result the functional matcher reaches
+      is in `MatcherView`; `fact:matcher-views-modelled` becomes a lemma.
+      Needs d1.
+    - [ ] **P1.10d3 Folds, rejections and new input** (~500):
+      `conj:own-fold` where a hole rejects (the case with no rejection
+      needs P1.10e's round trip); `conj:rejects-on-step`;
+      `conj:new-input`. Needs d1, d2.
   - [ ] **P1.10e The round trip on linear, delimited schemas** (~500):
     with folds ending at their delimiter, matching the rendering gives
     back the fillings for every split; a delimited schema matches;

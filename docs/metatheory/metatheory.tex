@@ -638,7 +638,11 @@ use the names of its definitions where they have one.
   $\mathit{feed}(\mathsf{partial}(w,k),y)=k(y)$ and
   $\mathit{feed}(\mathsf{done}(v,x),y)=\mathsf{done}(v,xy)$; a failure
   stays as it is. $\mathit{finish}(\varrho)
-  =\mathit{feed}(\varrho,\langle\rangle)$.
+  =\mathit{feed}(\varrho,\langle\rangle)$. Two results are \emph{the
+  same}, $\varrho\approx\varrho'$, when every list of pieces fed to both
+  in turn gives results with the same views and the same outcome:
+  $\mathsf{partial}$; $\mathsf{done}$ with the same input left over; or
+  $\mathsf{fail}$ with the same input unread and the same message.
 
   Fix a schema $e_0=(s_0,\pi_0)$ and a fold $\Phi_i$ for each index $i$.
   With the states and views of \cref{def:matcher-views}, let
@@ -751,9 +755,11 @@ use the names of its definitions where they have one.
   Its views are among those of \cref{def:matcher-views}, as
   \cref{fact:matcher-views-modelled} reads off the library.
 \end{designfact}
-\record{design fact.}{none.}{%
-  the properties of \cref{sec:matching} run the library; none compares
-  it with this definition.}{nothing.}
+\record{design fact.}{translated, in \hs{HoleyExp.MatcherFunction}
+  (\cref{fact:matcher-function-rocq}).}{%
+  the five worked examples of \cref{fact:matcher-function-rocq} compare
+  the definition, as translated, with the library; the properties of
+  \cref{sec:matching} run the library.}{nothing.}
 
 \section{Invariants}\label{sec:invariants}
 
@@ -1987,6 +1993,108 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
   (\hs{HExpInternalSpec}), at least 10\% with indices renamed; it also
   checks $e\;\hs{==}\;e'$.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
+The next claim is outside the delimited setting: it is about $\mathit{lit}$
+alone (\cref{def:matcher-function}), for any literal, views and
+continuation.
+
+\begin{lemma}[A literal read in pieces]\label{lem:lit-pieces}
+  Let $l\in C^*$ be a literal, $\omega$ views of the part read and
+  $\kappa$ a continuation. For non-empty pieces $x_1,\dots,x_k$ with
+  $x=x_1\cdots x_k$, let
+  $\varrho=\mathit{feed}(\dots\mathit{feed}(\mathit{lit}(l,\omega,\kappa)
+  (x_1),x_2)\dots,x_k)$, and $\varrho=\mathit{lit}(l,\omega,\kappa)
+  (\langle\rangle)$ for no pieces: the pieces are fed in turn, and the
+  input is not ended. Write $a_j=x_1\cdots x_{j-1}$ for the text before
+  the piece $x_j$.
+  \begin{enumerate}
+    \item \emph{The literal is read.} If $l=a_ju$, with $u\ne\langle\rangle$
+          or $j=1$, and $x_j=uz$, then
+          $\varrho\approx\mathit{feed}(\dots\mathit{feed}(\kappa(z),
+          x_{j+1})\dots,x_k)$.
+    \item \emph{The input stops inside the literal.} If $l=xu$ with
+          $u\ne\langle\rangle$, then $\varrho$ is
+          $\mathsf{partial}$, with the views $\omega(x)$, and
+          $\mathit{finish}(\varrho)=\mathsf{fail}(\omega(x),
+          \langle\rangle,\mu_{\mathrm{end}}(u))$.
+    \item \emph{A piece breaks the literal.} If $l=a_ju$, and neither
+          $u\sqsubseteq x_j$ nor $x_j\sqsubseteq u$, then
+          $\varrho\approx\mathsf{fail}(\omega(a_j),x_j,
+          \mu_{\mathrm{expect}}(u))$.
+    \item Every input falls in one of the three cases.
+  \end{enumerate}
+  So the pieces give what the whole input $x$, as one piece, gives in
+  cases~1 and~2, but not in case~3. There, read whole, the match fails
+  as $\mathsf{fail}(\omega(\langle\rangle),x,\mu_{\mathrm{expect}}(l))$:
+  with the views of nothing read, all of $x$ unread and all of $l$
+  wanted. In pieces it fails at the piece that breaks the literal, with
+  only that piece unread and only the rest of the literal wanted.
+\end{lemma}
+\record{proved in Rocq (parts 1 to 3) and on paper (part 4); the proof
+  on paper follows.}{proved in \hs{HoleyExp.MatcherFunction}, as
+  \hs{lit\_pieces\_read} (part~1), \hs{lit\_pieces\_partial} (part~2)
+  and \hs{lit\_pieces\_failed} (part~3), with $\approx$ as \hs{SameResult}
+  (\cref{fact:matcher-function-rocq}); part~4 is not stated in
+  Rocq.}{%
+  ``a literal read in pieces'' (\hs{HExpInternalSpec}), on the schema
+  $\hs{chunk}\;l$, so with $\omega$ its \hs{chunkView} and $\kappa$ its
+  $\mathsf{done}$: a literal of up to 6 characters of a and b, and input
+  that reads all of it followed by up to 3 more characters, stops inside
+  it, or breaks it with a wrong character among a, b and x followed by up
+  to 3 more; split into non-empty pieces. It checks the outcome, the
+  input left over or unread, the prefix view, the schema view of a done
+  result, the message, and in case~2 the finish. At least 20\% read the
+  literal, 8\% stop inside it, 6\% fail at the first piece and 6\% at a
+  later piece. Gap: $\kappa$ is only a $\mathsf{done}$.}{%
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation} and on
+  \cref{ax:text-sequences}.}
+
+\begin{proof}
+  Three facts about $\mathit{go}(a,l')$ of \cref{def:matcher-function}
+  carry the proof, each read off its clauses:
+  \begin{enumerate}
+    \item[(a)] $\mathit{go}(a,l')(l'z)=\kappa(z)$;
+    \item[(b)] if $l'=yv$ with $v\ne\langle\rangle$, then
+          $\mathit{go}(a,l')(y)$ is $\mathsf{partial}$, with the views
+          $\omega(ay)$; its continuation gives
+          $\mathsf{fail}(\omega(ay),\langle\rangle,\mu_{\mathrm{end}}(v))$
+          on the empty input, and $\mathit{go}(ay,v)(y')$ on any other
+          input $y'$. Indeed $l'\not\sqsubseteq y$, since $l'$ is longer,
+          and $y\sqsubseteq l'$;
+    \item[(c)] if neither $l'\sqsubseteq y$ nor $y\sqsubseteq l'$, then
+          $\mathit{go}(a,l')(y)=\mathsf{fail}(\omega(a),y,
+          \mu_{\mathrm{expect}}(l'))$.
+  \end{enumerate}
+  Now $\mathit{lit}(l,\omega,\kappa)=\mathit{go}(\langle\rangle,l)$. In
+  cases~1 and~3, $a_j$ is a proper prefix of $l$ or empty, and every
+  earlier $a_{i+1}$, $i<j$, is a proper prefix of $l$: the pieces are
+  non-empty, so $a_{i+1}$ is shorter than $a_j$, or $j=1$. By (b) and
+  induction on $i$, feeding $x_1,\dots,x_{j-1}$ gives a
+  $\mathsf{partial}$ result whose continuation, on the non-empty
+  $x_j$, is $\mathit{go}(a_j,u)(x_j)$. In case~1, (a) makes it
+  $\kappa(z)$, and the later pieces are fed to that. In case~3, (c) makes
+  it the failure, and a failure stays as it is whatever is fed. In
+  case~2, every $a_{i+1}$ with $i<k$ is a proper prefix of $l$, so (b)
+  applies at every piece, the last giving the views $\omega(x)$ and, at
+  the end of input, $\mathsf{fail}(\omega(x),\langle\rangle,
+  \mu_{\mathrm{end}}(u))$. With no pieces, $x=\langle\rangle$ and (b)
+  applies with $y=\langle\rangle$. The results are equal; in Rocq they
+  are only the same, since there a result is a coinductive record with
+  no eta rule (\cref{fact:matcher-function-rocq}).
+
+  Read whole, $x$ is one piece, $a_1=\langle\rangle$ and $u=l$, so case~3
+  gives the failure stated.
+
+  For part~4: if $l\sqsubseteq x$, let $j$ be the first piece with
+  $l\sqsubseteq a_jx_j$. Then $a_j$ is a proper prefix of $l$, or $j=1$,
+  and case~1 holds. Otherwise, if $x\sqsubseteq l$, then $x\ne l$, and
+  case~2 holds. Otherwise let $j$ be the first piece with neither
+  $a_jx_j\sqsubseteq l$ nor $l\sqsubseteq a_jx_j$; there is one, since
+  $j=k$ qualifies. Every $a_{i+1}$ with $i<j$ is a prefix of $l$, so
+  $l=a_ju$, and neither $u\sqsubseteq x_j$ nor $x_j\sqsubseteq u$:
+  case~3 holds.
+\end{proof}
+
 \section{Word width}\label{sec:word-width}
 
 Hole indices are read from text, and stored as \hs{Int} keys, at whatever
@@ -2389,8 +2497,9 @@ behind a proved lemma.
     \end{tabular}
   \end{center}
   The builders \hs{rejectedWith}, \hs{rejectedFold} and \hs{endedFold},
-  and the text operations \hs{isPrefixOf}, \hs{breakOn}, \hs{takeEnd}
-  and \hs{dropEnd}, are translated under their own names too. The input
+  and the text operations \hs{isPrefixOf}, \hs{stripPrefix},
+  \hs{breakOn}, \hs{takeEnd} and \hs{dropEnd}, are translated under
+  their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
   differ in four places:
   \begin{itemize}
@@ -2487,6 +2596,8 @@ behind a proved lemma.
       clauses of \hs{node}, \hs{holes} & \hs{MatcherStep} & the steps\\
       \hs{next}'s props by \hs{caseHole} & \hs{nextProps} & the last
         step\\
+      the props reached at a filled or plugged hole & \hs{reachedFilled},
+        \hs{reachedPlugged} & $\rho\oplus\kind_\sigma(i)$\\
       \hs{filledWith}, \hs{stillEmpty} & same names & $\rho'$ and
         $\sigma'$\\
       \hs{chunkView}, \hs{runView}, \hs{tentativeViews} & same names
@@ -2571,6 +2682,75 @@ behind a proved lemma.
   properties of \cref{lem:reachable} over the matcher's views.}{%
   nothing.}
 
+\begin{designfact}[Translation of the matcher function]
+  \label{fact:matcher-function-rocq}
+  \hs{HoleyExp.MatcherFunction} translates \cref{def:matcher-function},
+  and so the library's matcher, clause for clause. Its views are built by
+  \hs{HoleyExp.Matcher}'s \hs{chunkView}, \hs{runView},
+  \hs{tentativeViews} and \hs{filledWith}, and its props by
+  \hs{reachedFilled} and \hs{reachedPlugged}, which \hs{nextProps} uses
+  too:
+  \begin{center}
+    \small
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
+      \hs{IncResult} & \hs{IncResult}, \hs{Outcome} & a result\\
+      the messages & \hs{FailureMessage} & $\mu$\\
+      \hs{feedIncremental}, \hs{finishIncremental} & \hs{feed},
+        \hs{finish} & $\mathit{feed}$, $\mathit{finish}$\\
+      \hs{lit} and its \hs{go} & \hs{lit}, \hs{literalFrom}
+        & $\mathit{lit}$, $\mathit{go}$\\
+      \hs{scan}, its \hs{go} and \hs{failure} & \hs{scanFrom},
+        \hs{holeFailure} & $\mathit{scan}$\\
+      \hs{node}, \hs{holes} & \hs{node}, with \hs{holes} nested
+        & $\mathit{node}$, $\mathit{holes}$\\
+      \hs{matchIncrementalWith} & same name & $\mathit{match}_\Phi$\\
+      \hs{toText}, \hs{fromString . unpack} & \hs{TextLike} &
+        $\mathit{toText}$, $\mathit{fromText}$\\
+      the tests' \hs{feedPieces} & \hs{matchPieces}, \hs{feedPieces}
+        & pieces fed in turn\\
+      --- & \hs{SameResult} & $\approx$\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  The shapes differ in six places:
+  \begin{itemize}
+    \item a result is a coinductive record of its views, its outcome
+          and the result after more input, not a sum of three
+          constructors; \hs{feed} is the record's \hs{resultMore} for
+          every outcome, as \hs{feedIncremental} is;
+    \item a message is a constructor with its data, not a string;
+    \item \hs{TextLike} gives \hs{toText} and \hs{fromString . unpack},
+          between the text between holes and the input;
+    \item the matched nodes are a list, as in
+          \cref{fact:matcher-translation};
+    \item the text a hole's fold has read is one list, not reversed
+          chunks, so each piece appends to it: quadratic over the pieces
+          of one hole, where the library is linear;
+    \item the arguments of \hs{lit}'s and \hs{scan}'s \hs{go} are
+          records, \hs{LiteralProgress} and \hs{HoleProgress}, so that no
+          two of them can be swapped.
+  \end{itemize}
+  A result can't be inductive: with a fold that never ends, each piece
+  of input gives another partial result, a path no inductive value has,
+  and Rocq refuses \hs{scan} over an inductive result. As a primitive
+  record, a result has no eta rule, and a corecursive definition unfolds
+  only under a projection, so two results are compared by
+  \hs{SameResult}, which is $\approx$.
+\end{designfact}
+\record{design fact.}{translated.}{%
+  five worked examples in \hs{HoleyExp.MatcherFunction}, on the schema
+  \hs{ab\$1().\$2(y)} with each empty hole read by the delimited fold
+  that ends at a dot, each proved in Rocq by evaluation and evaluated
+  against the library in GHCi with the same expected value
+  (\hs{experiments/matcher-function-examples}): \hs{abx.y} whole, and
+  in the pieces a, bx and .y, is done with hole 1 filled with x;
+  \hs{abx} is partial with hole 1 filled with x; \hs{ax} whole fails
+  with all of it unread, wanting ab; and \hs{ax} in the pieces a and x
+  fails with x unread, wanting b, with the prefix view a.}{nothing.}
+
 \begin{designfact}[Soundness in Rocq]\label{fact:rocq-soundness}
   \hs{HoleyExp.Soundness} states \cref{def:sound} over the model, with
   the names of the test that checks it in the library: the tokens
@@ -2601,6 +2781,7 @@ fact:hole-operation-translation,fact:rocq-invariants,%
 fact:matcher-translation,fact:matcher-views-modelled,%
 fact:rocq-soundness,fact:equality,fact:linear-output,%
 fact:show-undefined,fact:matcher-function-translation,%
+fact:matcher-function-rocq,%
 fact:repeated-holes,fact:rendering-translation,%
 fact:fold-translation}) are read off the code and are not assumptions. The
 Rocq development declares no axiom: \hs{Print Assumptions} reports every
@@ -2662,7 +2843,8 @@ proved lemma as closed under the global context.
     \ref{ax:text-sequences} & Text is a sequence of characters & axiom
       & none\\
     \ref{fact:matcher-function-translation}
-      & The matcher function follows the library & design fact & none\\
+      & The matcher function follows the library & design fact
+      & translated\\
     \ref{lem:render-defined} & When rendering gives text
       & proved in Rocq & proved\\
     \ref{lem:render-with} & renderWith agrees with render
@@ -2698,6 +2880,8 @@ proved lemma as closed under the global context.
     \ref{conj:respects-eq}
       & Matching respects equality on linear, delimited schemas
       & conjecture & none\\
+    \ref{lem:lit-pieces} & A literal read in pieces & proved in Rocq
+      & proved\\
     \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\
@@ -2732,6 +2916,8 @@ proved lemma as closed under the global context.
     \ref{fact:matcher-views-modelled}
       & Every view of a matcher result is a model view & design fact
       & none\\
+    \ref{fact:matcher-function-rocq}
+      & Translation of the matcher function & design fact & translated\\
     \ref{fact:rocq-soundness} & Soundness in Rocq & design fact & none\\
     \bottomrule
   \end{tabular}

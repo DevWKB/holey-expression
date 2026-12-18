@@ -86,14 +86,27 @@ Proof.
     simpl; [reflexivity | rewrite laterSnoc; reflexivity].
 Qed.
 
+(** The props reached, [prefixProps], gaining the hole [hole] filled with
+    [filling]. *)
+Definition reachedFilled (hole : HoleIndex) (prefixProps : HoleProps Filling)
+    (filling : Filling) : HoleProps Filling :=
+  MkHProps (emptyHolesHP prefixProps)
+    (NatMap.insert hole filling (filledHolesHP prefixProps))
+    (pluggedHolesHP prefixProps).
+
+(** The props reached, [prefixProps], gaining the hole [hole] plugged with
+    [filling]. *)
+Definition reachedPlugged (hole : HoleIndex) (prefixProps : HoleProps Filling)
+    (filling : Filling) : HoleProps Filling :=
+  MkHProps (emptyHolesHP prefixProps) (filledHolesHP prefixProps)
+    (NatMap.insert hole filling (pluggedHolesHP prefixProps)).
+
 (** The props reached and the schema props, with the hole [hole] filled
     with [filling]. *)
 Definition filledWith (hole : HoleIndex)
     (prefixProps schemaProps : HoleProps Filling) (filling : Filling)
   : HoleProps Filling * HoleProps Filling :=
-  (MkHProps (emptyHolesHP prefixProps)
-     (NatMap.insert hole filling (filledHolesHP prefixProps))
-     (pluggedHolesHP prefixProps),
+  (reachedFilled hole prefixProps filling,
    emptyHole2Filled schemaProps hole filling).
 
 (** The props reached and the schema props, with the hole [hole]
@@ -115,16 +128,9 @@ Definition nextProps (hole : HoleIndex)
   : option (HoleProps Filling * HoleProps Filling) :=
   caseHole hole schemaProps None
     (Some (filledWith hole prefixProps schemaProps chosen))
+    (fun filling => Some (reachedFilled hole prefixProps filling, schemaProps))
     (fun filling =>
-       Some (MkHProps (emptyHolesHP prefixProps)
-               (NatMap.insert hole filling (filledHolesHP prefixProps))
-               (pluggedHolesHP prefixProps),
-             schemaProps))
-    (fun filling =>
-       Some (MkHProps (emptyHolesHP prefixProps)
-               (filledHolesHP prefixProps)
-               (NatMap.insert hole filling (pluggedHolesHP prefixProps)),
-             schemaProps)).
+       Some (reachedPlugged hole prefixProps filling, schemaProps)).
 
 (** One step of the match, as a clause of the library's [node] or
     [holes] passes on to the next. *)

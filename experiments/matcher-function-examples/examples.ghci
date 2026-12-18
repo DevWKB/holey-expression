@@ -1,0 +1,38 @@
+-- An experiment: do the worked examples of the Rocq model of the matcher
+-- (rocq/theories/MatcherFunction.v) give what the library gives?
+-- Run from the repository root:
+--   stack ghci holeyexp:test:holey-expression-test \
+--     < experiments/matcher-function-examples/examples.ghci
+-- The README gives the question, the guess and the results.
+
+-- Only the public API and the tests' delimited fold, so that no library
+-- name clashes with another.
+:module Data.HoleyExp.Text Test.Helpers
+:set -XOverloadedStrings
+
+:{
+-- | The model's schema: ab, an empty hole 1, a dot, and hole 2 filled
+-- with y.
+exampleSchema :: HExp Text Text
+exampleSchema = chunk "ab" +> empty 1 +> chunk "." +> filled 2 "y"
+
+-- | Every hole's fold: the tests' delimited fold, ending at a dot, with
+-- nothing forbidden.
+dotFold :: HoleIndex -> FillingFold Text
+dotFold _ = delimitedFold forbidNothing "."
+
+-- | The match on the schema, from the first input.
+exampleMatch :: Text -> IncResult Text Text
+exampleMatch = matchIncrementalWith exampleSchema dotFold
+:}
+
+putStrLn "== whole_input_done: abx.y"
+exampleMatch "abx.y"
+putStrLn "== pieces_done: a, bx, .y"
+foldl feedIncremental (exampleMatch "a") ["bx", ".y"]
+putStrLn "== partial_in_a_hole: abx"
+exampleMatch "abx"
+putStrLn "== whole_input_fails: ax"
+exampleMatch "ax"
+putStrLn "== pieces_fail_later: a, x"
+feedIncremental (exampleMatch "a") "x"

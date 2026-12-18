@@ -307,7 +307,7 @@ Lemma nextProps_cases (hole : HoleIndex)
                (filledHolesHP prefixProps)
                (NatMap.insert hole filling (pluggedHolesHP prefixProps))).
 Proof.
-  unfold nextProps, caseHole, IsEmpty.
+  unfold nextProps, caseHole, IsEmpty, reachedFilled, reachedPlugged.
   destruct (NatSet.member hole (emptyHolesHP schemaProps)) eqn:emptyThere.
   - intros nextIs. injection nextIs as prefixIs schemaIs. left.
     split; [reflexivity |]. rewrite <- prefixIs, <- schemaIs. reflexivity.
@@ -425,7 +425,7 @@ Proof.
                [schemaSame prefixIs]]]]]]].
     + (* An empty hole, now filled with what its fold read. *)
       injection nextAre as prefixIs schemaIsFilled.
-      subst nextPrefixProps nextSchemaProps.
+      subst nextPrefixProps nextSchemaProps. unfold reachedFilled.
       (* The hole was not reached, since it is still empty. *)
       assert (notReached :
         ~ In hole (matchedIndices matchedNodes ++ doneHoles))

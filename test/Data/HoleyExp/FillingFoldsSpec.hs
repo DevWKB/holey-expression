@@ -60,6 +60,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                (.&&.),
                                (===))
 import Test.QuickCheckHelpers (genExponentScale,
+                               genShortText,
                                genSplits)
 import Text.Read              (readMaybe)
 {- FOURMOLU_ENABLE -}
@@ -800,12 +801,6 @@ genListText :: Gen Text
 genListText = do
     count <- choose (1, 4)
     DT.intercalate "," <$> vectorOf count genPartText
-
--- | Up to 3 characters of the alphabet.
-genShortText :: String -> Gen Text
-genShortText alphabet = do
-    count <- choose (0, 3)
-    DT.pack <$> vectorOf count (elements alphabet)
 
 -- | Texts of which most are empty.
 genMaybeEmpty :: Gen Text

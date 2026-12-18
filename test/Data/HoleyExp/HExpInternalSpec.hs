@@ -19,7 +19,8 @@ import Data.Char              (isAlpha,
 import Data.Either            (isRight)
 import Data.Foldable          (toList)
 import Data.HoleyExp.Text
-import Data.List              (findIndex,
+import Data.List              (find,
+                               findIndex,
                                group,
                                nub,
                                sort)
@@ -70,7 +71,8 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                (===))
 import Test.QuickCheckHelpers (atLeast,
                                covering,
-                               genSplits)
+                               genNonEmptySplits,
+                               genShortText)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -137,6 +139,7 @@ spec = do
                 prop_earlyFailure
             prop "a rejection fails the match on its step" prop_rejectsOnItsStep
             prop "each hole is read by its own fold" prop_foldPerHole
+            prop "a literal read in pieces" prop_literalInPieces
         describe "schemas" $ do
             prop "repeatedHoles agrees with the hole occurrences" $
                 forAll genHExp prop_repeatedOracle
@@ -1079,19 +1082,29 @@ fillingsOf :: [HoleIndex] -> IncResult Text Text -> Maybe [Text]
 fillingsOf is (IncDone e "") = traverse (fillingInHole e) is
 fillingsOf _ _ = Nothing
 
+-- | Match the pieces in turn with each hole's fold, without ending the
+-- input.
+feedPieces
+    :: (HoleIndex -> FillingFold Text)
+    -> HExp Text Text
+    -> [Text]
+    -> IncResult Text Text
+feedPieces holeFold schema [] = matchIncrementalWith schema holeFold ""
+feedPieces holeFold schema (firstPiece : laterPieces) =
+    foldl feedIncremental started laterPieces
+  where
+    -- The result of the first piece.
+    started :: IncResult Text Text
+    started = matchIncrementalWith schema holeFold firstPiece
+
 -- | Match the pieces in turn with each hole's fold, then end the input.
 feedAll
     :: (HoleIndex -> FillingFold Text)
     -> HExp Text Text
     -> [Text]
     -> IncResult Text Text
-feedAll holeFold schema [] =
-    finishIncremental (matchIncrementalWith schema holeFold "")
-feedAll holeFold schema (firstPiece : laterPieces) =
-    finishIncremental (foldl feedIncremental started laterPieces)
-  where
-    started :: IncResult Text Text
-    started = matchIncrementalWith schema holeFold firstPiece
+feedAll holeFold schema pieces =
+    finishIncremental (feedPieces holeFold schema pieces)
 
 -- | Each empty hole with its delimiter: the first non-empty literal after
 -- it, or the empty text at the end. Independent of the library's own.
@@ -1312,7 +1325,7 @@ prop_foldPerHole = forAll genFilledInput $ \(schema, fillings, inputText) ->
 -- held back here: the delimiter is one character, and fillings never hold it.
 prop_rejectsOnItsStep :: Property
 prop_rejectsOnItsStep = forAll genFilling $ \filling ->
-    forAll (genPieces ("<" <> filling <> ">")) $ \pieces ->
+    forAll (genNonEmptySplits ("<" <> filling <> ">")) $ \pieces ->
         let firstFailure :: Maybe Int
             firstFailure =
                 findIndex (isJust . failMsg) $
@@ -1332,16 +1345,119 @@ prop_rejectsOnItsStep = forAll genFilling $ \filling ->
     bracketed :: HExp Text Text
     bracketed = "<" +> empty 1 +> ">"
 
-    -- Non-empty pieces: feeding the empty text ends the input.
-    genPieces :: Text -> Gen [Text]
-    genPieces text = filter (not . DT.null) <$> genSplits text
-
     genFilling :: Gen Text
     genFilling = DT.pack <$> listOf (elements "abbz")
 
     -- The input read after each piece.
     prefixesOf :: [Text] -> [Text]
     prefixesOf = drop 1 . scanl (<>) ""
+
+-- | A literal read in pieces. Where the input starts with the literal, or
+-- stops inside it, the result is the one the whole input gives. Where the
+-- input breaks the literal, the match fails at the first piece that breaks
+-- it, with that piece unread, the prefix view of the text read before it,
+-- and the part of the literal still wanted then.
+prop_literalInPieces :: Property
+prop_literalInPieces = forAll genLiteralInput $ \(literal, inputText) ->
+    forAll (genNonEmptySplits inputText) $ \pieces ->
+        let
+            -- The schema: the literal alone.
+            schema :: HExp Text Text
+            schema = chunk literal
+
+            -- No hole: the fold is never asked for.
+            matchResult :: IncResult Text Text
+            matchResult = feedPieces (const textFold) schema pieces
+
+            -- The text read before the first piece that breaks the
+            -- literal, and that piece: the text read up to its end
+            -- neither starts the literal nor starts with it.
+            breaking :: Maybe (Text, Text)
+            breaking =
+                find (breaksLiteral . uncurry (<>)) $
+                    zip (scanl (<>) "" pieces) pieces
+
+            -- Whether the text read neither starts the literal nor
+            -- starts with it.
+            breaksLiteral :: Text -> Bool
+            breaksLiteral readText =
+                not
+                    ( readText `DT.isPrefixOf` literal
+                        || literal `DT.isPrefixOf` readText
+                    )
+
+            -- Whether the input starts with the literal.
+            literalRead :: Bool
+            literalRead = literal `DT.isPrefixOf` inputText
+
+            -- The part of the literal still wanted after the text read.
+            wantedAfter :: Text -> Text
+            wantedAfter readText = DT.drop (DT.length readText) literal
+
+            -- The result each case calls for: the literal read, a piece
+            -- that breaks it, or the input stopping inside it.
+            expected :: Property
+            expected
+                | literalRead =
+                    outcome matchResult
+                        === ODone (DT.drop (DT.length literal) inputText)
+                        .&&. incSchema matchResult === schema
+                | Just (readBefore, breakingPiece) <- breaking =
+                    outcome matchResult === OFail breakingPiece
+                        .&&. incPrefix matchResult === chunk readBefore
+                        .&&. failMsg matchResult
+                            === Just
+                                ("expected " <> show (wantedAfter readBefore))
+                | otherwise =
+                    outcome matchResult === OPartial
+                        .&&. incPrefix matchResult === chunk inputText
+                        .&&. outcome finished === OFail ""
+                        .&&. failMsg finished
+                            === Just
+                                ( "unexpected end of input, expecting "
+                                    <> show (wantedAfter inputText)
+                                )
+
+            -- The result once the input ends.
+            finished :: IncResult Text Text
+            finished = finishIncremental matchResult
+         in
+            covering
+                [ atLeast 20 "the literal is read" fst
+                , atLeast 8 "partial" $ \(isRead, breakingAt) ->
+                    not isRead && isNothing breakingAt
+                , atLeast 6 "failed at the first piece" $
+                    (== Just "") . fmap fst . snd
+                , atLeast 6 "failed at a later piece" $
+                    maybe False (not . DT.null . fst) . snd
+                ]
+                (literalRead, breaking)
+                expected
+  where
+    -- Up to 6 characters over @ab@, and input that reads all of it with
+    -- more text after, stops inside it, or breaks it with a wrong character
+    -- followed by more text.
+    genLiteralInput :: Gen (Text, Text)
+    genLiteralInput = do
+        literal <- (<>) <$> genShortText "ab" <*> genShortText "ab"
+        cutAt <- choose (0, DT.length literal)
+        moreText <- genShortText "ab"
+        -- Not the literal's character at the cut, so that a cut inside the
+        -- literal breaks it there.
+        wrongCharacter <- case DT.uncons (DT.drop cutAt literal) of
+            Just (atCut, _) -> elements (filter (/= atCut) "abx")
+            Nothing -> elements "abx"
+        let
+            -- The literal up to the cut.
+            beforeCut :: Text
+            beforeCut = DT.take cutAt literal
+        inputText <-
+            frequency
+                [ (1, pure (literal <> moreText))
+                , (1, pure beforeCut)
+                , (2, pure (beforeCut <> DT.cons wrongCharacter moreText))
+                ]
+        pure (literal, inputText)
 
 -- | A number hole stops on the step that reads a character no number has:
 -- after a digit it ends there, and the literal after it fails; with no

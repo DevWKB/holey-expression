@@ -20,6 +20,8 @@ module Test.QuickCheckHelpers (
 
     -- * Texts
     genSplits,
+    genNonEmptySplits,
+    genShortText,
 
     -- * Numbers
     genExponentScale,
@@ -40,7 +42,8 @@ import Test.QuickCheck      (Gen,
                              forAll,
                              frequency,
                              listOf,
-                             sublistOf)
+                             sublistOf,
+                             vectorOf)
 import Test.QuickCheck.HExp (genLargeIndex)
 {- FOURMOLU_ENABLE -}
 
@@ -87,6 +90,18 @@ genSplits text = do
     pieces from [] = [DT.drop from text]
     pieces from (cut : laterCuts) =
         DT.take (cut - from) (DT.drop from text) : pieces cut laterCuts
+
+-- | A text cut at random points into non-empty pieces, for a matcher's
+-- input: feeding the empty text ends the input. The pieces join back to the
+-- text.
+genNonEmptySplits :: Text -> Gen [Text]
+genNonEmptySplits text = filter (not . DT.null) <$> genSplits text
+
+-- | Up to 3 characters of the alphabet.
+genShortText :: String -> Gen Text
+genShortText alphabet = do
+    count <- choose (0, 3)
+    DT.pack <$> vectorOf count (elements alphabet)
 
 -- | A factor for floating-point numbers, so that 'show' prints them with no
 -- exponent, a negative exponent or a positive one.

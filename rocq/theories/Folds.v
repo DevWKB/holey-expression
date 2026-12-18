@@ -54,6 +54,19 @@ Fixpoint isPrefixOf (prefix text : list Character) : bool :=
       else false
   end.
 
+(** [text] without [prefix], if [prefix] starts it: the library's
+    [stripPrefix]. *)
+Fixpoint stripPrefix (prefix text : list Character)
+  : option (list Character) :=
+  match prefix, text with
+  | [], _ => Some text
+  | _ :: _, [] => None
+  | prefixHead :: prefixRest, textHead :: textRest =>
+      if characterEqDec prefixHead textHead
+      then stripPrefix prefixRest textRest
+      else None
+  end.
+
 (** The text before the first occurrence of [needle] in [text], and the
     rest, from that occurrence on; all of [text] and the empty text if
     [needle] doesn't occur. The library's [breakOn], for a non-empty
@@ -281,6 +294,37 @@ Proof.
       * split; [discriminate |].
         intros [rest isRest]. injection isRest as headIs _.
         contradiction (different (eq_sym headIs)).
+Qed.
+
+(** [stripPrefix] gives what follows [prefix] in [text], when [prefix]
+    starts [text]. *)
+Lemma stripPrefix_spec (prefix text rest : list Character) :
+  stripPrefix prefix text = Some rest <-> text = prefix ++ rest.
+Proof.
+  revert text.
+  induction prefix as [| prefixHead prefixRest restSpec];
+    intros text; simpl.
+  - split; [intros isRest; injection isRest as restIs; congruence |].
+    intros textIs. rewrite textIs. reflexivity.
+  - destruct text as [| textHead textRest]; [split; discriminate |].
+    destruct (characterEqDec prefixHead textHead) as [same | different].
+    + subst textHead. rewrite restSpec.
+      split; [intros textIs; rewrite textIs; reflexivity |].
+      intros textIs. injection textIs as restIs. exact restIs.
+    + split; [discriminate |].
+      intros textIs. injection textIs as headIs _.
+      contradiction (different (eq_sym headIs)).
+Qed.
+
+(** [stripPrefix] finds nothing when [prefix] doesn't start [text]. *)
+Lemma stripPrefix_none (prefix text : list Character) :
+  ~ IsPrefix prefix text -> stripPrefix prefix text = None.
+Proof.
+  intros notPrefix.
+  destruct (stripPrefix prefix text) as [rest |] eqn:stripped;
+    [| reflexivity].
+  apply stripPrefix_spec in stripped.
+  contradiction (notPrefix (ex_intro _ rest stripped)).
 Qed.
 
 (** A prefix of a text is a prefix of the text with more after it. *)
