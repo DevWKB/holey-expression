@@ -762,10 +762,13 @@ eitherFold leftFold rightFold = orFold (Left <$> leftFold) (Right <$> rightFold)
 -- | A check on the filling, such as a range. It runs when the filling is
 -- looked at, so a filling that fails it is not rejected early. When the fold
 -- ends, the check runs on its filling, and a filling that fails it is
--- rejected.
+-- rejected. Then the check's reason is also what the whole text read makes
+-- ('fillingSoFar'), whatever text follows the end.
 --
 -- >>> let percent value = if value > 100 then Left "above 100" else Right value
 -- >>> runFold (validateFold percent naturalFold) "250"
+-- Left "above 100"
+-- >>> runFold (validateFold percent naturalFold) "250x"
 -- Left "above 100"
 validateFold
     :: forall filling checked
@@ -775,7 +778,10 @@ validateFold
 validateFold check holeFold =
     case fillingEnded holeFold of
         Just (value, handedBack) -> case check value of
-            Left reason -> rejectedWith checkedSoFar reason
+            -- Not the inner whole reading through the check: it may be a
+            -- filling the check accepts, though the check rejected the
+            -- value, and a rejected fold's whole reading must be a reason.
+            Left reason -> rejectedFold reason
             Right checked -> endedFold checked checkedSoFar [handedBack]
         Nothing ->
             FillingFold

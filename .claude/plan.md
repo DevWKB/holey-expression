@@ -2148,7 +2148,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     253/0 (4.2 s), rocq (147 closed), metatheory clean (only the two
     older overfull boxes), fourmolu, 80 columns, names, plan references
     clean.
-- [ ] **P1.14 `validateFold` keeps "a rejection is final" for every
+- [x] **P1.14 `validateFold` keeps "a rejection is final" for every
   lawful fold.** Added 2026-12-18, from P1.12's findings. Counterexample:
   `bangFold` (`experiments/validatefold-rejection/`): lawful, but
   `validateFold needsBang bangFold` reading `axba` is rejected with whole
@@ -2158,6 +2158,46 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   builders enforce. Changes library behaviour (CHANGELOG, PVP). Then
   `conj:folds-lawful`'s `validateFold` clause drops "clean at its end",
   and the property widens to inner folds that aren't.
+  Done 2026-12-18 (reviewed). Approved plan:
+  `~/.claude/plans/robust-zooming-sunset.md`.
+  - Decision (your call, over my recommendation): a check-rejected ended
+    filling gives `rejectedFold reason`, so its whole reading is always
+    the check's reason. Not chosen: keep the inner reason when there is
+    one (`checkedSoFar *> Left reason`, library outputs unchanged), or
+    make *clean at its end* a fold law (stricter laws, reaches into
+    `foldFilling`). Both fixes passed the laws on `bangFold` (3000 tests)
+    in a scratchpad probe first.
+  - Behaviour: `runFold (validateFold percent naturalFold) "250x"` now
+    gives `Left "above 100"` (was `Left "unexpected 'x', …"`); same for
+    every check-rejected ended filling. Matcher failures unchanged (they
+    report `fillingRejected`). Haddock says so, with that example. No
+    CHANGELOG entry: `validateFold` is unreleased ("Added").
+  - Haskell (`FillingFoldsSpec`): property renamed "validateFold over
+    folds that can end"; new `EndingFold` constructor `MarkedBeforeX`
+    (the experiment's `bangFold`, via public `foldFilling`), drawn as
+    often as the other six together (uniform gave only 1.2% of the exact
+    case); `endsCleanly`, its conjunct and `innerAfterMore` removed; new
+    cover "the check accepts the whole reading of a rejected end".
+    Measured over 3 runs: ended 44–46% (minimum 22), the check rejects an
+    ended filling 11–13% (5), the exact case 3.4–4.3% (2), rejected by
+    its fold 25–26% (12; down from ~45%, since `MarkedBeforeX` never
+    rejects).
+  - Metatheory: "clean at its end" removed from `def:folds`;
+    `conj:folds-lawful` covers `validateFold` of every lawful fold, the
+    named-folds-clean claim and its bounded-search gap dropped; the
+    `bangFold` example now explains why the rejected whole reading is
+    the check's reason; the `atMostThree` remark kept as a paragraph.
+  - Experiment: README gains a "Later" note (finding 2 no longer holds;
+    rerun gives `Left "no bang"` and the law run passes); script and log
+    kept as the original run. Script rerun: loads, no errors.
+  - Mutations (3 runs each, the widened property): revert the fix, 3/3 on
+    "a rejection is final" (also the blind-spot probe: wrong only on a
+    `Right` whole reading); the ended branch drops the handed-back text,
+    3/3.
+  - Checks: stack 254/0 ×3 (1.06–1.22 s), cabal 254/0 (no warnings), wasm
+    254/0 (4.3 s), rocq (147 closed), metatheory clean (only the two
+    older overfull boxes), fourmolu, 80 columns, names, plan references
+    clean.
 - [ ] **P1.15 When is a `foldFilling` fold lawful?** Added 2026-12-18,
   from P1.12's findings. Counterexample: `atMostThree`
   (`experiments/validatefold-rejection/`) breaks "chunking doesn't

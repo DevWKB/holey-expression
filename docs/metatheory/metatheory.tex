@@ -580,13 +580,6 @@ use the names of its definitions where they have one.
   at every fold that $\phi$ reaches by reading pieces, not only at the
   folds it reaches in one step.
 
-  A fold $\phi$ is \emph{clean at its end} when, at every fold $\psi$ it
-  reaches by reading pieces, if $\mathit{end}(\psi)=(v,b)$ then
-  $\mathit{soFar}(\psi)\in R$ or $\mathit{soFar}(\psi)=v$: once ended,
-  what the whole text read makes is a reason or the value itself. The
-  laws don't ask for this, and a lawful fold need not be clean at its
-  end (\cref{conj:folds-lawful}).
-
   The tests read empty holes with a \emph{delimited fold}
   $\delta^\zeta_d$, the test helper \hs{delimitedFold}, for a delimiter
   $d\in C^*$ and a rejection $\zeta:C^*\to R\cup\{\bot\}$. Having read
@@ -1630,8 +1623,7 @@ def:folds,def:matcher-function}).
   \hs{charFold}, \hs{spanFold} and \hs{nonEmptyFold}; the folds that
   \hs{orFold}, \hs{eitherFold}, \hs{pairFold} and \hs{listFold} build
   from lawful folds; and the folds that \hs{validateFold} builds from
-  lawful folds that are clean at their end. Each of the folds listed by
-  name is clean at its end.
+  lawful folds.
 \end{conjecture}
 \record{conjecture.}{in part. \hs{HoleyExp.Folds} proves
   \hs{rejectedFold} lawful, in \hs{rejectedFold\_lawful}
@@ -1646,49 +1638,43 @@ def:folds,def:matcher-function}).
   \hs{keywordFold}; \hs{enumFold} at \hs{Ordering}; \hs{charFold};
   \hs{spanFold}; \hs{nonEmptyFold}; and one fold each from \hs{orFold},
   \hs{eitherFold}, \hs{validateFold}, \hs{pairFold} and \hs{listFold}.
-  ``validateFold over folds clean at their end'' (\hs{FillingFoldsSpec}):
+  ``validateFold over folds that can end'' (\hs{FillingFoldsSpec}):
   \hs{validateFold} with a check that rejects a filling of odd length,
-  one with a b, or none, over six folds that can end (\hs{spanFold} over
-  a and b, \hs{keywordFold} over a, ab and abb, the delimited folds
-  $\delta_{\mathrm{x}}$ and $\delta^{\zeta_{\{\mathrm{z}\}}}_{\mathrm{ab}}$,
-  \hs{listFold} of the \hs{spanFold}, and \hs{orFold} of the
-  \hs{spanFold} and the \hs{keywordFold}), over texts of up to 9
-  characters of a, b, x, z and commas, read whole, in pieces and then
-  further; it also checks that each of the six folds is clean at its
-  end; at least 11\% ended, 5\% with the check rejecting the ended
-  filling, and 24\% rejected by the inner fold. Clean at its end, for
-  the folds listed by name: a bounded search in the experiment
-  \hs{experiments/validatefold-rejection}, over every text of up to 4
-  characters of small alphabets, found no ended fold whose whole
-  reading is in $\Phi$. Gap: \hs{wholeFold}, \hs{rejectedFold} (proved
-  in Rocq), the other folds of the combinators, and a property for
-  ``clean at its end'' over the number folds, \hs{clockFold} and
-  \hs{charFold}.}{nothing.}
+  one with a b, or none, over seven lawful folds that can end
+  (\hs{spanFold} over a and b, \hs{keywordFold} over a, ab and abb, the
+  delimited folds $\delta_{\mathrm{x}}$ and
+  $\delta^{\zeta_{\{\mathrm{z}\}}}_{\mathrm{ab}}$, \hs{listFold} of the
+  \hs{spanFold}, \hs{orFold} of the \hs{spanFold} and the
+  \hs{keywordFold}, and the fold $\beta$ below, drawn half the time),
+  over texts of up to 9 characters of a, b, x, z and commas, read whole,
+  in pieces and then further; at least 22\% ended, 5\% with the check
+  rejecting the ended filling, 2\% with the check rejecting the ended
+  filling but accepting the inner whole reading, and 12\% rejected by
+  the inner fold. Gap: \hs{wholeFold}, \hs{rejectedFold} (proved in
+  Rocq), and the other folds of the combinators.}{nothing.}
 
-The conjecture names its folds, and asks more of \hs{validateFold}'s,
-because the general claims are false. Both counterexamples are in the
-experiment \hs{experiments/validatefold-rejection}.
-\begin{itemize}
-  \item \emph{\hs{validateFold} needs a fold clean at its end.} Let
-        $\beta$ (\hs{bangFold}), built with \hs{foldFilling}, read the
-        text $c$ before the first x. At the x it ends with the value
-        $c$, and its whole reading is $c$ followed by !. It is lawful,
-        but not clean at its end. Take a check that accepts only a text
-        ending in !. Reading axba, $\beta$ ends with the value a, which
-        the check rejects, so \hs{validateFold} of $\beta$ is rejected.
-        Its whole reading is the inner whole reading a! passed through
-        the check, which accepts it, so it is in $\Phi$, and law~3
-        fails.
-  \item \emph{Not every fold that \hs{foldFilling} builds is lawful.}
-        Let $\alpha$ (\hs{atMostThree}) accept any text, reject a state
-        of more than 3 characters, and make the result of every state,
-        a rejected one too, its text. Read whole, abcde ends with
-        (abc, de), and its whole reading is abcde. Read as abcd and then
-        e, it ends the same way, but its whole reading is abcd, so
-        law~1 fails. When a \hs{foldFilling} fold ends, its whole
-        reading is the result of the state that the rejecting chunk
-        reached, and that state depends on where the chunks were cut.
-\end{itemize}
+When the check rejects the value an inner fold has ended with,
+\hs{validateFold} is rejected, and its whole reading is the check's
+reason. The inner whole reading passed through the check would not do:
+let $\beta$, built with \hs{foldFilling}, read the text $c$ before the
+first x. At the x it ends with the value $c$, and its whole reading is
+$c$ followed by !; it is lawful. Take a check that accepts only a text
+ending in !. Reading axba, $\beta$ ends with the value a, which the
+check rejects, while it accepts the inner whole reading a!. That
+reading is in $\Phi$, so a rejected fold showing it would break law~3.
+The experiment \hs{experiments/validatefold-rejection} found $\beta$
+(as \hs{bangFold}) on code that did so.
+
+The conjecture names the folds of \hs{foldFilling} it covers, because
+not every fold that \hs{foldFilling} builds is lawful; the
+counterexample is in the same experiment. Let $\alpha$
+(\hs{atMostThree}) accept any text, reject a state of more than 3
+characters, and make the result of every state, a rejected one too, its
+text. Read whole, abcde ends with (abc, de), and its whole reading is
+abcde. Read as abcd and then e, it ends the same way, but its whole
+reading is abcd, so law~1 fails. When a \hs{foldFilling} fold ends, its
+whole reading is the result of the state that the rejecting chunk
+reached, and that state depends on where the chunks were cut.
 
 \begin{lemma}[The delimited fold is lawful]
   \label{lem:delimited-fold-lawful}

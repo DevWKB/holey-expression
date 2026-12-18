@@ -126,3 +126,14 @@ prompts and the build lines removed.
   chunks were cut. `atMostThree`, whose rejected states read as `Right`,
   shows it. The library's folds read a rejected state as a `Left`, and
   the search found none of them ending with a `Right` reading.
+
+## Later
+
+`validateFold` was changed after this run. When the check rejects the
+value an inner fold has ended with, the fold's whole reading is now the
+check's reason, so the second finding no longer holds. On later code the
+script's row for `validateFold needsBang bangFold` reading `axba` gives
+`Left "no bang"`, and the second `prop_foldLaws` run passes. The suite's
+property, renamed "validateFold over folds that can end", now includes a
+fold like `bangFold` and no longer asks for folds clean at their end.
+The results above, and `logs/run.txt`, are those of the original run.
