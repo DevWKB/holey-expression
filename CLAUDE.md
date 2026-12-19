@@ -136,8 +136,9 @@ stack.
 - For a new property, run it first and read the coverage hspec prints,
   then set each `cover` minimum well below the measured rate (about
   half).
-- Properties use `checkCoverage`, so run the suite several times before
-  calling it green.
+- Properties use `checkCoverage`, so run the suite three times before
+  calling it green. `/verify`'s stack, cabal and wasm runs are those
+  three: each draws its own random cases.
 - Project skills:
   - `/verify`: the full check.
   - `/generator-stats`: what do the generators produce? Use it when

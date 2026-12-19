@@ -8,14 +8,16 @@ description: Full check of holeyexp before closing a task - stack, cabal and was
 Run from the repo root. Report each step as pass or fail, with output for
 any failure. Don't fix anything without saying so.
 
-1. **Stack, three runs.** Properties use `checkCoverage`, so one green run
-   isn't enough.
+Properties use `checkCoverage`, so one green run isn't enough. Steps 1 to
+3 are three runs, one per build (stack, cabal, wasm32): each draws its own
+random cases, so together they count as the three runs the global testing
+rule asks for.
+
+1. **Stack, once.**
    ```sh
-   for runNumber in 1 2 3; do
-     timeout 600 stack test 2>&1 | grep -aE 'examples|Finished in'
-   done
+   timeout 600 stack test 2>&1 | grep -aE 'examples|Finished in'
    ```
-   Each run must show `N examples, 0 failures`. Report "Finished in". The
+   It must show `N examples, 0 failures`. Report "Finished in". The
    contract's suite limit is a watchdog for hangs: a run past it is
    checked as the global engineering rule says (a hang or an unexpected
    slowdown is a bug; better, slower tests raise the limit), not failed
@@ -81,5 +83,5 @@ any failure. Don't fix anything without saying so.
    which the hook doesn't know (there is no
    `.claude/plan-references.conf`); every hit must be real text, not
    an id.
-9. **Summary.** Example count, failures, warnings, metatheory, Rocq,
+9. **Summary.** Example count of each of the three runs, failures, warnings, metatheory, Rocq,
    format, column and plan-reference results.
