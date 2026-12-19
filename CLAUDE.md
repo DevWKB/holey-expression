@@ -219,9 +219,12 @@ stack.
   (wasm32); the suite and its binary are `holey-expression-test`
 - Test, one spec: `stack test --ta '-m "<text>"'` or
   `cabal test --test-options='-m "<text>"'`
-- Test-suite time limit: 120 s, a watchdog for hangs, not a budget;
-  raised as better tests need. Measured 2026-12-18: stack 11 to 20 s,
-  cabal 8.5 to 15.5 s, wasm 24.6 to 52.9 s
+- Test-suite time limit: 300 s, a watchdog for hangs, not a budget;
+  raised as better tests need. Measured 2026-12-18, after "an empty
+  hole read in pieces" with its three fold families: stack 19 to 62 s,
+  cabal 27.8 to 34.7 s, wasm 88.7 to 211 s. Most of it is that
+  property and "a rejection fails the match on its step", whose rare
+  covers make checkCoverage run 800 to 1600 tests
 - Format: `fourmolu -i <file>` (format only the files you touch)
 - Dev shell: none
 - Off limits (never read, list, search or write): every path outside

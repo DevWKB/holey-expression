@@ -160,3 +160,6 @@ Print Assumptions MatcherFunctionViews.matchIncrementalWith_views.
 Print Assumptions MatcherFunctionViews.matchIncrementalWith_reachable.
 Print Assumptions MatcherRejection.rejects_on_step.
 Print Assumptions MatcherRejection.rejects_at_end.
+Print Assumptions MatcherFunction.scan_pieces_ended.
+Print Assumptions MatcherFunction.scan_pieces_rejected.
+Print Assumptions MatcherFunction.scan_pieces_reading.

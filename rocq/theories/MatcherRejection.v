@@ -618,18 +618,9 @@ Lemma scanOn_rejected (foldNow : FillingFold Character (list Character))
                              pieces)).
 Proof.
   intros rejected.
-  destruct pieces as [| firstPiece laterPieces].
-  - unfold scanOn. simpl. rewrite rejected. exact I.
-  - assert (firstIs :
-              feed (scanOn foldNow textRead inputText) firstPiece
-              = failedResult (viewsOf (inl reason)) (textRead ++ inputText)
-                  (HoleRejected hole reason)).
-    { unfold feed, scanOn. simpl. rewrite rejected. reflexivity. }
-    unfold feedPieces. cbn [fold_left]. rewrite firstIs.
-    fold (feedPieces (failedResult (viewsOf (inl reason))
-                        (textRead ++ inputText) (HoleRejected hole reason))
-            laterPieces).
-    rewrite feedPieces_failed. exact I.
+  destruct (scanFrom_rejected_same hole viewsOf onFilling foldNow textRead
+              inputText reason rejected pieces) as [_ outcomeIs].
+  unfold scanOn. rewrite outcomeIs, feedPieces_failed. exact I.
 Qed.
 
 (** A scan whose fold ends on the input goes on as the match after the
@@ -641,8 +632,9 @@ Lemma scanOn_ended (foldNow : FillingFold Character (list Character))
   resultOutcome (scanOn foldNow textRead inputText)
   = resultOutcome (onFilling parsed handedBack).
 Proof.
-  intros notRejected ended. unfold scanOn. simpl.
-  rewrite notRejected, ended. reflexivity.
+  intros notRejected ended.
+  exact (proj2 (scanFrom_ended_same hole viewsOf onFilling foldNow textRead
+                  inputText parsed handedBack notRejected ended [])).
 Qed.
 
 (** A scan whose fold reads on is partial, and the next non-empty input
@@ -657,11 +649,11 @@ Lemma scanOn_reading (foldNow : FillingFold Character (list Character))
         = scanOn (foldMore foldNow inputText) (textRead ++ inputText)
             moreInput).
 Proof.
-  intros notRejected notEnded. unfold scanOn.
-  split; [simpl; rewrite notRejected, notEnded; reflexivity |].
-  intros [| moreHead moreRest] moreNotEmpty;
-    [contradiction moreNotEmpty; reflexivity |].
-  simpl. rewrite notRejected, notEnded. reflexivity.
+  intros notRejected notEnded.
+  destruct (scanFrom_reading hole viewsOf onFilling foldNow textRead
+              inputText (conj notRejected notEnded))
+    as [_ [outcomeIs [_ moreIs]]].
+  exact (conj outcomeIs moreIs).
 Qed.
 
 (** A scan whose fold ends on the input finishes as the match after the
@@ -673,8 +665,9 @@ Lemma scanOn_ended_finish (foldNow : FillingFold Character (list Character))
   resultOutcome (finish (scanOn foldNow textRead inputText))
   = resultOutcome (finish (onFilling parsed handedBack)).
 Proof.
-  intros notRejected ended. unfold finish, feed, scanOn. simpl.
-  rewrite notRejected, ended. reflexivity.
+  intros notRejected ended.
+  exact (proj2 (scanFrom_ended_same hole viewsOf onFilling foldNow textRead
+                  inputText parsed handedBack notRejected ended [[]])).
 Qed.
 
 (** A scan whose fold reads on, its reading [parsed], ends its filling
@@ -689,8 +682,11 @@ Lemma scanOn_reading_finish
   resultOutcome (finish (scanOn foldNow textRead inputText))
   = resultOutcome (finish (onFilling parsed [])).
 Proof.
-  intros notRejected notEnded readingIs. unfold finish, feed, scanOn.
-  simpl. rewrite notRejected, notEnded, readingIs. reflexivity.
+  intros notRejected notEnded readingIs.
+  destruct (scanFrom_reading hole viewsOf onFilling foldNow textRead
+              inputText (conj notRejected notEnded))
+    as [_ [_ [finishIs _]]].
+  unfold scanOn. rewrite finishIs, readingIs. reflexivity.
 Qed.
 
 (** One step of the hole's scan, from the fold having read [textSoFar]

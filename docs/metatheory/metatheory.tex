@@ -1864,6 +1864,55 @@ $d=\langle\rangle$. Reading z and then a, the fold rejects with z after
 the first piece and stays so; reading za at once, it rejects with za. So
 chunking matters, and law~1 fails.
 
+The tests also use a fold that can end anywhere, at the end of a piece
+too, so with nothing handed back; neither the delimited fold nor the
+fold of a machine can.
+
+\begin{lemma}[The tests' prefix fold is lawful]
+  \label{lem:prefix-fold-lawful}
+  For a test $p$ on texts, write $\pi_p(x)$ for the shortest prefix of
+  $x$ that $p$ accepts, the empty one included, if there is one. The
+  prefix fold $\beta_p$ (\hs{firstPrefixFold} of \hs{Test.Helpers}) is,
+  having read $x$: if $\pi_p(x)=v$, with $x=vb$, a fold that has ended
+  with $(v,b)$, whose filling so far is $v$, and that adds what it reads
+  to the text it hands back; otherwise a fold whose filling so far is
+  $x$, and that has neither rejected nor ended. It never rejects. For
+  every test $p$, $\beta_p$ is lawful.
+\end{lemma}
+\record{proved on paper; the proof follows.}{not modelled.}{%
+  ``the tests' prefix fold'' (\hs{FillingFoldsSpec}), under ``the fold
+  laws'': $p$ a random function of the text (QuickCheck \hs{Fun}),
+  accepting a prefix one time in ten, over texts of any characters,
+  every length growing with QuickCheck's size, read whole, in pieces
+  (at least 45\%) and then read further; at least 38\% ended, 5\% ended
+  before reading anything, and 1.5\% ended handing back nothing. No
+  gap.}{\cref{ax:text-sequences}.}
+
+\begin{proof}
+  Write $\sigma(x)$ for the fold the lemma describes after $x$. Two
+  facts about $\pi_p$ carry the proof: if $\pi_p(x)=v$, then
+  $\pi_p(xz)=v$, since the prefixes of $xz$ no longer than $v$ are
+  those of $x$; and if $\pi_p(x)$ is undefined, then $\pi_p(xz)$ is the
+  first prefix $xz'$, for $z'$ a non-empty prefix of $z$ taken in order
+  of length, that $p$ accepts.
+
+  The fold starts as $\sigma(\langle\rangle)$: it has ended with
+  $(\langle\rangle,\langle\rangle)$ if $p$ accepts the empty text, and
+  reads on otherwise. From $\sigma(x)$, reading $z$ gives $\sigma(xz)$:
+  an ended fold adds $z$ to what it hands back, $(v,bz)$, and $\pi_p(xz)
+  =v$ with $xz=v(bz)$, by the first fact; a fold reading on tests the
+  prefixes $xz'$ in order, and ends at the first one accepted, handing
+  back the rest of $z$, or reads on with $xz$, which is $\sigma(xz)$ by
+  the second fact. So, by induction on the pieces, the fold having read
+  $x_1,\dots,x_n$ in turn is $\sigma(x_1\cdots x_n)$, its outputs
+  depending only on the text read. Laws~1 and~2 follow, as for
+  \cref{lem:delimited-fold-lawful}. Laws~3 and~5 hold since the fold
+  never rejects, and law~4 by the first fact. Law~6: if the fold has
+  ended with $(v,b)$ after $x$, then $x=vb$ with $v=\pi_p(x)$; and
+  $\pi_p(v)=v$, since $p$ accepts $v$ and no shorter prefix of $v$, so
+  $\mathit{run}(\beta_p,v)=\mathit{soFar}(\sigma(v))=v$.
+\end{proof}
+
 \subsection{Matching}
 
 The claims below hold in the \emph{delimited setting}, which the
@@ -1889,10 +1938,13 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
 \begin{conjecture}[The matcher recovers the fillings]
   \label{conj:round-trip}
   In the delimited setting, for every split $x_1,\dots,x_k$ of $x$,
-  $\mathit{match}_\Phi(e)(x_1,\dots,x_k)=\mathsf{done}(v,\langle\rangle)$,
-  where $v$ fills each empty hole $i$ of $e$ with
-  $\mathit{fromText}(f_i)$.
+  $\mathit{finish}(\mathit{match}_\Phi(e)(x_1,\dots,x_k))
+  =\mathsf{done}(v,\langle\rangle)$, where $v$ fills each empty hole $i$
+  of $e$ with $\mathit{fromText}(f_i)$.
 \end{conjecture}
+The finish is needed. When $e$ ends with an empty hole, that hole's
+delimiter is empty, so its fold never ends, and the match stays
+$\mathsf{partial}$ until the input ends.
 \record{conjecture.}{none.}{%
   ``the matcher recovers fillings, however input is split''
   (\hs{HExpInternalSpec}), at least 10\% with two or more empty holes
@@ -1970,10 +2022,11 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
   In the delimited setting, let $Q$ be a set of the empty holes of $e$,
   and let each $i\in Q$ be read by \hs{rejectedFold}~$\varrho_i$, a fold
   that has rejected with $\varrho_i$ before reading anything. For every
-  split of $x$: if $Q$ is empty, $\mathit{match}_\Phi(e)$ on the split
-  is \cref{conj:round-trip}'s $\mathsf{done}(v,\langle\rangle)$; if not,
-  it fails with $\mu_{\mathrm{hole}}(i,\varrho_i)$, for the first $i\in
-  Q$ in reading order.
+  split of $x$, the finish of $\mathit{match}_\Phi(e)$ on the split is,
+  if $Q$ is empty, \cref{conj:round-trip}'s
+  $\mathsf{done}(v,\langle\rangle)$; if not, it fails with
+  $\mu_{\mathrm{hole}}(i,\varrho_i)$, for the first $i\in Q$ in reading
+  order.
 \end{conjecture}
 \record{conjecture.}{none.}{%
   ``each hole is read by its own fold'' (\hs{HExpInternalSpec}), at
@@ -2036,7 +2089,9 @@ nothing fails).
   above (\hs{forbidden\_in\_closing\_is\_late},
   \hs{filling\_past\_closing\_is\_left\_over}), and a match rejected on
   its step (\hs{rejected\_on\_its\_step}); the library gives the same
-  results.}{%
+  results. The proof's scan steps are the step lemmas behind
+  \cref{lem:scan-pieces}: \hs{scanFrom\_rejected\_same},
+  \hs{scanFrom\_ended\_same} and \hs{scanFrom\_reading}.}{%
   ``a rejection fails the match on its step'' (\hs{HExpInternalSpec}),
   over the lemma's whole domain: $o$, $c$ and $Z$ of any Unicode scalar
   values, each of any length growing with QuickCheck's size; a filling
@@ -2131,7 +2186,8 @@ though $g$ holds a b. The pieces must be non-empty and make $ogc$, as in
   setting as \hs{rejects\_on\_step}. Its \hs{MatcherRejectionExamples}
   compute both examples above (\hs{forbidden\_in\_closing\_at\_end},
   \hs{filling\_past\_closing\_at\_end}); the library gives the same
-  results.}{%
+  results. Its scan steps, like those of \hs{rejects\_on\_step}, are the
+  step lemmas behind \cref{lem:scan-pieces}.}{%
   ``a rejection fails the match on its step'' (\hs{HExpInternalSpec}),
   which checks the result at the end of input in every setting it draws,
   over the domain of \cref{lem:rejects-on-step} without hypothesis~1:
@@ -2306,6 +2362,147 @@ continuation.
   $j=k$ qualifies. Every $a_{i+1}$ with $i<j$ is a prefix of $l$, so
   $l=a_ju$, and neither $u\sqsubseteq x_j$ nor $x_j\sqsubseteq u$:
   case~3 holds.
+\end{proof}
+
+The next claim is the counterpart of \cref{lem:lit-pieces} for the scan
+of an empty hole, for any lawful fold, views and continuation.
+
+\begin{lemma}[An empty hole read in pieces]\label{lem:scan-pieces}
+  Let $i$ be a hole index, $\tau$ views of what a fold has read, and
+  $\kappa$ a continuation, given a filling and the text the fold handed
+  back. Write $\mathit{scan}(\phi,a)$ for the scan of $i$
+  (\cref{def:matcher-function}) with the views $\tau$, and with
+  $\kappa(v,b)$ in place of $\mathit{next}(\mathit{filledWith}(v))(b)$;
+  so at the end of input it gives $\mathit{finish}(\kappa(v,
+  \langle\rangle))$ for a filling $v$. Let $\phi$ be a lawful fold
+  (\cref{def:folds}), $y_0\in C^*$ a first text, as the literal before
+  the hole leaves it over, and $x_1,\dots,x_k$ non-empty pieces. Let
+  $\varrho=\mathit{feed}(\dots\mathit{feed}(\mathit{scan}(\phi,
+  \langle\rangle)(y_0),x_1)\dots,x_k)$. For $0\le j\le k$, write
+  $t_j=y_0x_1\cdots x_j$ for the text read after the piece $x_j$, and
+  $\psi_j=\phi\langle t_j\rangle$ for the fold having read it at once.
+  The fold \emph{reads on} at $j$ when $\mathit{rej}(\psi_j)=\bot$ and
+  $\mathit{end}(\psi_j)=\bot$.
+  \begin{enumerate}
+    \item \emph{The fold ends.} If it reads on at every $j'<j$,
+          $\mathit{rej}(\psi_j)=\bot$ and $\mathit{end}(\psi_j)=(v,b)$,
+          then $\varrho\approx\mathit{feed}(\dots\mathit{feed}(
+          \kappa(v,b),x_{j+1})\dots,x_k)$.
+    \item \emph{The fold rejects.} If it reads on at every $j'<j$, and
+          $\mathit{rej}(\psi_j)=r\ne\bot$, then
+          $\varrho\approx\mathsf{fail}(\tau(r),t_j,
+          \mu_{\mathrm{hole}}(i,r))$.
+    \item \emph{The fold reads on to the end.} If it reads on at every
+          $j\le k$, then $\varrho$ is $\mathsf{partial}$, with the views
+          $\tau(\mathit{soFar}(\psi_k))$; and $\mathit{finish}(\varrho)$
+          is $\mathit{finish}(\kappa(v,\langle\rangle))$ if
+          $\mathit{soFar}(\psi_k)=v\in\Phi$, and $\mathsf{fail}(\tau(r),
+          t_k,\mu_{\mathrm{hole}}(i,r))$ if it is a reason $r$.
+    \item Every input falls in one of the three cases.
+  \end{enumerate}
+  So the match depends only on the text read, not on how it was cut:
+  the fold ends, rejects or reads on where it does on $t_j$ read at
+  once, the continuation is given the text the fold hands back having
+  read $t_j$, and a rejection names all of $t_j$.
+\end{lemma}
+Each hypothesis is needed:
+\begin{itemize}
+  \item \emph{A lawful fold.} Let $\chi$ be a fold, built directly as a
+        \hs{FillingFold}, that rejects on its second non-empty step,
+        whatever the text; it breaks law~1. With $y_0=\hs{a}$ and the
+        one piece \hs{b}, the scan reads \hs{a} and then \hs{b}, and
+        fails; but $\chi\langle\hs{ab}\rangle$ reads on, so part~3 says
+        the result is $\mathsf{partial}$.
+  \item \emph{The first $j$ where the fold stops.} With
+        $\phi=\delta_{\hs{>}}$, $\kappa(v,b)$ the literal \hs{>c} read
+        from $b$, $y_0=\langle\rangle$ and the pieces \hs{a>} and
+        \hs{x}: the fold ends at $j=1$, handing back \hs{>}; the literal
+        reads it, then \hs{x} breaks it, and the match fails with
+        \hs{x} unread and \hs{c} wanted. At $j=2$ the fold has ended too,
+        handing back \hs{>x}, but $\kappa(v,\hs{>x})$ fails with
+        \hs{>x} unread and \hs{>c} wanted (\cref{lem:lit-pieces},
+        case~3).
+  \item \emph{Non-empty pieces.} An empty piece ends the input. With
+        $\phi=\delta_{\hs{>}}$, $y_0=\hs{a}$ and the pieces
+        $\langle\rangle$ and \hs{>}: the empty piece ends the filling at
+        \hs{a}, with nothing handed back, though the fold having read
+        \hs{a>} ends handing back \hs{>}.
+\end{itemize}
+\record{proved in Rocq (parts 1 to 3) and on paper (part 4); the proof
+  on paper follows.}{proved in \hs{HoleyExp.MatcherFunction}, as
+  \hs{scan\_pieces\_ended} (part~1), \hs{scan\_pieces\_rejected}
+  (part~2) and \hs{scan\_pieces\_reading} (part~3), over lists of any
+  characters, with $\approx$ as \hs{SameResult}
+  (\cref{fact:matcher-function-rocq}) and the pieces after $x_j$ as a
+  list of their own. They rest on \hs{lawful\_pieces}: a lawful fold
+  having read pieces in turn has the outputs of reading their text at
+  once. Part~4 is not stated in Rocq. Its
+  \hs{MatcherFunctionExamples} compute a fold ending inside a piece
+  (\hs{hole\_ends\_inside\_a\_piece}), rejecting in a later piece
+  (\hs{hole\_rejects\_in\_a\_later\_piece}) and reading on to the end of
+  input (\hs{hole\_reading\_at\_the\_end}); the library gives the same
+  results.}{%
+  ``an empty hole read in pieces'' (\hs{HExpInternalSpec}), on the
+  schema $\hs{chunk}\;o\compose\hs{empty}\;1$, so with $\tau$ its views,
+  $y_0$ what $o$ leaves over, and $\kappa(v,b)$ the $\mathsf{done}$
+  result that fills the hole with $v$ and leaves $b$ over. One such
+  continuation is enough: the scan only applies $\kappa$ and returns its
+  result, so $\kappa(v,b)$ is fixed by $(v,b)$, and this one shows both.
+  The folds are three families, each drawn a third of the time: the
+  delimited fold $\delta^{\zeta_Z}_d$, with any delimiter $d$ and
+  forbidden set $Z$; the folds of random machines whose state is the
+  text read, with any result and stop of that text (QuickCheck
+  functions), lawful by \cref{conj:fold-filling-lawful}; and the tests'
+  prefix fold $\beta_p$ with a random test $p$ (\cref{lem:prefix-fold-lawful}),
+  which can end handing back nothing. The opening $o$ is any text, and
+  the input after it is drawn from $d$, $Z$ and any character for the
+  delimited fold, and from any character for the others; every length
+  grows with QuickCheck's size. An input of at most 14 characters is
+  checked in every split into non-empty pieces, a longer one in random
+  splits. After each piece and at the end of input it checks that the
+  result has the outcome, views and message of the text read so far in
+  one piece, held at the first rejection, and that the result after the
+  rejecting piece fails with $\mu_{\mathrm{hole}}(1,r)$ and $t_j$
+  unread. At least 24\% with a fold that ends, 17\% that rejects, 9\%
+  that reads on to the end, 14\% that hands back two or more characters,
+  5\% that hands back nothing, 1.5\% that hands back text from an
+  earlier piece, 6\% that rejects after a piece it read on, 20\% where
+  the scan starts on nothing, 16\% each with a random machine and with a
+  prefix fold, 47\% with a character outside ASCII, 25\% with 50 or more
+  characters, and 6\% checked in every split. Gap: lawful folds outside
+  these three families are not drawn.}{%
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation} and on
+  \cref{ax:text-sequences}; the property's machine folds rest on
+  \cref{conj:fold-filling-lawful}.}
+
+\begin{proof}
+  The fold the scan holds after $y_0$ and the pieces up to $x_{j'}$ is
+  $\phi\langle y_0\rangle\langle x_1\rangle\cdots\langle x_{j'}\rangle$.
+  By law~1, with $y=\langle\rangle$ and law~2, its outputs are those of
+  $\psi_{j'}$. So the scan's clauses (\cref{def:matcher-function}) read
+  on $\psi_{j'}$: it fails with $\mu_{\mathrm{hole}}(i,r)$ and the text
+  read, $t_{j'}$, if $\mathit{rej}(\psi_{j'})=r\ne\bot$; else it is
+  $\kappa(v,b)$ if $\mathit{end}(\psi_{j'})=(v,b)$; otherwise it is
+  $\mathsf{partial}$, with the views $\tau(\mathit{soFar}(\psi_{j'}))$,
+  its continuation the scan of that fold, having read $t_{j'}$, on a
+  non-empty input, and $\mathit{stop}$ on the empty one.
+
+  By induction on $j'$: while the fold reads on, the result after
+  $x_{j'}$ is that $\mathsf{partial}$ result, and the next piece, being
+  non-empty, goes to the scan, not to the end of input. At the first $j$
+  where it does not read on, the result is $\kappa(v,b)$, and the later
+  pieces are fed to it (part~1); or it is the failure, which stays as it
+  is whatever is fed (part~2). If the fold reads on at every $j\le k$,
+  the result after $x_k$ is $\mathsf{partial}$ with the views
+  $\tau(\mathit{soFar}(\psi_k))$, and its finish is
+  $\mathit{stop}$, which gives part~3. As in \cref{lem:lit-pieces}, the
+  results are equal; in Rocq they are only the same.
+
+  For part~4: if the fold reads on at every $j\le k$, part~3 holds.
+  Otherwise take the first $j$ where it does not. If
+  $\mathit{rej}(\psi_j)\ne\bot$, part~2 holds; if not, then
+  $\mathit{end}(\psi_j)\ne\bot$, and part~1 holds.
 \end{proof}
 
 \section{Word width}\label{sec:word-width}
@@ -3042,6 +3239,8 @@ proved lemma as closed under the global context.
       & conjecture & none\\
     \ref{lem:delimited-fold-lawful} & The delimited fold is lawful
       & proved in Rocq & proved\\
+    \ref{lem:prefix-fold-lawful} & The tests' prefix fold is lawful
+      & proved on paper & none\\
     \ref{conj:round-trip} & The matcher recovers the fillings
       & conjecture & none\\
     \ref{conj:prefix-partial}
@@ -3066,6 +3265,8 @@ proved lemma as closed under the global context.
       & Matching respects equality on linear, delimited schemas
       & conjecture & none\\
     \ref{lem:lit-pieces} & A literal read in pieces & proved in Rocq
+      & proved\\
+    \ref{lem:scan-pieces} & An empty hole read in pieces & proved in Rocq
       & proved\\
     \ref{conj:word-keys} & Word keys keep their order & conjecture & none\\
     \ref{lem:digit-block} & A digit block fits a 64-bit word

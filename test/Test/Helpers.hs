@@ -23,6 +23,9 @@ module Test.Helpers (
     forbidNothing,
     forbidZ,
     delimitedFold,
+    firstPrefixFold,
+    PrefixEnd (..),
+    prefixFoldOf,
 
     -- * Matcher views
     ViewKind (..),
@@ -68,7 +71,9 @@ import Data.Maybe                 (fromMaybe,
 import Data.Text                  qualified as DT
 import Test.Hspec
 import Test.QuickCheck            (Arbitrary (arbitrary),
+                                   Fun,
                                    Gen,
+                                   applyFun,
                                    choose,
                                    frequency,
                                    suchThat)
@@ -244,6 +249,62 @@ delimitedFold (ForbiddenCharacters forbiddenText) delimiterText =
         -- The longest suffix that may be held back.
         longest :: Int
         longest = min (DT.length delimiterText - 1) (DT.length textSoFar)
+
+-- | A fold that ends at the shortest prefix of the text read that the
+-- test accepts, the empty prefix included, with that prefix as its filling,
+-- handing back the rest. Until then it reads on, its filling the text read
+-- so far; it never rejects. A test fold that can end anywhere, at a
+-- piece's end too, so with nothing handed back. Each new prefix is tested
+-- once: O(n) per character for a test that reads the whole prefix.
+firstPrefixFold :: (Text -> Bool) -> FillingFold Text
+firstPrefixFold endsHere
+    | endsHere DT.empty = endedFold DT.empty (Right DT.empty) []
+    | otherwise = readOn DT.empty
+  where
+    -- The fold having read a text no prefix of which the test accepts.
+    readOn :: Text -> FillingFold Text
+    readOn textSoFar =
+        FillingFold
+            { fillingSoFar = Right textSoFar
+            , fillingRejected = Nothing
+            , fillingEnded = Nothing
+            , foldMore = readMore textSoFar
+            }
+
+    -- The fold having read such a text and then more: ended at the first
+    -- new prefix the test accepts, or reading on.
+    readMore :: Text -> Text -> FillingFold Text
+    readMore textSoFar moreText =
+        case find (endsHere . prefixOf) [1 .. DT.length moreText] of
+            Just count ->
+                endedFold
+                    (prefixOf count)
+                    (Right (prefixOf count))
+                    [DT.drop count moreText]
+            Nothing -> readOn (textSoFar <> moreText)
+      where
+        -- The text read before, and the first characters of the more.
+        prefixOf :: Int -> Text
+        prefixOf count = textSoFar <> DT.take count moreText
+
+-- | Whether 'firstPrefixFold' ends at a prefix: mostly not, so that its
+-- fold reads several characters first.
+data PrefixEnd
+    = -- | The fold reads on past the prefix.
+      PrefixReadsOn
+    | -- | The fold ends at the prefix.
+      PrefixEnds
+    deriving (Eq, Show)
+
+-- | Nine in ten prefixes read on, as the random machines' stops.
+instance Arbitrary PrefixEnd where
+    arbitrary = frequency [(9, pure PrefixReadsOn), (1, pure PrefixEnds)]
+
+-- | The 'firstPrefixFold' of a random test of prefixes.
+prefixFoldOf :: Fun String PrefixEnd -> FillingFold Text
+prefixFoldOf prefixTest =
+    firstPrefixFold $ \prefix ->
+        applyFun prefixTest (DT.unpack prefix) == PrefixEnds
 
 -- | Which view of a match result.
 data ViewKind

@@ -2162,12 +2162,85 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         was caught 3/3.
       - Metatheory: `lem:rejects-on-step` and `lem:rejects-at-end`, both
         proved in Rocq.
-  - [ ] **P1.10e The round trip on linear, delimited schemas** (~500):
-    with folds ending at their delimiter, matching the rendering gives
-    back the fillings for every split; a delimited schema matches;
-    `ambiguousHoles` agrees with the matcher; every proper prefix is
-    partial. Then, as corollaries: `conj:own-fold` (both cases) and
-    `conj:new-input` (moved here from d3). Needs b, d.
+  - **P1.10e The round trip on linear, delimited schemas** (~500 as one
+    task; split 2026-12-18, before it started, into e1–e5: d3 alone took
+    ~1,100 lines of Rocq for one hole). With folds ending at their
+    delimiter, matching the rendering gives back the fillings for every
+    split; a delimited schema matches; `ambiguousHoles` agrees with the
+    matcher; every proper prefix is partial; then `conj:own-fold` and
+    `conj:new-input`. Needs b, d. Approved plan:
+    `~/.claude/plans/robust-zooming-sunset.md`. Findings:
+    (1) `conj:round-trip` omits the finish its property applies
+    (`feedAll`); without it the claim is false when the last delimiter is
+    empty, so it is restated on `finish`. (2) The round-trip, prefix and
+    own-fold properties cut input into equal pieces (P1.17b M1); each
+    part widens the property it touches to random splits.
+    - [x] **P1.10e1 An empty hole read in pieces** (~500–700 Rocq): new
+      `lem:scan-pieces`, the counterpart of `lem:lit-pieces`, for any
+      lawful fold and any continuation: by the first point the fold has
+      ended or rejected, the scan goes on as the continuation, fails, or
+      stays partial (and at the end of input, finishes as the
+      continuation). d3's scan step restated on it. Property "an empty
+      hole read in pieces", folds from the delimited fold and
+      `foldFilling` with random functions.
+      Done 2026-12-18 (reviewed). Rocq: `lawful_pieces`,
+      the step lemmas `scanFrom_ended_same` / `_rejected_same` /
+      `_reading`, their induction `scanFrom_pieces_*`, and the lawful
+      `scan_pieces_ended` / `_rejected` / `_reading` (157 closed); d3's
+      `scanOn_*` proofs are now one-liners on the step lemmas, their
+      statements kept. Three worked examples, replayed in ghci. Notes:
+      - The schema is `chunk o +> empty 1`, not "rest is a literal": the
+        scan only applies κ and returns its result, so one κ that shows
+        both its arguments (the done result: v in the views, b left
+        over) is enough. Recorded in the metatheory.
+      - Every-split bound 14 for this property (measured: about 40 s at
+        18, 6–10 s at 14), as `scanAllSplitsLength`.
+      - Mutation 2 (`fillingParts'` without `input`) first passed: the
+        relative check can't see it, since the joined input is one step
+        too. Added the absolute check (the rejecting piece's result
+        fails with `hole 1: r` and all the text read); then caught.
+        Mutations, 3 runs each: hand back only the last input's text
+        3/3, text read not grown 3/3, handed back cut to one character
+        3/3; `cmp` identical.
+      - The plan's counterexample for lawfulness (`endedFold` started
+        with text handed back) isn't one: part 1 then holds. Used a
+        fold that rejects on its second non-empty step (breaks law 1).
+      - `conj:own-fold` also omitted the finish its property applies;
+        restated with `conj:round-trip`.
+      - "Hands back nothing" was unreachable: a machine fold hands back
+        at least the stopping character, the delimited fold its
+        delimiter, and no library fold hands back nothing (only a user
+        fold built with `endedFold` can). Decision (the user, 2026-12-18):
+        a third family, `firstPrefixFold` in `Test.Helpers` (ends at the
+        shortest prefix a test accepts, the empty one included), with
+        `PrefixEnd` (9:1) and `prefixFoldOf`. Its laws: "the tests'
+        prefix fold" (`FillingFoldsSpec`, sized text of any character);
+        `lem:prefix-fold-lawful`, proved on paper (Rocq: not modelled;
+        a proof beside `delimitedFold_lawful` can be a task of its own).
+        The scan property's minimums were reset at half the new rates
+        (the old ones sat near the new rates, and runs took 80–100 s).
+        Mutations, 3 runs each: an end handing back nothing hands back
+        the input (`src`, blind spot of the two families) 3/3; the
+        prefix fold tests only the whole text after a step
+        (`Test.Helpers`, breaks law 1) 3/3; `cmp` identical.
+      - wasm went from 24.6–52.9 s to 85.9 and 112.6 s. Decision (the
+        user, 2026-12-18): the contract's watchdog raised to 180 s. With
+        the third family wasm took 211 s: checkCoverage runs 800–1600
+        tests to confirm the rare covers (3% against 1.5%). Weighting the
+        delimited fold 2:1:1 made it worse (1600–3200 tests), so the
+        families stay equal and the watchdog is 300 s (stack 19–62 s,
+        cabal 27.8–34.7 s, wasm 88.7–211 s).
+    - [ ] **P1.10e2 The round trip** (~800–1200): `conj:round-trip`
+      (with the finish), induction over the schema through `node` and
+      `holes`; `conj:delimited-matches` as its corollary with empty
+      fillings. Needs e1.
+    - [ ] **P1.10e3 Every proper prefix is partial** (~300):
+      `conj:prefix-partial`. Needs e2.
+    - [ ] **P1.10e4 `ambiguousHoles` agrees with the matcher** (~400):
+      `conj:ambiguous-matcher`, e2's induction up to the first ambiguous
+      hole. Needs e2.
+    - [ ] **P1.10e5 Own fold and new input** (~300): `conj:own-fold` and
+      `conj:new-input` as corollaries. Needs e1, e2.
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
     matching a renamed schema gives the renamed results. Needs d, e.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and

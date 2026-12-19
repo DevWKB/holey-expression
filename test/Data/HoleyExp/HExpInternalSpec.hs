@@ -39,21 +39,25 @@ import Test.QuickCheck.HExp   (genHExp,
                                genSomePluggedHExp,
                                topBitIndex)
 import Test.Helpers           (ForbiddenCharacters (..),
+                               PrefixEnd,
                                UnitTest (..),
                                delimitedFold,
                                forbidNothing,
                                forbidZ,
                                occurrences,
                                parseTest,
+                               prefixFoldOf,
                                rejectZ,
                                testParseHExp,
                                test_case)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Arbitrary (arbitrary),
+                               Fun,
                                Gen,
                                Property,
                                Testable (property),
+                               applyFun,
                                checkCoverage,
                                choose,
                                conjoin,
@@ -144,6 +148,7 @@ spec = do
             prop "a rejection fails the match on its step" prop_rejectsOnItsStep
             prop "each hole is read by its own fold" prop_foldPerHole
             prop "a literal read in pieces" prop_literalInPieces
+            prop "an empty hole read in pieces" prop_holeInPieces
         describe "schemas" $ do
             prop "repeatedHoles agrees with the hole occurrences" $
                 forAll genHExp prop_repeatedOracle
@@ -1445,6 +1450,21 @@ genBracketFilling setting = do
 allSplitsLength :: Int
 allSplitsLength = 18
 
+-- | The longest input 'prop_holeInPieces' checks in every split. Each split
+-- costs more there than in 'prop_rejectsOnItsStep': every result is
+-- compared, views included, with the joined one. Measured natively, 200
+-- tests: about 40 s at 18, and 6 to 10 s at 14.
+scanAllSplitsLength :: Int
+scanAllSplitsLength = 14
+
+-- | Every split into non-empty pieces of an input of at most the given
+-- length, or one random split of a longer input.
+genSplitsToCheck :: Int -> Text -> Gen [[Text]]
+genSplitsToCheck longestChecked inputText
+    | DT.length inputText <= longestChecked =
+        pure (allNonEmptySplits inputText)
+    | otherwise = (: []) <$> genNonEmptySplits inputText
+
 -- | The failures along the match of a setting's input, the filling given,
 -- read in the given pieces. At the end of input, the result has failed
 -- exactly when the filling holds a forbidden character. When the closing
@@ -1508,78 +1528,72 @@ prop_rejectsOnItsStep =
             let inputText :: Text
                 inputText =
                     openingText setting <> fillingText <> closingText setting
-             in forAll (genSplitsToCheck inputText) $ \splitsToCheck ->
-                    checkCoverage
-                        . cover
-                            42
-                            (holdsForbidden setting fillingText)
-                            "the filling holds a forbidden character"
-                        . cover
-                            46
-                            (any ((>= 3) . length) splitsToCheck)
-                            "read in 3+ pieces"
-                        . cover
-                            21
-                            (any (stepAfterForbidden setting) splitsToCheck)
-                            "a step after the first forbidden character"
-                        . cover
-                            45
-                            (DT.length (closingText setting) >= 2)
-                            "a closing text of 2+ characters"
-                        . cover
-                            40
-                            (DT.length (closingText setting) >= 5)
-                            "a closing text of 5+ characters"
-                        . cover
-                            2
-                            (DT.null (closingText setting))
-                            "no closing text"
-                        . cover
-                            22
-                            (holdsForbidden setting (closingText setting))
-                            "the closing text holds a forbidden character"
-                        . cover
-                            41
-                            (any (endsInClosingStart setting) splitsToCheck)
-                            "a piece ends in a start of the closing text"
-                        . cover
-                            43
-                            (holdsForbidden setting (openingText setting))
-                            "the opening text holds a forbidden character"
-                        . cover
-                            2
-                            (DT.null (openingText setting))
-                            "no opening text"
-                        . cover
-                            2
-                            (DT.null (forbiddenTextOf setting))
-                            "no forbidden characters"
-                        . cover
-                            47
-                            (DT.any (not . isAscii) inputText)
-                            "a character outside ASCII"
-                        . cover
-                            30
-                            (DT.length inputText >= 50)
-                            "an input of 50+ characters"
-                        . cover
-                            6
-                            ( DT.length inputText >= 3
-                                && DT.length inputText <= allSplitsLength
-                            )
-                            "every split checked"
-                        $ conjoin
-                            ( rejectionSteps setting fillingText
-                                <$> splitsToCheck
-                            )
+             in forAll (genSplitsToCheck allSplitsLength inputText) $
+                    \splitsToCheck ->
+                        checkCoverage
+                            . cover
+                                42
+                                (holdsForbidden setting fillingText)
+                                "the filling holds a forbidden character"
+                            . cover
+                                46
+                                (any ((>= 3) . length) splitsToCheck)
+                                "read in 3+ pieces"
+                            . cover
+                                21
+                                (any (stepAfterForbidden setting) splitsToCheck)
+                                "a step after the first forbidden character"
+                            . cover
+                                45
+                                (DT.length (closingText setting) >= 2)
+                                "a closing text of 2+ characters"
+                            . cover
+                                40
+                                (DT.length (closingText setting) >= 5)
+                                "a closing text of 5+ characters"
+                            . cover
+                                2
+                                (DT.null (closingText setting))
+                                "no closing text"
+                            . cover
+                                22
+                                (holdsForbidden setting (closingText setting))
+                                "the closing text holds a forbidden character"
+                            . cover
+                                41
+                                (any (endsInClosingStart setting) splitsToCheck)
+                                "a piece ends in a start of the closing text"
+                            . cover
+                                43
+                                (holdsForbidden setting (openingText setting))
+                                "the opening text holds a forbidden character"
+                            . cover
+                                2
+                                (DT.null (openingText setting))
+                                "no opening text"
+                            . cover
+                                2
+                                (DT.null (forbiddenTextOf setting))
+                                "no forbidden characters"
+                            . cover
+                                47
+                                (DT.any (not . isAscii) inputText)
+                                "a character outside ASCII"
+                            . cover
+                                30
+                                (DT.length inputText >= 50)
+                                "an input of 50+ characters"
+                            . cover
+                                6
+                                ( DT.length inputText >= 3
+                                    && DT.length inputText <= allSplitsLength
+                                )
+                                "every split checked"
+                            $ conjoin
+                                ( rejectionSteps setting fillingText
+                                    <$> splitsToCheck
+                                )
   where
-    -- Every split of a short input, or one random split of a longer one.
-    genSplitsToCheck :: Text -> Gen [[Text]]
-    genSplitsToCheck inputText
-        | DT.length inputText <= allSplitsLength =
-            pure (allNonEmptySplits inputText)
-        | otherwise = (: []) <$> genNonEmptySplits inputText
-
     -- A forbidden character comes past the opening text before the last
     -- piece, so that a later result must stay failed. Counted only where
     -- the steps are checked: when the closing text holds no forbidden
@@ -1605,6 +1619,449 @@ prop_rejectsOnItsStep =
         -- The text read after each piece but the last.
         textsBeforeLast :: [Text]
         textsBeforeLast = scanl1 (<>) (take (length pieces - 1) pieces)
+
+-- | How the hole of "an empty hole read in pieces" is read.
+data ScanFold
+    = -- | The tests' delimited fold: the characters it rejects, and its
+      -- delimiter.
+      ScanDelimited ForbiddenCharacters Text
+    | -- | A fold from a random machine ('foldFilling') whose state is the
+      -- text read: what each text makes, and whether the machine stops
+      -- there.
+      ScanMachine (Fun String MachineReading) (Fun String MachineStop)
+    | -- | The tests' prefix fold ('prefixFoldOf'): it ends at the first
+      -- prefix of the text read that the test accepts, so it can end
+      -- handing back nothing.
+      ScanPrefix (Fun String PrefixEnd)
+    deriving (Show)
+
+-- | What a random machine's text read makes: a filling, the text itself,
+-- or a reason it makes none yet.
+data MachineReading
+    = -- | The text read is a filling.
+      ReadingComplete
+    | -- | The text read is no filling yet, for this reason.
+      ReadingIncomplete Text
+    deriving (Show)
+
+-- | Mostly complete readings, so that machines that stop can end.
+instance Arbitrary MachineReading where
+    arbitrary =
+        frequency
+            [ (3, pure ReadingComplete)
+            , (1, ReadingIncomplete . DT.pack <$> listOf genTextCharacter)
+            ]
+
+-- | Whether a random machine stops at a text read: its state is rejected,
+-- for a reason, and the fold ends at its longest complete reading or
+-- rejects.
+data MachineStop
+    = -- | The machine reads on.
+      MachineGoesOn
+    | -- | The machine stops, for this reason.
+      MachineStops Text
+    deriving (Show)
+
+-- | Rare stops, so that machines read texts of several characters.
+instance Arbitrary MachineStop where
+    arbitrary =
+        frequency
+            [ (9, pure MachineGoesOn)
+            , (1, MachineStops . DT.pack <$> listOf genTextCharacter)
+            ]
+
+-- | The fold a 'ScanFold' stands for. A machine's fold steps by appending
+-- the character, so its state is the text read; each step costs O(n) in
+-- the text read, which the tests' short inputs allow.
+scanFoldOf :: ScanFold -> FillingFold Text
+scanFoldOf (ScanDelimited forbidden delimiterText) =
+    delimitedFold forbidden delimiterText
+scanFoldOf (ScanPrefix prefixTest) = prefixFoldOf prefixTest
+scanFoldOf (ScanMachine readingFunction stopFunction) =
+    foldFilling @Text DT.snoc readingOf stopOf ""
+  where
+    -- What the text read makes.
+    readingOf :: Text -> Either Text Text
+    readingOf textRead = case applyFun readingFunction (DT.unpack textRead) of
+        ReadingComplete -> Right textRead
+        ReadingIncomplete reason -> Left reason
+
+    -- Why the machine stops at the text read, if it does.
+    stopOf :: Text -> Maybe Text
+    stopOf textRead = case applyFun stopFunction (DT.unpack textRead) of
+        MachineGoesOn -> Nothing
+        MachineStops reason -> Just reason
+
+-- | A case of "an empty hole read in pieces": the text before the hole, and
+-- how the hole is read.
+data ScanCase = ScanCase
+    { scanOpening :: Text
+    -- ^ The text before the hole, read by the schema's literal.
+    , scanFold :: ScanFold
+    -- ^ How the hole is read.
+    }
+    deriving (Show)
+
+-- | The index of a case's hole.
+scanHole :: HoleIndex
+scanHole = 1
+
+-- | The case's schema: the opening text, then the empty hole 'scanHole'
+-- that ends it. The match after the filling is then done, with the text
+-- the fold handed back left over, so that the continuation shows that text
+-- whole.
+scanSchema :: ScanCase -> HExp Text Text
+scanSchema scanCase = chunk (scanOpening scanCase) +> empty scanHole
+
+-- | A case, every length growing with QuickCheck's size: a third each with
+-- the delimited fold of a setting the rejection lemmas allow, with a random
+-- machine, and with a prefix fold of a random test, the last two after any
+-- opening text.
+genScanCase :: Gen ScanCase
+genScanCase =
+    oneof
+        [ fromSetting <$> genRejectionSetting
+        , ScanCase <$> genAnyText <*> (ScanMachine <$> arbitrary <*> arbitrary)
+        , ScanCase <$> genAnyText <*> (ScanPrefix <$> arbitrary)
+        ]
+  where
+    -- An opening text of any characters.
+    genAnyText :: Gen Text
+    genAnyText = DT.pack <$> listOf genTextCharacter
+
+    -- The setting's opening text, and its delimited fold.
+    fromSetting :: RejectionSetting -> ScanCase
+    fromSetting setting =
+        ScanCase
+            (openingText setting)
+            ( ScanDelimited
+                (forbiddenCharacters setting)
+                (closingText setting)
+            )
+
+-- | The input past the opening text, of any length. For the delimited fold,
+-- each character is drawn from the forbidden characters, the delimiter's,
+-- or any character, and half the inputs hold the whole delimiter, so that
+-- the fold ends; for a machine or a prefix fold, any characters.
+genScanBody :: ScanCase -> Gen Text
+genScanBody scanCase = case scanFold scanCase of
+    ScanDelimited (ForbiddenCharacters forbiddenText) delimiterText -> do
+        beforeDelimiter <- listOf (frequency (branchesFor forbiddenText))
+        middle <- elements ["", delimiterText]
+        afterDelimiter <- listOf (frequency (branchesFor forbiddenText))
+        pure (DT.pack beforeDelimiter <> middle <> DT.pack afterDelimiter)
+      where
+        -- The weighted ways to draw a character.
+        branchesFor :: Text -> [(Int, Gen Char)]
+        branchesFor forbidden =
+            (2, genTextCharacter)
+                : [ (2, elements pool)
+                  | pool <- map DT.unpack [forbidden, delimiterText]
+                  , not (null pool)
+                  ]
+    ScanMachine _ _ -> anyCharacters
+    ScanPrefix _ -> anyCharacters
+  where
+    -- A text of any characters.
+    anyCharacters :: Gen Text
+    anyCharacters = DT.pack <$> listOf genTextCharacter
+
+-- | Where the hole's fold first rejects or ends.
+data ScanStop
+    = -- | The fold rejects, for this reason.
+      StopRejected Text
+    | -- | The fold ends, handing back this text.
+      StopEnded Text
+    deriving (Show)
+
+-- | What a case's match gives on each prefix of its input, by length,
+-- computed once and shared by every split: the match on the prefix in one
+-- piece, and how the hole's fold has stopped having read the prefix past
+-- the opening text. A prefix that ends inside the opening text gives the
+-- fold nothing to read.
+data ScanTables = ScanTables
+    { joinedResults :: [IncResult Text Text]
+    -- ^ The match on each prefix, from the empty one.
+    , foldStops :: [Maybe ScanStop]
+    -- ^ How the fold has stopped after each prefix, from the empty one.
+    }
+
+-- | The tables of a case's input. Each is lazy, so an entry is computed
+-- once, when a split first needs it.
+scanTablesOf :: ScanCase -> Text -> ScanTables
+scanTablesOf scanCase inputText =
+    ScanTables
+        { joinedResults = map (joinedOn . prefixOf) prefixLengths
+        , foldStops = map (stopOn . prefixOf) prefixLengths
+        }
+  where
+    -- The length of every prefix, from the empty one to the whole input.
+    prefixLengths :: [Int]
+    prefixLengths = [0 .. DT.length inputText]
+
+    -- The prefix of a length.
+    prefixOf :: Int -> Text
+    prefixOf prefixLength = DT.take prefixLength inputText
+
+    -- The match on a prefix in one piece.
+    joinedOn :: Text -> IncResult Text Text
+    joinedOn prefix =
+        matchIncrementalWith (scanSchema scanCase) (const holeFold) prefix
+
+    -- How the fold has stopped, having read the prefix past the opening.
+    stopOn :: Text -> Maybe ScanStop
+    stopOn prefix
+        | DT.length prefix < openingLength = Nothing
+        | otherwise =
+            case (fillingRejected foldNow, fillingEnded foldNow) of
+                (Just reason, _) -> Just (StopRejected reason)
+                (Nothing, Just (_, handedBack)) -> Just (StopEnded handedBack)
+                (Nothing, Nothing) -> Nothing
+      where
+        -- The fold, having read the prefix past the opening.
+        foldNow :: FillingFold Text
+        foldNow = foldMore holeFold (DT.drop openingLength prefix)
+
+    -- The length of the opening text.
+    openingLength :: Int
+    openingLength = DT.length (scanOpening scanCase)
+
+    -- The case's fold.
+    holeFold :: FillingFold Text
+    holeFold = scanFoldOf (scanFold scanCase)
+
+-- | The first piece after which the hole's fold, having read all the text
+-- past the opening text, has rejected or ended, counted from 1, and how.
+firstScanStop :: ScanTables -> [Text] -> Maybe (Int, ScanStop)
+firstScanStop tables pieces =
+    listToMaybe
+        [ (count, scanStop)
+        | (count, prefixLength) <-
+            zip [1 ..] (drop 1 (scanl (+) 0 (map DT.length pieces)))
+        , Just scanStop <- take 1 (drop prefixLength (foldStops tables))
+        ]
+
+-- | The results of a case's input read in the given pieces, after each
+-- piece and at the end of input, against the results of the pieces up to
+-- that point joined into one. They are alike, with the same failure
+-- message, except past a rejection: the fold rejects after the piece where
+-- it first rejects, so every later result is the one the pieces up to that
+-- piece give, joined. That result fails naming the hole and the reason,
+-- with all the text the fold read, from the end of the opening text, as
+-- the text left unread.
+scanSteps :: ScanCase -> ScanTables -> [Text] -> Property
+scanSteps scanCase tables pieces =
+    counterexample (show pieces) $
+        length actualResults === length expectedResults
+            .&&. conjoin (zipWith sameResult actualResults expectedResults)
+            .&&. rejectionNamed
+  where
+    -- Where the fold rejects, the result after that piece: its outcome
+    -- and message are the hole's rejection of all the text read.
+    rejectionNamed :: Property
+    rejectionNamed = case firstScanStop tables pieces of
+        Just (stopCount, StopRejected reason) ->
+            map
+                (\result -> (outcome result, failMsg result))
+                (take 1 (drop (stopCount - 1) actualResults))
+                === [
+                        ( OFail (fillingRead stopCount)
+                        , Just
+                            ( "hole "
+                                <> show scanHole
+                                <> ": "
+                                <> DT.unpack reason
+                            )
+                        )
+                    ]
+        _ -> property True
+
+    -- The text the fold has read after the first pieces: all of it past
+    -- the opening text.
+    fillingRead :: Int -> Text
+    fillingRead count =
+        DT.drop
+            (DT.length (scanOpening scanCase))
+            (DT.concat (take count pieces))
+
+    -- The match's results in pieces: after each piece, then at the end.
+    actualResults :: [IncResult Text Text]
+    actualResults =
+        stepResults
+            (const (scanFoldOf (scanFold scanCase)))
+            (scanSchema scanCase)
+            pieces
+
+    -- What each result should be.
+    expectedResults :: [IncResult Text Text]
+    expectedResults
+        | null pieces = [joinedAfter 0, finishIncremental (joinedAfter 0)]
+        | otherwise =
+            map (joinedAfter . upToRejection) [1 .. length pieces]
+                <> [finishIncremental (joinedAfter lastCount)]
+
+    -- The pieces up to a count, but no further than the first rejection.
+    upToRejection :: Int -> Int
+    upToRejection count = case firstScanStop tables pieces of
+        Just (stopCount, StopRejected _) -> min count stopCount
+        _ -> count
+
+    -- The count of pieces whose joined text the end of input is like.
+    lastCount :: Int
+    lastCount = upToRejection (length pieces)
+
+    -- The match on the first pieces joined into one, from the table; the
+    -- match itself for a prefix past the table, which no split reaches.
+    joinedAfter :: Int -> IncResult Text Text
+    joinedAfter count = case drop prefixLength (joinedResults tables) of
+        (joined : _) -> joined
+        [] ->
+            matchIncrementalWith
+                (scanSchema scanCase)
+                (const (scanFoldOf (scanFold scanCase)))
+                (DT.concat (take count pieces))
+      where
+        -- The length of the first pieces.
+        prefixLength :: Int
+        prefixLength = sum (map DT.length (take count pieces))
+
+    -- Alike, and with the same failure message.
+    sameResult :: IncResult Text Text -> IncResult Text Text -> Property
+    sameResult actual expected =
+        alike actual expected .&&. failMsg actual === failMsg expected
+
+-- | An empty hole read in pieces: over any split of its input, the match
+-- gives the results the text read up to each piece gives in one piece,
+-- until the hole's fold first rejects; from then on it has failed as the
+-- pieces up to that rejection give, joined, naming the hole and all the
+-- text the fold read. So a fold that ends hands the match after its
+-- filling the same text, whatever the pieces, and a fold still reading at
+-- the end of input ends its filling there. The folds are the delimited
+-- fold, with any delimiter and forbidden characters; folds from random
+-- machines, lawful if every fold of a machine is, as the metatheory
+-- conjectures; and the tests' prefix fold with a random test, which can
+-- end handing back nothing, lawful as the metatheory conjectures too. An
+-- input of at most 'scanAllSplitsLength' characters is checked in every
+-- split into non-empty pieces, a longer one in a random split.
+prop_holeInPieces :: Property
+prop_holeInPieces =
+    forAll genScanCase $ \scanCase ->
+        forAll (genScanBody scanCase) $ \body ->
+            let inputText :: Text
+                inputText = scanOpening scanCase <> body
+             in forAll (genSplitsToCheck scanAllSplitsLength inputText) $
+                    checkSplits scanCase inputText
+  where
+    -- The splits checked of a case's input, each against the joined
+    -- results, with the coverage of the cases they reach.
+    checkSplits :: ScanCase -> Text -> [[Text]] -> Property
+    checkSplits scanCase inputText splitsToCheck =
+        checkCoverage
+            . cover 24 (any isEnded stops) "the fold ends"
+            . cover 17 (any isRejected stops) "the fold rejects"
+            . cover 9 (any isNothing stops) "the fold reads on to the end"
+            . cover
+                14
+                (any (handsBackAtLeast 2) stops)
+                "the fold hands back 2+ characters"
+            . cover
+                20
+                (any (startsOnNothing openingLength) splitsToCheck)
+                "the scan starts on nothing"
+            . cover
+                1.5
+                (or (zipWith handsBackEarlierText splitsToCheck stops))
+                "hands back text from an earlier piece"
+            . cover
+                6
+                (or (zipWith (rejectsLater openingLength) splitsToCheck stops))
+                "the fold rejects after a piece it read on"
+            . cover 5 (any handsBackNothing stops) "the fold hands back nothing"
+            . cover 16 (isMachine (scanFold scanCase)) "a random machine"
+            . cover 16 (isPrefixFold (scanFold scanCase)) "a prefix fold"
+            . cover
+                47
+                (DT.any (not . isAscii) inputText)
+                "a character outside ASCII"
+            . cover
+                25
+                (DT.length inputText >= 50)
+                "an input of 50+ characters"
+            . cover
+                6
+                ( DT.length inputText >= 3
+                    && DT.length inputText <= scanAllSplitsLength
+                )
+                "every split checked"
+            $ conjoin (map (scanSteps scanCase tables) splitsToCheck)
+      where
+        -- What the input's prefixes give, shared by every split.
+        tables :: ScanTables
+        tables = scanTablesOf scanCase inputText
+
+        -- How the fold stops on each split checked.
+        stops :: [Maybe (Int, ScanStop)]
+        stops = map (firstScanStop tables) splitsToCheck
+
+        -- The length of the opening text.
+        openingLength :: Int
+        openingLength = DT.length (scanOpening scanCase)
+
+    -- Whether the fold ends.
+    isEnded :: Maybe (Int, ScanStop) -> Bool
+    isEnded (Just (_, StopEnded _)) = True
+    isEnded _ = False
+
+    -- Whether the fold rejects.
+    isRejected :: Maybe (Int, ScanStop) -> Bool
+    isRejected (Just (_, StopRejected _)) = True
+    isRejected _ = False
+
+    -- Whether the fold ends handing back at least so many characters.
+    handsBackAtLeast :: Int -> Maybe (Int, ScanStop) -> Bool
+    handsBackAtLeast count (Just (_, StopEnded handedBack)) =
+        DT.length handedBack >= count
+    handsBackAtLeast _ _ = False
+
+    -- Whether a piece ends where the opening text, of the given non-zero
+    -- length, does, so that the scan starts on nothing.
+    startsOnNothing :: Int -> [Text] -> Bool
+    startsOnNothing openingLength pieces =
+        openingLength > 0
+            && openingLength `elem` scanl1 (+) (map DT.length pieces)
+
+    -- Whether the fold ends handing back more than the last piece it read.
+    handsBackEarlierText :: [Text] -> Maybe (Int, ScanStop) -> Bool
+    handsBackEarlierText pieces (Just (stopCount, StopEnded handedBack)) =
+        DT.length handedBack
+            > DT.length (DT.concat (take 1 (drop (stopCount - 1) pieces)))
+    handsBackEarlierText _ _ = False
+
+    -- Whether the fold rejects after a later piece than the one that ends
+    -- the opening text, of the given length, so after reading on.
+    rejectsLater :: Int -> [Text] -> Maybe (Int, ScanStop) -> Bool
+    rejectsLater openingLength pieces (Just (stopCount, StopRejected _)) =
+        stopCount >= 2
+            && DT.length (DT.concat (take (stopCount - 1) pieces))
+                >= openingLength
+    rejectsLater _ _ _ = False
+
+    -- Whether the fold is a random machine's.
+    isMachine :: ScanFold -> Bool
+    isMachine ScanMachine{} = True
+    isMachine ScanDelimited{} = False
+    isMachine ScanPrefix{} = False
+
+    -- Whether the fold is a prefix fold.
+    isPrefixFold :: ScanFold -> Bool
+    isPrefixFold ScanPrefix{} = True
+    isPrefixFold ScanDelimited{} = False
+    isPrefixFold ScanMachine{} = False
+
+    -- Whether the fold ends handing back nothing: it ends at a piece's end.
+    handsBackNothing :: Maybe (Int, ScanStop) -> Bool
+    handsBackNothing (Just (_, StopEnded handedBack)) = DT.null handedBack
+    handsBackNothing _ = False
 
 -- | A literal read in pieces. Where the input starts with the literal, or
 -- stops inside it, the result is the one the whole input gives. Where the

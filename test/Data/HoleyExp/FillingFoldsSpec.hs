@@ -33,16 +33,19 @@ import Data.Text              qualified as DT
 import Data.Word              (Word8)
 import Numeric.Natural        (Natural)
 import Test.Helpers           (ForbiddenCharacters (..),
+                               PrefixEnd,
                                UnitTest (..),
                                delimitedFold,
                                forbidNothing,
                                forbidZ,
                                observeFold,
+                               prefixFoldOf,
                                rejectZFold,
                                test_case)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Arbitrary (arbitrary),
+                               Fun,
                                Gen,
                                Property,
                                arbitraryBoundedIntegral,
@@ -61,7 +64,8 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                (===))
 import Test.QuickCheckHelpers (genExponentScale,
                                genShortText,
-                               genSplits)
+                               genSplits,
+                               genTextCharacter)
 import Text.Read              (readMaybe)
 {- FOURMOLU_ENABLE -}
 
@@ -75,6 +79,8 @@ spec = do
                 forAll (genFoldInput genNumberText) (prop_foldLaws rejectZFold)
             prop "the tests' delimited fold" $
                 forAll genDelimitedFoldCase prop_delimitedFoldLaws
+            prop "the tests' prefix fold" $
+                forAll genPrefixFoldCase prop_prefixFoldLaws
             prop "validateFold over folds that can end" $
                 forAll genValidateCase prop_validateFoldLaws
             prop "foldFilling over any machine" $
@@ -691,6 +697,12 @@ genDelimitedFoldCase = do
     input <- genFoldInput (mconcat <$> vectorOf 3 (genShortText "abz"))
     pure (forbidden, delimiterText, input)
 
+-- | A random test of prefixes, and fold input of any characters, every
+-- length growing with QuickCheck's size.
+genPrefixFoldCase :: Gen (Fun String PrefixEnd, (Text, [Text], Text))
+genPrefixFoldCase =
+    (,) <$> arbitrary <*> genFoldInput (DT.pack <$> listOf genTextCharacter)
+
 -- | An ending fold, a check, and fold input of up to 9 characters over
 -- @abxz,@. 'MarkedBeforeX' is drawn as often as the other folds together.
 genValidateCase :: Gen (EndingFold, FillingCheck, (Text, [Text], Text))
@@ -950,6 +962,27 @@ prop_delimitedFoldLaws (forbidden, delimiterText, input@(text, _, _)) =
     -- The fold under test.
     holeFold :: FillingFold Text
     holeFold = delimitedFold forbidden delimiterText
+
+    -- The fold, having read the text.
+    afterText :: FillingFold Text
+    afterText = foldMore holeFold text
+
+-- | The fold laws for the tests' prefix fold, with its test of prefixes
+-- and the fold input given.
+prop_prefixFoldLaws :: (Fun String PrefixEnd, (Text, [Text], Text)) -> Property
+prop_prefixFoldLaws (prefixTest, input@(text, _, _)) =
+    checkCoverage
+        . cover 38 (isJust (fillingEnded afterText)) "ended"
+        . cover
+            1.5
+            (fmap snd (fillingEnded afterText) == Just "")
+            "ended handing back nothing"
+        . cover 5 (isJust (fillingEnded holeFold)) "ended before reading"
+        $ prop_foldLaws holeFold input
+  where
+    -- The fold under test.
+    holeFold :: FillingFold Text
+    holeFold = prefixFoldOf prefixTest
 
     -- The fold, having read the text.
     afterText :: FillingFold Text
