@@ -1932,27 +1932,93 @@ generator \hs{genFilledInput} builds:
         otherwise.
 \end{itemize}
 A \emph{split} of $x$ is a list of non-empty pieces $x_1,\dots,x_k$ with
-$x=x_1\cdots x_k$. The tests split $x$ into pieces of one length. For
-$\mathit{match}$ on pieces, see \cref{def:matcher-function}.
+$x=x_1\cdots x_k$. For $\mathit{match}$ on pieces, see
+\cref{def:matcher-function}.
+
+Two claims hold more widely, in the \emph{delimited setting with
+repeats}:
+\begin{itemize}
+  \item $e=(s,\pi)$ is delimited, $\mathit{ambiguous}(e)$ empty, and
+        every index of $\idx(s)$ is defined in $\pi$; an index may
+        occur more than once;
+  \item the text laws hold: $\mathit{toText}(t\otimes t')
+        =\mathit{toText}(t)\,\mathit{toText}(t')$,
+        $\mathit{toText}(\unit)=\langle\rangle$, and $\isUnit(t)$ exactly
+        when $\mathit{toText}(t)=\langle\rangle$;
+  \item each empty index $i$ has a placeholder $\varphi(i)\in\Text$, and
+        its filling is $f_i=\mathit{toText}(\varphi(i))$;
+  \item the input is
+        $x=\mathit{toText}(\mathit{renderWith}_{\mathsf{plugged}}
+        (\varphi)(e))$;
+  \item $d_i$ is the delimiter at the \emph{first} occurrence of $i$, and
+        $f_i$ ends where $d_i$ starts, as above;
+  \item $i$ is read by $\Phi_i=\delta^{\zeta_i}_{d_i}$, for any rejection
+        $\zeta_i$ undefined on every prefix of $f_i$.
+\end{itemize}
+The delimited setting is a case of it: there, every index occurs once,
+$\varphi(i)=\mathit{fromText}(f_i)$, and $\zeta_i=\zeta_\emptyset$ (with
+\cref{ax:text-sequences} for the laws). Each hypothesis is needed:
+\begin{itemize}
+  \item an ambiguous hole fails with $\mu_{\mathrm{amb}}$, and an
+        undefined one with $\mu_{\mathrm{undef}}$;
+  \item without the first law, a $\mathit{toText}$ that reverses its
+        text makes the input the whole rendering reversed, while the
+        matcher reads each literal reversed on its own;
+  \item without the second, the unit that ends
+        $\mathit{renderWith}$'s concatenation leaves its characters over;
+  \item without the third, a literal that is not a unit but has no
+        characters is a delimiter $\langle\rangle$, so the fold before
+        it never ends and reads the rest; and a unit literal with
+        characters is passed over as a delimiter, so its characters end
+        up in the filling;
+  \item if $f_i$ held $d_i$, as $f_i=\mathrm{a{>}b}$ with
+        $d_i=\mathrm{{>}}$, the fold would end at the first ${>}$, and
+        the match would go on with the b where the delimiter should be;
+  \item a $\zeta_i$ defined on a prefix of $f_i$ rejects it, and the
+        match fails with $\mu_{\mathrm{hole}}$.
+\end{itemize}
+Repeating an index needs no hypothesis. The matcher fills the first
+occurrence of $i$ with $f_i$. From then on, $i$ is filled in the schema
+props, so each later occurrence is read as the literal
+$\mathit{toText}(f_i)$, which is what the rendering puts there. A
+repeated index also leaves every delimiter as it is: in a delimited
+schema, the search for a delimiter ends at a literal before it meets any
+empty hole, so filling empty holes changes nothing it sees. For example,
+$\mathrm{a}\compose\hs{empty}\;1\compose\mathrm{b}\compose\hs{empty}\;1
+\compose\mathrm{c}$, with $f_1=\mathrm{x}$, matches
+$\mathrm{axbxc}$ in any split, filling 1 with x.
 
 \begin{conjecture}[The matcher recovers the fillings]
   \label{conj:round-trip}
-  In the delimited setting, for every split $x_1,\dots,x_k$ of $x$,
+  In the delimited setting with repeats, for every split
+  $x_1,\dots,x_k$ of $x$,
   $\mathit{finish}(\mathit{match}_\Phi(e)(x_1,\dots,x_k))
-  =\mathsf{done}(v,\langle\rangle)$, where $v$ fills each empty hole $i$
-  of $e$ with $\mathit{fromText}(f_i)$.
+  =\mathsf{done}(v,\langle\rangle)$, where $v$ is $e$ with each empty
+  hole $i$ filled with $f_i$.
 \end{conjecture}
 The finish is needed. When $e$ ends with an empty hole, that hole's
 delimiter is empty, so its fold never ends, and the match stays
 $\mathsf{partial}$ until the input ends.
 \record{conjecture.}{none.}{%
   ``the matcher recovers fillings, however input is split''
-  (\hs{HExpInternalSpec}), at least 10\% with two or more empty holes
-  and 10\% with a non-empty filling. ``genFilledInput is non-trivial''
-  sets the generator's minimums: 50\% with two or more empty holes, 20\%
-  with a filling of four or more characters, 20\% with a filling that
-  holds the first character of its delimiter, and 10\% with a filling
-  that ends in part of its delimiter.}{%
+  (\hs{HExpInternalSpec}), over \hs{genDelimitedInput}: half its
+  schemas from \hs{genFilledInput}, half the same with later empty holes
+  renamed to earlier empty indices (\hs{genRepeatedEmpty}). The split is
+  random (\hs{genNonEmptySplits}, its length growing with QuickCheck's
+  size), and the forbidden characters are random characters held by no
+  filling, half of them drawn from the schema's literals. It checks the
+  whole result: done, nothing left over, and an expression equal to
+  $e$ with the fillings placed, every hole of $e$ of the same kind. At
+  least 40\% with two or more empty holes, 45\% with a non-empty
+  filling, 15\% with a repeated index, 40\% in three or more pieces,
+  40\% with a piece before the last whose length differs from the
+  first's (which equal pieces never give), and 25\% forbidding a
+  character of a delimiter. ``genFilledInput is non-trivial'' sets the
+  generator's minimums: 50\% with two or more empty holes, 20\% with a
+  filling of four or more characters, 20\% with a filling that holds the
+  first character of its delimiter, and 10\% with a filling that ends in
+  part of its delimiter. Gap: the text type is only \hs{Data.Text},
+  where the laws hold by \cref{ax:text-sequences}.}{%
   \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[Every proper prefix of the input is partial]
@@ -1966,18 +2032,31 @@ $\mathsf{partial}$ until the input ends.
 
 \begin{conjecture}[A delimited schema matches]
   \label{conj:delimited-matches}
-  For every linear and delimited $e$, with $\Phi_i=\delta_{d_i}$, the
-  input $x_0=\mathit{toText}(\mathit{renderWith}_{\mathsf{plugged}}
-  (i\mapsto\unit)(e))$ gives
-  $\mathit{finish}(\mathit{match}_\Phi(e)(x_0))
-  =\mathsf{done}(v,\langle\rangle)$ for some $v$.
+  For every $e$ in the delimited setting with repeats with
+  $\varphi(i)=\unit$ for every $i$, so that every $f_i$ is
+  $\langle\rangle$ and $\zeta_i$ need only be undefined on
+  $\langle\rangle$, the input $x_0=\mathit{toText}(\mathit{renderWith}
+  _{\mathsf{plugged}}(i\mapsto\unit)(e))$ gives
+  $\mathit{finish}(\mathit{match}_\Phi(e)(x_1,\dots,x_k))
+  =\mathsf{done}(v,\langle\rangle)$ for every split $x_1,\dots,x_k$ of
+  $x_0$, where $v$ is $e$ with each empty hole filled with
+  $\langle\rangle$.
 \end{conjecture}
+It is \cref{conj:round-trip} with empty fillings: $\langle\rangle$ ends
+where any delimiter starts.
 \record{conjecture.}{none.}{%
   ``a delimited schema matches with no ambiguous hole''
-  (\hs{HExpInternalSpec}), over \hs{genLinearDelimited}, at least 10\%
-  each with two or more empty holes, with a filled hole, and with a
-  plugged hole; it also checks that \hs{isLinearDelimited} holds for
-  the generator's schemas.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  (\hs{HExpInternalSpec}), over \hs{genDelimitedSchema}: half from
+  \hs{genLinearDelimited}, half the same with later empty holes renamed
+  to earlier empty indices; the input cut at random points
+  (\hs{genNonEmptySplits}), the folds forbidding random characters,
+  half drawn from the schema's literals. At least 40\% each
+  with two or more empty holes, with a filled hole, and with a plugged
+  hole, 15\% with a repeated index, and 45\% forbidding a character of a
+  literal. It also checks that $\mathit{ambiguous}(e)$ is empty, and
+  that \hs{isLinearDelimited} holds when no index repeats. Gap: the
+  text type is only \hs{Data.Text}, as for \cref{conj:round-trip}.}{%
+  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{conjecture}[ambiguousHoles agrees with the matcher]
   \label{conj:ambiguous-matcher}

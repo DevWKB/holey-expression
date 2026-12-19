@@ -1388,6 +1388,16 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
 - 2026-12-18 (your call): `test/Test/Helpers.hs` may be changed, and
   mutated by `/mutation-check`, when that makes tests better. The
   contract's "Never mutate" line now names it (you approved the edit).
+- 2026-12-19 (your call): `/verify` runs stack once, not three times;
+  the stack, cabal and wasm runs are the three runs a green suite needs,
+  since each draws its own random cases. Recorded in the verify skill,
+  `CLAUDE.md`'s Tests section and `~/.claude/rules/haskell-testing.md`
+  (runs on different builds of one tree each count).
+- 2026-12-19 (your call): the suite's run time is accepted as it is
+  (rare covers make checkCoverage run 800–1600 tests); no further work
+  to speed it up. The 300 s watchdog stays.
+- 2026-12-19 (your call): a Rocq proof of `lem:prefix-fold-lawful` is
+  taken, as P1.18.
 
 ### Findings (2026-12-16; from reading the code, not yet run)
 
@@ -2233,7 +2243,47 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - [ ] **P1.10e2 The round trip** (~800–1200): `conj:round-trip`
       (with the finish), induction over the schema through `node` and
       `holes`; `conj:delimited-matches` as its corollary with empty
-      fillings. Needs e1.
+      fillings. Needs e1. Split 2026-12-19, before any code, into
+      e2a–e2c; approved plan `~/.claude/plans/woolly-swimming-gosling.md`.
+      Decisions (your call, approving that plan): linearity dropped from
+      both claims (each index's fold and delimiter are its first
+      occurrence's; hand examples in ghci matched); generic `Text` with
+      three stated laws; any rejection accepting every prefix of the
+      filling; the property checks the whole done result; one line added
+      to `rocq/_RocqProject` for `MatcherRoundTrip.v`.
+      - [x] **P1.10e2a Test and metatheory** (~150 Haskell): repeated
+        empty holes (`genRepeatedEmpty`, `genDelimitedInput`), random
+        splits, a random forbidden set outside the fillings, the whole
+        result checked; `prop_delimitedMatches` over repeated holes too;
+        both claims restated in a delimited setting with repeats.
+        Done 2026-12-19 (reviewed). Notes:
+        - `genBiasedTo` lifted from `genRejectionSetting` to top level,
+          shared by `genForbiddenOutside`; `genDelimitedSchema` added for
+          `prop_delimitedMatches`, which also got random splits and a
+          random forbidden set (its claim is now over every split).
+        - `prop_delimitedMatches`'s covers reset at half the new rates
+          (40/40/40/15/45), since its generator changed.
+        - P1.17b's M1 and M3 are done for `prop_roundTrip` (and
+          `prop_delimitedMatches`); the other properties they list remain.
+        - Mutations, 3 runs each, all caught 3/3, `cmp` identical: a
+          filled hole's literal skipped when the matcher filled it (only
+          a repeated hole reaches it); a literal dropping a character
+          when a later piece is longer than the one before (only unequal
+          pieces); the test fold rejecting without holding back
+          (`Test.Helpers`, only a forbidden delimiter character).
+        - The existing unit tests "a repeated index, same text" and
+          "other text" agree with dropping linearity.
+        - Gap recorded in the metatheory: only `Data.Text` as text type.
+        - `/verify`: stack 258/0 (60.7 s), cabal 258/0 (46.1 s, no
+          warnings), wasm 258/0 PASS (150.7 s), metatheory exit 0, rocq
+          157 closed, fourmolu, 80 columns, plan references clean.
+      - [ ] **P1.10e2b Rocq building blocks** (~300–450): the delimited
+        fold on a filling and its delimiter, `delimiter_filled_same`,
+        `lit_pieces_read_from`, `renderWith_characters`,
+        `firstDelimiter`, `fillEmptyHoles`.
+      - [ ] **P1.10e2c The theorem** (~400–600):
+        `matchIncrementalWith_round_trip` by induction through `node` and
+        `holes`, `delimited_matches`, `Assumptions.v`, metatheory status.
     - [ ] **P1.10e3 Every proper prefix is partial** (~300):
       `conj:prefix-partial`. Needs e2.
     - [ ] **P1.10e4 `ambiguousHoles` agrees with the matcher** (~400):
@@ -2615,6 +2665,14 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - T4 the "however the input is split" claims → also every split of
       short inputs (applied in d3 to `prop_rejectsOnItsStep`).
     - T5 `/mutation-check`'s 3 runs: noted, unchanged.
+- [ ] **P1.18 The tests' prefix fold is lawful, in Rocq** (~150–250, a
+  guess). Added 2026-12-19, at your request, from P1.10e1's notes.
+  `lem:prefix-fold-lawful` is proved on paper only; model
+  `firstPrefixFold` (`Test.Helpers`: ends at the shortest prefix a test
+  accepts, the empty one included) in `Folds.v` beside
+  `delimitedFold`, and prove it lawful beside `delimitedFold_lawful`,
+  for any test. Then list it in `rocq/Assumptions.v` and move the
+  metatheory's entry to "proved in Rocq". Independent of P1.10e.
 
 ## Tooling
 

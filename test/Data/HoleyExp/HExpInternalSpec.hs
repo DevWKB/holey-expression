@@ -156,8 +156,9 @@ spec = do
                 forAll genLinear prop_genLinear
             prop "ambiguousHoles agrees with the matcher" $
                 forAll genLinear prop_ambiguousMatcher
-            prop "a delimited schema matches with no ambiguous hole" $
-                forAll genLinearDelimited prop_delimitedMatches
+            prop
+                "a delimited schema matches with no ambiguous hole"
+                prop_delimitedMatches
             prop "the matcher recovers fillings, however input is split" $
                 prop_roundTrip
             prop "every proper prefix of an input is partial" $
@@ -1199,6 +1200,100 @@ genFilledInput = do
         t = renderWith FilledAsPlugged (\i -> fromMaybe "" (lookup i fs)) e
     pure (e, fs, t)
 
+-- | A delimited schema with some empty holes repeated: each empty hole
+-- after the first may take the index of an earlier one. The schema stays
+-- delimited, and every delimiter stays as it was: in a delimited schema,
+-- the search for a delimiter never reaches an empty hole, so it never
+-- sees an index that changed.
+genRepeatedEmpty :: HExp Text Text -> Gen (HExp Text Text)
+genRepeatedEmpty schema = do
+    renaming <- renamingFrom [] (filter isEmptyHole (occurrences schema))
+    pure (rename (\index -> fromMaybe index (lookup index renaming)) schema)
+  where
+    -- Whether the hole is empty in the schema.
+    isEmptyHole :: HoleIndex -> Bool
+    isEmptyHole index = kindOf schema index == KEmpty
+
+    -- Each later empty hole, now and then, renamed to one of the earlier
+    -- empty holes that keep their index.
+    renamingFrom :: [HoleIndex] -> [HoleIndex] -> Gen [(HoleIndex, HoleIndex)]
+    renamingFrom _ [] = pure []
+    renamingFrom earlierIndices (index : laterIndices)
+        | null earlierIndices = renamingFrom [index] laterIndices
+        | otherwise = do
+            target <-
+                frequency
+                    [ (1, pure Nothing)
+                    , (1, Just <$> elements earlierIndices)
+                    ]
+            case target of
+                Nothing -> renamingFrom (index : earlierIndices) laterIndices
+                Just earlierIndex ->
+                    ((index, earlierIndex) :)
+                        <$> renamingFrom earlierIndices laterIndices
+
+-- | A delimited schema: 'genLinearDelimited', or half the time the same
+-- with some empty holes repeated ('genRepeatedEmpty').
+genDelimitedSchema :: Gen (HExp Text Text)
+genDelimitedSchema = do
+    schemaLinear <- genLinearDelimited
+    oneof [pure schemaLinear, genRepeatedEmpty schemaLinear]
+
+-- | 'genFilledInput', or half the time the same with some empty holes
+-- repeated ('genRepeatedEmpty'): the schema, the filling of each empty
+-- index, and the schema's text with them. A repeated index keeps the
+-- filling of its first occurrence, which ends where that occurrence's
+-- delimiter starts; its later occurrences render the same filling.
+genDelimitedInput :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
+genDelimitedInput = do
+    (schemaLinear, fillingsLinear, inputLinear) <- genFilledInput
+    oneof
+        [ pure (schemaLinear, fillingsLinear, inputLinear)
+        , repeatedFrom schemaLinear fillingsLinear
+        ]
+  where
+    -- The schema with some empty holes repeated, the fillings of the
+    -- indices it keeps, and its text.
+    repeatedFrom
+        :: HExp Text Text
+        -> [(HoleIndex, Text)]
+        -> Gen (HExp Text Text, [(HoleIndex, Text)], Text)
+    repeatedFrom schemaLinear fillingsLinear = do
+        schemaRepeated <- genRepeatedEmpty schemaLinear
+        let fillingsKept :: [(HoleIndex, Text)]
+            fillingsKept =
+                filter
+                    ((`elem` emptyHoles schemaRepeated) . fst)
+                    fillingsLinear
+
+            inputRepeated :: Text
+            inputRepeated =
+                renderWith
+                    FilledAsPlugged
+                    (\index -> fromMaybe "" (lookup index fillingsKept))
+                    schemaRepeated
+        pure (schemaRepeated, fillingsKept, inputRepeated)
+
+-- | Forbidden characters that occur in none of the fillings, drawn half
+-- the time from the schema's literals (its delimiters among them): a
+-- delimited fold that forbids them still reads each filling, since the
+-- text it knows to be filling is always a prefix of the filling.
+genForbiddenOutside :: HExp Text Text -> [Text] -> Gen ForbiddenCharacters
+genForbiddenOutside schema fillingTexts =
+    ForbiddenCharacters . DT.pack . filter outsideFillings
+        <$> listOf (genBiasedTo (DT.unpack (emptyFilled schema)))
+  where
+    -- Whether no filling holds the character.
+    outsideFillings :: Char -> Bool
+    outsideFillings character = not (any (DT.elem character) fillingTexts)
+
+-- | A character of the pool half the time, when there is one; otherwise
+-- any character.
+genBiasedTo :: String -> Gen Char
+genBiasedTo pool
+    | null pool = genTextCharacter
+    | otherwise = frequency [(1, elements pool), (1, genTextCharacter)]
+
 prop_filledInputNonTrivial :: Property
 prop_filledInputNonTrivial = forAll genFilledInput $ \(e, fs, _) ->
     let ds :: [(Text, Text)]
@@ -1395,13 +1490,6 @@ genRejectionSetting = do
     -- Whether a character is not in a text.
     notElemText :: Char -> Text -> Bool
     notElemText character = not . DT.elem character
-
-    -- A character of the pool half the time, when there is one; otherwise
-    -- any character.
-    genBiasedTo :: String -> Gen Char
-    genBiasedTo pool
-        | null pool = genTextCharacter
-        | otherwise = frequency [(1, elements pool), (1, genTextCharacter)]
 
 -- | A filling for the setting, of any length, cut before the first
 -- occurrence of the closing text in the filling and the closing text
@@ -2228,41 +2316,123 @@ prop_ambiguousMatcher schema =
     matchResult =
         finishIncremental (matchDelimited schema (emptyFilled schema))
 
-prop_delimitedMatches :: HExp Text Text -> Property
-prop_delimitedMatches schema =
-    checkCoverage
-        . cover 10 (length (emptyHoles schema) >= 2) "2+ empty holes"
-        . cover 10 (not (null (filledHoles schema))) "has a filled hole"
-        . cover 10 (not (null (pluggedHoles schema))) "has a plugged hole"
-        $ isLinearDelimited schema .&&. done matchResult
-  where
-    matchResult :: IncResult Text Text
-    matchResult =
-        finishIncremental (matchDelimited schema (emptyFilled schema))
+-- | A delimited schema, its holes repeated or not, matches the text it
+-- renders to with every empty hole given the empty filling, cut at random
+-- points into non-empty pieces, each hole read by the delimited fold with
+-- any forbidden characters: the fillings are empty, and the fold accepts
+-- the empty filling whatever it forbids.
+-- The linear schemas are linear and delimited ('isLinearDelimited'), and
+-- the repeated ones have no ambiguous hole.
+prop_delimitedMatches :: Property
+prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
+    forAll (genForbiddenAndSplit schema) $ \(forbidden, pieces) ->
+        let
+            -- Whether some index occurs more than once.
+            holeRepeated :: Bool
+            holeRepeated = not (null (repeatedHoles schema))
 
+            -- The match of the pieces, finished.
+            matchResult :: IncResult Text Text
+            matchResult =
+                feedAll (delimitedFolds forbidden schema) schema pieces
+         in
+            checkCoverage
+                . cover 40 (length (emptyHoles schema) >= 2) "2+ empty holes"
+                . cover 40 (not (null (filledHoles schema))) "a filled hole"
+                . cover 40 (not (null (pluggedHoles schema))) "a plugged hole"
+                . cover 15 holeRepeated "a repeated empty hole"
+                . cover 45 (forbidsLiteral schema forbidden) "forbids a literal"
+                $ ambiguousHoles schema
+                    === []
+                    .&&. (holeRepeated || isLinearDelimited schema)
+                    .&&. done matchResult
+  where
+    -- A done result with nothing left over.
     done :: IncResult Text Text -> Property
     done (IncDone _ "") = property True
     done otherResult = counterexample (show otherResult) False
 
-prop_roundTrip :: Property
-prop_roundTrip = forAll genFilledInput $ \(schema, fillings, inputText) ->
-    forAll (choose (1, max 1 (DT.length inputText))) $ \pieceLength ->
-        let nonEmpty :: Bool
-            nonEmpty = any (not . DT.null . snd) fillings
+    -- Forbidden characters, and the schema's text with empty fillings cut
+    -- at random points.
+    genForbiddenAndSplit :: HExp Text Text -> Gen (ForbiddenCharacters, [Text])
+    genForbiddenAndSplit schema =
+        (,)
+            <$> genForbiddenOutside schema []
+            <*> genNonEmptySplits (emptyFilled schema)
 
-            pieces :: [Text]
-            pieces = DT.chunksOf pieceLength inputText
-         in checkCoverage
-                . cover 10 (length fillings >= 2) "2+ empty holes"
-                . cover 10 nonEmpty "a non-empty filling"
-                $ fillingsOf
-                    (map fst fillings)
-                    ( feedAll
-                        (delimitedFolds forbidNothing schema)
-                        schema
-                        pieces
-                    )
-                    === Just (map snd fillings)
+    -- Whether a character of the schema's literals is forbidden.
+    forbidsLiteral :: HExp Text Text -> ForbiddenCharacters -> Bool
+    forbidsLiteral schema (ForbiddenCharacters forbiddenText) =
+        DT.any (`DT.elem` forbiddenText) (emptyFilled schema)
+
+-- | The matcher recovers the fillings: a delimited schema, its holes
+-- repeated or not, matched against its text with the fillings, cut at
+-- random points into non-empty pieces, gives a done result with nothing
+-- left over, whose expression is the schema with each empty hole filled.
+-- Each hole is read by the delimited fold up to the delimiter of its
+-- index's first occurrence, forbidding characters that no filling holds.
+prop_roundTrip :: Property
+prop_roundTrip = forAll genDelimitedInput $ \(schema, fillings, inputText) ->
+    forAll (genNonEmptySplits inputText) $ \pieces ->
+        forAll (genForbiddenOutside schema (map snd fillings)) $ \forbidden ->
+            let
+                -- Whether some filling is not empty.
+                nonEmpty :: Bool
+                nonEmpty = any (not . DT.null . snd) fillings
+
+                -- The match of the pieces, finished.
+                matchResult :: IncResult Text Text
+                matchResult =
+                    feedAll (delimitedFolds forbidden schema) schema pieces
+
+                -- The schema with each empty hole filled, as expected.
+                expFilled :: Maybe (HExp Text Text)
+                expFilled = foldM placeFilling schema fillings
+             in
+                checkCoverage
+                    . cover 40 (length fillings >= 2) "2+ empty holes"
+                    . cover 45 nonEmpty "a non-empty filling"
+                    . cover 15 (not (null (repeatedHoles schema))) "repeated"
+                    . cover 40 (length pieces >= 3) "3+ pieces"
+                    . cover 40 (unequalPieces pieces) "unequal pieces"
+                    . cover
+                        25
+                        (forbidsDelimiter schema forbidden)
+                        "a delimiter character forbidden"
+                    . counterexample (show (matchResult, expFilled))
+                    $ filledAs schema matchResult expFilled
+  where
+    -- A done result with nothing left over, whose expression is the
+    -- expected one, with every hole of the schema of the same kind.
+    filledAs
+        :: HExp Text Text
+        -> IncResult Text Text
+        -> Maybe (HExp Text Text)
+        -> Bool
+    filledAs schema (IncDone expMatched "") (Just expExpected) =
+        expMatched == expExpected
+            && map (kindOf expMatched) (allHoles schema)
+                == map (kindOf expExpected) (allHoles schema)
+    filledAs _ _ _ = False
+
+    -- The expression with one more hole filled, by the public 'place'.
+    placeFilling
+        :: HExp Text Text -> (HoleIndex, Text) -> Maybe (HExp Text Text)
+    placeFilling expSoFar (hole, filling) = place expSoFar hole filling
+
+    -- Whether a piece before the last differs in length from the first:
+    -- a split that equal pieces never make.
+    unequalPieces :: [Text] -> Bool
+    unequalPieces (firstPiece : laterPieces) =
+        any
+            ((/= DT.length firstPiece) . DT.length)
+            (take (length laterPieces - 1) laterPieces)
+    unequalPieces [] = False
+
+    -- Whether a character of a delimiter is forbidden.
+    forbidsDelimiter :: HExp Text Text -> ForbiddenCharacters -> Bool
+    forbidsDelimiter schema (ForbiddenCharacters forbiddenText) =
+        any (DT.any (`DT.elem` forbiddenText) . snd) (delimiters schema)
 
 prop_prefixPartial :: Property
 prop_prefixPartial = forAll genFilledInput $ \(schema, _, inputText) ->
