@@ -219,7 +219,9 @@ stack.
   (wasm32); the suite and its binary are `holey-expression-test`
 - Test, one spec: `stack test --ta '-m "<text>"'` or
   `cabal test --test-options='-m "<text>"'`
-- Test-suite time limit: 30 s
+- Test-suite time limit: 120 s, a watchdog for hangs, not a budget;
+  raised as better tests need. Measured 2026-12-18: stack 11 to 20 s,
+  cabal 8.5 to 15.5 s, wasm 24.6 to 52.9 s
 - Format: `fourmolu -i <file>` (format only the files you touch)
 - Dev shell: none
 - Off limits (never read, list, search or write): every path outside
@@ -232,8 +234,9 @@ stack.
   `docs/metatheory/build/`, the Rocq build products (`rocq/Makefile.rocq*`,
   `rocq/.assumptions.out`, `*.vo`, `*.vok`, `*.vos`, `*.glob`),
   `megaparsec/`, `report.html`
-- Never mutate (`/mutation-check`): everything outside `src/` and
-  `quickcheck/`
+- Never mutate (`/mutation-check`): everything outside `src/`,
+  `quickcheck/` and `test/Test/Helpers.hs` (whose test folds may be
+  changed, and mutated, when that makes tests better)
 - Experiments folder: `experiments/`
 - Metatheory file: `docs/metatheory/metatheory.tex`, built by
   `make metatheory`

@@ -15,8 +15,11 @@ any failure. Don't fix anything without saying so.
      timeout 600 stack test 2>&1 | grep -aE 'examples|Finished in'
    done
    ```
-   Each run must show `N examples, 0 failures`, and "Finished in" under
-   the 30 s suite limit. The 600 s cap leaves room for a rebuild.
+   Each run must show `N examples, 0 failures`. Report "Finished in". The
+   contract's suite limit is a watchdog for hangs: a run past it is
+   checked as the global engineering rule says (a hang or an unexpected
+   slowdown is a bug; better, slower tests raise the limit), not failed
+   outright. The 600 s cap leaves room for a rebuild.
 2. **Cabal, once** (GHC 9.14.1, separate build dir):
    ```sh
    timeout 600 cabal build all 2>&1 | grep -iE "warning|error"
@@ -32,9 +35,9 @@ any failure. Don't fix anything without saying so.
    timeout 900 make wasm 2>&1 | grep -aE 'examples|Finished in|Test suite|rror'
    ```
    It must show `N examples, 0 failures`, with N equal to stack's count, and
-   `Test suite holey-expression-test: PASS`; "Finished in" must be under the
-   30 s suite limit. A run that matches nothing (`0 examples`) also exits 0,
-   so check N.
+   `Test suite holey-expression-test: PASS`. Report "Finished in", checked
+   against the contract's limit as in step 1. A run that matches nothing
+   (`0 examples`) also exits 0, so check N.
 4. **Metatheory** (`docs/metatheory/metatheory.tex`) builds, with no
    errors or undefined references:
    ```sh

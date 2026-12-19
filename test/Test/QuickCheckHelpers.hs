@@ -21,7 +21,9 @@ module Test.QuickCheckHelpers (
     -- * Texts
     genSplits,
     genNonEmptySplits,
+    allNonEmptySplits,
     genShortText,
+    genTextCharacter,
 
     -- * Numbers
     genExponentScale,
@@ -32,7 +34,8 @@ module Test.QuickCheckHelpers (
 import Data.List            (sort)
 import Data.Text            (Text)
 import Data.Text            qualified as DT
-import Test.QuickCheck      (Gen,
+import Test.QuickCheck      (Arbitrary (arbitrary),
+                             Gen,
                              Property,
                              Testable (property),
                              checkCoverage,
@@ -43,6 +46,7 @@ import Test.QuickCheck      (Gen,
                              frequency,
                              listOf,
                              sublistOf,
+                             suchThat,
                              vectorOf)
 import Test.QuickCheck.HExp (genLargeIndex)
 {- FOURMOLU_ENABLE -}
@@ -97,11 +101,33 @@ genSplits text = do
 genNonEmptySplits :: Text -> Gen [Text]
 genNonEmptySplits text = filter (not . DT.null) <$> genSplits text
 
+-- | Every split of a text into non-empty pieces: @2^(n-1)@ of them for a
+-- text of @n > 0@ characters, and the one with no pieces for the empty
+-- text. The pieces of each join back to the text.
+allNonEmptySplits :: Text -> [[Text]]
+allNonEmptySplits text
+    | DT.null text = [[]]
+    | otherwise =
+        [ DT.take pieceLength text : laterPieces
+        | pieceLength <- [1 .. DT.length text]
+        , laterPieces <- allNonEmptySplits (DT.drop pieceLength text)
+        ]
+
 -- | Up to 3 characters of the alphabet.
 genShortText :: String -> Gen Text
 genShortText alphabet = do
     count <- choose (0, 3)
     DT.pack <$> vectorOf count (elements alphabet)
+
+-- | Any character that 'Text' keeps as it is: a Unicode scalar value. A
+-- surrogate code point is left out: 'DT.pack' would replace it with
+-- U+FFFD, and so make two distinct characters equal.
+genTextCharacter :: Gen Char
+genTextCharacter = arbitrary `suchThat` (not . isSurrogate)
+  where
+    -- Whether a character is a surrogate code point.
+    isSurrogate :: Char -> Bool
+    isSurrogate character = character >= '\xD800' && character <= '\xDFFF'
 
 -- | A factor for floating-point numbers, so that 'show' prints them with no
 -- exponent, a negative exponent or a positive one.

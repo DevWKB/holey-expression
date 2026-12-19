@@ -1980,21 +1980,185 @@ $\mathit{match}$ on pieces, see \cref{def:matcher-function}.
   least 7\% with no hole rejected, and 20\% with a hole rejected that is
   not the first.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
-\begin{conjecture}[A rejection fails the match on its step]
-  \label{conj:rejects-on-step}
-  Let $e$ be the schema $\hs{"<"} \compose \hs{empty}\;1\compose
-  \hs{">"}$, its hole read by
-  $\delta^{\zeta_{\{\mathrm{z}\}}}_{\hs{">"}}$ (\cref{def:folds}), and
-  $f$ a filling of a, b and z. For
-  every split $x_1,\dots,x_k$ of $\hs{"<"}f\hs{">"}$, the first $j$ for
-  which $\mathit{feed}(\dots\mathit{match}_\Phi(e)(x_1)\dots,x_j)$ is a
-  failure is the first $j$ for which $x_1\cdots x_j$ holds a z; there is
-  neither when $f$ holds no z.
-\end{conjecture}
-\record{conjecture.}{none.}{%
+The next claim is outside the delimited setting: it is about any
+schema with one empty hole between two literals.
+
+\begin{lemma}[A rejection fails the match on its step]
+  \label{lem:rejects-on-step}
+  Let $o,c\in C^*$ be an opening and a closing text, $Z\subseteq C$ a
+  set of forbidden characters, and $e$ the schema
+  $\hs{chunk}\;o\compose\hs{empty}\;1\compose\hs{chunk}\;c$, its hole
+  read by $\delta^{\zeta_Z}_c$ (\cref{def:folds}). Let $g\in C^*$ be a
+  filling, and $x_1,\dots,x_k$ non-empty pieces with
+  $x_1\cdots x_k=ogc$. Suppose:
+  \begin{enumerate}
+    \item no character of $Z$ occurs in $c$;
+    \item the first occurrence of $c$ in $gc$ is at its end, when
+          $c\ne\langle\rangle$.
+  \end{enumerate}
+  Then for every $j\le k$, with $\varrho_j=\mathit{feed}(\dots
+  \mathit{match}_\Phi(e)(x_1)\dots,x_j)$ the result after the first $j$
+  pieces, and $\varrho_0=\mathit{match}_\Phi(e)(\langle\rangle)$:
+  $\varrho_j$ is a failure if and only if $x_1\cdots x_j$, without its
+  first $|o|$ characters, holds a character of $Z$.
+\end{lemma}
+So the first failure comes on the very piece that brings the first
+forbidden character past $o$, and every later result has failed too.
+Each hypothesis is needed:
+\begin{itemize}
+  \item \emph{No forbidden character in $c$.} With $o=\hs{<}$,
+        $c=\hs{z>}$, $Z=\{\mathrm{z}\}$, $g=\hs{az}$ and the pieces
+        \hs{<az} and \hs{z>}: after \hs{<az}, the last z might start
+        $c$, so the fold holds it back, and the result is
+        $\mathsf{partial}$, though a z has been read. The rejection
+        comes one step late.
+  \item \emph{The filling ends at the first occurrence of $c$.} With
+        $o=\hs{<}$, $c=\hs{>}$, $Z=\{\mathrm{b}\}$ and $g=\hs{a>b}$, in
+        one piece: the fold ends at the first \hs{>}, the closing
+        literal reads it, and \hs{b>} is left over in a $\mathsf{done}$
+        result. A b has been read, and nothing fails.
+  \item \emph{Non-empty pieces.} An empty piece ends the input. With
+        $o=\hs{<}$, $c=\hs{>}$, $Z$ empty, $g$ empty and the pieces
+        \hs{<}, $\langle\rangle$, \hs{>}: the empty piece ends the
+        filling, and the closing literal fails at the end of input with
+        nothing forbidden read.
+  \item \emph{The pieces make $ogc$.} A piece that breaks $o$ fails the
+        match with nothing forbidden read (\cref{lem:lit-pieces}).
+\end{itemize}
+Nothing else is assumed: $o$ and $c$ may be empty (with $c$ empty the
+fold never ends, and nothing is held back), and $Z$ may be empty (then
+nothing fails).
+\record{proved in Rocq; the proof on paper follows.}{proved:
+  \hs{rejects\_on\_step} of \hs{HoleyExp.MatcherRejection}, over lists of
+  any characters with decidable equality, with the reason
+  \hs{pastDelimiter} of an ended fold's whole reading left free. Its
+  \hs{MatcherRejectionExamples} compute the first two counterexamples
+  above (\hs{forbidden\_in\_closing\_is\_late},
+  \hs{filling\_past\_closing\_is\_left\_over}), and a match rejected on
+  its step (\hs{rejected\_on\_its\_step}); the library gives the same
+  results.}{%
   ``a rejection fails the match on its step'' (\hs{HExpInternalSpec}),
-  at least 40\% with a z, and 40\% read in three or more
-  pieces.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  over the lemma's whole domain: $o$, $c$ and $Z$ of any Unicode scalar
+  values, each of any length growing with QuickCheck's size; a filling
+  drawn from $Z$, $c$, $o$ and any character, cut before the first
+  occurrence of $c$ in it and $c$ joined. Half the closing texts are
+  free of $Z$, and for those it checks the result after every piece,
+  and the first failure; the other half draw on $Z$, for
+  \cref{lem:rejects-at-end}. An input of at most 18 characters is
+  checked in every split into non-empty pieces, a longer one in one
+  random split. At least 42\% with a forbidden character in the
+  filling, 43\% in the opening text, 46\% read in three or more pieces,
+  21\% with $c$ free of $Z$ and a piece after the first forbidden
+  character, 41\% with a piece ending in a proper prefix of $c$, 45\%
+  with $c$ of two or more characters and 40\% of five or more, 47\%
+  with a character outside ASCII, 30\% with 50 or more characters, 6\%
+  checked in every split, and 2\% each with $c$, $o$ or $Z$ empty. No
+  gap.}{%
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation,fact:fold-translation} and
+  on \cref{ax:text-sequences}.}
+
+\begin{proof}
+  Write $h_j$ for $x_1\cdots x_j$ without its first $|o|$ characters,
+  the text read past $o$; it is a prefix of $gc$, and it grows with
+  $j$, so once it holds a character of $Z$ it always does.
+
+  \emph{The opening text.} The match starts with $\mathit{lit}(o,\dots)$
+  (\cref{def:matcher-function}). The pieces make a prefix of $ogc$, so
+  no piece breaks $o$. While $x_1\cdots x_j$ is a proper prefix of $o$,
+  $\varrho_j$ is $\mathsf{partial}$ (\cref{lem:lit-pieces}, part~2), and
+  $h_j$ is empty. The piece that completes $o$ hands the rest of it,
+  $h_j$, to $\mathit{scan}(\delta^{\zeta_Z}_c,\langle\rangle)$
+  (part~1).
+
+  \emph{The scan.} Let $h$ be a prefix of $gc$ that the fold has read,
+  in any pieces; by the fold's definition, its outputs depend only on
+  $h$.
+  \begin{itemize}
+    \item If $c\ne\langle\rangle$ occurs in $h$, then $h=gc$: an
+          occurrence in $h$ is one in $gc$, so it starts no earlier than
+          $|g|$ by hypothesis~2, and ends within $h$, a prefix of $gc$.
+          Then the certain text is $g$.
+    \item Otherwise the certain text is $h$ without its longest suffix
+          that is a proper prefix of $c$. That suffix holds no character
+          of $Z$, by hypothesis~1.
+  \end{itemize}
+  Either way, $\zeta_Z$ of the certain text is defined exactly when $h$
+  holds a character of $Z$ (in the first case, $c$ holds none). So the
+  fold has rejected, and $\mathit{scan}$ fails, exactly when $h$ holds a
+  forbidden character. If it has not, the fold has ended only at
+  $h=gc$, with $(g,c)$; the closing literal reads the $c$ handed back
+  whole, and the result is $\mathsf{done}$, with nothing left over. Or
+  it has not ended, and the result is $\mathsf{partial}$, its
+  continuation the scan of the fold after $h$.
+
+  \emph{Every piece.} By induction on the pieces after the one that
+  completes $o$. A failure stays a failure when fed, and so does a
+  forbidden character in $h_j$. A $\mathsf{done}$ result comes only at
+  $h_j=gc$, so after the last piece, since the pieces are non-empty.
+  Otherwise the result is $\mathsf{partial}$, and the next piece, being
+  non-empty, is read by the scan, not taken as the end of input. So
+  $\varrho_j$ fails exactly when $h_j$ holds a character of $Z$.
+
+  The Rocq proof runs the scan and the induction over the certain text
+  of $h_j$, with no use of hypothesis~1: $\varrho_j$ fails exactly when
+  that certain text holds a character of $Z$. Hypothesis~1 is used only
+  at the end, to make the certain text hold one exactly when $h_j$ does.
+\end{proof}
+
+\begin{lemma}[A rejection fails the match at the end of input]
+  \label{lem:rejects-at-end}
+  Let $o$, $c$, $Z$, $e$, $g$ and $x_1,\dots,x_k$ be as in
+  \cref{lem:rejects-on-step}, and suppose only its hypothesis~2: the
+  first occurrence of $c$ in $gc$ is at its end, when
+  $c\ne\langle\rangle$. Then $\mathit{finish}(\varrho_k)$ is a failure
+  if and only if $g$ holds a character of $Z$.
+\end{lemma}
+Under hypothesis~1 as well, $g$ holds a character of $Z$ exactly when
+$gc$ does, so the result at the end of input agrees with
+\cref{lem:rejects-on-step}: it has failed exactly when the text read
+past $o$ holds a forbidden character. Without hypothesis~1, a forbidden
+character in $c$ is not rejected: with $o=\hs{<}$, $c=\hs{z>}$,
+$Z=\{\mathrm{z}\}$ and $g=\hs{a}$, in the pieces \hs{<a} and \hs{z>},
+the fold ends with $g$, handing back $c$, and the match finishes
+$\mathsf{done}$, though $gc$ holds a z. Hypothesis~2 is needed: with
+$o=\hs{<}$, $c=\hs{>}$, $Z=\{\mathrm{b}\}$ and $g=\hs{a>b}$, in one
+piece, the match finishes $\mathsf{done}$ with \hs{b>} left over,
+though $g$ holds a b. The pieces must be non-empty and make $ogc$, as in
+\cref{lem:rejects-on-step}; the same counterexamples apply.
+\record{proved in Rocq; the proof on paper follows.}{proved:
+  \hs{rejects\_at\_end} of \hs{HoleyExp.MatcherRejection}, in the same
+  setting as \hs{rejects\_on\_step}. Its \hs{MatcherRejectionExamples}
+  compute both examples above (\hs{forbidden\_in\_closing\_at\_end},
+  \hs{filling\_past\_closing\_at\_end}); the library gives the same
+  results.}{%
+  ``a rejection fails the match on its step'' (\hs{HExpInternalSpec}),
+  which checks the result at the end of input in every setting it draws,
+  over the domain of \cref{lem:rejects-on-step} without hypothesis~1:
+  at least 22\% with a forbidden character in $c$, beside the coverage
+  listed there. No gap.}{%
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation,fact:fold-translation} and
+  on \cref{ax:text-sequences}.}
+
+\begin{proof}
+  As in the proof of \cref{lem:rejects-on-step}, $\varrho_j$ has
+  failed exactly when the certain text of $h_j$ holds a character of
+  $Z$; that part uses only hypothesis~2. The certain text only grows as
+  more is read, so a failure stays. After the last piece, $h_k=gc$. If
+  $c\ne\langle\rangle$, the fold has read $c$, and by hypothesis~2 the
+  certain text is the text before its first occurrence, $g$. If $c$ is
+  empty, nothing is held back, and the certain text is $gc=g$. So if $g$
+  holds a character of $Z$, $\varrho_k$ has failed, and so has its
+  finish. Otherwise, if $c\ne\langle\rangle$, the fold has ended with
+  $(g,c)$, the closing literal has read $c$ whole, and $\varrho_k$ is
+  $\mathsf{done}$, which the finish keeps. If $c$ is empty, the fold
+  reads on, $\varrho_k$ is $\mathsf{partial}$, and the finish ends the
+  filling at $g$; the empty closing literal is read whole from the empty
+  text, and the result is $\mathsf{done}$.
+\end{proof}
+
+The claims that follow are in the delimited setting again.
 
 \begin{conjecture}[The fold reads only new input]\label{conj:new-input}
   In the delimited setting, for every split of $x$, each text $y$ that
@@ -2889,8 +3053,11 @@ proved lemma as closed under the global context.
     \ref{conj:match-views} & The views of a match & conjecture & none\\
     \ref{conj:own-fold} & Each hole is read by its own fold
       & conjecture & none\\
-    \ref{conj:rejects-on-step} & A rejection fails the match on its step
-      & conjecture & none\\
+    \ref{lem:rejects-on-step} & A rejection fails the match on its step
+      & proved in Rocq & proved\\
+    \ref{lem:rejects-at-end}
+      & A rejection fails the match at the end of input & proved in Rocq
+      & proved\\
     \ref{conj:new-input} & The fold reads only new input & conjecture
       & none\\
     \ref{conj:early-failure} & Early and late rejection fail alike

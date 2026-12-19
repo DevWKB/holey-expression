@@ -1385,6 +1385,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   `exposed-modules`, though it lets users build unlawful folds with
   `endedFold` and `rejectedWith`. Reversed the same day (your call):
   P1.16 moves it to `other-modules`, and the tests compile its source.
+- 2026-12-18 (your call): `test/Test/Helpers.hs` may be changed, and
+  mutated by `/mutation-check`, when that makes tests better. The
+  contract's "Never mutate" line now names it (you approved the edit).
 
 ### Findings (2026-12-16; from reading the code, not yet run)
 
@@ -2121,15 +2124,50 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Checks: stack 256/0 ×3, cabal 256/0, wasm 256/0 (4.1 s), rocq
         152 closed, metatheory clean (only the two older overfull boxes),
         80 columns, plan references clean.
-    - [ ] **P1.10d3 Folds, rejections and new input** (~500):
-      `conj:own-fold` where a hole rejects (the case with no rejection
-      needs P1.10e's round trip); `conj:rejects-on-step`;
-      `conj:new-input`. Needs d1, d2.
+    - [x] **P1.10d3 A rejection fails the match on its step** (~500):
+      `conj:rejects-on-step` only, in a general form: any opening text,
+      any closing text (the delimiter, possibly empty), any set of
+      forbidden characters. Two hypotheses, each with a counterexample:
+      no forbidden character in the delimiter, and the filling ends at
+      its delimiter's first occurrence. The property draws the same
+      domain at random, checks every step (and every split of short
+      inputs), with every length sized. Needs d1, d2. Decided
+      2026-12-18 (option A): `conj:own-fold` and `conj:new-input` need
+      the round trip to reach their hole, so they move to P1.10e.
+      Approved plan: `~/.claude/plans/robust-zooming-sunset.md`.
+      Done 2026-12-18 (reviewed):
+      - Rocq `rejects_on_step` proved, in `MatcherRejection.v`. The
+        property is generalized: every split of inputs up to 18
+        characters, and 14 covers. The helpers `allNonEmptySplits` and
+        `genTextCharacter` moved to `Test.QuickCheckHelpers`. The
+        suite's watchdog went to 120 s (your call), with the measured
+        times in the contract.
+      - The end of input, `rejects_at_end`, is proved as well, in a
+        more general form than the conjecture: it needs only hypothesis
+        2, and is stated about the filling g. The scan lemmas are
+        restated over the fold's certain text. `rejects_on_step` is
+        unchanged, and uses hypothesis 1 only at the end. Worked
+        examples are added, and replayed in ghci with the same values.
+      - The property widened to match: half the closing texts draw on
+        the forbidden characters. The end of input is checked in every
+        setting, the steps only where the closing text holds none. New
+        cover: "the closing text holds a forbidden character" (22).
+        "A step after the first forbidden character" now counts only
+        where the steps are checked (21).
+      - Mutations, 3 runs each: a failure doesn't last, text handed
+        back cut short, a rejection delayed one step, and the end of
+        input failing a fold that could read on; and, in the test fold
+        (`Test.Helpers`), the rejection seeing the held-back text, which
+        only a closing text holding a forbidden character reaches. Each
+        was caught 3/3.
+      - Metatheory: `lem:rejects-on-step` and `lem:rejects-at-end`, both
+        proved in Rocq.
   - [ ] **P1.10e The round trip on linear, delimited schemas** (~500):
     with folds ending at their delimiter, matching the rendering gives
     back the fillings for every split; a delimited schema matches;
     `ambiguousHoles` agrees with the matcher; every proper prefix is
-    partial. Needs b, d.
+    partial. Then, as corollaries: `conj:own-fold` (both cases) and
+    `conj:new-input` (moved here from d3). Needs b, d.
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
     matching a renamed schema gives the renamed results. Needs d, e.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
@@ -2434,6 +2472,76 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Checks: stack 255/0 ×3 (1.08–1.15 s), cabal 255/0 (no warnings), wasm
     255/0 (3.7 s), rocq (147 closed), metatheory clean (only the two
     older overfull boxes), fourmolu, 80 columns, plan references clean.
+- [ ] **P1.17 Properties and lemmas as general as their claims.** Added
+  2026-12-18, at your request, with the global rule
+  `~/.claude/rules/general-claims.md` and the reworded time limit (a
+  watchdog for hangs, not a budget). From an audit by reading: every
+  property's generator, and every Rocq `Theorem`/`Corollary` statement.
+  Each part is its own task (explain, types in plan mode, code), with a
+  blind-spot mutation only the widened domain reaches. Order: f's T1 and
+  T2 first (they change every property's base), then a to e.
+  - [ ] **P1.17a Fold properties** (`FillingFoldsSpec`):
+    - F1 `genDelimitedFoldCase`: forbidden ∈ {"", z, bz}, delimiter ∈
+      {"", a, ab, aab}, text over abz → any delimiter and forbidden set
+      (Rocq's `forbiddenDelimitedFold_lawful` holds for all).
+    - F2 `genValidateCase`: 7 hand-written ending folds, 3 checks → any
+      lawful ending fold (from F1, F3) and checks as random functions.
+    - F3 `genMachineCase`: state = text read, 3 rejection kinds, limit
+      −1..5, filling lengths ⊆ 0..6 → random step, result and rejection
+      functions under the metatheory's lawfulness condition.
+    - F4 `foldChecks` of `charFold`, `spanFold`, `nonEmptyFold`,
+      `keywordFold`, `pairFold`, `listFold`: text over ab/abx, a fixed
+      predicate, fixed separators → random text beside the biased
+      branch, random predicate, random separators.
+    - F5 `genNumberText`: add a branch of arbitrary text.
+    - F6 fixed size caps: `genShortText` (0–3, shared), inputs of 3
+      short texts (≤ 9), `genKeywordInput` (0–6), `genListText` (1–4),
+      `genClockText` (0–3 later fields) → sized, short cases kept as a
+      weighted branch.
+  - [ ] **P1.17b Matcher properties** (`HExpInternalSpec`):
+    - M1 equal chunks (`DT.chunksOf`) in `prop_foldReadsNewInput`,
+      `prop_earlyFailure`, `prop_foldPerHole`, `prop_roundTrip` → any
+      split (`genNonEmptySplits`).
+    - M2 one cut fed as one piece in `prop_prefixPartial` and
+      `genMatch` → pieces fed in turn (Rocq's
+      `matchIncrementalWith_views` is over every sequence).
+    - M3 folds forbid nothing or z only → a random forbidden set.
+    - Rename the one-letter names in `genFilledInput` and
+      `prop_filledInputNonTrivial`.
+  - [ ] **P1.17c Expression properties** (`HExpInternalSpec`):
+    - E1 `forAllPairs`, `prop_pluggedCommit`, `prop_decomposeKinds` use
+      `genSomePluggedHExp`; E2 the fill/empty laws,
+      `prop_matchKindsDisjoint`, `prop_repeatedOracle` use `genHExp` →
+      `genReachable`, or a hypothesis with a counterexample.
+    - E3 `prop_pluggedCommit`'s index from the holes or 0..3 → also any
+      index.
+    - E4 hard ranges in the public generators
+      (`quickcheck/Test/QuickCheck/HExp.hs`): you decide, since users'
+      tests change.
+    - Check whether another `TextLike` instance ships; if one does,
+      test at it too.
+  - [ ] **P1.17d Support modules:** N1 `genNatPair` uses keys 0..9 →
+    `genWordKey`.
+  - [ ] **P1.17e Rocq hypotheses:** try `WellFormed` for `Reachable` in
+    `reachable_render_defined`, `reachable_repeatedHoles_compose`,
+    `matchIncrementalWith_reachable`; record counterexamples for
+    `compose_emptyExp_r`'s `RunsMaximal` and `delimitedFold_lawful`'s
+    `KeepsReason`; the same check over the lemmas `Assumptions.v`
+    lists. Types need no change: every section is over abstract types.
+  - [ ] **P1.17f Test volume, with time not a budget:**
+    - T1 every property runs QuickCheck's default 100 tests → raise
+      suite-wide (e.g. 1000) through an hspec `SpecHook` module (check
+      that the installed `hspec-discover` supports it; a new test module
+      touches `holeyexp.cabal`, so ask). Measure, and raise the
+      contract's limit to fit.
+    - T2 `genFilledInput`'s `suchThatMaybe` falls back to the empty
+      filling → cut before the delimiter's first occurrence; never
+      fails.
+    - T3 `genWordKey`/`genLargeIndex`: nothing between 9 and the top
+      bit → add any `Word` (`genLargeIndex` is public: you decide).
+    - T4 the "however the input is split" claims → also every split of
+      short inputs (applied in d3 to `prop_rejectsOnItsStep`).
+    - T5 `/mutation-check`'s 3 runs: noted, unchanged.
 
 ## Tooling
 

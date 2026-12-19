@@ -14,6 +14,7 @@ module Data.HoleyExp.HExpInternalSpec (spec) where
 {- FOURMOLU_DISABLE -}
 import Control.Monad          (foldM)
 import Data.Char              (isAlpha,
+                               isAscii,
                                isDigit,
                                isSpace)
 import Data.Either            (isRight)
@@ -37,7 +38,7 @@ import Test.QuickCheck.HExp   (genHExp,
                                genReachable,
                                genSomePluggedHExp,
                                topBitIndex)
-import Test.Helpers           (ForbiddenCharacters,
+import Test.Helpers           (ForbiddenCharacters (..),
                                UnitTest (..),
                                delimitedFold,
                                forbidNothing,
@@ -65,14 +66,17 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                oneof,
                                shuffle,
                                sublistOf,
+                               suchThat,
                                suchThatMaybe,
                                total,
                                (.&&.),
                                (===))
-import Test.QuickCheckHelpers (atLeast,
+import Test.QuickCheckHelpers (allNonEmptySplits,
+                               atLeast,
                                covering,
                                genNonEmptySplits,
-                               genShortText)
+                               genShortText,
+                               genTextCharacter)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -1321,36 +1325,286 @@ prop_foldPerHole = forAll genFilledInput $ \(schema, fillings, inputText) ->
                                         <> show firstRejected
                                     )
 
--- | A rejection fails the match on the very step that reads it. Nothing is
--- held back here: the delimiter is one character, and fillings never hold it.
-prop_rejectsOnItsStep :: Property
-prop_rejectsOnItsStep = forAll genFilling $ \filling ->
-    forAll (genNonEmptySplits ("<" <> filling <> ">")) $ \pieces ->
-        let firstFailure :: Maybe Int
-            firstFailure =
-                findIndex (isJust . failMsg) $
-                    stepResults
-                        (const (delimitedFold forbidZ ">"))
-                        bracketed
-                        pieces
+-- | A one-hole match: the text before the hole, the text after it, which
+-- ends its filling, and the characters its fold rejects. A record, so that
+-- none can be passed as another.
+data RejectionSetting = RejectionSetting
+    { openingText :: Text
+    -- ^ The text before the hole, read by the schema's literal.
+    , closingText :: Text
+    -- ^ The text after the hole: the hole fold's delimiter.
+    , forbiddenCharacters :: ForbiddenCharacters
+    -- ^ The characters the hole's fold rejects.
+    }
+    deriving (Show)
 
-            -- The step whose piece brings the first z, if any.
-            stepWithZ :: Maybe Int
-            stepWithZ = findIndex (DT.isInfixOf "z") (prefixesOf pieces)
-         in checkCoverage
-                . cover 40 (isJust stepWithZ) "the filling holds a z"
-                . cover 40 (length pieces >= 3) "read in 3+ pieces"
-                $ firstFailure === stepWithZ
+-- | The setting's schema: the opening text, an empty hole 1, then the
+-- closing text.
+settingSchema :: RejectionSetting -> HExp Text Text
+settingSchema setting =
+    chunk (openingText setting) +> empty 1 +> chunk (closingText setting)
+
+-- | The setting's hole fold: the tests' delimited fold, ending at the
+-- closing text and rejecting the forbidden characters.
+settingFold :: RejectionSetting -> FillingFold Text
+settingFold setting =
+    delimitedFold (forbiddenCharacters setting) (closingText setting)
+
+-- | The setting's forbidden characters, as a text.
+forbiddenTextOf :: RejectionSetting -> Text
+forbiddenTextOf setting = case forbiddenCharacters setting of
+    ForbiddenCharacters forbiddenText -> forbiddenText
+
+-- | Whether a text holds one of the setting's forbidden characters.
+holdsForbidden :: RejectionSetting -> Text -> Bool
+holdsForbidden setting = DT.any (`DT.elem` forbiddenTextOf setting)
+
+-- | Whether the text read holds a forbidden character past the opening
+-- text.
+holdsForbiddenPast :: RejectionSetting -> Text -> Bool
+holdsForbiddenPast setting textRead =
+    holdsForbidden setting (DT.drop (DT.length (openingText setting)) textRead)
+
+-- | A setting the rejection lemmas allow, every length growing with
+-- QuickCheck's size: any forbidden characters, and opening and closing
+-- texts of any length, each sometimes empty. The opening text draws on the
+-- forbidden characters as often as on any character, since both lemmas
+-- allow them there. Half the closing texts hold none of them, as the
+-- lemma on each step needs; the other half draw on them as the opening
+-- text does, which only the lemma at the end of input allows.
+genRejectionSetting :: Gen RejectionSetting
+genRejectionSetting = do
+    forbiddenText <- DT.pack <$> listOf genTextCharacter
+    closing <-
+        DT.pack
+            <$> oneof
+                [ listOf
+                    ( genTextCharacter
+                        `suchThat` (`notElemText` forbiddenText)
+                    )
+                , listOf (genBiasedTo (DT.unpack forbiddenText))
+                ]
+    opening <- DT.pack <$> listOf (genBiasedTo (DT.unpack forbiddenText))
+    pure (RejectionSetting opening closing (ForbiddenCharacters forbiddenText))
   where
-    bracketed :: HExp Text Text
-    bracketed = "<" +> empty 1 +> ">"
+    -- Whether a character is not in a text.
+    notElemText :: Char -> Text -> Bool
+    notElemText character = not . DT.elem character
 
-    genFilling :: Gen Text
-    genFilling = DT.pack <$> listOf (elements "abbz")
+    -- A character of the pool half the time, when there is one; otherwise
+    -- any character.
+    genBiasedTo :: String -> Gen Char
+    genBiasedTo pool
+        | null pool = genTextCharacter
+        | otherwise = frequency [(1, elements pool), (1, genTextCharacter)]
 
-    -- The input read after each piece.
-    prefixesOf :: [Text] -> [Text]
-    prefixesOf = drop 1 . scanl (<>) ""
+-- | A filling for the setting, of any length, cut before the first
+-- occurrence of the closing text in the filling and the closing text
+-- joined. The cut makes that occurrence the last one: the filling and the
+-- closing text joined are a prefix of what was cut, so an earlier
+-- occurrence in them would have been earlier there too. Each character is
+-- drawn, by weight, from the forbidden characters, so that rejections are
+-- common; from the closing text, so that the filling holds parts of the
+-- delimiter; from the opening text; or from any character.
+genBracketFilling :: RejectionSetting -> Gen Text
+genBracketFilling setting = do
+    candidate <- DT.pack <$> listOf (frequency characterBranches)
+    pure (cutBeforeClosing candidate)
+  where
+    -- The weighted ways to draw a character.
+    characterBranches :: [(Int, Gen Char)]
+    characterBranches =
+        (2, genTextCharacter)
+            : [ (2, elements pool)
+              | pool <-
+                    map
+                        DT.unpack
+                        [ forbiddenTextOf setting
+                        , closingText setting
+                        , openingText setting
+                        ]
+              , not (null pool)
+              ]
+
+    -- The candidate up to where the closing text first occurs in the
+    -- candidate followed by the closing text; the whole candidate when the
+    -- closing text is empty.
+    cutBeforeClosing :: Text -> Text
+    cutBeforeClosing candidate
+        | DT.null closing = candidate
+        | otherwise = fst (DT.breakOn closing (candidate <> closing))
+
+    -- The setting's closing text.
+    closing :: Text
+    closing = closingText setting
+
+-- | The longest input checked in every split into non-empty pieces.
+-- There are @2^(n-1)@ splits of @n@ characters, so the number checked
+-- doubles with each character. 'prop_rejectsOnItsStep' measured natively:
+-- 0.17 s at 12, about 0.5 s at 14 and 16, and 1.6 to 4.5 s at 18.
+allSplitsLength :: Int
+allSplitsLength = 18
+
+-- | The failures along the match of a setting's input, the filling given,
+-- read in the given pieces. At the end of input, the result has failed
+-- exactly when the filling holds a forbidden character. When the closing
+-- text holds none, each result after a piece has also failed exactly when
+-- the text read past the opening text holds one, so the first failure is
+-- on the first step that brings one. A forbidden character in the closing
+-- text can be rejected a step late: with the opening @<@, the closing
+-- @z>@, @z@ forbidden and the filling @az@, the pieces @<az@ and @z>@ give
+-- a partial result after @<az@, since the last @z@ may start the closing
+-- text.
+rejectionSteps :: RejectionSetting -> Text -> [Text] -> Property
+rejectionSteps setting fillingText pieces =
+    counterexample (show pieces)
+        $ conjoin
+        $ (endFailures === [holdsForbidden setting fillingText])
+            : [ stepFailures === expectedStepFailures
+                    .&&. findIndex id failures
+                        === findIndex id (expectedStepFailures <> endFailures)
+              | not (holdsForbidden setting (closingText setting))
+              ]
+  where
+    -- Whether each result has failed: after each piece, then at the end of
+    -- input.
+    failures :: [Bool]
+    failures =
+        map (isJust . failMsg) $
+            stepResults
+                (const (settingFold setting))
+                (settingSchema setting)
+                pieces
+
+    -- Whether each result after a piece has failed, and whether the end of
+    -- input's has.
+    stepFailures, endFailures :: [Bool]
+    (stepFailures, endFailures) = splitAt (length textsRead) failures
+
+    -- Whether each result after a piece should have failed, by the text
+    -- read (the empty text, with no pieces).
+    expectedStepFailures :: [Bool]
+    expectedStepFailures = map (holdsForbiddenPast setting) textsRead
+
+    -- The text read after each piece; the empty text, with no pieces.
+    textsRead :: [Text]
+    textsRead
+        | null pieces = [""]
+        | otherwise = drop 1 (scanl (<>) "" pieces)
+
+-- | A rejection fails the match on the very step that reads it, and the
+-- match stays failed: fed any first pieces of its input, the match has
+-- failed exactly when the text read past the opening text holds a
+-- forbidden character, if the closing text holds none. At the end of
+-- input, the match has failed exactly when the filling holds one, whatever
+-- the closing text holds. The settings are any the rejection lemmas allow
+-- ('genRejectionSetting'), and 'rejectionSteps' says what is checked.
+-- An input of at most 'allSplitsLength' characters is checked in every
+-- split into non-empty pieces, a longer one in a random split.
+prop_rejectsOnItsStep :: Property
+prop_rejectsOnItsStep =
+    forAll genRejectionSetting $ \setting ->
+        forAll (genBracketFilling setting) $ \fillingText ->
+            let inputText :: Text
+                inputText =
+                    openingText setting <> fillingText <> closingText setting
+             in forAll (genSplitsToCheck inputText) $ \splitsToCheck ->
+                    checkCoverage
+                        . cover
+                            42
+                            (holdsForbidden setting fillingText)
+                            "the filling holds a forbidden character"
+                        . cover
+                            46
+                            (any ((>= 3) . length) splitsToCheck)
+                            "read in 3+ pieces"
+                        . cover
+                            21
+                            (any (stepAfterForbidden setting) splitsToCheck)
+                            "a step after the first forbidden character"
+                        . cover
+                            45
+                            (DT.length (closingText setting) >= 2)
+                            "a closing text of 2+ characters"
+                        . cover
+                            40
+                            (DT.length (closingText setting) >= 5)
+                            "a closing text of 5+ characters"
+                        . cover
+                            2
+                            (DT.null (closingText setting))
+                            "no closing text"
+                        . cover
+                            22
+                            (holdsForbidden setting (closingText setting))
+                            "the closing text holds a forbidden character"
+                        . cover
+                            41
+                            (any (endsInClosingStart setting) splitsToCheck)
+                            "a piece ends in a start of the closing text"
+                        . cover
+                            43
+                            (holdsForbidden setting (openingText setting))
+                            "the opening text holds a forbidden character"
+                        . cover
+                            2
+                            (DT.null (openingText setting))
+                            "no opening text"
+                        . cover
+                            2
+                            (DT.null (forbiddenTextOf setting))
+                            "no forbidden characters"
+                        . cover
+                            47
+                            (DT.any (not . isAscii) inputText)
+                            "a character outside ASCII"
+                        . cover
+                            30
+                            (DT.length inputText >= 50)
+                            "an input of 50+ characters"
+                        . cover
+                            6
+                            ( DT.length inputText >= 3
+                                && DT.length inputText <= allSplitsLength
+                            )
+                            "every split checked"
+                        $ conjoin
+                            ( rejectionSteps setting fillingText
+                                <$> splitsToCheck
+                            )
+  where
+    -- Every split of a short input, or one random split of a longer one.
+    genSplitsToCheck :: Text -> Gen [[Text]]
+    genSplitsToCheck inputText
+        | DT.length inputText <= allSplitsLength =
+            pure (allNonEmptySplits inputText)
+        | otherwise = (: []) <$> genNonEmptySplits inputText
+
+    -- A forbidden character comes past the opening text before the last
+    -- piece, so that a later result must stay failed. Counted only where
+    -- the steps are checked: when the closing text holds no forbidden
+    -- character.
+    stepAfterForbidden :: RejectionSetting -> [Text] -> Bool
+    stepAfterForbidden setting pieces =
+        not (holdsForbidden setting (closingText setting))
+            && holdsForbiddenPast
+                setting
+                (DT.concat (take (length pieces - 1) pieces))
+
+    -- A piece other than the last ends, past the opening text, in a
+    -- non-empty proper prefix of the closing text, which the fold holds
+    -- back.
+    endsInClosingStart :: RejectionSetting -> [Text] -> Bool
+    endsInClosingStart setting pieces =
+        or
+            [ any (`DT.isSuffixOf` textRead) (prefixes (closingText setting))
+            | textRead <- textsBeforeLast
+            , DT.length textRead > DT.length (openingText setting)
+            ]
+      where
+        -- The text read after each piece but the last.
+        textsBeforeLast :: [Text]
+        textsBeforeLast = scanl1 (<>) (take (length pieces - 1) pieces)
 
 -- | A literal read in pieces. Where the input starts with the literal, or
 -- stops inside it, the result is the one the whole input gives. Where the
