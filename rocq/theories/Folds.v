@@ -3,10 +3,10 @@
     The text the matcher reads, and the folds that read a hole's filling
     from it: a translation of the library's [FillingFold], [runFold] and
     the builders [rejectedWith], [rejectedFold] and [endedFold], of
-    [Data.HoleyExp.HExpInternal], and of the tests' [delimitedFold]
-    ([Test.Helpers]), with the fold laws of the library's documentation
-    as a predicate. The delimited fold keeps the laws when its rejection
-    keeps its reason as the text grows.
+    [Data.HoleyExp.HExpInternal], and of the tests' [guardedFold] and
+    [delimitedFold] ([Test.Helpers]), with the fold laws of the
+    library's documentation as a predicate. The delimited fold keeps the
+    laws when its rejection keeps its reason as the text grows.
 
     The input text is a list of characters, by the axiom that the
     library's [Data.Text] is a sequence of characters. The shapes differ
@@ -42,6 +42,10 @@ Context {Character : Type} `{CharacterEq Character}.
 (** [shorter] starts [longer]. *)
 Definition IsPrefix (shorter longer : list Character) : Prop :=
   exists rest : list Character, longer = shorter ++ rest.
+
+(** [shorter] ends [longer]. *)
+Definition IsSuffix (shorter longer : list Character) : Prop :=
+  exists before : list Character, longer = before ++ shorter.
 
 (** Whether [prefix] starts [text]: the library's [isPrefixOf]. *)
 Fixpoint isPrefixOf (prefix text : list Character) : bool :=
@@ -178,6 +182,31 @@ CoFixpoint rejectedWith (wholeReading : list Character + Filling)
 Definition rejectedFold (reason : list Character)
   : FillingFold Character Filling :=
   rejectedWith (inl reason) reason.
+
+(** The fold [innerFold], as long as every text it is fed satisfies
+    [isAllowedText]; fed any other text, it rejects for good with
+    [guardReason]: the tests' [guardedFold]. A window on the texts a
+    matcher feeds a fold, which no result shows. *)
+CoFixpoint guardedFold (isAllowedText : list Character -> bool)
+    (guardReason : list Character)
+    (innerFold : FillingFold Character Filling)
+  : FillingFold Character Filling :=
+  MkFillingFold (fillingSoFar innerFold) (fillingRejected innerFold)
+    (fillingEnded innerFold)
+    (fun fedText =>
+       if isAllowedText fedText
+       then guardedFold isAllowedText guardReason (foldMore innerFold fedText)
+       else rejectedFold guardReason).
+
+(** Fed an allowed text, a guarded fold is the guarded fold of what its
+    inner fold becomes. *)
+Lemma guardedFold_allowed (isAllowedText : list Character -> bool)
+    (guardReason : list Character)
+    (innerFold : FillingFold Character Filling) (fedText : list Character) :
+  isAllowedText fedText = true ->
+  foldMore (guardedFold isAllowedText guardReason innerFold) fedText
+  = guardedFold isAllowedText guardReason (foldMore innerFold fedText).
+Proof. intros allowed. simpl. rewrite allowed. reflexivity. Qed.
 
 (** A fold that has ended with [value], whose whole reading is
     [wholeReading], having read [handedBack] past its end, latest chunk

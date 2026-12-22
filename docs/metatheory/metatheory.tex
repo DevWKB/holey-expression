@@ -646,7 +646,11 @@ use the names of its definitions where they have one.
   same}, $\varrho\approx\varrho'$, when every list of pieces fed to both
   in turn gives results with the same views and the same outcome:
   $\mathsf{partial}$; $\mathsf{done}$ with the same input left over; or
-  $\mathsf{fail}$ with the same input unread and the same message.
+  $\mathsf{fail}$ with the same input unread and the same message. Two
+  results \emph{agree}, $\varrho\simeq\varrho'$, when they themselves
+  have the same views and the same outcome: the condition of $\approx$
+  for the empty list of pieces alone. Results that are the same agree;
+  results that agree need not be the same.
 
   Fix a schema $e_0=(s_0,\pi_0)$ and a fold $\Phi_i$ for each index $i$.
   With the states and views of \cref{def:matcher-views}, let
@@ -2998,7 +3002,8 @@ the claims after it are in the delimited setting again.
   fold is fed rejects it with $r$, on that step.
 \end{definition}
 
-\begin{conjecture}[The fold reads only new input]\label{conj:new-input}
+\begin{conjecture}[Every fed text is a suffix of a piece]%
+  \label{conj:fed-suffixes}
   Let $e=(s,\pi)$ be any schema whose texts are character sequences, and
   read each empty index $i$ by $\Phi_i=\delta^{\zeta_i}_{d_i}$, with
   $d_i$ the delimiter at the first occurrence of $i$, or $\langle\rangle$
@@ -3010,9 +3015,9 @@ the claims after it are in the delimited setting again.
   $\mathit{match}_\Phi(e)$ and $\mathit{match}_{\Phi^\gamma}(e)$ after
   the first $j$ pieces are fed in turn, without the finish, with
   $\varrho_0=\mathit{match}_\Phi(e)(\langle\rangle)$ and likewise for
-  $\Phi^\gamma$. Then $\varrho^\gamma_j\approx\varrho_j$ for every
+  $\Phi^\gamma$. Then $\varrho^\gamma_j\simeq\varrho_j$ for every
   $j\le k$, and $\mathit{finish}(\varrho^\gamma_k)
-  \approx\mathit{finish}(\varrho_k)$.
+  \simeq\mathit{finish}(\varrho_k)$.
 \end{conjecture}
 With a reason $r$ that no $\zeta_i$ gives, the claim says that every
 text the matcher feeds a fold is empty or a suffix of one piece: a
@@ -3047,8 +3052,25 @@ result given here.
 \end{itemize}
 Empty pieces need no hypothesis: feeding the empty text ends the input,
 which feeds no fold.
-\record{conjecture.}{none.}{%
-  ``the fold reads only new input'' (\hs{HExpInternalSpec}), over three
+
+The results agree; they need not be the same, since $\approx$ also
+compares them under further pieces that $P$ was not built from. With
+hole 1 read by $\gamma^r_P(\delta_{\mathrm{a}})$ in the one piece x,
+$P=\{\langle\rangle,\mathrm{x}\}$, and after x both results are
+$\mathsf{partial}$, hole 1 reading on. Fed the further text yy, the
+unguarded result is still $\mathsf{partial}$, while the guarded one
+fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
+\record{conjecture.}{in part. \hs{HoleyExp.MatcherFedSuffixes}
+  proves the steps of a match, with agreement after further pieces that
+  are each empty or a suffix of a piece (\hs{AgreeOnPieces}): the
+  delimited fold, once it ends, hands back $d_i$, then a suffix of the
+  chunk that completed it (\hs{delimitedFold\_hands\_back}); a literal
+  agrees on an input that starts with the delimiter still pending
+  (\hs{lit\_agrees}); and a hole agrees, guarded by \hs{guardedFold} and
+  plain, when its fold hands back so (\hs{scanFrom\_agrees}). The walk
+  over the schema, and so the claim, is not proved yet.}{%
+  ``every text fed to a fold is a suffix of a piece''
+  (\hs{HExpInternalSpec}), over three
   kinds of schema, a third each: those of \hs{genDelimitedInput},
   delimited and with empty indices repeated or not, rendered with their
   fillings; those of \hs{genAmbiguousInput}, with an ambiguous hole,
@@ -4111,8 +4133,8 @@ proved lemma as closed under the global context.
     \ref{lem:rejects-at-end}
       & A rejection fails the match at the end of input & proved in Rocq
       & proved\\
-    \ref{conj:new-input} & The fold reads only new input & conjecture
-      & none\\
+    \ref{conj:fed-suffixes} & Every fed text is a suffix of a piece
+      & conjecture & in part\\
     \ref{conj:early-failure} & Early and late rejection fail alike
       & conjecture & none\\
     \ref{conj:respects-eq}

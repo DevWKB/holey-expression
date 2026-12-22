@@ -166,7 +166,8 @@ spec = do
                 prop_schemaViewShape
             prop "the schema view agrees with the prefix view" $
                 prop_viewsAgree
-            prop "the fold reads only new input" prop_foldReadsNewInput
+            prop "every text fed to a fold is a suffix of a piece" $
+                prop_fedTextsArePieceSuffixes
             prop "early failure agrees with a whole-text parse" $
                 prop_earlyFailure
             prop "a rejection fails the match on its step" prop_rejectsOnItsStep
@@ -1626,8 +1627,8 @@ prop_filledInputNonTrivial = forAll genFilledInput $ \(e, fs, _) ->
     heldBack :: (Text, Text) -> Bool
     heldBack (d, f) = any (`DT.isSuffixOf` f) (prefixes d)
 
--- | Where the input of a case of 'prop_foldReadsNewInput' comes from.
-data NewInputSource
+-- | Where the input of a case of 'prop_fedTextsArePieceSuffixes' comes from.
+data FedSuffixSource
     = -- | A delimited schema, its empty holes repeated or not, rendered with
       -- its fillings.
       FromDelimited
@@ -1637,42 +1638,42 @@ data NewInputSource
       FromReachable
     deriving (Eq, Show)
 
--- | A case of 'prop_foldReadsNewInput'. A record, so that no two fields of
--- one type can be swapped.
-data NewInputCase = NewInputCase
-    { expNewInput :: HExp Text Text
+-- | A case of 'prop_fedTextsArePieceSuffixes'. A record, so that no two
+-- fields of one type can be swapped.
+data FedSuffixCase = FedSuffixCase
+    { expFedSuffixSchema :: HExp Text Text
     -- ^ The schema matched.
-    , newInputSource :: NewInputSource
+    , fedSuffixSource :: FedSuffixSource
     -- ^ Where the input comes from.
-    , newInputFillings :: [(HoleIndex, Text)]
+    , fedSuffixFillings :: [(HoleIndex, Text)]
     -- ^ The text the input holds at each empty index, for the covers.
-    , newInputText :: Text
+    , fedSuffixText :: Text
     -- ^ The whole input: what the schema renders with the fillings, then
     -- any text.
-    , newInputPieces :: [Text]
+    , fedSuffixPieces :: [Text]
     -- ^ The input, cut at random points, empty pieces included.
-    , newInputForbidden :: ForbiddenCharacters
+    , fedSuffixForbidden :: ForbiddenCharacters
     -- ^ The characters the delimited folds forbid.
     }
     deriving (Show)
 
--- | The fold reads only new input: every text the matcher feeds a fold is
--- empty or a suffix of one piece. Each empty hole is read by the delimited
--- fold of its first delimiter, forbidding random characters, and every fold
--- is guarded so that it rejects with 'pieceGuardReason' when fed any other
--- text. After each piece, and after the finish, the guarded match is
--- 'alike' the unguarded one, with the same message. A matcher that re-read
--- the filling so far, or joined pieces before feeding them, would feed
--- other texts. The schema is delimited, ambiguous, or any reachable one;
--- the input is a rendering of it followed by any text, cut anywhere, empty
--- pieces included.
-prop_foldReadsNewInput :: Property
-prop_foldReadsNewInput =
-    checkCoverage (forAll genNewInputCase sameWhenGuarded)
+-- | Every fed text is a suffix of a piece: every text the matcher feeds a
+-- fold is empty or a suffix of one piece. Each empty hole is read by the
+-- delimited fold of its first delimiter, forbidding random characters, and
+-- every fold is guarded so that it rejects with 'pieceGuardReason' when fed
+-- any other text. After each piece, and after the finish, the guarded match
+-- is 'alike' the unguarded one, with the same message. A matcher that
+-- re-read the filling so far, or joined pieces before feeding them, would
+-- feed other texts. The schema is delimited, ambiguous, or any reachable
+-- one; the input is a rendering of it followed by any text, cut anywhere,
+-- empty pieces included.
+prop_fedTextsArePieceSuffixes :: Property
+prop_fedTextsArePieceSuffixes =
+    checkCoverage (forAll genFedSuffixCase sameWhenGuarded)
   where
     -- A schema, an input for it in pieces, and the forbidden characters.
-    genNewInputCase :: Gen NewInputCase
-    genNewInputCase = do
+    genFedSuffixCase :: Gen FedSuffixCase
+    genFedSuffixCase = do
         (source, (expSchema, fillings, renderedText)) <-
             oneof
                 [ (,) FromDelimited <$> genDelimitedInput
@@ -1691,13 +1692,13 @@ prop_foldReadsNewInput =
             ForbiddenCharacters . DT.pack
                 <$> listOf (genBiasedTo (DT.unpack inputText))
         pure
-            NewInputCase
-                { expNewInput = expSchema
-                , newInputSource = source
-                , newInputFillings = fillings
-                , newInputText = inputText
-                , newInputPieces = pieces
-                , newInputForbidden = forbidden
+            FedSuffixCase
+                { expFedSuffixSchema = expSchema
+                , fedSuffixSource = source
+                , fedSuffixFillings = fillings
+                , fedSuffixText = inputText
+                , fedSuffixPieces = pieces
+                , fedSuffixForbidden = forbidden
                 }
 
     -- A schema with an ambiguous hole, the filling of each empty hole
@@ -1737,15 +1738,15 @@ prop_foldReadsNewInput =
 
     -- After each piece, and after the finish, the guarded match is alike
     -- the unguarded one.
-    sameWhenGuarded :: NewInputCase -> Property
+    sameWhenGuarded :: FedSuffixCase -> Property
     sameWhenGuarded
-        NewInputCase
-            { expNewInput = expSchema
-            , newInputSource = source
-            , newInputFillings = fillings
-            , newInputText = inputText
-            , newInputPieces = pieces
-            , newInputForbidden = forbidden
+        FedSuffixCase
+            { expFedSuffixSchema = expSchema
+            , fedSuffixSource = source
+            , fedSuffixFillings = fillings
+            , fedSuffixText = inputText
+            , fedSuffixPieces = pieces
+            , fedSuffixForbidden = forbidden
             } =
             cover 15 (source == FromDelimited) "a delimited schema"
                 . cover 15 (source == FromAmbiguous) "an ambiguous schema"

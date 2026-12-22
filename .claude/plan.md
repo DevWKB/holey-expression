@@ -689,7 +689,7 @@ scratchpad.
   - Tests:
     - fold laws and oracles (`readMaybe` for `Double`, the bounds for
       `Int`) in `TextSpec`;
-    - `prop_foldReadsNewInput`, `prop_earlyFailure`,
+    - `prop_fedTextsArePieceSuffixes`, `prop_earlyFailure`,
       `prop_rejectsOnItsStep` and `test_matchRejectsAtOnce` in
       `HExpInternalSpec`.
   - Mutations: 5 caught, after 2 test gaps were fixed (a rejection is
@@ -1934,7 +1934,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       `conj:show-parse`, `conj:folds-lawful`, `conj:round-trip`,
       `conj:prefix-partial`, `conj:delimited-matches`,
       `conj:ambiguous-matcher`, `conj:match-views`, `conj:own-fold`,
-      `conj:rejects-on-step`, `conj:new-input`, `conj:early-failure`,
+      `conj:rejects-on-step`, `conj:fed-suffixes`, `conj:early-failure`,
       `conj:respects-eq`.
     - Summary split into two tables (it outgrew a page); the
       hole-listing record reworded (an overfull line from P1.9).
@@ -2142,7 +2142,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       its delimiter's first occurrence. The property draws the same
       domain at random, checks every step (and every split of short
       inputs), with every length sized. Needs d1, d2. Decided
-      2026-12-18 (option A): `conj:own-fold` and `conj:new-input` need
+      2026-12-18 (option A): `conj:own-fold` and `conj:fed-suffixes` need
       the round trip to reach their hole, so they move to P1.10e.
       Approved plan: `~/.claude/plans/robust-zooming-sunset.md`.
       Done 2026-12-18 (reviewed):
@@ -2178,7 +2178,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     delimiter, matching the rendering gives back the fillings for every
     split; a delimited schema matches; `ambiguousHoles` agrees with the
     matcher; every proper prefix is partial; then `conj:own-fold` and
-    `conj:new-input`. Needs b, d. Approved plan:
+    `conj:fed-suffixes`. Needs b, d. Approved plan:
     `~/.claude/plans/robust-zooming-sunset.md`. Findings:
     (1) `conj:round-trip` omits the finish its property applies
     (`feedAll`); without it the claim is false when the last delimiter is
@@ -2661,7 +2661,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
                     Decision: keep the matcher, and add a public
                     `normalize` (P1.20).
     - [ ] **P1.10e5 Own fold and new input** (~300): `conj:own-fold` and
-      `conj:new-input` as corollaries. Needs e1, e2. Split 2026-12-22
+      `conj:fed-suffixes` as corollaries. Needs e1, e2. Split 2026-12-22
       (approved plan `~/.claude/plans/functional-percolating-hanrahan.md`,
       with the claim and the types of e5a2 and e5a3): neither is a
       corollary, since the walk assumes every reached empty hole is read
@@ -2757,14 +2757,15 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           - `make rocq` exit 0, 171 closed; `make metatheory` exit 0;
             stack, cabal and wasm skipped (no `.hs` changed); plan
             references clean.
-      - [ ] **P1.10e5b New input**: `conj:new-input`; its own plan, which
+      - [ ] **P1.10e5b Fed suffixes** (named "new input" until e5b2a):
+        `conj:fed-suffixes`; its own plan, which
         decides how to state it (the chunks a fold is fed show in no
         result). Split 2026-12-22 (approved plan
         `~/.claude/plans/functional-percolating-hanrahan.md`, choice
         "a guard fold"):
         - [x] **P1.10e5b1 The claim and its test** (~130 Haskell, ~50
           TeX): `guardedFold` in `Test.Helpers` replaces the spec's
-          `chunkBounded`; `conj:new-input` restated with the guarded
+          `chunkBounded`; `conj:fed-suffixes` restated with the guarded
           fold: every fed text is empty or a suffix of one piece, on
           any schema and input, with each empty index read by the
           delimited fold of its first delimiter and any rejection.
@@ -2772,8 +2773,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           - The stronger form (no "or a suffix of what was handed back")
             held from the first run: the literal after a hole eats the
             delimiter, which starts the handed-back text.
-          - `prop_foldReadsNewInput`: guarded vs unguarded `alike` with
-            the same message, after each piece and the finish
+          - `prop_fedTextsArePieceSuffixes`: guarded vs unguarded `alike`
+            with the same message, after each piece and the finish
             (`stepResults`); a third each of `genDelimitedInput`,
             `genAmbiguousInput` and `genReachable` renderings, then any
             text; `genSplits` (empty pieces) or short pieces; random
@@ -2796,7 +2797,57 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             plan references clean. A local renamed (`fillingPositions`)
             after the full runs; rebuilt with both and the property
             rerun.
-        - [ ] **P1.10e5b2 The proof**: its own plan.
+        - [ ] **P1.10e5b2 The proof**. Split 2026-12-22 (approved plan
+          `~/.claude/plans/functional-percolating-hanrahan.md`): the proof
+          needs a walk of its own (any input, props filled by what the
+          folds read, schema-ambiguous holes passed when a repeated
+          filled index delimits them), ~750–850 Rocq in all.
+          - [x] **P1.10e5b2a The rename, the statement, the lemmas**
+            (~350 Rocq, ~25 TeX): `conj:new-input` renamed
+            `conj:fed-suffixes` everywhere (TeX, the property and its
+            case types, this file); its conclusion moved from `≈` to
+            agreement (same views and outcome), since `≈` is false;
+            `guardedFold` in `Folds.v`; a new `MatcherFedSuffixes.v`
+            (one line in `_RocqProject`) with `IsPieceSuffix`,
+            `AgreeOnPieces`, `PendingInput`, `HandsBackAfter`, and the
+            lemmas `delimitedFold_hands_back`, `lit_agrees`,
+            `scan_agrees`. Done 2026-12-22 (reviewed). Notes and decisions:
+            - Renamed after what the claim says; "the new input" in
+              `README.md` and `HExp.hs` is prose about a step's cost
+              and stays.
+            - The metatheory defines "agree" (≃) beside `≈`, restates
+              the conclusion with it, and gives the counterexample to
+              `≈` (`empty 1 +> "a" +> empty 2`, piece x, then yy),
+              replayed in ghci: plain partial, guarded "hole 1: guard".
+              Record: Rocq "in part", naming the three lemmas.
+            - Beyond the plan: `IsSuffix` (didn't exist) in `Folds.v`
+              beside `IsPrefix`; `feedPieces_cons` in
+              `MatcherFunction.v`; the hand-back lemmas live in the new
+              file (section `HandBack`), not in `Folds.v`; no import of
+              `MatcherRoundTrip` was needed. `guardedFold_outputs` was
+              dropped: unused, since the outputs come by computation.
+            - Wider than planned: `lit_agrees` takes any literal that
+              is comparable with the pending delimiter (one starts the
+              other), leaving `skipn (length literal)` of it pending, so
+              unit literals pass the delimiter through; its core,
+              `literalFrom_agrees`, takes any predicate on the input
+              after the literal. The scan lemma is `scanFrom_agrees`,
+              with "not ended" as its own hypothesis.
+            - Size: +523 new file, +37 `Folds.v`, +7
+              `MatcherFunction.v` (~570, past the 450 split mark; it
+              compiled whole before the size was seen), +45 TeX, the
+              spec rename.
+            - Checks: `make rocq` exit 0, 171 closed; the four new
+              lemmas closed (scratch `Print Assumptions`); the Rocq
+              diff removes no line but a rewrapped header, so no
+              existing statement changed; `make metatheory` exit 0, no
+              undefined references; stack 265/0 (38.8 s), cabal 265/0
+              (25.1 s, no warnings), wasm 265/0 PASS (218.4 s);
+              fourmolu, columns, names, plan references clean.
+          - [ ] **P1.10e5b2b The walk and the theorem**: the walk over
+            the schema with a pending delimiter, the theorem, an
+            example, `Assumptions.v`, the metatheory moved to proved
+            with a proof on paper. Its own plan.
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
     matching a renamed schema gives the renamed results. Needs d, e.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
@@ -3131,7 +3182,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).
       (`prop_foldPerHole` was replaced by `prop_rejectingFold`, over any
-      split, in P1.10e5a1; `prop_foldReadsNewInput` was rewritten over
+      split, in P1.10e5a1; `prop_fedTextsArePieceSuffixes` was rewritten over
       any split, empty pieces included, in P1.10e5b1.)
     - M4 (finding, P1.10e5a1) `prop_ambiguousMatcher`'s later folds come
       from the three folds of `FoldChoice`, a sub-family → any fold

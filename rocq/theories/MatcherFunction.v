@@ -186,6 +186,13 @@ Lemma feedPieces_app (incResult : IncResult Text Filling Character)
   = feedPieces (feedPieces incResult firstPieces) secondPieces.
 Proof. apply fold_left_app. Qed.
 
+(** Feeding pieces is feeding the first, then the others. *)
+Lemma feedPieces_cons (incResult : IncResult Text Filling Character)
+    (firstPiece : list Character) (laterPieces : list (list Character)) :
+  feedPieces incResult (firstPiece :: laterPieces)
+  = feedPieces (resultMore incResult firstPiece) laterPieces.
+Proof. reflexivity. Qed.
+
 (** Every result is the same as itself. *)
 Lemma sameResult_refl (incResult : IncResult Text Filling Character) :
   SameResult incResult incResult.
