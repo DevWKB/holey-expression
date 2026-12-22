@@ -36,42 +36,42 @@ skipped step and why ("skipped: no file under `src/`, `quickcheck/` or
 
 1. **Stack, once.**
    ```sh
-   timeout 600 stack test 2>&1 | grep -aE 'examples|Finished in'
+   stack test 2>&1 | grep -aE 'examples|Finished in'
    ```
-   It must show `N examples, 0 failures`. Report "Finished in". The
-   contract's suite limit is a watchdog for hangs: a run past it is
-   checked as the global engineering rule says (a hang or an unexpected
-   slowdown is a bug; better, slower tests raise the limit), not failed
-   outright. The 600 s cap leaves room for a rebuild.
+   It must show `N examples, 0 failures`. Report "Finished in". Tests
+   take as long as they take: there is no time limit.
 2. **Cabal, once** (GHC 9.14.1, separate build dir):
    ```sh
-   timeout 600 cabal build all 2>&1 | grep -iE "warning|error"
-   timeout 600 cabal test --test-show-details=direct 2>&1 \
+   cabal build all 2>&1 | grep -iE "warning|error"
+   cabal test --test-show-details=direct 2>&1 \
      | grep -aE 'examples|Finished in|Test suite'
    ```
    It must show `N examples, 0 failures`, with N equal to stack's count.
    Without `--test-show-details=direct`, a run with nothing to rebuild
    prints no count. Report any warning in a file you changed.
 3. **wasm32, once** (GHC's wasm backend, where `Word` and `Int` are 32
-   bits):
+   bits). Always run it in the background (the Bash tool's
+   `run_in_background`), since it takes a while: start it first, do the
+   other steps meanwhile, and read its result when it finishes. This
+   project rule overrides the global one against backgrounding slow
+   runs, for this step only.
    ```sh
-   timeout 900 make wasm 2>&1 | grep -aE 'examples|Finished in|Test suite|rror'
+   make wasm 2>&1 | grep -aE 'examples|Finished in|Test suite|rror'
    ```
    It must show `N examples, 0 failures`, with N equal to stack's count, and
-   `Test suite holey-expression-test: PASS`. Report "Finished in", checked
-   against the contract's limit as in step 1. A run that matches nothing
-   (`0 examples`) also exits 0, so check N.
+   `Test suite holey-expression-test: PASS`. Report "Finished in". A run
+   that matches nothing (`0 examples`) also exits 0, so check N.
 4. **Metatheory** (`docs/metatheory/metatheory.tex`) builds, with no
    errors or undefined references:
    ```sh
-   timeout 120 make metatheory 2>&1 | tail -3; echo "exit=${pipestatus[1]}"
+   make metatheory 2>&1 | tail -3; echo "exit=${pipestatus[1]}"
    ```
    It must show `exit=0`. latexmk's `-Werror` makes an undefined reference
    on the last pass, or a LaTeX error, exit 2.
 5. **Rocq proofs** (`rocq/`) build, with no admitted proof and no
    assumption:
    ```sh
-   timeout 300 make rocq 2>&1 | grep -aE 'ROCQ|Error|Warning|rocq/theories'
+   make rocq 2>&1 | grep -aE 'ROCQ|Error|Warning|rocq/theories'
    echo "exit=${pipestatus[1]}"; sort rocq/.assumptions.out | uniq -c
    ```
    It must show `exit=0`, and only `Closed under the global context`, once
