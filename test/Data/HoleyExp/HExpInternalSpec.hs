@@ -60,6 +60,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                applyFun,
                                checkCoverage,
                                choose,
+                               classify,
                                conjoin,
                                counterexample,
                                cover,
@@ -2265,7 +2266,7 @@ test_matchRejectsAtOnce :: UnitTest (Bool, Maybe String, Maybe String)
 test_matchRejectsAtOnce =
     UnitTest
         { test_output =
-            ( isPartial afterDigit
+            ( outcome afterDigit == OPartial
             , failMsg afterLetter
             , failMsg (matchIncremental numberSchema "n=x")
             )
@@ -2276,16 +2277,14 @@ test_matchRejectsAtOnce =
             )
         }
   where
+    -- A schema with one number hole between two literals.
     numberSchema :: HExp Text Int
     numberSchema = "n=" +> empty 1 +> ";"
 
+    -- The match after a digit of the number, and after a letter then.
     afterDigit, afterLetter :: IncResult Text Int
     afterDigit = matchIncremental numberSchema "n=1"
     afterLetter = feedIncremental afterDigit "x"
-
-    isPartial :: IncResult Text Int -> Bool
-    isPartial IncPartial{} = True
-    isPartial _ = False
 
 prop_repeatedOracle :: HExp Text Text -> Property
 prop_repeatedOracle e =
@@ -2420,30 +2419,92 @@ prop_roundTrip = forAll genDelimitedInput $ \(schema, fillings, inputText) ->
         :: HExp Text Text -> (HoleIndex, Text) -> Maybe (HExp Text Text)
     placeFilling expSoFar (hole, filling) = place expSoFar hole filling
 
-    -- Whether a piece before the last differs in length from the first:
-    -- a split that equal pieces never make.
-    unequalPieces :: [Text] -> Bool
-    unequalPieces (firstPiece : laterPieces) =
-        any
-            ((/= DT.length firstPiece) . DT.length)
-            (take (length laterPieces - 1) laterPieces)
-    unequalPieces [] = False
+-- | Whether a piece before the last differs in length from the first: a
+-- split that equal pieces never make.
+unequalPieces :: [Text] -> Bool
+unequalPieces (firstPiece : laterPieces) =
+    any
+        ((/= DT.length firstPiece) . DT.length)
+        (take (length laterPieces - 1) laterPieces)
+unequalPieces [] = False
 
-    -- Whether a character of a delimiter is forbidden.
-    forbidsDelimiter :: HExp Text Text -> ForbiddenCharacters -> Bool
-    forbidsDelimiter schema (ForbiddenCharacters forbiddenText) =
-        any (DT.any (`DT.elem` forbiddenText) . snd) (delimiters schema)
+-- | Whether a character of one of the schema's delimiters is forbidden.
+forbidsDelimiter :: HExp Text Text -> ForbiddenCharacters -> Bool
+forbidsDelimiter expSchema (ForbiddenCharacters forbiddenText) =
+    any (DT.any (`DT.elem` forbiddenText) . snd) (delimiters expSchema)
 
+-- | Every proper prefix is partial: a delimited schema, its holes repeated
+-- or not, matched against a proper prefix of its text with the fillings,
+-- cut at random points into non-empty pieces, gives a partial result.
+-- Each hole is read by the delimited fold up to the delimiter of its
+-- index's first occurrence, forbidding random characters that no filling
+-- holds. Forbidden sets stand for every rejection that accepts each
+-- filling's prefixes: the fold hands its rejection only text known to be
+-- filling, which on this domain is a prefix of the filling. A schema
+-- whose text is empty has no proper prefix, and passes.
 prop_prefixPartial :: Property
-prop_prefixPartial = forAll genFilledInput $ \(schema, _, inputText) ->
-    if DT.null inputText
-        then property True
-        else forAll (choose (0, DT.length inputText - 1)) $ \cutAt ->
-            partial (matchDelimited schema (DT.take cutAt inputText))
+prop_prefixPartial = checkCoverage (forAll genDelimitedInput prefixesPartial)
   where
-    partial :: IncResult Text Text -> Property
-    partial IncPartial{} = property True
-    partial result = counterexample (show result) False
+    -- Every proper prefix of the schema's text with the fillings, in
+    -- random pieces and with random forbidden characters: partial.
+    prefixesPartial :: (HExp Text Text, [(HoleIndex, Text)], Text) -> Property
+    prefixesPartial (expSchema, fillings, inputText) =
+        classify (DT.null inputText) "empty rendering" $
+            if DT.null inputText
+                then property True
+                else forAll (genProperPrefix inputText) $ \prefixText ->
+                    forAll (genNonEmptySplits prefixText) $ \prefixPieces ->
+                        forAll (genForbiddenOutside expSchema fillingTexts) $
+                            prefixIsPartial expSchema prefixText prefixPieces
+      where
+        -- The fillings' texts, which no forbidden character occurs in.
+        fillingTexts :: [Text]
+        fillingTexts = map snd fillings
+
+    -- The schema matched against the prefix, in its pieces, with the
+    -- delimited folds forbidding the characters given: partial.
+    prefixIsPartial
+        :: HExp Text Text -> Text -> [Text] -> ForbiddenCharacters -> Property
+    prefixIsPartial expSchema prefixText prefixPieces forbidden =
+        cover 20 (not (null (repeatedHoles expSchema))) "repeated"
+            . cover 40 (length prefixPieces >= 3) "3+ pieces"
+            . cover 40 (unequalPieces prefixPieces) "unequal pieces"
+            . cover
+                25
+                (forbidsDelimiter expSchema forbidden)
+                "a delimiter character forbidden"
+            . cover
+                12
+                (endsInDelimiterPart expSchema prefixText)
+                "ends in part of a delimiter"
+            $ outcome
+                ( feedPieces
+                    (delimitedFolds forbidden expSchema)
+                    expSchema
+                    prefixPieces
+                )
+                === OPartial
+
+    -- A prefix of the non-empty text shorter than it, of any length.
+    genProperPrefix :: Text -> Gen Text
+    genProperPrefix inputText =
+        (`DT.take` inputText) <$> choose (0, DT.length inputText - 1)
+
+    -- Whether the prefix ends in a non-empty proper prefix of some empty
+    -- hole's delimiter: where the fold must hold text back.
+    endsInDelimiterPart :: HExp Text Text -> Text -> Bool
+    endsInDelimiterPart expSchema prefixText =
+        any (endsInPart . snd) (delimiters expSchema)
+      where
+        -- Whether the prefix ends in a non-empty proper prefix of the
+        -- delimiter.
+        endsInPart :: Text -> Bool
+        endsInPart delimiterText =
+            any
+                ( \partLength ->
+                    DT.take partLength delimiterText `DT.isSuffixOf` prefixText
+                )
+                [1 .. DT.length delimiterText - 1]
 
 prop_repeatedCompose :: HExp Text Text -> HExp Text Text -> Property
 prop_repeatedCompose e1 e2 =
@@ -2550,7 +2611,9 @@ rename f e = go e
 data Outcome = OPartial | ODone Text | OFail Text
     deriving (Eq, Show)
 
-outcome :: IncResult Text Text -> Outcome
+-- | The outcome of a result: partial, or done or failed with the input
+-- left over, which is 'Text' whatever the schema's text and fillings.
+outcome :: IncResult text filling -> Outcome
 outcome IncPartial{} = OPartial
 outcome (IncDone _ rest) = ODone rest
 outcome (IncFail _ _ rest _) = OFail rest

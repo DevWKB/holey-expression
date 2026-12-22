@@ -2097,12 +2097,77 @@ $\mathsf{partial}$ until the input ends.
 
 \begin{conjecture}[Every proper prefix of the input is partial]
   \label{conj:prefix-partial}
-  In the delimited setting, $\mathit{match}_\Phi(e)(y)$ is a
-  $\mathsf{partial}$ result for every $y\sqsubseteq x$ with $|y|<|x|$.
+  In the delimited setting with repeats, for every $y\sqsubseteq x$
+  with $|y|<|x|$ and every split $y_1,\dots,y_k$ of $y$ into non-empty
+  pieces, $\mathit{match}_\Phi(e)(y_1,\dots,y_k)$ is a
+  $\mathsf{partial}$ result.
 \end{conjecture}
+No finish is applied: the claim is about the match before the end of
+input. Each hypothesis is needed:
+\begin{itemize}
+  \item an ambiguous hole, as in $\hs{empty}\;1\compose\hs{empty}\;2$,
+        fails with $\mu_{\mathrm{amb}}$ as soon as the match reaches it,
+        on any input; an undefined one fails with
+        $\mu_{\mathrm{undef}}$;
+  \item without the first text law, a $\mathit{toText}$ that reverses
+        its text makes the input of
+        $\mathrm{ab}\compose\hs{empty}\;1\compose\mathrm{c}$, with
+        $\varphi(1)=\unit$, the text cba, while the matcher reads its
+        first literal as ba: the prefix c fails;
+  \item without the second, a unit with characters ends the input with
+        them, and the matcher never expects them: for the schema
+        $\mathrm{a}$, the prefix a is done;
+  \item without the third, a literal that is not a unit but has no
+        characters is the delimiter $\langle\rangle$ of the hole before
+        it, whose fold then reads on past its filling: in
+        $\hs{empty}\;1$ followed by such a literal and then bc, with
+        $f_1=\mathrm{a}$, the fold reads the b of the prefix ab as
+        filling, and a $\zeta_1$ defined on ab fails it;
+  \item without the law on repeated indices, a $\mathit{fillingText}$
+        that drops the last character fails the prefix axbx of
+        $\mathrm{a}\compose\hs{empty}\;1\compose\mathrm{b}\compose
+        \hs{empty}\;1\compose\mathrm{c}$, with $f_1=\mathrm{x}$: the
+        later occurrence of 1 is read as the empty literal, then c meets
+        x, with $\mu_{\mathrm{expect}}(\mathrm{c})$;
+  \item if $f_i$ held $d_i$, as $f_1=\mathrm{a{-}b}$ in
+        $\hs{empty}\;1\compose\mathrm{{-}}$, the prefix a-b would be
+        done, with b left over;
+  \item a $\zeta_i$ defined on a prefix of $f_i$ fails that prefix:
+        with $\zeta_1$ defined on a, the prefix a of
+        $\hs{empty}\;1\compose\mathrm{{-}}$ with $f_1=\mathrm{a}$ fails
+        with $\mu_{\mathrm{hole}}$;
+  \item an empty piece ends the input: $\mathrm{a}\compose
+        \hs{empty}\;1\compose\mathrm{b}$, with $f_1=\mathrm{x}$, in the
+        pieces a and $\langle\rangle$, ends the hole with nothing read,
+        and fails with $\mu_{\mathrm{expect}}(\mathrm{b})$;
+  \item $y=x$ is not partial when $e$ ends with a literal: the match of
+        $x$ is done already, before any finish.
+\end{itemize}
 \record{conjecture.}{none.}{%
   ``every proper prefix of an input is partial''
-  (\hs{HExpInternalSpec}).}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  (\hs{HExpInternalSpec}), over \hs{genDelimitedInput}, as for
+  \cref{thm:round-trip}: repeated indices, the fillings, and the input
+  $x$. The prefix $y$ is drawn over every length below $|x|$, cut at
+  random points into non-empty pieces (\hs{genNonEmptySplits}), and
+  matched with no finish. Each hole is read by the delimited fold of
+  the delimiter at its first occurrence, its rejection forbidding random
+  characters held by no filling, half of them drawn from the schema's
+  literals. At least 20\% with a repeated index, 40\% in three or more
+  pieces, 40\% with a piece before the last whose length differs from
+  the first's, 25\% forbidding a character of a delimiter, and 12\%
+  with $y$ ending in a non-empty proper prefix of a delimiter, where
+  the fold must hold that text back. An empty $x$ has no proper prefix,
+  and passes. Forbidden characters stand for every $\zeta_i$ undefined
+  on the prefixes of $f_i$: the fold hands its rejection only text it
+  knows to be filling, which on this domain is a prefix of $f_i$
+  (\hs{certainText\_within\_filling} of
+  \hs{HoleyExp.MatcherRoundTrip}), where every such $\zeta_i$ is
+  undefined; so all of them act alike on every input the property
+  reaches, and a forbidden set checks what could differ: that the fold
+  hands its rejection no other text. Gap: the text type is only
+  \hs{Data.Text}, where the laws hold by
+  \cref{ax:text-sequences}.}{%
+  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{corollary}[A delimited schema matches]
   \label{cor:delimited-matches}

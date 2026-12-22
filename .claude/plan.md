@@ -2240,7 +2240,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         delimited fold 2:1:1 made it worse (1600–3200 tests), so the
         families stay equal and the watchdog is 300 s (stack 19–62 s,
         cabal 27.8–34.7 s, wasm 88.7–211 s).
-    - [ ] **P1.10e2 The round trip** (~800–1200): `conj:round-trip`
+    - [x] **P1.10e2 The round trip** (~800–1200): `conj:round-trip`
       (with the finish), induction over the schema through `node` and
       `holes`; `conj:delimited-matches` as its corollary with empty
       fillings. Needs e1. Split 2026-12-19, before any code, into
@@ -2253,6 +2253,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       three stated laws; any rejection accepting every prefix of the
       filling; the property checks the whole done result; one line added
       to `rocq/_RocqProject` for `MatcherRoundTrip.v`.
+      Done 2026-12-22 (reviewed, `b0def68`): both claims proved in Rocq,
+      now `thm:round-trip` and `cor:delimited-matches`.
       - [x] **P1.10e2a Test and metatheory** (~150 Haskell): repeated
         empty holes (`genRepeatedEmpty`, `genDelimitedInput`), random
         splits, a random forbidden set outside the fillings, the whole
@@ -2320,7 +2322,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         - `/verify`: stack 258/0 (63.8 s), cabal 258/0 (27.1 s, no
           warnings), wasm 258/0 PASS (157.2 s), metatheory exit 0, rocq
           157 closed, plan references clean.
-      - [ ] **P1.10e2c The theorem** (~400–600; ~800–950 once worked
+      - [x] **P1.10e2c The theorem** (~400–600; ~800–950 once worked
         out): `matchIncrementalWith_round_trip` by induction through
         `node` and `holes`, `delimited_matches`, `Assumptions.v`,
         metatheory status. Split 2026-12-22, before any code, into
@@ -2357,12 +2359,62 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           - `/verify`: stack 258/0 (32.9 s), cabal 258/0 (32.1 s, no
             warnings), wasm 258/0 PASS (234.2 s), metatheory exit 0,
             rocq 157 closed, plan references clean.
-        - [ ] **P1.10e2c2 The induction and the theorem** (~400–500): the
+        - [x] **P1.10e2c2 The induction and the theorem** (~400–500): the
           induction through `node` / `holes`, the theorem,
           `delimited_matches`, `Assumptions.v`, the metatheory's status.
-          Its own plan when e2c1 is done.
-    - [ ] **P1.10e3 Every proper prefix is partial** (~300):
-      `conj:prefix-partial`. Needs e2.
+          Approved plan `~/.claude/plans/humming-snuggling-locket.md`
+          (rewritten for e2c2). Done 2026-12-22 (reviewed, `b0def68`).
+          Notes and decisions:
+          - Route: one invariant, `ReadsAhead` (a continuation started on
+            any first text, fed any non-empty pieces making the characters
+            ahead, finishes the same as the expected result);
+            `lit_reads`, `scan_reads_delimited`, `scan_reads_to_end`;
+            `node_round_trip` by the `node_views` pattern (outer induction
+            on the structure, inner on the run).
+          - The theorem as approved. Its `Let`s now name top-level
+            definitions (`firstDelimiterCharacters`,
+            `firstDelimitedFolds`, `IsEmptyOccurrence`, `expFilledWith`),
+            which the corollary shares.
+          - Helpers beyond the plan: `sameResult_finish`
+            (`MatcherFunction.v`), `fillEmptyHoles_app`;
+            `delimiterSplit_self` in `Folds.v` after `isPrefixOf_spec`.
+            `Matcher` imported, for `filledWith`.
+          - Size: +680 lines in `MatcherRoundTrip.v`, past the ~450–600
+            estimate (the empty-hole proofs and the four hole cases); not
+            flagged part-way, as the plan said it would be.
+          - Metatheory: `conj:round-trip` became `thm:round-trip` and
+            `conj:delimited-matches` became `cor:delimited-matches`, proved
+            in Rocq, with a proof on paper; "rests on" drops
+            `lem:delimited-fold-lawful` (unused by the Rocq route) for the
+            matcher and fold translations and `ax:text-sequences`.
+          - Worked example `round_trip_in_pieces` (`x-`, `y,`, `x` on
+            `repeatedSchema`), replayed in ghci: same props, nothing left
+            over.
+          - Decision (you, 2026-12-22): a suite runs only when the change
+            touches a file it builds or checks; `/verify` and `CLAUDE.md`
+            updated (`3700258`), and the global engineering rule.
+          - `/verify`: stack 258/0 (55.0 s), cabal 258/0 (48.8 s, no
+            warnings), wasm 258/0 PASS (123.1 s), metatheory exit 0,
+            rocq 159 closed, plan references clean.
+    - [ ] **P1.10e3 Every proper prefix is partial** (~300, worked out
+      ~450–550, so split): `conj:prefix-partial`. Needs e2. Choices
+      (you, 2026-12-22): 1 B, widen the claim and the property to the
+      delimited setting with repeats, any non-empty split and any
+      rejection accepting the filling's prefixes; 2 B, one generic
+      induction `node_reads` over an `AheadClaim`, of which the round
+      trip and the prefix claim are instances.
+        - [ ] **P1.10e3a The claim and its test** (~70 Haskell, ~20 TeX):
+          the claim restated with a counterexample per hypothesis;
+          `prop_prefixPartial` widened; `unequalPieces` and
+          `forbidsDelimiter` moved to the top level; `outcome`
+          generalized, replacing the local `partial` and `isPartial`.
+        - [ ] **P1.10e3b One induction for both claims** (~150, Rocq
+          only): `node_reads` replaces `node_round_trip`; `lit_cut`,
+          `scan_cut`, `scan_reading`.
+        - [ ] **P1.10e3c The proof** (~250 Rocq, ~30 TeX):
+          `PartialAhead`, its four steps, `feedPieces_lit_nil`,
+          `matchIncrementalWith_prefix_partial`, an example,
+          `Assumptions.v`, `thm:prefix-partial` with a proof on paper.
     - [ ] **P1.10e4 `ambiguousHoles` agrees with the matcher** (~400):
       `conj:ambiguous-matcher`, e2's induction up to the first ambiguous
       hole. Needs e2.
