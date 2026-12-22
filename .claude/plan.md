@@ -2666,7 +2666,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       with the claim and the types of e5a2 and e5a3): neither is a
       corollary, since the walk assumes every reached empty hole is read
       by the delimited fold.
-      - [ ] **P1.10e5a A rejecting fold fails the match at its hole.**
+      - [x] **P1.10e5a A rejecting fold fails the match at its hole.**
         `conj:own-fold` widened: any input starting with what the schema
         renders before the hole, any split, ambiguous holes after it,
         any fold after it, any fold that rejects with its reason
@@ -2724,12 +2724,39 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           - `make rocq` exit 0, 170 closed; stack, cabal, wasm and
             `make metatheory` skipped (no `.hs` or `.tex` changed; the
             metatheory names none of the walk's lemmas).
-        - [ ] **P1.10e5a3 The proof** (~200–250 Rocq, ~80 TeX):
+        - [x] **P1.10e5a3 The proof** (~200–250 Rocq, ~80 TeX):
           `matchIncrementalWith_rejected`, an example, `Assumptions.v`,
           `thm:own-fold` with a proof on paper. Split again past ~450.
           Try the proof without `firstOccurrence`: e5a1 found no
           counterexample (a fold belongs to an index, so at a later
           occurrence `foldsBefore` and `rejectsAlways` already clash).
+          Re-proposed 2026-12-22, after e5a2 (approved): the position
+          premises e5a2 gave `ambiguousOnce` and `ambiguousKeeps` are
+          replaced by a test that reads the schema in order,
+          `stopBeforeAmbiguous` (an empty stop comes before any
+          ambiguous hole); the walk carries "its value here equals its
+          value at the start". `firstOccurrence` is dropped: the split
+          may be at any occurrence (settled). Done 2026-12-22
+          (reviewed). Notes and decisions:
+          - `matchIncrementalWith_rejected`, with `scan_fails_rejecting`,
+            `reached_before_rejected` and `stopBeforeAmbiguous` (with
+            `_cons`, `_nil_compose`, `_true`); `toEndKeeps` and
+            `doneKeeps` are refuted directly by the split, since the
+            rejected index occurs.
+          - Example `rejected_in_pieces` (ax-q,zz in a / x-q / ,zz):
+            fails with hole 2's rejection, zz unread, before and after
+            the finish; replayed in ghci, the library agrees. A first
+            draft wrongly called hole 3 ambiguous (a last hole is
+            delimited by the end); dropped.
+          - The round trip, the prefix claim, the ambiguity theorem and
+            `delimited_matches` print as at `HEAD` (diffed against a
+            `HEAD` build).
+          - `conj:own-fold` → `thm:own-fold`, proved in Rocq, with a
+            proof on paper; rests on nothing in the model.
+          - Size: +374/−70 Rocq, +61/−7 TeX.
+          - `make rocq` exit 0, 171 closed; `make metatheory` exit 0;
+            stack, cabal and wasm skipped (no `.hs` changed); plan
+            references clean.
       - [ ] **P1.10e5b New input**: `conj:new-input`; its own plan, which
         decides how to state it (the chunks a fold is fed show in no
         result).

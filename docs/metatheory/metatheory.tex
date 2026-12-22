@@ -2643,8 +2643,8 @@ $i$, as in \cref{thm:round-trip}.
   \hs{HExpInternalSpec}, over the generator \hs{genMatch}.}{%
   \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
-\begin{conjecture}[A rejecting fold fails the match at its hole]
-  \label{conj:own-fold}
+\begin{theorem}[A rejecting fold fails the match at its hole]
+  \label{thm:own-fold}
   Let $e=(s,\pi)$ be a schema, with the third text law of the delimited
   setting with repeats, and $i$ an empty index of $e$ such that no hole
   up to and including the first occurrence of $i$ is ambiguous
@@ -2662,7 +2662,7 @@ $i$, as in \cref{thm:round-trip}.
   non-empty pieces, $\mathit{match}_\Phi(e)(x_1,\dots,x_k)$ fails with
   $\mu_{\mathrm{hole}}(i,\varrho)$, before any finish, and so does its
   finish.
-\end{conjecture}
+\end{theorem}
 Nothing after the place where $i$ starts is read: the match fails on the
 first text it gives $\phi$, so the folds of the holes after $i$ are
 free, and ambiguous holes may come after it. The first occurrence of $i$
@@ -2725,7 +2725,25 @@ library gives each result given here.
 \end{itemize}
 The first two text laws are not needed, since $x_{<i}$ is stated as
 characters.
-\record{conjecture.}{none.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved:
+  \hs{matchIncrementalWith\_rejected} of \hs{HoleyExp.MatcherRoundTrip},
+  over any text type with the third text law as a hypothesis, any
+  placeholders $\varphi$, for each index before $i$ its own rejection
+  $\zeta_j$ and its own reason for an ended fold's whole reading, any
+  fold for $i$ that rejects with $\varrho$ whatever it reads, and any
+  folds for the holes after it. The hypothesis on $i$ is a test that
+  reads $e$ in order: an empty occurrence of $i$ comes before any
+  ambiguous hole (\hs{stopBeforeAmbiguous}). It takes a split
+  $\idx(s)=B\,i\,A$ of the indices around any occurrence of $i$, and
+  asks that the indices of $B$ are defined, the fold facts of the empty
+  ones and the read-back law of the repeated empty ones, and nothing of
+  $A$; the split at the first occurrence asks the least. It states that
+  the outcome of the match of $x_1,\dots,x_k$, and of its finish, is a
+  failure with $\mu_{\mathrm{hole}}(i,\varrho)$, with any input unread.
+  Its example \hs{rejected\_in\_pieces} computes the match of
+  ax${-}$q,zz on $e$ above, in the pieces a, x${-}$q and ,zz: failed
+  with $\mu_{\mathrm{hole}}(2,\mathrm{no})$ and zz unread, before and
+  after the finish; the library gives the same.}{%
   ``a rejecting fold fails the match at its hole''
   (\hs{HExpInternalSpec}), over two kinds of schema, half each: those of
   \hs{genDelimitedInput}, delimited and with empty indices repeated or
@@ -2747,7 +2765,43 @@ characters.
   2\% with an empty reason and 45\% with a reason of two or more
   characters, and 40\% forbidding a character of a delimiter. Gap: the
   text type is only \hs{Data.Text}.}{%
-  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation,fact:fold-translation} and
+  on \cref{ax:text-sequences}, which gives the text laws for
+  \hs{Data.Text}.}
+
+\begin{proof}
+  As for \cref{thm:ambiguous-matcher}, the claim is shown at every
+  position of the match in $e$ up to the first occurrence of $i$, with
+  the indices $S$ behind it and the schema props $\pi_S$: the match
+  there, started on any text $y$ and then fed any non-empty pieces
+  $x_1,\dots,x_k$ such that $yx_1\cdots x_k$ starts with what $e$
+  renders from that position up to that occurrence, fails with
+  $\mu_{\mathrm{hole}}(i,\varrho)$, and so does its finish. The theorem
+  is the first position. The induction, and the cases of literals and
+  of empty holes read by $\delta^{\zeta_j}_{d_j}$, are those of
+  \cref{thm:ambiguous-matcher}, and they need their facts about an
+  index only at the holes the match reaches. Each of those lies before
+  the first occurrence of $i$, since neither it nor any hole behind it
+  is $i$, and so it lies in $B$ for any split $\idx(s)=B\,i\,A$.
+
+  The walk carries one more fact: reading on from the position, an
+  empty occurrence of $i$ comes before any ambiguous hole. It holds at
+  the start, by hypothesis, and a step past a hole that is neither
+  ambiguous nor $i$ keeps it, as the reading from there is the reading
+  after that hole. So the match never reaches an ambiguous hole, where
+  the fact would fail. Nor does it reach the last chunk, or an empty
+  hole with the empty delimiter $\langle\rangle$: both come only where
+  no empty hole is ahead (by the third text law), and $i$ is.
+
+  \emph{The hole $i$}: it is empty in $\pi$, and not in $S$, so it is
+  empty in $\pi_S$ too. It is not ambiguous, so it has a delimiter, and
+  the matcher reads it with $\phi$, starting on the rest of the text
+  the match stands in. On that first text, whatever it is, $\phi$
+  rejects with $\varrho$, so the match fails with
+  $\mu_{\mathrm{hole}}(i,\varrho)$, and a failed match stays failed
+  whatever follows, the end of input included.
+\end{proof}
 
 The next claim is outside the delimited setting: it is about any
 schema with one empty hole between two literals.
@@ -3984,8 +4038,8 @@ proved lemma as closed under the global context.
       & ambiguousHoles agrees with the matcher & proved in Rocq
       & proved\\
     \ref{conj:match-views} & The views of a match & conjecture & none\\
-    \ref{conj:own-fold} & A rejecting fold fails the match at its hole
-      & conjecture & none\\
+    \ref{thm:own-fold} & A rejecting fold fails the match at its hole
+      & proved in Rocq & proved\\
     \ref{lem:rejects-on-step} & A rejection fails the match on its step
       & proved in Rocq & proved\\
     \ref{lem:rejects-at-end}
