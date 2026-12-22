@@ -3071,6 +3071,51 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   normal-form invariants, no two adjacent empty holes in a run), a
   metatheory claim, the CHANGELOG, and whether to prove it in Rocq here
   or later.
+  Split in two. Choice 1 (you, 2026-12-22): A, `normalForm` defined by
+  `normalize`, so the merge rule exists once.
+  - [x] **P1.20a The function and its tests.** Approved plan
+    `~/.claude/plans/shiny-wiggling-shamir.md`. Done 2026-12-22
+    (reviewed). Notes and decisions:
+    - `normalize` drops each empty hole right after an empty hole it
+      kept (`keepAfter`), and filters the empty set to the indices that
+      still occur. `normalForm` is the renumbered view of `normalize e`;
+      its `merge`, `mergedRun` and `index` are deleted.
+    - Finding (mutation check): under Choice A, `==` rests on
+      `normalize`, so `normalize e == e` holds for any merge applied
+      consistently. A merge that also dropped an empty hole after a
+      filled one passed every property and the whole suite (264
+      examples), and would have changed `==`. Added (beyond the plan)
+      "normalize drops exactly the empty holes after an empty hole",
+      against `markedOccurrences` (new in `Test.Helpers`;
+      `hasEmptyRun` now built on it).
+    - Planned mutation "compare with the previous hole, not the kept
+      one" is equivalent to the code (a dropped hole is empty, like the
+      kept one); replaced by a real pairs-only merge. Results: pairs
+      only, dropped index left in the empty set, empty merged into a
+      filled hole: each caught 3/3.
+    - Cost, corrected: `==` pays an extra O(n), not O(k): `normalize`
+      builds a set of every remaining index. Still O(n log n).
+    - Covers measured: 28–35% of `genReachable` has an empty run, so no
+      biased branch; minimums 14% and 36%.
+    - Metatheory: `def:normal-form` restated (`nf = view ∘ normalize`,
+      the old form kept as the inline normal form `nfin`, which the Rocq
+      model computes); `conj:normalize` parts 1–6, placed after
+      `lem:merge`; part 1 from part 2 on paper. `thm:soundness`,
+      `thm:monoid-laws`, `lem:well-formed-sound` and `lem:nf-kinds`
+      rest on part 6 (`nf = nfin`) until P1.20b.
+    - `/verify`: stack 265/0 (47.9 s), cabal 265/0 (72.1 s, no
+      warnings), wasm 265/0 PASS (144.1 s), metatheory exit 0, rocq
+      skipped (no `rocq/` file changed), format, columns and plan
+      references clean.
+  - [ ] **P1.20b The Rocq model and proof.** Model `normalize` in Rocq;
+    redefine the model's `normalForm` by it, with a lemma that it
+    unfolds as the inline form did, so that `normalForm_ext`, soundness
+    and the monoid laws still go through; prove `conj:normalize`
+    (part 6 at least: `nf = nfin`; the other parts as they come).
+    Rename the local `normalize` variable in `Soundness.v` to avoid the
+    clash. List the new lemmas in `rocq/Assumptions.v`, and move the
+    metatheory's records (`conj:normalize`, and the "rests on" of the
+    four results above) to match. Needs its own plan.
 
 ## D1: the paper draft
 

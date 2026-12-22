@@ -52,6 +52,9 @@ and this project adheres to the
 - `Show`, `Eq` and `Functor` instances for `NatMap`. `show` lists the
   `Word` keys in ascending order, as `Data.Map` does:
   `fromList [(0,"a")]`.
+- `normalize`: merges each stretch of consecutive empty holes in a run
+  into its first, keeping the indices. `normalize e == e`, and matching
+  `normalize schema` reads such a stretch as one hole.
 
 ### Changed
 - `ambiguousHoles`' documentation: it is exact whenever no empty index

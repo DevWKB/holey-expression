@@ -23,6 +23,7 @@ import Data.HoleyExp.Text
 import Data.List              (find,
                                findIndex,
                                group,
+                               isSubsequenceOf,
                                nub,
                                sort)
 import Data.Maybe             (fromMaybe,
@@ -42,10 +43,13 @@ import Test.Helpers           (FoldChoice,
                                ForbiddenCharacters (..),
                                PrefixEnd,
                                UnitTest (..),
+                               chunkTexts,
                                delimitedFold,
                                foldOf,
                                forbidNothing,
                                forbidZ,
+                               hasEmptyRun,
+                               markedOccurrences,
                                occurrences,
                                parseTest,
                                prefixFoldOf,
@@ -127,6 +131,17 @@ spec = do
                 forAll genHExp prop_fillThenEmpty
             prop "emptying then refilling a hole changes nothing" $
                 forAll genHExp prop_emptyThenRefill
+        describe "normalize" $ do
+            prop "normalize keeps the expression equal" $
+                forAll genReachable prop_normalizeEqual
+            prop "normalize leaves no two empty holes adjacent in a run" $
+                forAll genReachable prop_normalizeNoEmptyRun
+            prop "normalize drops exactly the empty holes after an empty hole" $
+                forAll genReachable prop_normalizeDropsStretches
+            prop "normalize is idempotent" $
+                forAll genReachable prop_normalizeIdempotent
+            prop "normalize resolves ambiguity and adds none" $
+                forAll genReachable prop_normalizeAmbiguity
         describe "decompose" $ do
             prop "the expression after the first run keeps its hole kinds" $
                 forAll genSomePluggedHExp prop_decomposeKinds
@@ -219,6 +234,8 @@ spec = do
             test_case "shared indices matter" test_eqSharing
             test_case "a repeated empty hole is one hole" test_eqRepeat
             test_case "consecutive empty holes are one" test_eqEmptyRun
+            test_case "normalize reads a stretch of empty holes as one" $
+                test_normalizeMatch
         describe "Decompose:" $ do
             test_case "the expression after the first run can be a chunk" $
                 test_decomposeChunk
@@ -718,6 +735,113 @@ prop_emptyThenRefill expression =
             | holeIndex <- filledHoles expression
             ]
 
+-- | What tells two expressions apart, indices included: their chunks,
+-- their hole occurrences in order, and each index's kind and filling.
+-- Unlike '==', it doesn't merge empty holes or rename indices.
+type Shape =
+    ( [Text]
+    , [HoleIndex]
+    , [HoleIndex]
+    , [(HoleIndex, Maybe Text)]
+    , [(HoleIndex, Maybe Text)]
+    )
+
+-- | The shape of an expression.
+shapeOf :: HExp Text Text -> Shape
+shapeOf expression =
+    ( chunkTexts expression
+    , occurrences expression
+    , emptyHoles expression
+    , [ (holeIndex, fillingInHole expression holeIndex)
+      | holeIndex <- filledHoles expression
+      ]
+    , [ (holeIndex, holePlug expression holeIndex)
+      | holeIndex <- pluggedHoles expression
+      ]
+    )
+
+-- | Adds the coverage that every 'normalize' property needs: expressions
+-- with a stretch of empty holes, which 'normalize' changes, beside those it
+-- leaves alone.
+coverNormalize :: HExp Text Text -> Property -> Property
+coverNormalize expression =
+    checkCoverage
+        . cover 14 (hasEmptyRun expression) "two empty holes adjacent in a run"
+        . cover 36 (not (hasEmptyRun expression)) "no two empty holes adjacent"
+
+-- | 'normalize' keeps the expression equal.
+prop_normalizeEqual :: HExp Text Text -> Property
+prop_normalizeEqual expression =
+    coverNormalize expression $ normalize expression === expression
+
+-- | No two empty holes are adjacent in a run of 'normalize''s result.
+prop_normalizeNoEmptyRun :: HExp Text Text -> Property
+prop_normalizeNoEmptyRun expression =
+    coverNormalize expression
+        $ counterexample (show expNormalized)
+        $ not (hasEmptyRun expNormalized)
+  where
+    -- The expression, normalized.
+    expNormalized :: HExp Text Text
+    expNormalized = normalize expression
+
+-- | 'normalize' drops exactly the empty holes that come right after an
+-- empty hole in their run, and the empty indices that no longer occur, and
+-- changes nothing else. Compared by shape, against 'markedOccurrences',
+-- which reads the structure: '==' rests on 'normalize', so it can't tell
+-- a wrong merge.
+prop_normalizeDropsStretches :: HExp Text Text -> Property
+prop_normalizeDropsStretches expression =
+    coverNormalize expression $
+        shapeOf (normalize expression) === shapeExpected
+  where
+    -- The hole occurrences that remain.
+    occurrencesKept :: [HoleIndex]
+    occurrencesKept =
+        [holeIndex | (holeIndex, False) <- markedOccurrences expression]
+
+    -- The shape with those occurrences, and the empty indices among them.
+    shapeExpected :: Shape
+    shapeExpected = case shapeOf expression of
+        (chunkList, _, emptyList, filledList, pluggedList) ->
+            ( chunkList
+            , occurrencesKept
+            , filter (`elem` occurrencesKept) emptyList
+            , filledList
+            , pluggedList
+            )
+
+-- | 'normalize' is idempotent, compared by shape: '==' would hold
+-- whatever the second 'normalize' did.
+prop_normalizeIdempotent :: HExp Text Text -> Property
+prop_normalizeIdempotent expression =
+    coverNormalize expression $
+        shapeOf (normalize expNormalized) === shapeOf expNormalized
+  where
+    -- The expression, normalized once.
+    expNormalized :: HExp Text Text
+    expNormalized = normalize expression
+
+-- | 'normalize' adds no ambiguous hole, and may remove some: the ambiguous
+-- holes of its result are a subsequence of the expression's.
+prop_normalizeAmbiguity :: HExp Text Text -> Property
+prop_normalizeAmbiguity expression =
+    coverNormalize expression
+        . cover
+            14
+            (length ambiguousNormalized < length ambiguousBefore)
+            "fewer ambiguous holes"
+        . counterexample (show (ambiguousBefore, ambiguousNormalized))
+        $ ambiguousNormalized `isSubsequenceOf` ambiguousBefore
+  where
+    -- The expression's ambiguous holes.
+    ambiguousBefore :: [HoleIndex]
+    ambiguousBefore = ambiguousHoles expression
+
+    -- The ambiguous holes of the normalized expression.
+    ambiguousNormalized :: [HoleIndex]
+    ambiguousNormalized = ambiguousHoles (normalize expression)
+
 -- | Each hole of the expression after the first run has the kind it has in
 -- the whole expression.
 prop_decomposeKinds :: HExp Text Text -> Property
@@ -831,6 +955,45 @@ test_eqEmptyRun =
   where
     run :: HExp Text Text
     run = empty 1 +> empty 2 +> filled 3 "x"
+
+-- | The schema with the stretch of empty holes 2 and 3 fails as ambiguous
+-- on @ax-zz@; its normalized form, '==' to it, reads @zz@ into hole 2.
+test_normalizeMatch :: UnitTest (Maybe String, Maybe (String, Text))
+test_normalizeMatch =
+    UnitTest
+        { test_output =
+            ( failMsg (matchPieces expAmbiguousRun)
+            , doneWith (matchPieces expNormalized)
+            )
+        , test_result =
+            ( Just "ambiguous hole 2: followed by another empty hole"
+            , Just ("a$1(x)-$2(zz)", "")
+            )
+        }
+  where
+    -- A schema whose holes 2 and 3 are adjacent and empty.
+    expAmbiguousRun :: HExp Text Text
+    expAmbiguousRun =
+        chunk "a" +> empty 1 +> chunk "-" +> empty 2 +> empty 3
+
+    -- The schema, normalized.
+    expNormalized :: HExp Text Text
+    expNormalized = normalize expAmbiguousRun
+
+    -- The input, cut so that hole 2's text comes in two pieces.
+    pieces :: [Text]
+    pieces = ["a", "x-z", "z"]
+
+    -- The pieces matched on a schema, each hole read up to its delimiter.
+    matchPieces :: HExp Text Text -> IncResult Text Text
+    matchPieces schema =
+        feedAll (delimitedFolds forbidNothing schema) schema pieces
+
+    -- The matched schema, shown, and the text after it, if done.
+    doneWith :: IncResult Text Text -> Maybe (String, Text)
+    doneWith (IncDone expMatched unreadText) =
+        Just (show expMatched, unreadText)
+    doneWith _ = Nothing
 
 test_decomposeChunk :: UnitTest Bool
 test_decomposeChunk =

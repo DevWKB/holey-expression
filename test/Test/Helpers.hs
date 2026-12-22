@@ -37,6 +37,7 @@ module Test.Helpers (
     matchedViewOf,
     firstEmptyAmbiguous,
     hasEmptyRun,
+    markedOccurrences,
 ) where
 
 {- FOURMOLU_DISABLE -}
@@ -445,12 +446,20 @@ firstEmptyAmbiguous schema =
 
 -- | Two empty holes next to each other in one run of the structure.
 hasEmptyRun :: HExp Text Text -> Bool
-hasEmptyRun expression@(HExp structure _) =
-    any (adjacentEmpty . NE.toList) (holeRuns structure)
+hasEmptyRun = any snd . markedOccurrences
+
+-- | The hole occurrences of an expression, in order, each marked with
+-- whether it is empty and comes right after an empty hole in its run of
+-- the structure. Reads the structure, not 'normalize', so that it can
+-- check it.
+markedOccurrences :: HExp Text Text -> [(HoleIndex, Bool)]
+markedOccurrences expression@(HExp structure _) =
+    concatMap (markRun . NE.toList) (holeRuns structure)
   where
-    -- Whether two neighbours of a run are both empty.
-    adjacentEmpty :: [HoleIndex] -> Bool
-    adjacentEmpty run = or (zipWith bothEmpty run (drop 1 run))
+    -- A run's holes, each marked; the first hole of a run never is.
+    markRun :: [HoleIndex] -> [(HoleIndex, Bool)]
+    markRun run =
+        zip run (False : zipWith bothEmpty run (drop 1 run))
 
     -- Whether both holes are empty.
     bothEmpty :: HoleIndex -> HoleIndex -> Bool

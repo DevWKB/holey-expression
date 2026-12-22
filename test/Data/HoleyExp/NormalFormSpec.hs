@@ -47,6 +47,8 @@ spec = do
             forAll genWithViews (covered prop_propsAgree)
         prop "no two empty holes are adjacent in the normal form" $
             forAll genWithViews (covered prop_noEmptyRun)
+        prop "normalize keeps the invariants" $
+            forAll genWithViews (covered prop_normalizeInvariants)
     describe "Unit Tests:" $ do
         test_case
             "show marks an undefined index, and the parser rejects it"
@@ -158,6 +160,17 @@ prop_propsAgree e@(I.HExp ie _) =
 
     defined :: HoleIndex -> Bool
     defined i = length (filter (== i) props) == 1
+
+-- | 'normalize' keeps the structure's invariants: runs stay maximal, and
+-- the structure and the props still agree, so no index it drops is left
+-- in the props.
+prop_normalizeInvariants :: HExp Text Text -> Property
+prop_normalizeInvariants expression =
+    prop_runsMaximal expNormalized .&&. prop_propsAgree expNormalized
+  where
+    -- The expression, normalized.
+    expNormalized :: HExp Text Text
+    expNormalized = normalize expression
 
 -- | A token of a flattened normal form. Empty chunks are dropped.
 data Tok = TEmpty | TSep | TUndef

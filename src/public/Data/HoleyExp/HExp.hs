@@ -122,7 +122,8 @@ empty hole, and 'commit' plugs a filled hole with the filling already in it.
 == Equality
 
 '==' compares normal forms: consecutive empty holes in a run are merged, and
-hole indices are equal up to a one-to-one renaming.
+hole indices are equal up to a one-to-one renaming. 'normalize' does that
+merge on the expression itself and keeps its indices.
 
 == Rendering
 
@@ -143,7 +144,8 @@ valid fails the match as soon as it is read.
 Matching is structural, so it respects '==' exactly on schemas where
 'isLinearDelimited' holds: no index is repeated, and a non-empty literal
 comes between any two empty holes. 'repeatedHoles' and 'ambiguousHoles' name
-the holes that break this.
+the holes that break this. Match @'normalize' schema@ to read a stretch of
+empty holes in a run as one hole.
 
 Concrete examples are more interesting when we actually instantiate @text@ and
 @filling@. For several using t`Data.Text.Text` as the @text@, see
@@ -307,6 +309,7 @@ module Data.HoleyExp.HExp (
 
     -- * Equality
     (==>),
+    normalize,
 
     -- * Useful Helpers
     sepHExpsBy,

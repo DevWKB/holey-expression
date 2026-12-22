@@ -424,47 +424,87 @@ data NExp text f
     | NCompose text [NHole f] (NExp text f)
     deriving (Eq)
 
--- | The normal form of an expression: consecutive empty holes in a run are
--- merged, and indices are renumbered by first occurrence.
+-- | The expression with each stretch of consecutive empty holes in a run
+-- merged into its first hole, as the normal form behind '==' merges them.
+-- The indices are kept, and an empty index that no longer occurs is
+-- dropped from the props, so @normalize e == e@. Matching is structural:
+-- match @normalize schema@ to have such a stretch read as one hole.
+--
+-- >>> normalize (chunk "a" +> empty 1 +> chunk "-" +> empty 2 +> empty 3)
+-- a$1()-$2()
+--
+-- O(n log n) in the number of hole occurrences: one pass over the runs,
+-- and a set of the indices that remain.
+normalize :: forall text filling. HExp text filling -> HExp text filling
+normalize (HExp structure hprops) =
+    HExp structureMerged (emptyHolesHP %~ S.filter stillOccurs $ hprops)
+  where
+    -- The structure with every run merged. Prefixes don't change, so the
+    -- runs stay maximal.
+    structureMerged :: IHExp text
+    structureMerged = mergeFrom structure
+
+    -- The structure from here on, run by run, each run merged.
+    mergeFrom :: IHExp text -> IHExp text
+    mergeFrom (IChunk chunkText) = IChunk chunkText
+    mergeFrom (ICompose prefix runIndices structureAfterRun) =
+        ICompose prefix (mergeRun runIndices) (mergeFrom structureAfterRun)
+
+    -- A run with each stretch of empty holes merged into its first. The
+    -- first hole is always kept, so the run stays non-empty.
+    mergeRun :: NonEmpty HoleIndex -> NonEmpty HoleIndex
+    mergeRun (firstIndex :| laterIndices) =
+        firstIndex :| keepAfter firstIndex laterIndices
+
+    -- The holes after the last kept one, without each empty hole that
+    -- follows an empty kept hole.
+    keepAfter :: HoleIndex -> [HoleIndex] -> [HoleIndex]
+    keepAfter keptIndex (holeIndex : laterIndices)
+        -- Compared with the hole kept, not the one before in the run, so
+        -- that a whole stretch merges, not only pairs.
+        | isEmptyHole keptIndex && isEmptyHole holeIndex =
+            keepAfter keptIndex laterIndices
+        | otherwise = holeIndex : keepAfter holeIndex laterIndices
+    keepAfter _ [] = []
+
+    -- Whether an index is an empty hole, as 'holeKind' decides it.
+    isEmptyHole :: HoleIndex -> Bool
+    isEmptyHole holeIndex = decomposeEmptyHole (holeIndex, hprops)
+
+    -- The indices that occur in the merged structure.
+    indicesMerged :: NatSet
+    indicesMerged = S.fromList (holeIndices structureMerged)
+
+    -- Whether an index still occurs once the runs are merged.
+    stillOccurs :: HoleIndex -> Bool
+    stillOccurs holeIndex = S.member holeIndex indicesMerged
+
+-- | The normal form of an expression: 'normalize', with each hole's kind
+-- and its index renumbered by first occurrence. The merge of empty holes
+-- is 'normalize''s alone.
 normalForm
     :: forall text filling
      . HExp text filling
     -> NExp text filling
-normalForm (HExp structure hprops) = normalizeFrom structure
+normalForm expression = viewFrom structure
   where
-    -- The structure, run by run, with each run's holes merged and
-    -- relabelled.
-    normalizeFrom :: IHExp text -> NExp text filling
-    normalizeFrom (IChunk chunkText) = NChunk chunkText
-    normalizeFrom (ICompose prefix runIndices rest) =
+    -- The structure and the props of the merged expression.
+    structure :: IHExp text
+    hprops :: HoleProps filling
+    HExp structure hprops = normalize expression
+
+    -- The structure, run by run, each hole with its kind and relabelled.
+    viewFrom :: IHExp text -> NExp text filling
+    viewFrom (IChunk chunkText) = NChunk chunkText
+    viewFrom (ICompose prefix runIndices structureAfterRun) =
         NCompose
             prefix
-            (map relabel (mergedRun runIndices))
-            (normalizeFrom rest)
-
-    -- A run's holes, with their kinds, and consecutive empty holes merged.
-    mergedRun :: NonEmpty HoleIndex -> [NHole filling]
-    mergedRun = merge . map (holeKind hprops) . NL.toList
-
-    -- Merges each stretch of consecutive empty holes into its first.
-    merge :: [NHole filling] -> [NHole filling]
-    merge (NEmpty holeIndex : NEmpty _ : laterHoles) =
-        merge (NEmpty holeIndex : laterHoles)
-    merge (hole : laterHoles) = hole : merge laterHoles
-    merge [] = []
-
-    -- The index of a hole, of any kind.
-    index :: NHole filling -> HoleIndex
-    index (NEmpty holeIndex) = holeIndex
-    index (NFilled holeIndex _) = holeIndex
-    index (NPlugged holeIndex _) = holeIndex
-    index (NUndef holeIndex) = holeIndex
+            (map (relabel . holeKind hprops) (NL.toList runIndices))
+            (viewFrom structureAfterRun)
 
     -- Each index's new label: its rank in order of first occurrence.
     table :: NatMap HoleIndex
-    table =
-        L.foldl' add M.empty $
-            concatMap (map index . mergedRun) (holeRuns structure)
+    table = L.foldl' add M.empty (holeIndices structure)
 
     -- Gives an index the next label, unless it has one already.
     add :: NatMap HoleIndex -> HoleIndex -> NatMap HoleIndex
@@ -1145,7 +1185,8 @@ matchIncremental schema input =
 --
 -- Matching is structural. Schemas equal under '==' match alike when
 -- 'isLinearDelimited' holds, but not always otherwise: @$1()$2()a@ is
--- ambiguous here, though '==' to @$1()a@.
+-- ambiguous here, though '==' to @$1()a@. Match @'normalize' schema@ to
+-- read such a stretch of empty holes as one hole.
 matchIncrementalWith
     :: forall text filling
      . (TextLike text, IsString text, HoleFilling text filling)
@@ -1439,6 +1480,8 @@ repeatedHoles (HExp e _) =
 -- no non-empty literal comes before the next empty hole. Exact when no
 -- empty index repeats: then the matcher fails at the first of them as soon
 -- as it reaches it. A repeated filled or plugged index changes nothing.
+-- 'normalize' removes the holes that are ambiguous because an empty hole
+-- comes right after them in their run.
 ambiguousHoles
     :: forall text filling
      . (HoleFilling text filling)
