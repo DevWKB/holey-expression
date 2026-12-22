@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Full check of holeyexp before closing a task - stack, cabal and wasm32 test runs, the metatheory and Rocq builds, warnings, fourmolu, 80 columns, cabal module lists.
+description: Full check of holeyexp before closing a task - stack, cabal and wasm32 test runs, the metatheory and Rocq builds, warnings, fourmolu, 80 columns, cabal module lists; each build only when the change touches what it builds.
 ---
 
 # Verify
@@ -12,6 +12,27 @@ Properties use `checkCoverage`, so one green run isn't enough. Steps 1 to
 3 are three runs, one per build (stack, cabal, wasm32): each draws its own
 random cases, so together they count as the three runs the global testing
 rule asks for.
+
+**Run only what the change touches.** First list the changed files, tracked
+and untracked:
+
+```sh
+{ git diff --name-only HEAD; git ls-files --others --exclude-standard; }
+```
+
+Then run each step only when one of its files is in the list:
+
+| Steps | Run when a file changed in |
+|---|---|
+| 1 to 3 (stack, cabal, wasm) and 6, 7 | `src/`, `quickcheck/`, `test/`, `holeyexp.cabal`, `cabal.project*`, `stack.yaml*`, `package.yaml`, `fourmolu.yaml`, `*.nix`, `flake.lock`, or the `Makefile` |
+| 4 (metatheory) | `docs/metatheory/`, or the `Makefile` |
+| 5 (Rocq) | `rocq/` (but not its generated files), or the `Makefile` |
+| 8 (plan references) | always |
+
+When no Haskell file feeds the suite, steps 1 to 3 are skipped together,
+three runs and all: no run is needed, so no repeat is either. Report each
+skipped step and why ("skipped: no file under `src/`, `quickcheck/` or
+`test/` changed"). If unsure whether a file feeds a step, run it.
 
 1. **Stack, once.**
    ```sh
@@ -83,5 +104,6 @@ rule asks for.
    which the hook doesn't know (there is no
    `.claude/plan-references.conf`); every hit must be real text, not
    an id.
-9. **Summary.** Example count of each of the three runs, failures, warnings, metatheory, Rocq,
-   format, column and plan-reference results.
+9. **Summary.** Example count of each of the three runs, failures,
+   warnings, metatheory, Rocq, format, column and plan-reference results;
+   each skipped step, with why.

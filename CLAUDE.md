@@ -139,6 +139,11 @@ stack.
 - Properties use `checkCoverage`, so run the suite three times before
   calling it green. `/verify`'s stack, cabal and wasm runs are those
   three: each draws its own random cases.
+- Run a suite or build only when the change touches a file it builds or
+  checks. A change only to `rocq/`, `docs/` or `.claude/` needs none of
+  the three Haskell runs; a change only to Haskell needs no `make rocq`
+  or `make metatheory`. `/verify` lists which of its steps each folder
+  calls for, and says which it skipped, and why.
 - Project skills:
   - `/verify`: the full check.
   - `/generator-stats`: what do the generators produce? Use it when
