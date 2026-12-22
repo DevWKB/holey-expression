@@ -31,6 +31,9 @@ module Test.Helpers (
     ViewKind (..),
     FoldChoice (..),
     foldOf,
+    RandomFold (..),
+    randomFoldOf,
+    rejectingFoldOf,
     MatchedView (..),
     ViewOrigin (..),
     genWithViews,
@@ -41,6 +44,7 @@ module Test.Helpers (
 ) where
 
 {- FOURMOLU_DISABLE -}
+import Data.Bifunctor             (bimap)
 import Data.Either.Extra          (eitherToMaybe)
 import Data.Foldable              (toList)
 import Data.HoleyExp.HExpInternal (FillingFold (..),
@@ -335,6 +339,80 @@ foldOf :: FoldChoice -> FillingFold Text
 foldOf ReadsAll = textFold
 foldOf EndsAfterXs = spanFold "an x" (== 'x')
 foldOf Rejects = rejectedFold "takes no filling"
+
+-- | A fold's outputs as random functions of all the text it has read: its
+-- filling so far, its rejection and its end. The fold it gives
+-- ('randomFoldOf') need not be lawful. The functions take a 'String',
+-- since 'Text' has no 'Test.QuickCheck.Function' instance.
+data RandomFold = RandomFold
+    { randomSoFar :: Fun String (Either String String)
+    -- ^ The filling so far, or why there is none, by the text read.
+    , randomRejected :: Fun String (Maybe String)
+    -- ^ Why the fold rejects, if it does, by the text read.
+    , randomEnded :: Fun String (Maybe (String, String))
+    -- ^ The filling and the text handed back, if the fold has ended, by
+    -- the text read.
+    }
+    deriving (Show)
+
+-- | Random functions for each output.
+instance Arbitrary RandomFold where
+    arbitrary = RandomFold <$> arbitrary <*> arbitrary <*> arbitrary
+
+-- | The fold whose outputs are the random functions' values at all the
+-- text it has read. It keeps that text, so each chunk costs its length to
+-- append, and each output one call of a random function.
+randomFoldOf :: RandomFold -> FillingFold Text
+randomFoldOf randomFold =
+    foldByTextRead
+        (randomSoFarOf randomFold)
+        (fmap DT.pack . applyFun (randomRejected randomFold) . DT.unpack)
+        (randomEndedOf randomFold)
+        ""
+
+-- | The fold of 'randomFoldOf', except that it rejects with the reason
+-- whatever it has read.
+rejectingFoldOf :: Text -> RandomFold -> FillingFold Text
+rejectingFoldOf reason randomFold =
+    foldByTextRead
+        (randomSoFarOf randomFold)
+        (const (Just reason))
+        (randomEndedOf randomFold)
+        ""
+
+-- | A random fold's filling so far, by the text read.
+randomSoFarOf :: RandomFold -> Text -> Either Text Text
+randomSoFarOf randomFold =
+    bimap DT.pack DT.pack . applyFun (randomSoFar randomFold) . DT.unpack
+
+-- | A random fold's end, by the text read.
+randomEndedOf :: RandomFold -> Text -> Maybe (Text, Text)
+randomEndedOf randomFold =
+    fmap (bimap DT.pack DT.pack)
+        . applyFun (randomEnded randomFold)
+        . DT.unpack
+
+-- | The fold whose outputs are the given functions of all the text it has
+-- read, having read the given text: its filling so far, its rejection and
+-- its end. Each output is computed only when it is looked at.
+foldByTextRead
+    :: (Text -> Either Text Text)
+    -> (Text -> Maybe Text)
+    -> (Text -> Maybe (Text, Text))
+    -> Text
+    -> FillingFold Text
+foldByTextRead soFarOf rejectedOf endedOf textRead =
+    FillingFold
+        { fillingSoFar = soFarOf textRead
+        , fillingRejected = rejectedOf textRead
+        , fillingEnded = endedOf textRead
+        , foldMore = \moreText ->
+            foldByTextRead
+                soFarOf
+                rejectedOf
+                endedOf
+                (textRead <> moreText)
+        }
 
 -- | A view of a match, with what it came from.
 data MatchedView = MatchedView

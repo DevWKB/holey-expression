@@ -2643,21 +2643,111 @@ $i$, as in \cref{thm:round-trip}.
   \hs{HExpInternalSpec}, over the generator \hs{genMatch}.}{%
   \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
-\begin{conjecture}[Each hole is read by its own fold]
+\begin{conjecture}[A rejecting fold fails the match at its hole]
   \label{conj:own-fold}
-  In the delimited setting, let $Q$ be a set of the empty holes of $e$,
-  and let each $i\in Q$ be read by \hs{rejectedFold}~$\varrho_i$, a fold
-  that has rejected with $\varrho_i$ before reading anything. For every
-  split of $x$, the finish of $\mathit{match}_\Phi(e)$ on the split is,
-  if $Q$ is empty, \cref{thm:round-trip}'s
-  $\mathsf{done}(v,\langle\rangle)$; if not, it fails with
-  $\mu_{\mathrm{hole}}(i,\varrho_i)$, for the first $i\in Q$ in reading
-  order.
+  Let $e=(s,\pi)$ be a schema, with the third text law of the delimited
+  setting with repeats, and $i$ an empty index of $e$ such that no hole
+  up to and including the first occurrence of $i$ is ambiguous
+  (\cref{def:schema-analysis}). Let $x_{<i}$ be the characters $e$
+  renders before that occurrence, with every index there defined, each
+  empty hole $j$ there given a filling $f_j$ that ends where its
+  delimiter $d_j$ starts, and read by $\delta^{\zeta_j}_{d_j}$ for a
+  rejection $\zeta_j$ undefined on every prefix of $f_j$, and each index
+  $j$ there that occurs more than once with
+  $\mathit{toText}(\mathit{fillingText}(f_j))=f_j$. Let $i$ be read by a
+  fold $\phi$ that rejects with a reason $\varrho$ whatever it reads:
+  $\mathit{rej}(\phi\langle y\rangle)=\varrho$ for every $y\in C^*$.
+  Let every other hole be read by any fold. Then for every input
+  $x_{<i}z$, any $z$, and every split $x_1,\dots,x_k$ of it into
+  non-empty pieces, $\mathit{match}_\Phi(e)(x_1,\dots,x_k)$ fails with
+  $\mu_{\mathrm{hole}}(i,\varrho)$, before any finish, and so does its
+  finish.
 \end{conjecture}
+Nothing after the place where $i$ starts is read: the match fails on the
+first text it gives $\phi$, so the folds of the holes after $i$ are
+free, and ambiguous holes may come after it. The first occurrence of $i$
+only says which hole is meant: a fold belongs to an index, and a later
+occurrence of $i$ is read as a literal. The outputs of $\phi$ other than
+its rejection are free, since the match looks at the rejection first,
+and the views of the failure use only $\varrho$.
+
+The claim for a set $Q$ of empty holes, each $i\in Q$ read by
+\hs{rejectedFold}~$\varrho_i$ and every other hole by its delimited fold,
+follows in the delimited setting: on every split of $x$, the match
+fails with $\mu_{\mathrm{hole}}(i,\varrho_i)$ for the first $i\in Q$ in
+reading order, whose later members take any fold. When $Q$ is empty,
+the match recovers the fillings (\cref{thm:round-trip}).
+
+Each hypothesis is needed. The examples are on
+$e=\mathrm{a}\compose\hs{empty}\;1\compose\mathrm{{-}}\compose
+\hs{filled}\;4\;\mathrm{q}\compose\mathrm{,}\compose\hs{empty}\;2
+\compose\mathrm{.}\compose\hs{empty}\;3$, with $i=2$ read by
+\hs{rejectedFold}~no, where $x_{<2}=\mathrm{a}f_1\mathrm{{-}q,}$; the
+library gives each result given here.
+\begin{itemize}
+  \item an ambiguous hole before $i$ fails first: on
+        $\mathrm{a}\compose\hs{empty}\;1\compose\hs{empty}\;2\compose
+        \mathrm{.}\compose\hs{empty}\;3$ the match fails with
+        $\mu_{\mathrm{amb}}(1)$;
+  \item an undefined index before $i$ fails with
+        $\mu_{\mathrm{undef}}$, by the definition of the matcher; the
+        public API builds no undefined index;
+  \item without the third text law, a literal before $i$ that is not a
+        unit but has no characters is the delimiter $\langle\rangle$ of
+        the empty hole before it, whose fold then reads to the end of
+        input and never reaches $i$, as for
+        \cref{thm:ambiguous-matcher};
+  \item a hole before $i$ read by a fold other than
+        $\delta^{\zeta_j}_{d_j}$ can end elsewhere: with $f_1=\mathrm{xy}$
+        and a fold for 1 that ends at the first character other than x,
+        y meets the literal, with $\mu_{\mathrm{expect}}(\mathrm{{-}})$;
+  \item if $f_j$ held $d_j$ earlier, as $f_1=\mathrm{x{-}y}$, hole 1
+        would end after x, and y would meet q, with
+        $\mu_{\mathrm{expect}}(\mathrm{q})$;
+  \item a $\zeta_j$ defined on a prefix of $f_j$, as $\zeta_1$ defined
+        on x with $f_1=\mathrm{xy}$, fails with
+        $\mu_{\mathrm{hole}}(1,\mathrm{x})$;
+  \item without the law on repeated indices, a later occurrence of $j$
+        before $i$ is read as a literal that is not $f_j$, as in the
+        example for that law in the delimited setting with repeats, and
+        fails with $\mu_{\mathrm{expect}}$;
+  \item an input short of $x_{<i}$ is not failed: with $f_1=\mathrm{x}$,
+        the input a is $\mathsf{partial}$;
+  \item an empty piece ends the input: the pieces ax, $\langle\rangle$
+        and ${-}$q, end hole 1 with x, and the literal fails with
+        $\mu_{\mathrm{end}}$;
+  \item if $i$ is not empty, its fold is never called: with
+        $\hs{filled}\;2\;\mathrm{z}$ in place of $\hs{empty}\;2$, the
+        input ax${-}$q,z.w is $\mathsf{done}$ once finished;
+  \item a fold for $i$ that does not reject whatever it reads need not
+        fail: read by $\delta^{\zeta_{\{\mathrm{z}\}}}_{\mathrm{.}}$, the
+        input ax${-}$q,y is $\mathsf{partial}$.
+\end{itemize}
+The first two text laws are not needed, since $x_{<i}$ is stated as
+characters.
 \record{conjecture.}{none.}{%
-  ``each hole is read by its own fold'' (\hs{HExpInternalSpec}), at
-  least 7\% with no hole rejected, and 20\% with a hole rejected that is
-  not the first.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  ``a rejecting fold fails the match at its hole''
+  (\hs{HExpInternalSpec}), over two kinds of schema, half each: those of
+  \hs{genDelimitedInput}, delimited and with empty indices repeated or
+  not, and those of \hs{genAmbiguousInput}, with ambiguous holes after
+  $i$. The index $i$ is any empty index that may stand there, $z$ is any
+  text, the split is random (\hs{genNonEmptySplits}), the reason
+  $\varrho$ is any text, and the forbidden characters are random
+  characters held by no filling before $i$. The fold of $i$ is
+  \hs{rejectedFold}~$\varrho$, or half the time \hs{rejectingFoldOf}
+  (\hs{Test.Helpers}), whose other outputs are random functions of the
+  text read; every other hole is read by its delimited fold or by a
+  \hs{randomFoldOf}, all of whose outputs are random functions of the
+  text read, lawful or not. It checks the message before and after the
+  finish. At least 10\% with a repeated empty index, 22\% with an
+  ambiguous hole after $i$, 30\% with an empty hole before $i$, 45\%
+  with text after $x_{<i}$, 40\% in three or more pieces, 40\% with a
+  piece before the last whose length differs from the first's, 40\% with
+  a random fold at a later empty hole, 25\% with a random rejecting fold,
+  2\% with an empty reason and 45\% with a reason of two or more
+  characters, and 40\% forbidding a character of a delimiter. Gap: the
+  text type is only \hs{Data.Text}.}{%
+  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 The next claim is outside the delimited setting: it is about any
 schema with one empty hole between two literals.
@@ -3894,7 +3984,7 @@ proved lemma as closed under the global context.
       & ambiguousHoles agrees with the matcher & proved in Rocq
       & proved\\
     \ref{conj:match-views} & The views of a match & conjecture & none\\
-    \ref{conj:own-fold} & Each hole is read by its own fold
+    \ref{conj:own-fold} & A rejecting fold fails the match at its hole
       & conjecture & none\\
     \ref{lem:rejects-on-step} & A rejection fails the match on its step
       & proved in Rocq & proved\\

@@ -2661,7 +2661,59 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
                     Decision: keep the matcher, and add a public
                     `normalize` (P1.20).
     - [ ] **P1.10e5 Own fold and new input** (~300): `conj:own-fold` and
-      `conj:new-input` as corollaries. Needs e1, e2.
+      `conj:new-input` as corollaries. Needs e1, e2. Split 2026-12-22
+      (approved plan `~/.claude/plans/functional-percolating-hanrahan.md`,
+      with the claim and the types of e5a2 and e5a3): neither is a
+      corollary, since the walk assumes every reached empty hole is read
+      by the delimited fold.
+      - [ ] **P1.10e5a A rejecting fold fails the match at its hole.**
+        `conj:own-fold` widened: any input starting with what the schema
+        renders before the hole, any split, ambiguous holes after it,
+        any fold after it, any fold that rejects with its reason
+        whatever it reads.
+        - [x] **P1.10e5a1 The claim and its test** (~140 Haskell, ~70
+          TeX): `RandomFold`, `randomFoldOf`, `rejectingFoldOf` in
+          `Test.Helpers`; `prop_rejectingFold` replaces
+          `prop_foldPerHole`; the metatheory restated, with replayed
+          counterexamples. Done 2026-12-22 (reviewed). Notes and
+          decisions:
+          - `conj:own-fold` retitled "A rejecting fold fails the match
+            at its hole"; the Q form and `thm:round-trip` follow as
+            remarks. Only gap: the text type.
+          - `prop_rejectingFold`: half `genDelimitedInput` (repeats),
+            half `genAmbiguousInput` (ambiguous holes after the
+            rejected one); random split, text after, reason, forbidden
+            characters held by no filling before the hole; the
+            rejected hole takes `rejectedFold` or `rejectingFoldOf`,
+            every other hole its delimited fold or a `randomFoldOf`.
+            Covers measured over 3 runs, minimums about half (10 to 45;
+            2 for an empty reason, measured ~5%).
+          - Counterexamples replayed in ghci on `"a" +> empty 1 +> "-"
+            +> filled 4 "q" +> "," +> empty 2 +> "." +> empty 3`;
+            undefined index and read-back law argued from the code and
+            the model (not buildable with the public API or
+            `Data.Text`). No counterexample for "first occurrence":
+            noted under e5a3.
+          - Mutations (`HExpInternal` scan): rejection checked only at
+            the end, end checked before rejection, a filled hole's fold
+            called: each caught 3 of 3.
+          - `/verify`: stack 265/0 (102.1 s), cabal 265/0 (42.7 s, no
+            warnings), wasm 265/0 PASS (196.8 s), metatheory exit 0,
+            rocq skipped (no `.v` changed), fourmolu, columns, names
+            and plan references clean.
+        - [ ] **P1.10e5a2 Stops in the walk** (~200–250 Rocq):
+          `charactersBeforeStop`, `ReachedHole stopHoles`, `node_reads`
+          with `stopHoles`, `stopsEmpty`, `stopKeeps`; the list part of
+          `reached_before` shared.
+        - [ ] **P1.10e5a3 The proof** (~200–250 Rocq, ~80 TeX):
+          `matchIncrementalWith_rejected`, an example, `Assumptions.v`,
+          `thm:own-fold` with a proof on paper. Split again past ~450.
+          Try the proof without `firstOccurrence`: e5a1 found no
+          counterexample (a fold belongs to an index, so at a later
+          occurrence `foldsBefore` and `rejectsAlways` already clash).
+      - [ ] **P1.10e5b New input**: `conj:new-input`; its own plan, which
+        decides how to state it (the chunks a fold is fed show in no
+        result).
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
     matching a renamed schema gives the renamed results. Needs d, e.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
@@ -2994,8 +3046,12 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       weighted branch.
   - [ ] **P1.17b Matcher properties** (`HExpInternalSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_foldReadsNewInput`,
-      `prop_earlyFailure`, `prop_foldPerHole`, `prop_roundTrip` → any
-      split (`genNonEmptySplits`).
+      `prop_earlyFailure`, `prop_roundTrip` → any split
+      (`genNonEmptySplits`). (`prop_foldPerHole` was replaced by
+      `prop_rejectingFold`, over any split, in P1.10e5a1.)
+    - M4 (finding, P1.10e5a1) `prop_ambiguousMatcher`'s later folds come
+      from the three folds of `FoldChoice`, a sub-family → any fold
+      (`RandomFold`).
     - M2 one cut fed as one piece in `prop_prefixPartial` and
       `genMatch` → pieces fed in turn (Rocq's
       `matchIncrementalWith_views` is over every sequence).

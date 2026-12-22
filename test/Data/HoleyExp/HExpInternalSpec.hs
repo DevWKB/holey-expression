@@ -42,6 +42,7 @@ import Test.QuickCheck.HExp   (genHExp,
 import Test.Helpers           (FoldChoice,
                                ForbiddenCharacters (..),
                                PrefixEnd,
+                               RandomFold,
                                UnitTest (..),
                                chunkTexts,
                                delimitedFold,
@@ -53,7 +54,9 @@ import Test.Helpers           (FoldChoice,
                                occurrences,
                                parseTest,
                                prefixFoldOf,
+                               randomFoldOf,
                                rejectZ,
+                               rejectingFoldOf,
                                testParseHExp,
                                test_case)
 import Test.Hspec
@@ -165,7 +168,8 @@ spec = do
             prop "early failure agrees with a whole-text parse" $
                 prop_earlyFailure
             prop "a rejection fails the match on its step" prop_rejectsOnItsStep
-            prop "each hole is read by its own fold" prop_foldPerHole
+            prop "a rejecting fold fails the match at its hole" $
+                prop_rejectingFold
             prop "a literal read in pieces" prop_literalInPieces
             prop "an empty hole read in pieces" prop_holeInPieces
         describe "schemas" $ do
@@ -1255,6 +1259,10 @@ ambiguousMsg :: HoleIndex -> String
 ambiguousMsg i =
     "ambiguous hole " <> show i <> ": followed by another empty hole"
 
+-- | The matcher's message for a hole whose fold rejected with a reason.
+rejectedMsg :: HoleIndex -> Text -> String
+rejectedMsg hole reason = "hole " <> show hole <> ": " <> DT.unpack reason
+
 -- | The fillings of the given holes after a complete match.
 fillingsOf :: [HoleIndex] -> IncResult Text Text -> Maybe [Text]
 fillingsOf is (IncDone e "") = traverse (fillingInHole e) is
@@ -1690,43 +1698,187 @@ prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
                     === failMsg (feedAll atItsEnd schema pieces)
                     .&&. firstFailure early <= firstFailure atItsEnd
 
--- | Each hole is read by its own fold. With some holes given a
--- 'rejectedFold', the match fails at the first of them in the schema; with
--- none, it reads every filling.
-prop_foldPerHole :: Property
-prop_foldPerHole = forAll genFilledInput $ \(schema, fillings, inputText) ->
-    forAll (choose (1, max 1 (DT.length inputText))) $ \pieceLength ->
-        forAll (sublistOf (map fst fillings)) $ \rejectedHoles ->
-            let holeFold :: HoleIndex -> FillingFold Text
-                holeFold hole
-                    | hole `elem` rejectedHoles =
-                        rejectedFold ("no fold " <> DT.show hole)
-                    | otherwise = delimitedFolds forbidNothing schema hole
+-- | A case of 'prop_rejectingFold'. A record, so that no two fields of one
+-- type can be swapped.
+data RejectingCase = RejectingCase
+    { expRejecting :: HExp Text Text
+    -- ^ The schema matched.
+    , rejectedHole :: HoleIndex
+    -- ^ The empty hole whose fold rejects, at its first occurrence.
+    , rejectionReason :: Text
+    -- ^ The reason that hole's fold rejects with.
+    , rejectingFold :: Maybe RandomFold
+    -- ^ That hole's fold: 'rejectedFold' ('Nothing'), or 'rejectingFoldOf'
+    -- with random other outputs.
+    , rejectingFillings :: [(HoleIndex, Text)]
+    -- ^ The filling of each empty index before the rejected hole.
+    , rejectingTextAfter :: Text
+    -- ^ The input after what the schema renders before the hole.
+    , rejectingPieces :: [Text]
+    -- ^ All of the input, cut at random points into non-empty pieces.
+    , rejectingForbidden :: ForbiddenCharacters
+    -- ^ The characters the delimited folds before the hole forbid.
+    , rejectingLaterFolds :: Fun HoleIndex (Maybe RandomFold)
+    -- ^ The fold of every other index: the delimited one ('Nothing'), or a
+    -- random fold.
+    }
+    deriving (Show)
 
-                matchResult :: IncResult Text Text
-                matchResult =
-                    feedAll holeFold schema (DT.chunksOf pieceLength inputText)
+-- | A rejecting fold fails the match at its hole. Take an empty hole of a
+-- schema, at its first occurrence, with no ambiguous hole up to it, whose
+-- fold rejects with a reason whatever it reads: 'rejectedFold', or a fold
+-- whose other outputs are random. Each empty hole before it is read by the
+-- delimited fold of its delimiter, with a filling that ends where its
+-- delimiter starts, forbidding random characters that no such filling
+-- holds. Every other hole is read by the delimited fold or by a random
+-- fold, lawful or not: the match never calls its fold. Then any input that
+-- starts with what the schema renders before the hole, cut at random
+-- points into non-empty pieces, fails with that hole's rejection before
+-- any finish, and so does its finish. Half the schemas are delimited,
+-- their empty holes repeated or not; half have ambiguous holes after the
+-- rejected one. With no rejecting fold, the match recovers the fillings
+-- ('prop_roundTrip').
+prop_rejectingFold :: Property
+prop_rejectingFold = checkCoverage (forAll genRejectingCase failsAtRejected)
+  where
+    -- A schema with a filling for each empty hole it may reject at, a
+    -- rejected hole among those, the fillings before it, any input from
+    -- there on in pieces, and the folds.
+    genRejectingCase :: Gen RejectingCase
+    genRejectingCase = do
+        (expSchema, fillings) <- oneof [genDelimitedCase, genAmbiguousCase]
+        hole <- elements (map fst fillings)
+        let
+            -- The empty indices whose first occurrence comes before the
+            -- hole.
+            indicesBefore :: [HoleIndex]
+            indicesBefore =
+                [ index
+                | Left index <-
+                    takeWhile (/= Left hole) (schemaPieces expSchema)
+                ]
 
-                laterRejected :: Bool
-                laterRejected =
-                    not (null rejectedHoles)
-                        && listToMaybe rejectedHoles
-                            /= listToMaybe (map fst fillings)
-             in checkCoverage
-                    . cover 7 (null rejectedHoles) "no hole rejected"
-                    . cover 20 laterRejected "a later hole rejected, not first"
-                    $ case rejectedHoles of
-                        [] ->
-                            fillingsOf (map fst fillings) matchResult
-                                === Just (map snd fillings)
-                        (firstRejected : _) ->
-                            failMsg matchResult
-                                === Just
-                                    ( "hole "
-                                        <> show firstRejected
-                                        <> ": no fold "
-                                        <> show firstRejected
-                                    )
+            -- Their fillings.
+            fillingsBefore :: [(HoleIndex, Text)]
+            fillingsBefore = filter ((`elem` indicesBefore) . fst) fillings
+        textAfter <- arbitrary
+        pieces <-
+            genNonEmptySplits
+                (renderedBefore expSchema fillingsBefore hole <> textAfter)
+        forbidden <- genForbiddenOutside expSchema (map snd fillingsBefore)
+        reason <- arbitrary
+        holeFold <- oneof [pure Nothing, Just <$> arbitrary]
+        laterFolds <- arbitrary
+        pure
+            RejectingCase
+                { expRejecting = expSchema
+                , rejectedHole = hole
+                , rejectionReason = reason
+                , rejectingFold = holeFold
+                , rejectingFillings = fillingsBefore
+                , rejectingTextAfter = textAfter
+                , rejectingPieces = pieces
+                , rejectingForbidden = forbidden
+                , rejectingLaterFolds = laterFolds
+                }
+
+    -- A delimited schema, its empty holes repeated or not, with at least
+    -- one empty hole, and the filling of each empty index.
+    genDelimitedCase :: Gen (HExp Text Text, [(HoleIndex, Text)])
+    genDelimitedCase =
+        ( (\(expSchema, fillings, _) -> (expSchema, fillings))
+            <$> genDelimitedInput
+        )
+            `suchThat` (not . null . snd)
+
+    -- A schema with an ambiguous hole and an empty hole before it, and
+    -- the filling of each empty hole before the first ambiguous one.
+    genAmbiguousCase :: Gen (HExp Text Text, [(HoleIndex, Text)])
+    genAmbiguousCase =
+        ( (\(expSchema, _, fillings, _) -> (expSchema, fillings))
+            <$> genAmbiguousInput
+        )
+            `suchThat` (not . null . snd)
+
+    -- The match of the pieces fails with the rejected hole's message,
+    -- before the finish and after it.
+    failsAtRejected :: RejectingCase -> Property
+    failsAtRejected
+        RejectingCase
+            { expRejecting = expSchema
+            , rejectedHole = hole
+            , rejectionReason = reason
+            , rejectingFold = holeFold
+            , rejectingFillings = fillingsBefore
+            , rejectingTextAfter = textAfter
+            , rejectingPieces = pieces
+            , rejectingForbidden = forbidden
+            , rejectingLaterFolds = laterFolds
+            } =
+            cover 10 repeatedEmpty "a repeated empty index"
+                . cover 22 ambiguousAfter "an ambiguous hole after it"
+                . cover 30 (not (null fillingsBefore)) "an empty hole before it"
+                . cover 45 (not (DT.null textAfter)) "text after"
+                . cover 40 (length pieces >= 3) "3+ pieces"
+                . cover 40 (unequalPieces pieces) "unequal pieces"
+                . cover 40 randomLater "a random fold at a later empty hole"
+                . cover 25 (isJust holeFold) "a random rejecting fold"
+                . cover 2 (DT.null reason) "an empty reason"
+                . cover 45 (DT.length reason >= 2) "a reason of 2+ characters"
+                . cover
+                    40
+                    (forbidsDelimiter expSchema forbidden)
+                    "forbids a delimiter"
+                $ failMsg matchResult === Just expectedMessage
+                    .&&. failMsg (finishIncremental matchResult)
+                        === Just expectedMessage
+          where
+            -- The match of the pieces, not finished.
+            matchResult :: IncResult Text Text
+            matchResult = feedPieces caseFolds expSchema pieces
+
+            -- Each empty hole before the rejected one read by its
+            -- delimited fold, the rejected one by its rejecting fold, and
+            -- every other hole by its random fold, if it has one.
+            caseFolds :: HoleIndex -> FillingFold Text
+            caseFolds index
+                | index `elem` map fst fillingsBefore = delimitedHere
+                | index == hole =
+                    maybe
+                        (rejectedFold reason)
+                        (rejectingFoldOf reason)
+                        holeFold
+                | otherwise =
+                    maybe delimitedHere randomFoldOf (applyFun laterFolds index)
+              where
+                -- The index's delimited fold.
+                delimitedHere :: FillingFold Text
+                delimitedHere = delimitedFolds forbidden expSchema index
+
+            -- The matcher's message for the rejected hole.
+            expectedMessage :: String
+            expectedMessage = rejectedMsg hole reason
+
+            -- Whether some empty index occurs more than once.
+            repeatedEmpty :: Bool
+            repeatedEmpty =
+                any (`elem` repeatedHoles expSchema) (emptyHoles expSchema)
+
+            -- Whether the schema has an ambiguous hole, which comes after
+            -- the rejected one.
+            ambiguousAfter :: Bool
+            ambiguousAfter = not (null (ambiguousHoles expSchema))
+
+            -- Whether an empty index after the rejected hole has a random
+            -- fold.
+            randomLater :: Bool
+            randomLater =
+                any
+                    (isJust . applyFun laterFolds)
+                    ( filter
+                        (`notElem` (hole : map fst fillingsBefore))
+                        (emptyHoles expSchema)
+                    )
 
 -- | A one-hole match: the text before the hole, the text after it, which
 -- ends its filling, and the characters its fold rejects. A record, so that
