@@ -2547,12 +2547,47 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             build skipped (no `.hs` or `.tex` file changed).
           - Global rule added at your request: "Plain notation" in
             `~/.claude/rules/plans.md` (no raw LaTeX in plans).
-        - [ ] **P1.10e4c The proof** (~200 Rocq, ~40 TeX): `FailsBefore`
-          and its steps, `matchIncrementalWith_ambiguous` (by
-          `node_reads` with `ambiguousOnce` and `ambiguousKeeps`), an
-          example, `Assumptions.v` (161), `thm:ambiguous-matcher`; the
-          model's `ambiguousHoles` comment ("Exact when …") brought in
-          line with the Haddock.
+        - [ ] **P1.10e4c The proof** (worked out larger, so split).
+          Approved plan `~/.claude/plans/humming-snuggling-locket.md`
+          (rewritten for e4c). Choice (you, 2026-12-22): 1 B, the walk
+          asks its facts about holes only of the holes it reaches; the
+          theorem asks them of the holes before its first ambiguous
+          hole, and the claim widens "every index defined" to those
+          holes. Not a library bug: both findings are about the proof's
+          shape (your question, answered in the plan).
+            - [x] **P1.10e4c1 The walk's premises** (~120, Rocq only).
+              Done 2026-12-22 (reviewed). Notes and decisions:
+              - Found while checking the walk against the failure
+                claim: `doneKeeps` and `toEndKeeps` were false for it.
+                Both now take `ambiguousHoles expSchema = []`, proved by
+                the walk (at the last chunk from `SchemaAt`; at an empty
+                delimiter from `delimiter_rest`'s new third conclusion,
+                same induction; it moved below `ambiguousFrom`).
+              - `ReachedHole` and `reachedHole_occurs`; the four facts
+                in `NodeReads` as `reachedDefined`, `reachedFillingsEnd`,
+                `reachedFillingsAccepted`, `reachedReadBack`.
+                `schemaAt_literal` takes the read-back law of its hole;
+                `schemaAt_defined` needed no `SchemaAt` and became
+                `fillEmptyHoles_defined`.
+              - Sections: outer `MatchingRenderings` (context, `Let`s),
+                nested `RoundTrip` with its five hypotheses in the old
+                order, and `walkEveryHole` giving them to the walk once.
+                The three theorems' `About` output matches `HEAD` but
+                for line numbers.
+              - Size: +228/−146, past the ~120 guess.
+              - `make rocq` exit 0, 160 closed, 7.7 s. Stack, cabal,
+                wasm and the metatheory build skipped (no `.hs` or
+                `.tex` file changed).
+            - [ ] **P1.10e4c2 The proof** (~250 Rocq, ~60 TeX):
+              `FailsAhead` and its steps, Section `AmbiguousMatch`
+              (the first ambiguous hole, the split of the indices, no
+              repeated empty index, the facts for the holes before it;
+              a reached hole is before it, the ambiguous holes ahead lie
+              ahead), `matchIncrementalWith_ambiguous`, an example,
+              `Assumptions.v` (161), `thm:ambiguous-matcher` with a
+              proof on paper and "defined" widened; the model's
+              `ambiguousHoles` comment ("Exact when …") brought in line
+              with the Haddock. Its own plan before code.
     - [ ] **P1.10e5 Own fold and new input** (~300): `conj:own-fold` and
       `conj:new-input` as corollaries. Needs e1, e2.
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
