@@ -233,6 +233,15 @@ Proof.
   intros same further. rewrite <- !feedPieces_app. apply same.
 Qed.
 
+(** The same results stay the same at the end of input. *)
+Lemma sameResult_finish (first second : IncResult Text Filling Character) :
+  SameResult first second -> SameResult (finish first) (finish second).
+Proof.
+  intros same.
+  change (SameResult (feedPieces first [[]]) (feedPieces second [[]])).
+  apply sameResult_feedPieces, same.
+Qed.
+
 (** A failed result stays as it is, whatever pieces follow. *)
 Lemma feedPieces_failed (views : HExp Text Filling * HExp Text Filling)
     (unread : list Character) (message : FailureMessage Character)

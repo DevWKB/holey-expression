@@ -296,6 +296,20 @@ Proof.
         contradiction (different (eq_sym headIs)).
 Qed.
 
+(** A delimiter, split at itself, has nothing before it. *)
+Lemma delimiterSplit_self (delimiterText : list Character) :
+  delimiterSplit delimiterText delimiterText = ([], delimiterText).
+Proof.
+  unfold delimiterSplit.
+  destruct delimiterText as [| delimiterHead delimiterRest];
+    [reflexivity |].
+  cbn [breakOn].
+  assert (selfPrefix : isPrefixOf (delimiterHead :: delimiterRest)
+                         (delimiterHead :: delimiterRest) = true)
+    by (apply isPrefixOf_spec; exists []; rewrite app_nil_r; reflexivity).
+  rewrite selfPrefix. reflexivity.
+Qed.
+
 (** [stripPrefix] gives what follows [prefix] in [text], when [prefix]
     starts [text]. *)
 Lemma stripPrefix_spec (prefix text rest : list Character) :

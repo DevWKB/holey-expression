@@ -2329,13 +2329,34 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         the theorem's statement (`SameResult` with
         `doneResult expFilled []`, a past-delimiter reason per hole, each
         hypothesis only at the empty indices that occur).
-        - [ ] **P1.10e2c1 The schema side** (~350–450): rendered
+        - [x] **P1.10e2c1 The schema side** (~350–450): rendered
           characters from a position (`holeCharacters`,
           `structureCharacters`, `restCharacters`,
           `renderWith_characters`), `delimiter_rest`, `pieces_cut`,
           `ambiguousInRun` / `ambiguousFrom`, the state `SchemaAt` with
           its steps and the facts at a hole; `finish_feedPieces` moved to
           `MatcherFunction.v`, `sameResult_trans`.
+          Done 2026-12-22 (reviewed, `a8fd8d0`). Notes and decisions:
+          - Size: +550 lines in `MatcherRoundTrip.v` (header doc and
+            examples included), over the ~350–450 guess.
+          - Helpers beyond the plan: `restCharacters_cons` /
+            `_nil_compose`, `schemaAt_occurs`, `holeKind_defined`,
+            `holeKind_empty`; `find_app_none` in `Folds.v`.
+          - `finish_feedPieces` generalized to any `Text` on its move;
+            `MatcherRejection.v`'s copy deleted, its use still builds.
+          - Pitfall: `holeKind_empty` picked up the section's unused
+            `fillingOf`; it and `holeKind_defined` moved above that
+            `Context`. Every new lemma's arguments checked with `About`.
+          - `count_occ N.eq_dec` elaborates at `N` or `HoleIndex`;
+            `@count_occ_In HoleIndex` keeps `lia` on one term.
+          - Decision (you, 2026-12-22): one sentence in the header doc
+            says why matching a rendering never meets
+            `certainText_within_filling`'s empty-delimiter case
+            (`delimiter_rest`).
+          - Worked examples replayed in ghci: `"x-y,x"`, `[]`.
+          - `/verify`: stack 258/0 (32.9 s), cabal 258/0 (32.1 s, no
+            warnings), wasm 258/0 PASS (234.2 s), metatheory exit 0,
+            rocq 157 closed, plan references clean.
         - [ ] **P1.10e2c2 The induction and the theorem** (~400–500): the
           induction through `node` / `holes`, the theorem,
           `delimited_matches`, `Assumptions.v`, the metatheory's status.

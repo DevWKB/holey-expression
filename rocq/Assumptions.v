@@ -4,7 +4,7 @@
 From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherInvariants PublicExpressions Soundness MonoidLaws HoleKindLaws
   HoleQueries RenderingAndSchemas Folds MatcherFunction
-  MatcherFunctionViews MatcherRejection.
+  MatcherFunctionViews MatcherRejection MatcherRoundTrip.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -163,3 +163,5 @@ Print Assumptions MatcherRejection.rejects_at_end.
 Print Assumptions MatcherFunction.scan_pieces_ended.
 Print Assumptions MatcherFunction.scan_pieces_rejected.
 Print Assumptions MatcherFunction.scan_pieces_reading.
+Print Assumptions MatcherRoundTrip.matchIncrementalWith_round_trip.
+Print Assumptions MatcherRoundTrip.delimited_matches.

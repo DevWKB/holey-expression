@@ -1,9 +1,13 @@
 (** * The round trip: matching a rendering gives back its fillings
 
-    The steps from which the round trip is built: on a schema whose empty
-    holes are each read by the tests' delimited fold up to their
-    delimiter, matching a rendering of the schema gives back the
-    fillings, however the input is split. This file holds the steps:
+    On a delimited schema whose empty holes are each read by the tests'
+    delimited fold up to their first delimiter, matching a rendering of
+    the schema, then finishing, gives back the fillings, however the
+    input is split ([matchIncrementalWith_round_trip]); with every
+    placeholder the unit, a delimited schema matches
+    ([delimited_matches]). The proof goes by induction through the
+    matcher's nodes and runs: at each position, the match ahead reads the
+    characters the schema renders from there ([ReadsAhead]). Its steps:
     - the delimited fold, fed a filling and its delimiter in any chunks,
       reads on until the chunk that completes the delimiter, and there
       ends with the filling, handing back the delimiter and the rest of
@@ -21,7 +25,10 @@
     - [SchemaAt], where the match stands in the schema: the holes behind
       it, the occurrences of empty holes among them with their
       delimiters, and nothing ambiguous ahead; its steps, and what holds
-      at the hole it stands at.
+      at the hole it stands at;
+    - a literal, and an empty hole read by the delimited fold, each
+      reading the characters ahead: the fold ends at a non-empty
+      delimiter, and reads to the end of input at the empty one.
 
     Each hypothesis is needed:
     - the filling ends at the first occurrence of its delimiter.
@@ -66,7 +73,14 @@
       [fillingToText] that drops its last character breaks it on
       ["a" +> empty 1 +> "b" +> empty 1 +> "c"];
     - the input is cut in a piece only when no piece is empty: an empty
-      piece would hold the end of a literal and none of its text.
+      piece would hold the end of a literal and none of its text;
+    - the fold read to the end of input gives the filling only when
+      nothing follows it: with the empty delimiter, the filling [a] and
+      the input [ab], the filling read is [ab];
+    - the round trip needs non-empty pieces: an empty piece ends the
+      input. On ["a" +> empty 1 +> "b"] with the filling [x], the pieces
+      [a], [""] and [xb] end hole 1 with the empty filling, and [b]
+      fails at the end of input.
 
     Type parameters: [Character] is the type of the characters of the
     input, [Text] the type of the text between holes, and [Filling] the
@@ -76,7 +90,7 @@ From Stdlib Require Import NArith List Bool Arith Lia.
 From Stdlib Require String.
 From HoleyExp Require NatMap NatSet.
 From HoleyExp Require Import HExp Reachable RenderingAndSchemas Folds
-  MatcherFunction MatcherRejection.
+  Matcher MatcherFunction MatcherRejection.
 Import ListNotations.
 
 (** ** The delimited fold on a filling and its delimiter *)
@@ -376,6 +390,15 @@ Lemma fillEmptyHoles_cons (fillingOf : HoleIndex -> Filling)
        then emptyHole2Filled hprops firstHole (fillingOf firstHole)
        else hprops).
 Proof. reflexivity. Qed.
+
+(** Filling the holes [firstHoles] then [laterHoles] fills the first,
+    then the later. *)
+Lemma fillEmptyHoles_app (fillingOf : HoleIndex -> Filling)
+    (firstHoles laterHoles : list HoleIndex) (hprops : HoleProps Filling) :
+  fillEmptyHoles fillingOf (firstHoles ++ laterHoles) hprops
+  = fillEmptyHoles fillingOf laterHoles
+      (fillEmptyHoles fillingOf firstHoles hprops).
+Proof. apply fold_left_app. Qed.
 
 (** An index is filled with its filling if it was empty and is among
     the holes; otherwise it keeps its kind. *)
@@ -1132,13 +1155,632 @@ Qed.
 
 End SchemaLiterals.
 
+(** ** Reading the characters ahead *)
+
+Section ReadingAhead.
+Context {Text Filling Character : Type} `{CharacterEq Character}.
+
+(** The match [continuation], started on any first text and fed any
+    non-empty pieces that together make [ahead], is the same, once
+    finished, as [expected]. *)
+Definition ReadsAhead
+    (continuation : list Character -> IncResult Text Filling Character)
+    (ahead : list Character) (expected : IncResult Text Filling Character)
+  : Prop :=
+  forall (firstText : list Character) (pieces : list (list Character)),
+  Forall (fun piece => piece <> []) pieces ->
+  firstText ++ concat pieces = ahead ->
+  SameResult (finish (feedPieces (continuation firstText) pieces))
+    expected.
+
+(** With nothing ahead, only the empty input is left: the match is the
+    one finished on it. *)
+Lemma readsAhead_nil
+    (continuation : list Character -> IncResult Text Filling Character)
+    (expected : IncResult Text Filling Character) :
+  SameResult (finish (continuation [])) expected ->
+  ReadsAhead continuation [] expected.
+Proof.
+  intros finished firstText pieces nonEmpty inputIs.
+  apply app_eq_nil in inputIs as [firstNil piecesNil]. subst firstText.
+  destruct pieces as [| piece laterPieces]; [exact finished |].
+  apply Forall_cons_iff in nonEmpty as [pieceNotEmpty _].
+  apply app_eq_nil in piecesNil as [pieceNil _].
+  contradiction.
+Qed.
+
+(** A literal, then what [onRest] reads after it. *)
+Lemma lit_reads (literal more : list Character)
+    (view : list Character -> HExp Text Filling * HExp Text Filling)
+    (onRest : list Character -> IncResult Text Filling Character)
+    (expected : IncResult Text Filling Character) :
+  ReadsAhead onRest more expected ->
+  ReadsAhead (lit literal view onRest) (literal ++ more) expected.
+Proof.
+  intros restReads firstText pieces nonEmpty inputIs.
+  destruct (pieces_cut pieces firstText literal more nonEmpty inputIs)
+    as [[firstRest [firstIs restIs]]
+       | [earlier [wantedAtPiece [piece [restInput [laterPieces
+           [piecesAre [literalIs [wantedNotEmpty [pieceIs restIs]]]]]]]]]].
+  - (* The literal ends in the first text. *)
+    subst firstText.
+    eapply sameResult_trans;
+      [apply sameResult_finish, sameResult_feedPieces;
+       unfold lit; apply literalFrom_read |].
+    exact (restReads firstRest pieces nonEmpty restIs).
+  - (* The literal ends in a piece. *)
+    subst pieces.
+    apply Forall_app in nonEmpty as [earlierNotEmpty pieceAndLater].
+    apply Forall_cons_iff in pieceAndLater as [_ laterNotEmpty].
+    eapply sameResult_trans;
+      [apply sameResult_finish;
+       exact (lit_pieces_read_from view onRest literal firstText
+                wantedAtPiece piece restInput earlier laterPieces
+                earlierNotEmpty literalIs wantedNotEmpty pieceIs) |].
+    exact (restReads restInput laterPieces laterNotEmpty restIs).
+Qed.
+
+End ReadingAhead.
+
+(** ** An empty hole read by the delimited fold *)
+
+Section ScanAhead.
+Context {Text Character : Type} `{CharacterEq Character}.
+
+(** The fold's reason once ended, its rejection, its delimiter, and the
+    filling the delimiter ends. *)
+Context (pastDelimiter : list Character)
+  (rejection : list Character -> option (list Character))
+  (delimiterText filling : list Character).
+
+(** The filling ends where the delimiter first occurs. *)
+Hypothesis endsAtDelimiter :
+  delimiterSplit delimiterText (filling ++ delimiterText)
+  = (filling, delimiterText).
+(** The rejection accepts every prefix of the filling. *)
+Hypothesis acceptsFilling : forall prefix : list Character,
+  IsPrefix prefix filling -> rejection prefix = None.
+
+(** The hole read, the views while its fold reads, the match after its
+    filling, and the result the match is to be the same as. *)
+Context (hole : HoleIndex)
+  (viewsOf : list Character + list Character
+             -> HExp Text (list Character) * HExp Text (list Character))
+  (onFilling : list Character -> list Character
+               -> IncResult Text (list Character) Character)
+  (expected : IncResult Text (list Character) Character).
+
+(** The scan of the hole by the delimited fold, from nothing read. *)
+Let scanFromStart
+  : list Character -> IncResult Text (list Character) Character :=
+  scanFrom hole viewsOf onFilling
+    (MkHoleProgress (delimitedFold pastDelimiter rejection delimiterText) []).
+
+(** With a non-empty delimiter: the fold ends at the delimiter, handing
+    it back with the text after it, and the match goes on there. *)
+Lemma scan_reads_delimited (more : list Character) :
+  delimiterText <> [] ->
+  ReadsAhead (onFilling filling) (delimiterText ++ more) expected ->
+  ReadsAhead scanFromStart (filling ++ delimiterText ++ more) expected.
+Proof.
+  intros delimiterNotNil afterReads firstText pieces nonEmpty inputIs.
+  assert (someDelimiter : 0 < length delimiterText)
+    by (destruct delimiterText; [contradiction | simpl; lia]).
+  rewrite app_assoc in inputIs.
+  destruct (pieces_cut pieces firstText (filling ++ delimiterText) more
+              nonEmpty inputIs)
+    as [[firstRest [firstIs restIs]]
+       | [earlier [wantedAtPiece [piece [restInput [laterPieces
+           [piecesAre [wantedIs [wantedNotEmpty [pieceIs restIs]]]]]]]]]].
+  - (* The fold ends in the first text. *)
+    destruct (delimitedFold_ending pastDelimiter rejection delimiterText
+                filling endsAtDelimiter acceptsFilling [] firstText firstRest
+                delimiterNotNil)
+      as [notRejected ended];
+      [simpl; rewrite length_app; lia
+      | simpl; rewrite firstIs, <- app_assoc; reflexivity |].
+    eapply sameResult_trans;
+      [apply sameResult_finish, sameResult_feedPieces;
+       exact (scanFrom_ended_same hole viewsOf onFilling _ [] firstText
+                filling _ notRejected ended) |].
+    apply afterReads; [exact nonEmpty |].
+    rewrite <- app_assoc, restIs. reflexivity.
+  - (* The fold ends in a piece. *)
+    subst pieces.
+    apply Forall_app in nonEmpty as [earlierNotEmpty pieceAndLater].
+    apply Forall_cons_iff in pieceAndLater as [pieceNotEmpty laterNotEmpty].
+    assert (wantedLength : 0 < length wantedAtPiece)
+      by (destruct wantedAtPiece; [contradiction | simpl; lia]).
+    destruct (delimitedFold_ending pastDelimiter rejection delimiterText
+                filling endsAtDelimiter acceptsFilling (firstText :: earlier)
+                piece restInput delimiterNotNil)
+      as [notRejected ended];
+      [cbn [concat]; rewrite wantedIs, !length_app; lia
+      | cbn [concat];
+        rewrite pieceIs, (app_assoc filling), wantedIs, !app_assoc;
+        reflexivity |].
+    replace (earlier ++ piece :: laterPieces)
+      with ((earlier ++ [piece]) ++ laterPieces)
+      by (rewrite <- app_assoc; reflexivity).
+    rewrite feedPieces_app.
+    eapply sameResult_trans;
+      [apply sameResult_finish, sameResult_feedPieces;
+       apply (scanFrom_pieces_ended hole viewsOf onFilling (earlier ++ [piece])
+                _ [] firstText filling (delimiterText ++ restInput)) |].
+    + apply Forall_app. split; [exact earlierNotEmpty |].
+      constructor; [exact pieceNotEmpty | constructor].
+    + (* Before the piece, the fold reads on: short of the delimiter. *)
+      intros count countLess.
+      rewrite length_app in countLess. cbn [length] in countLess.
+      rewrite firstn_app.
+      replace (count - length earlier) with 0 by lia.
+      cbn [firstn]. rewrite app_nil_r.
+      (* The pieces before [count] and those from it make the earlier
+         pieces. *)
+      assert (earlierSplit : concat earlier
+                             = concat (firstn count earlier)
+                               ++ concat (skipn count earlier))
+        by (rewrite <- concat_app, firstn_skipn; reflexivity).
+      pose proof (delimitedFold_reading pastDelimiter rejection delimiterText
+                    filling endsAtDelimiter acceptsFilling
+                    (firstText :: firstn count earlier))
+        as reading.
+      cbv zeta in reading.
+      destruct reading as [_ [readsOn _]]; [| | exact readsOn].
+      * exists (concat (skipn count earlier) ++ wantedAtPiece).
+        cbn [concat]. rewrite wantedIs, earlierSplit, !app_assoc.
+        reflexivity.
+      * right. cbn [concat]. rewrite wantedIs, earlierSplit, !length_app.
+        lia.
+    + exact notRejected.
+    + exact ended.
+    + apply afterReads; [exact laterNotEmpty |].
+      rewrite <- app_assoc, restIs. reflexivity.
+Qed.
+
+(** With the empty delimiter, the fold reads to the end of input: the
+    filling is all of it, and the match goes on from nothing. *)
+Lemma scan_reads_to_end :
+  delimiterText = [] ->
+  SameResult (finish (onFilling filling [])) expected ->
+  ReadsAhead scanFromStart filling expected.
+Proof.
+  intros delimiterNil finished firstText pieces nonEmpty inputIs.
+  (* After the first text and any of the pieces, the fold reads on, with
+     all of it as its filling so far. *)
+  assert (readingAt : forall count : nat,
+            let reached := fold_left foldMore
+                             (firstText :: firstn count pieces)
+                             (delimitedFold pastDelimiter rejection
+                                delimiterText) in
+            ReadsOn reached
+            /\ fillingSoFar reached
+               = inr (concat (firstText :: firstn count pieces))).
+  { intros count.
+    pose proof (delimitedFold_reading pastDelimiter rejection delimiterText
+                  filling endsAtDelimiter acceptsFilling
+                  (firstText :: firstn count pieces))
+      as reading.
+    cbv zeta in reading. cbv zeta.
+    destruct reading as [_ readsOnAndSoFar];
+      [| left; exact delimiterNil | exact readsOnAndSoFar].
+    exists (concat (skipn count pieces)).
+    rewrite delimiterNil, app_nil_r, <- inputIs. cbn [concat].
+    rewrite <- app_assoc, <- concat_app, firstn_skipn. reflexivity. }
+  destruct (scanFrom_pieces_reading hole viewsOf onFilling pieces
+              (delimitedFold pastDelimiter rejection delimiterText) []
+              firstText nonEmpty)
+    as [_ [_ finishIs]];
+    [intros count _; exact (proj1 (readingAt count)) |].
+  unfold scanFromStart. rewrite finishIs.
+  destruct (readingAt (length pieces)) as [_ soFarIs].
+  rewrite firstn_all in soFarIs. rewrite soFarIs.
+  cbn [concat]. rewrite inputIs. exact finished.
+Qed.
+
+End ScanAhead.
+
+(** ** The round trip *)
+
+Section DelimitedSchema.
+Context {Text Character : Type} `{TextMonoid Text}
+  `{TextLike Text Character} `{HoleFilling Text (list Character)}.
+
+(** The delimiter of the index [hole] in [expSchema], as characters: the
+    one at its first empty occurrence, or none. *)
+Definition firstDelimiterCharacters (expSchema : HExp Text (list Character))
+    (hole : HoleIndex) : list Character :=
+  match firstDelimiter expSchema hole with
+  | Some delimiterFound => toCharacters delimiterFound
+  | None => []
+  end.
+
+(** Each index of [expSchema] read by the delimited fold up to its first
+    delimiter, with the reason [pastDelimiterOf] and the rejection
+    [rejectionOf] of that index. *)
+Definition firstDelimitedFolds `{CharacterEq Character}
+    (expSchema : HExp Text (list Character))
+    (pastDelimiterOf : HoleIndex -> list Character)
+    (rejectionOf : HoleIndex -> list Character -> option (list Character))
+    (hole : HoleIndex) : FillingFold Character (list Character) :=
+  delimitedFold (pastDelimiterOf hole) (rejectionOf hole)
+    (firstDelimiterCharacters expSchema hole).
+
+(** An index that occurs in the structure of [expSchema] and is empty in
+    its props. *)
+Definition IsEmptyOccurrence (expSchema : HExp Text (list Character))
+    (hole : HoleIndex) : Prop :=
+  In hole (holeIndices (structure expSchema))
+  /\ NatSet.member hole (emptyHolesHP (props expSchema)) = true.
+
+(** [expSchema] with each empty hole filled with [fillingOf]. *)
+Definition expFilledWith (expSchema : HExp Text (list Character))
+    (fillingOf : HoleIndex -> list Character) : HExp Text (list Character) :=
+  MkHExp (structure expSchema)
+    (fillEmptyHoles fillingOf (holeIndices (structure expSchema))
+       (props expSchema)).
+
+End DelimitedSchema.
+
+Section RoundTrip.
+Context {Text Character : Type} `{TextMonoid Text} `{CharacterEq Character}
+  `{TextLike Text Character} `{HoleFilling Text (list Character)}.
+
+(** A text's characters are joined on append. *)
+Hypothesis appendCharacters : forall first second : Text,
+  toCharacters (textAppend first second)
+  = toCharacters first ++ toCharacters second.
+(** The unit text has no characters. *)
+Hypothesis unitCharacters : toCharacters textUnit = [].
+(** A text is the unit exactly when it has no characters. *)
+Hypothesis unitExactlyEmpty : forall text : Text,
+  isUnit text = true <-> toCharacters text = [].
+
+(** The schema, each hole's placeholder in its rendering, and each
+    index's reason once its fold has ended, and rejection. *)
+Context (expSchema : HExp Text (list Character))
+  (placeholder : HoleIndex -> Text)
+  (pastDelimiterOf : HoleIndex -> list Character)
+  (rejectionOf : HoleIndex -> list Character -> option (list Character)).
+
+(** Each empty hole's filling: the characters of its placeholder. *)
+Let fillingOf (hole : HoleIndex) : list Character :=
+  toCharacters (placeholder hole).
+(** Each index's delimiter: the one at its first empty occurrence. *)
+Let delimiterOf : HoleIndex -> list Character :=
+  firstDelimiterCharacters expSchema.
+(** Each index read by the delimited fold up to its delimiter. *)
+Let holeFold : HoleIndex -> FillingFold Character (list Character) :=
+  firstDelimitedFolds expSchema pastDelimiterOf rejectionOf.
+
+(** No empty hole is ambiguous. *)
+Hypothesis noAmbiguous : ambiguousHoles expSchema = [].
+(** Every index of the structure is defined. *)
+Hypothesis allDefined : forall hole : HoleIndex,
+  In hole (holeIndices (structure expSchema)) ->
+  IsDefined hole (props expSchema).
+(** Each empty hole's filling ends where its delimiter first occurs. *)
+Hypothesis fillingsEnd : forall hole : HoleIndex,
+  IsEmptyOccurrence expSchema hole ->
+  delimiterSplit (delimiterOf hole) (fillingOf hole ++ delimiterOf hole)
+  = (fillingOf hole, delimiterOf hole).
+(** Each empty hole's rejection accepts every prefix of its filling. *)
+Hypothesis fillingsAccepted : forall (hole : HoleIndex)
+    (prefix : list Character),
+  IsEmptyOccurrence expSchema hole -> IsPrefix prefix (fillingOf hole) ->
+  rejectionOf hole prefix = None.
+(** A repeated empty index's filling reads back as its characters. *)
+Hypothesis repeatedReadBack : forall hole : HoleIndex,
+  IsEmptyOccurrence expSchema hole -> In hole (repeatedHoles expSchema) ->
+  toCharacters (fillingToText (fillingOf hole)) = fillingOf hole.
+
+(** The schema with each empty hole filled with its filling. *)
+Let expFilled : HExp Text (list Character) :=
+  expFilledWith expSchema fillingOf.
+
+(** From any position in the schema, the matcher at that node, with the
+    holes behind it filled, reads the characters ahead and is done with
+    [expFilled]. By induction on the structure ahead, with an inner
+    induction on the run's holes for the nested [holes]. *)
+Lemma node_round_trip (rest : IHExp Text) :
+  forall (matchedNodes : list (Text * NonEmpty HoleIndex))
+         (prefixProps : HoleProps (list Character))
+         (seenHoles : list HoleIndex)
+         (seenEntries : list (HoleIndex * option Text)),
+  SchemaAt expSchema seenHoles seenEntries [] rest ->
+  ReadsAhead
+    (node (structure expSchema) holeFold matchedNodes prefixProps
+       (fillEmptyHoles fillingOf seenHoles (props expSchema)) rest)
+    (structureCharacters placeholder (props expSchema) rest)
+    (doneResult expFilled []).
+Proof.
+  (* The read-back law, in the form the facts at a hole take it. *)
+  assert (readBack : forall someHole : HoleIndex,
+            In someHole (holeIndices (structure expSchema)) ->
+            NatSet.member someHole (emptyHolesHP (props expSchema)) = true
+            -> In someHole (repeatedHoles expSchema) ->
+            toCharacters (fillingToText (fillingOf someHole))
+            = toCharacters (placeholder someHole)).
+  { intros someHole occursIn emptyIn repeated.
+    exact (repeatedReadBack someHole (conj occursIn emptyIn) repeated). }
+  induction rest as [chunkText | nodePrefix holeRun afterNode afterReads];
+    intros matchedNodes prefixProps seenHoles seenEntries schemaAt;
+    cbn [node].
+  - (* The last chunk: every hole is behind, and the match is done. *)
+    assert (allSeen : seenHoles = holeIndices (structure expSchema)).
+    { destruct schemaAt as [indicesAre _]. rewrite <- indicesAre.
+      simpl. rewrite app_nil_r. reflexivity. }
+    cbn [structureCharacters].
+    rewrite <- (app_nil_r (toCharacters chunkText)) at 2.
+    apply lit_reads, readsAhead_nil.
+    rewrite allSeen. apply sameResult_refl.
+  - (* A node: its prefix, then its run. *)
+    change (structureCharacters placeholder (props expSchema)
+              (ICompose nodePrefix holeRun afterNode))
+      with (restCharacters placeholder (props expSchema) []
+              (ICompose nodePrefix holeRun afterNode)).
+    rewrite restCharacters_nil_compose.
+    apply lit_reads.
+    match goal with
+    | |- ReadsAhead (?holesFrom [] _ _ _) _ _ =>
+        enough (holesReads :
+          forall (laterHoles doneHoles : list HoleIndex)
+                 (runPrefixProps : HoleProps (list Character))
+                 (seenNow : list HoleIndex)
+                 (entriesNow : list (HoleIndex * option Text)),
+          SchemaAt expSchema seenNow entriesNow laterHoles afterNode ->
+          ReadsAhead
+            (holesFrom doneHoles runPrefixProps
+               (fillEmptyHoles fillingOf seenNow (props expSchema))
+               laterHoles)
+            (restCharacters placeholder (props expSchema) laterHoles
+               afterNode)
+            (doneResult expFilled []))
+    end.
+    { eapply holesReads. eapply schemaAt_enter_run. exact schemaAt. }
+    induction laterHoles as [| hole holesAfter laterReads];
+      intros doneHoles runPrefixProps seenNow entriesNow schemaNow;
+      cbv beta iota zeta.
+    + (* No hole left: the rest of the schema comes next. *)
+      exact (afterReads _ _ _ _ schemaNow).
+    + rewrite restCharacters_cons.
+      (* Past the hole, the match goes on with the holes after it. *)
+      pose proof (fun nextPrefixProps : HoleProps (list Character) =>
+                    laterReads (hole :: doneHoles) nextPrefixProps
+                      (seenNow ++ [hole]) _
+                      (schemaAt_hole expSchema seenNow entriesNow hole
+                         holesAfter afterNode schemaNow))
+        as nextReads.
+      unfold caseHole.
+      destruct (NatSet.member hole
+                  (emptyHolesHP
+                     (fillEmptyHoles fillingOf seenNow (props expSchema))))
+        eqn:emptyThere.
+      * (* An empty hole: read by its fold, up to its delimiter. *)
+        assert (kindEmpty :
+                  holeKind (fillEmptyHoles fillingOf seenNow
+                              (props expSchema)) hole
+                  = NEmpty hole)
+          by (apply holeKind_empty; exact emptyThere).
+        destruct (schemaAt_empty expSchema fillingOf seenNow entriesNow hole
+                    holesAfter afterNode schemaNow kindEmpty)
+          as [emptyInSchema [_ [delimiterFound [delimiterIs firstIs]]]].
+        rewrite (delimiter_filled_same fillingOf seenNow holesAfter afterNode
+                   (props expSchema) delimiterFound delimiterIs).
+        assert (occurs : IsEmptyOccurrence expSchema hole)
+          by (split; [exact (schemaAt_occurs expSchema seenNow entriesNow
+                               hole holesAfter afterNode schemaNow)
+                     | exact emptyInSchema]).
+        assert (delimiterOfIs : delimiterOf hole = toCharacters delimiterFound)
+          by (unfold delimiterOf, firstDelimiterCharacters;
+              rewrite firstIs; reflexivity).
+        pose proof (fillingsEnd hole occurs) as endsAt.
+        rewrite delimiterOfIs in endsAt.
+        pose proof (fun prefix : list Character =>
+                      fillingsAccepted hole prefix occurs)
+          as accepts.
+        (* The rendering puts the placeholder at an empty hole. *)
+        assert (hereIs : holeCharacters placeholder (props expSchema) hole
+                         = fillingOf hole).
+        { unfold holeCharacters.
+          rewrite (proj2 (holeKind_empty _ _) emptyInSchema).
+          reflexivity. }
+        rewrite hereIs.
+        (* The props the matcher fills are those with the hole seen. *)
+        assert (propsNext :
+                  emptyHole2Filled
+                    (fillEmptyHoles fillingOf seenNow (props expSchema)) hole
+                    (fillingOf hole)
+                  = fillEmptyHoles fillingOf (seenNow ++ [hole])
+                      (props expSchema))
+          by (rewrite fillEmptyHoles_app, fillEmptyHoles_cons, emptyThere;
+              reflexivity).
+        destruct (delimiter_rest placeholder (props expSchema) delimiterFound
+                    unitExactlyEmpty afterNode holesAfter delimiterIs)
+          as [more [restIs moreNil]].
+        rewrite restIs.
+        change (holeFold hole)
+          with (delimitedFold (pastDelimiterOf hole) (rejectionOf hole)
+                  (delimiterOf hole)).
+        rewrite delimiterOfIs.
+        cbv beta iota.
+        pose proof (nextReads
+                      (fst (filledWith hole runPrefixProps
+                              (fillEmptyHoles fillingOf seenNow
+                                 (props expSchema))
+                              (fillingOf hole))))
+          as filledReads.
+        rewrite <- propsNext, restIs in filledReads.
+        revert endsAt moreNil filledReads.
+        destruct (toCharacters delimiterFound)
+          as [| delimiterHead delimiterTail];
+          intros endsAt moreNil filledReads.
+        -- (* The empty delimiter: the fold reads to the end of input, and
+              nothing follows the filling. *)
+           rewrite (moreNil eq_refl) in filledReads |- *.
+           rewrite !app_nil_r.
+           apply (scan_reads_to_end (pastDelimiterOf hole) (rejectionOf hole)
+                    [] (fillingOf hole) endsAt accepts hole _ _ _ eq_refl).
+           exact (filledReads [] [] (Forall_nil _) eq_refl).
+        -- (* A delimiter with characters: the fold ends at it. *)
+           apply (scan_reads_delimited (pastDelimiterOf hole)
+                    (rejectionOf hole) (delimiterHead :: delimiterTail)
+                    (fillingOf hole) endsAt accepts hole _ _ _ more);
+             [discriminate | exact filledReads].
+      * destruct (NatMap.lookup hole
+                    (filledHolesHP
+                       (fillEmptyHoles fillingOf seenNow (props expSchema))))
+          as [filling |] eqn:filledThere.
+        -- (* A filled hole: its filling is read as a literal. *)
+           assert (kindFilled :
+                     holeKind (fillEmptyHoles fillingOf seenNow
+                                 (props expSchema)) hole
+                     = NFilled hole filling)
+             by (unfold holeKind, caseHole; rewrite emptyThere, filledThere;
+                 reflexivity).
+           rewrite <- (schemaAt_literal expSchema placeholder fillingOf
+                         seenNow entriesNow hole holesAfter afterNode filling
+                         readBack schemaNow (or_introl kindFilled)).
+           apply lit_reads.
+           pose proof (nextReads (reachedFilled hole runPrefixProps filling))
+             as filledReads.
+           rewrite fillEmptyHoles_app, fillEmptyHoles_cons, emptyThere
+             in filledReads.
+           exact filledReads.
+        -- destruct (NatMap.lookup hole
+                       (pluggedHolesHP
+                          (fillEmptyHoles fillingOf seenNow
+                             (props expSchema))))
+             as [filling |] eqn:pluggedThere.
+           ++ (* A plugged hole: its filling is read as a literal. *)
+              assert (kindPlugged :
+                        holeKind (fillEmptyHoles fillingOf seenNow
+                                    (props expSchema)) hole
+                        = NPlugged hole filling)
+                by (unfold holeKind, caseHole;
+                    rewrite emptyThere, filledThere, pluggedThere;
+                    reflexivity).
+              rewrite <- (schemaAt_literal expSchema placeholder fillingOf
+                            seenNow entriesNow hole holesAfter afterNode
+                            filling readBack schemaNow
+                            (or_intror kindPlugged)).
+              apply lit_reads.
+              pose proof (nextReads
+                            (reachedPlugged hole runPrefixProps filling))
+                as pluggedReads.
+              rewrite fillEmptyHoles_app, fillEmptyHoles_cons, emptyThere
+                in pluggedReads.
+              exact pluggedReads.
+           ++ (* An undefined hole: impossible, every index is defined. *)
+              exfalso.
+              apply (schemaAt_defined expSchema fillingOf seenNow entriesNow
+                       hole holesAfter afterNode allDefined schemaNow).
+              unfold holeKind, caseHole.
+              rewrite emptyThere, filledThere, pluggedThere. reflexivity.
+Qed.
+
+(** The round trip: matching the rendering, in any non-empty pieces,
+    then finishing, is done with each empty hole filled with its
+    filling, nothing left over, and any further input left over too. *)
+Theorem matchIncrementalWith_round_trip (pieces : list (list Character)) :
+  Forall (fun piece => piece <> []) pieces ->
+  concat pieces
+  = toCharacters (renderWith FilledAsPlugged placeholder expSchema) ->
+  SameResult
+    (finish (matchPieces (matchIncrementalWith expSchema holeFold) pieces))
+    (doneResult expFilled []).
+Proof.
+  intros nonEmpty inputIs.
+  rewrite (renderWith_characters placeholder expSchema appendCharacters
+             unitCharacters) in inputIs.
+  pose proof (node_round_trip (structure expSchema) [] emptyHoleProps [] []
+                (schemaAt_start expSchema noAmbiguous))
+    as startReads.
+  unfold matchIncrementalWith.
+  destruct pieces as [| firstPiece laterPieces].
+  - exact (startReads [] [] (Forall_nil _) inputIs).
+  - apply Forall_cons_iff in nonEmpty as [_ laterNotEmpty].
+    exact (startReads firstPiece laterPieces laterNotEmpty inputIs).
+Qed.
+
+End RoundTrip.
+
+Section DelimitedMatches.
+Context {Text Character : Type} `{TextMonoid Text} `{CharacterEq Character}
+  `{TextLike Text Character} `{HoleFilling Text (list Character)}.
+
+(** A text's characters are joined on append. *)
+Hypothesis appendCharacters : forall first second : Text,
+  toCharacters (textAppend first second)
+  = toCharacters first ++ toCharacters second.
+(** The unit text has no characters. *)
+Hypothesis unitCharacters : toCharacters textUnit = [].
+(** A text is the unit exactly when it has no characters. *)
+Hypothesis unitExactlyEmpty : forall text : Text,
+  isUnit text = true <-> toCharacters text = [].
+
+(** The schema, and each index's reason once its fold has ended, and
+    rejection. *)
+Context (expSchema : HExp Text (list Character))
+  (pastDelimiterOf : HoleIndex -> list Character)
+  (rejectionOf : HoleIndex -> list Character -> option (list Character)).
+
+(** No empty hole is ambiguous. *)
+Hypothesis noAmbiguous : ambiguousHoles expSchema = [].
+(** Every index of the structure is defined. *)
+Hypothesis allDefined : forall hole : HoleIndex,
+  In hole (holeIndices (structure expSchema)) ->
+  IsDefined hole (props expSchema).
+(** Each empty hole's rejection accepts the empty filling. *)
+Hypothesis emptyAccepted : forall hole : HoleIndex,
+  IsEmptyOccurrence expSchema hole -> rejectionOf hole [] = None.
+(** The empty filling reads back as no characters, if an empty index
+    repeats. *)
+Hypothesis emptyReadBack : forall hole : HoleIndex,
+  IsEmptyOccurrence expSchema hole -> In hole (repeatedHoles expSchema) ->
+  toCharacters (fillingToText []) = [].
+
+(** A delimited schema matches: its rendering with every placeholder the
+    unit, in any non-empty pieces, then finished, is done with each empty
+    hole filled with the empty filling. *)
+Corollary delimited_matches (pieces : list (list Character)) :
+  Forall (fun piece => piece <> []) pieces ->
+  concat pieces
+  = toCharacters (renderWith FilledAsPlugged (fun _ => textUnit) expSchema) ->
+  SameResult
+    (finish (matchPieces
+               (matchIncrementalWith expSchema
+                  (firstDelimitedFolds expSchema pastDelimiterOf rejectionOf))
+               pieces))
+    (doneResult (expFilledWith expSchema (fun _ => [])) []).
+Proof.
+  intros nonEmpty inputIs.
+  replace (fun _ : HoleIndex => @nil Character)
+    with (fun _ : HoleIndex => toCharacters (textUnit (Text := Text)))
+    by (rewrite unitCharacters; reflexivity).
+  apply (matchIncrementalWith_round_trip appendCharacters unitCharacters
+           unitExactlyEmpty expSchema (fun _ => textUnit) pastDelimiterOf
+           rejectionOf noAmbiguous allDefined);
+    [| | | exact nonEmpty | exact inputIs].
+  - (* The empty filling ends where any delimiter starts. *)
+    intros hole _. rewrite unitCharacters. apply delimiterSplit_self.
+  - (* Its only prefix is itself. *)
+    intros hole prefix occurs [rest restIs]. rewrite unitCharacters in restIs.
+    symmetry in restIs. apply app_eq_nil in restIs as [prefixNil _].
+    subst prefix. exact (emptyAccepted hole occurs).
+  - intros hole occurs repeated. rewrite unitCharacters.
+    exact (emptyReadBack hole occurs repeated).
+Qed.
+
+End DelimitedMatches.
+
 (** ** Worked examples
 
     Over [string] text and fillings. Each is also evaluated against the
     Haskell library and the tests, with the same expected value. *)
 
 Module MatcherRoundTripExamples.
-Import MatcherFunctionExamples String.
+Import FoldExamples MatcherFunctionExamples Ascii String.
 Local Open Scope string_scope.
 Local Open Scope N_scope.
 
@@ -1177,6 +1819,28 @@ Proof. reflexivity. Qed.
 (** No hole of the schema is ambiguous, from the start. *)
 Example none_ambiguous_from_the_start :
   ambiguousFrom (props repeatedSchema) (structure repeatedSchema) = [].
+Proof. reflexivity. Qed.
+
+(** [repeatedSchema] with its fillings as lists of characters, as the
+    matcher reads it. *)
+Definition repeatedSchemaRead : HExp string (list ascii) :=
+  fmap list_ascii_of_string repeatedSchema.
+
+(** Its rendering [x-y,x] in the pieces [x-], [y,] and [x], each index
+    read by the tests' delimited fold up to its first delimiter, then
+    finished: done, nothing left over, with 1 filled with [x] and 2 with
+    [y] in both views. *)
+Example round_trip_in_pieces :
+  let finished : IncResult string (list ascii) ascii :=
+    finish (matchPieces
+              (matchIncrementalWith repeatedSchemaRead
+                 (firstDelimitedFolds repeatedSchemaRead
+                    (fun _ => pastDelimiterReason) (fun _ _ => None)))
+              [textOf "x-"; textOf "y,"; textOf "x"]) in
+  (resultOutcome finished, viewProps (fst (resultViews finished)),
+   viewProps (snd (resultViews finished)))
+  = (Done [], ([], [(1, "x"); (2, "y")], []),
+     ([], [(1, "x"); (2, "y")], [])).
 Proof. reflexivity. Qed.
 
 End MatcherRoundTripExamples.

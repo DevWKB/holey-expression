@@ -2002,18 +2002,31 @@ $\mathrm{a}\compose\hs{empty}\;1\compose\mathrm{b}\compose\hs{empty}\;1
 \compose\mathrm{c}$, with $f_1=\mathrm{x}$, matches
 $\mathrm{axbxc}$ in any split, filling 1 with x.
 
-\begin{conjecture}[The matcher recovers the fillings]
-  \label{conj:round-trip}
+\begin{theorem}[The matcher recovers the fillings]
+  \label{thm:round-trip}
   In the delimited setting with repeats, for every split
   $x_1,\dots,x_k$ of $x$,
   $\mathit{finish}(\mathit{match}_\Phi(e)(x_1,\dots,x_k))
   =\mathsf{done}(v,\langle\rangle)$, where $v$ is $e$ with each empty
   hole $i$ filled with $f_i$.
-\end{conjecture}
+\end{theorem}
 The finish is needed. When $e$ ends with an empty hole, that hole's
 delimiter is empty, so its fold never ends, and the match stays
 $\mathsf{partial}$ until the input ends.
-\record{conjecture.}{none.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved:
+  \hs{matchIncrementalWith\_round\_trip} of \hs{HoleyExp.MatcherRoundTrip},
+  over any text type with the three text laws as hypotheses, any
+  placeholders $\varphi$, and for each index its own rejection $\zeta_i$
+  and its own reason for an ended fold's whole reading, which never shows
+  in a done result. It states that the finished result is the same as
+  $\mathsf{done}(v,\langle\rangle)$ by its views and its outcome, after
+  any further pieces too, so more input is left over. Its
+  \hs{MatcherRoundTripExamples} compute the match of
+  $\hs{empty}\;1\compose\mathrm{{-}}\compose\hs{empty}\;2\compose
+  \mathrm{,}\compose\hs{empty}\;1$, with $f_1=\mathrm{x}$ and
+  $f_2=\mathrm{y}$, in the pieces x-, y, and x
+  (\hs{round\_trip\_in\_pieces}); the library gives the same
+  result.}{%
   ``the matcher recovers fillings, however input is split''
   (\hs{HExpInternalSpec}), over \hs{genDelimitedInput}: half its
   schemas from \hs{genFilledInput}, half the same with later empty holes
@@ -2033,7 +2046,54 @@ $\mathsf{partial}$ until the input ends.
   first character of its delimiter, and 10\% with a filling that ends in
   part of its delimiter. Gap: the text type is only \hs{Data.Text},
   where the laws hold by \cref{ax:text-sequences}.}{%
-  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation,fact:fold-translation} and
+  on \cref{ax:text-sequences}, which gives the text laws for
+  \hs{Data.Text}.}
+
+\begin{proof}
+  Write $\pi_S$ for $\pi$ with each index of the list $S$ filled with its
+  filling where it is still empty, in order: the first occurrence of an
+  index fills it. The claim is shown at every position of the match in
+  $e$, a node of $s$ or the holes of a run before a node, with the
+  indices $S$ behind it: with the schema props $\pi_S$, the match there,
+  started on any text $y$ and then fed any non-empty pieces
+  $x_1,\dots,x_k$ such that $yx_1\cdots x_k$ is what $e$ renders from
+  that position on, is $\mathsf{done}(v,\langle\rangle)$ once finished.
+  The theorem is the first position, where $S$ is empty and
+  $\pi_S=\pi$, with $y$ the first piece, or empty if there is none. The
+  proof goes by induction on the structure ahead, and within a node on
+  the holes of its run.
+
+  \emph{A literal} $l$ (a node's text, the last chunk, or the text of a
+  filled or plugged hole): the input ahead starts with $l$, which ends in
+  $y$ or in some piece $x_j$. The literal is read there
+  (\cref{lem:lit-pieces}), and the match goes on with the rest of that
+  text and the later pieces, which make what is rendered after $l$. At
+  the last chunk every index is in $S$, so the props are those of $v$,
+  and the match is done with nothing left over.
+
+  \emph{A filled or plugged hole} $i$ is read as the literal of its
+  filling's text. If $i$ is empty in $\pi$, it is filled in $\pi_S$ only
+  because it occurs earlier, so it repeats, and the law on repeated
+  indices makes its literal $f_i$, what the rendering puts there. The
+  schema props stay $\pi_S$.
+
+  \emph{An empty hole} $i$ is not in $S$, so this is its first
+  occurrence. As $e$ is delimited, the search for its delimiter ends at a
+  literal before any empty hole, and filling the holes of $S$ leaves it
+  as it is: it is $d_i$, and $i$ is read by $\delta^{\zeta_i}_{d_i}$.
+  What is rendered from $i$ on is $f_id_iz$ for some $z$. If
+  $d_i\ne\langle\rangle$, the fold reads on, since $\zeta_i$ accepts
+  every prefix of $f_i$ and $d_i$ first occurs at the end of $f_i$, until
+  the text that completes $f_id_i$. There it ends with $f_i$, handing
+  back $d_i$ and the rest of that text (\cref{lem:scan-pieces}). If
+  $d_i=\langle\rangle$, every literal after $i$ has no characters (by
+  the third text law), so $z$ is empty: the fold reads to the end of
+  input, and the filling ends there with $f_i$. Either way the schema
+  props become $\pi_{S,i}$, and the match goes on with what follows
+  $f_i$.
+\end{proof}
 
 \begin{conjecture}[Every proper prefix of the input is partial]
   \label{conj:prefix-partial}
@@ -2044,8 +2104,8 @@ $\mathsf{partial}$ until the input ends.
   ``every proper prefix of an input is partial''
   (\hs{HExpInternalSpec}).}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
-\begin{conjecture}[A delimited schema matches]
-  \label{conj:delimited-matches}
+\begin{corollary}[A delimited schema matches]
+  \label{cor:delimited-matches}
   For every $e$ in the delimited setting with repeats with
   $\varphi(i)=\unit$ for every $i$, so that every $f_i$ is
   $\langle\rangle$ and $\zeta_i$ need only be undefined on
@@ -2055,10 +2115,14 @@ $\mathsf{partial}$ until the input ends.
   =\mathsf{done}(v,\langle\rangle)$ for every split $x_1,\dots,x_k$ of
   $x_0$, where $v$ is $e$ with each empty hole filled with
   $\langle\rangle$.
-\end{conjecture}
-It is \cref{conj:round-trip} with empty fillings: $\langle\rangle$ ends
+\end{corollary}
+It is \cref{thm:round-trip} with empty fillings: $\langle\rangle$ ends
 where any delimiter starts.
-\record{conjecture.}{none.}{%
+\record{proved in Rocq.}{proved: \hs{delimited\_matches} of
+  \hs{HoleyExp.MatcherRoundTrip}, from
+  \hs{matchIncrementalWith\_round\_trip} with $\varphi(i)=\unit$, over
+  the same domain; that $\langle\rangle$ ends where any delimiter starts
+  is \hs{delimiterSplit\_self} of \hs{HoleyExp.Folds}.}{%
   ``a delimited schema matches with no ambiguous hole''
   (\hs{HExpInternalSpec}), over \hs{genDelimitedSchema}: half from
   \hs{genLinearDelimited}, half the same with later empty holes renamed
@@ -2069,15 +2133,15 @@ where any delimiter starts.
   hole, 15\% with a repeated index, and 45\% forbidding a character of a
   literal. It also checks that $\mathit{ambiguous}(e)$ is empty, and
   that \hs{isLinearDelimited} holds when no index repeats. Gap: the
-  text type is only \hs{Data.Text}, as for \cref{conj:round-trip}.}{%
-  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  text type is only \hs{Data.Text}, as for \cref{thm:round-trip}.}{%
+  \cref{thm:round-trip}.}
 
 \begin{conjecture}[ambiguousHoles agrees with the matcher]
   \label{conj:ambiguous-matcher}
   For every $e$ with $\mathit{repeated}(e)$ empty, each empty hole $i$
   read by $\delta_{d_i}$, where $d_i$ is the first non-empty literal
   after $i$ before the next empty hole, or $\langle\rangle$, and the
-  input $x_0$ of \cref{conj:delimited-matches}: if
+  input $x_0$ of \cref{cor:delimited-matches}: if
   $\mathit{ambiguous}(e)=i:L$, then
   $\mathit{finish}(\mathit{match}_\Phi(e)(x_0))$ fails with
   $\mu_{\mathrm{amb}}(i)$; if $\mathit{ambiguous}(e)$ is empty, it does
@@ -2116,7 +2180,7 @@ where any delimiter starts.
   and let each $i\in Q$ be read by \hs{rejectedFold}~$\varrho_i$, a fold
   that has rejected with $\varrho_i$ before reading anything. For every
   split of $x$, the finish of $\mathit{match}_\Phi(e)$ on the split is,
-  if $Q$ is empty, \cref{conj:round-trip}'s
+  if $Q$ is empty, \cref{thm:round-trip}'s
   $\mathsf{done}(v,\langle\rangle)$; if not, it fails with
   $\mu_{\mathrm{hole}}(i,\varrho_i)$, for the first $i\in Q$ in reading
   order.
@@ -3334,12 +3398,12 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{lem:prefix-fold-lawful} & The tests' prefix fold is lawful
       & proved on paper & none\\
-    \ref{conj:round-trip} & The matcher recovers the fillings
-      & conjecture & none\\
+    \ref{thm:round-trip} & The matcher recovers the fillings
+      & proved in Rocq & proved\\
     \ref{conj:prefix-partial}
       & Every proper prefix of the input is partial & conjecture & none\\
-    \ref{conj:delimited-matches} & A delimited schema matches
-      & conjecture & none\\
+    \ref{cor:delimited-matches} & A delimited schema matches
+      & proved in Rocq & proved\\
     \ref{conj:ambiguous-matcher}
       & ambiguousHoles agrees with the matcher & conjecture & none\\
     \ref{conj:match-views} & The views of a match & conjecture & none\\
