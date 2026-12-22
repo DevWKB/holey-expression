@@ -2403,11 +2403,29 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       rejection accepting the filling's prefixes; 2 B, one generic
       induction `node_reads` over an `AheadClaim`, of which the round
       trip and the prefix claim are instances.
-        - [ ] **P1.10e3a The claim and its test** (~70 Haskell, ~20 TeX):
+        - [x] **P1.10e3a The claim and its test** (~70 Haskell, ~20 TeX):
           the claim restated with a counterexample per hypothesis;
           `prop_prefixPartial` widened; `unequalPieces` and
           `forbidsDelimiter` moved to the top level; `outcome`
           generalized, replacing the local `partial` and `isPartial`.
+          Approved plan `~/.claude/plans/humming-snuggling-locket.md`
+          (rewritten for e3). Done 2026-12-22 (reviewed, `9699162`).
+          Notes and decisions:
+          - Size: ~85 Haskell, ~70 TeX, past the ~70 / ~20 guess; the
+            counterexample list is most of the TeX.
+          - Covers (measured, then minimum): 3+ pieces ~84% / 40,
+            unequal pieces ~81% / 40, a delimiter character forbidden
+            ~56% / 25, repeated ~37–42% / 20, ends in part of a delimiter
+            ~21–27% / 12. The empty rendering (~1–2%) is a `classify`,
+            not a `cover`, so `classify` joined the imports.
+          - `test_matchRejectsAtOnce`'s locals documented on the way.
+          - Mutations, 3 of 3 each: the test fold holding nothing back
+            (`Test.Helpers`); the matcher's literal failing on empty
+            input instead of waiting (`HExpInternal`).
+          - `/verify`: stack 258/0 (29.9 s), cabal 258/0 (43.8 s, no
+            warnings), wasm 258/0 PASS (166.9 s), metatheory exit 0;
+            rocq skipped (no `rocq/` file changed); plan references
+            clean.
         - [ ] **P1.10e3b One induction for both claims** (~150, Rocq
           only): `node_reads` replaces `node_round_trip`; `lit_cut`,
           `scan_cut`, `scan_reading`.
