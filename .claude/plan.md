@@ -2512,12 +2512,44 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             warnings), wasm 258/0 PASS (164.9 s), metatheory exit 0;
             rocq skipped (no `rocq/` file changed); plan references
             clean.
-        - [ ] **P1.10e4b The walk over ambiguous positions** (~200, Rocq
+        - [x] **P1.10e4b The walk over ambiguous positions** (~200, Rocq
           only): `SchemaAt` with the ambiguous holes ahead; `node_reads`
           over position-indexed claims, with a fifth hypothesis.
-        - [ ] **P1.10e4c The proof** (~250 Rocq, ~40 TeX):
-          `charactersBefore`, `FailsBefore` and its steps,
-          `delimiter_filled_none`, `matchIncrementalWith_ambiguous`, an
+          Approved plan `~/.claude/plans/humming-snuggling-locket.md`
+          (rewritten for e4b). Done 2026-12-22 (reviewed). Notes and
+          decisions:
+          - Choices (you, 2026-12-22): 1 B, `SchemaAt`'s last conjunct
+            says the ambiguous holes ahead are all of the schema's (no
+            argument; the list never changes before the stop); 2 B, the
+            claim stays indexed by characters, and `node_reads` concludes
+            it of `charactersBeforeAmbiguous`, the rendering up to the
+            first ambiguous hole. This refines the e4 choice 3 B.
+          - Moved here from e4c: the stopping rendering (planned as
+            `charactersBefore`), `NoRepeatedEmpty`, and
+            `delimiter_filled_apart`, an equation that replaces the
+            planned `delimiter_filled_none`.
+          - New: `isAmbiguousAt` (now also `ambiguousInRun`'s test),
+            `charactersBeforeAmbiguous` with `_cons`, `_nil_compose`,
+            `_all`; `delimiter_region_kinds`; `schemaAt_ambiguous`,
+            `schemaAt_unseen_ahead`; `none_ambiguous_from_start`; the
+            example `rendered_before_the_ambiguous_hole` (`ax-`, checked
+            against `renderedBefore` in ghci). `delimiter_rest` restated
+            in place over the stopping rendering.
+          - `node_reads`'s new hypotheses: `ambiguousOnce` (no empty
+            index repeats if the schema has an ambiguous hole; the
+            header gives both repeat counterexamples) and
+            `ambiguousKeeps`. `noAmbiguous` stays in Section `RoundTrip`
+            and isn't an argument of `node_reads`, so the round trip's
+            argument order (used by `delimited_matches`) is unchanged.
+          - Size: +374/−78, past the ~215 guess.
+          - `make rocq` exit 0, 160 closed, 7.9 s; `About` on every new
+            or changed definition. Stack, cabal, wasm and the metatheory
+            build skipped (no `.hs` or `.tex` file changed).
+          - Global rule added at your request: "Plain notation" in
+            `~/.claude/rules/plans.md` (no raw LaTeX in plans).
+        - [ ] **P1.10e4c The proof** (~200 Rocq, ~40 TeX): `FailsBefore`
+          and its steps, `matchIncrementalWith_ambiguous` (by
+          `node_reads` with `ambiguousOnce` and `ambiguousKeeps`), an
           example, `Assumptions.v` (161), `thm:ambiguous-matcher`; the
           model's `ambiguousHoles` comment ("Exact when …") brought in
           line with the Haddock.
