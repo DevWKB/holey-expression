@@ -9,6 +9,7 @@ theories/MatcherInvariants.v
 theories/PublicExpressions.v
 theories/Normalize.v
 theories/Soundness.v
+theories/NormalizeLaws.v
 theories/MonoidLaws.v
 theories/HoleKindLaws.v
 theories/HoleQueries.v
@@ -18,3 +19,4 @@ theories/MatcherFunction.v
 theories/MatcherFunctionViews.v
 theories/MatcherRejection.v
 theories/MatcherRoundTrip.v
+theories/NormalizeAmbiguity.v

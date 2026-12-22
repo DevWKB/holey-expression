@@ -3061,7 +3061,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   Changing the result of a public function needs a CHANGELOG entry, a
   PVP bump and a property. Decide after P1.10e4, which proves only the
   case with no repeated empty index and doesn't depend on it.
-- [ ] **P1.20 A public `normalize`.** Added 2026-12-22, your decision on
+- [x] **P1.20 A public `normalize`.** Done 2026-12-22: every part
+  below is done and reviewed. Added 2026-12-22, your decision on
   P1.10e4c2b's review (option C). `normalize :: HExp text filling ->
   HExp text filling` merges each stretch of consecutive empty holes in a
   run into its first, keeping the original indices, so a caller can
@@ -3107,7 +3108,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       warnings), wasm 265/0 PASS (144.1 s), metatheory exit 0, rocq
       skipped (no `rocq/` file changed), format, columns and plan
       references clean.
-  - [ ] **P1.20b The Rocq model and proof.** Model `normalize` in Rocq;
+  - [x] **P1.20b The Rocq model and proof.** Model `normalize` in Rocq;
     redefine the model's `normalForm` by it, with a lemma that it
     unfolds as the inline form did, so that `normalForm_ext`, soundness
     and the monoid laws still go through; prove `conj:normalize`
@@ -3121,7 +3122,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     existing proofs change by one line each.
     - [x] **P1.20b1 The model, `nf = nfin`, no adjacent empty holes.**
       Approved plan `~/.claude/plans/jaunty-beaming-melody.md`. Done
-      2026-12-22 (reviewed). Notes and decisions:
+      2026-12-22 (reviewed, `886af9c`). Notes and decisions:
       - `HExp.v`: `isEmptyHole`, `keepAfter`, `mergeRun`, `mergeFrom`,
         `normalize` (the library's locals, at the top level with the
         props as an argument); the old body renamed `normalFormInline`;
@@ -3148,14 +3149,49 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         guess, under the 450 stop line.
       - `make rocq` exit 0, 163 closed; `make metatheory` exit 0; stack,
         cabal and wasm skipped (no `.hs` file changed).
-    - [ ] **P1.20b2 Idempotence, equality, invariants.** Prove
+    - [x] **P1.20b2 Idempotence, equality, invariants.** Prove
       `conj:normalize` parts 2 (idempotent: `merge` is the identity on a
       list with no adjacent empty holes; filtering the empty set twice is
       filtering once, by `NatSet.extensionality`), 1 (from 2, as on
-      paper) and 3 (`normalize` keeps `WellFormed`). Needs its own plan.
-    - [ ] **P1.20b3 Ambiguity.** Part 4 of `conj:normalize`
-      (`ambiguous (normalize e)` is a subsequence of `ambiguous e`), or
-      leave it tested only: your call when b2 closes.
+      paper) and 3 (`normalize` keeps `WellFormed`). Done 2026-12-22
+      (reviewed; committed with b3). Notes and decisions:
+      - New `NormalizeLaws.v` (after `Soundness.v`):
+        `normalize_idempotent` and `normalize_equal`, for every
+        expression; idempotence reuses `normalize_noAdjacentEmpty`
+        (merging a run with no adjacent empty holes changes nothing).
+      - Choice 1 (you): A, one invariant at a time:
+        `normalize_runsMaximal`, `normalize_hPropsOk`,
+        `normalize_propsAgree` (needs `HPropsOk`: an index both empty
+        and filled, right after an empty hole, is dropped but still
+        defined), and `normalize_wellFormed`.
+      - Metatheory: `lem:normalize-laws` (proved in Rocq, proofs on
+        paper, a counterexample per hypothesis); `conj:normalize` kept
+        only the ambiguity claim.
+      - Pitfall: `isDefined` is `(empty || filled) || plugged`, left
+        associated; split hypotheses with `orb_prop` rather than
+        rewriting.
+      - Size: 324 Rocq lines, over the ~250 guess, under 400.
+      - `make rocq` exit 0, 169 closed; `make metatheory` exit 0.
+    - [x] **P1.20b3 Ambiguity.** Part 4 of `conj:normalize`
+      (`ambiguous (normalize e)` is a subsequence of `ambiguous e`).
+      Decision (you, 2026-12-22): prove it, in the same commit as b2.
+      Done 2026-12-22 (reviewed). Notes:
+      - New `NormalizeAmbiguity.v` (last in `_RocqProject`, to reuse
+        `ambiguousInRun`, `ambiguousFrom`, `ambiguousHoles_from`,
+        `isAmbiguousAt`, `delimiter_cons`, `caseHole_kind` from
+        `MatcherRoundTrip.v`): `normalize_ambiguousHoles` for every
+        expression, via `delimiter_normalized_none` and
+        `ambiguous_normalized_subsequence`. Defines `Subsequence` (the
+        Stdlib has no sublist relation). Example
+        `normalize_resolves_an_ambiguous_hole`.
+      - Metatheory: `conj:normalize` became `lem:normalize-ambiguity`,
+        proved in Rocq, with the scan argument on paper. No claim about
+        `normalize` is left open.
+      - Pitfall: numerals in a file without `NArith` are `nat`; import
+        it and write `0%N`, or open `N_scope` for examples.
+      - Size: 290 Rocq lines, over the 150–220 guess, under 350.
+      - `make rocq` exit 0, 170 closed; `make metatheory` exit 0; stack,
+        cabal and wasm skipped (no `.hs` file changed).
 
 ## D1: the paper draft
 
