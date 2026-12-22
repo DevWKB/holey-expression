@@ -75,6 +75,7 @@ import Test.QuickCheck            (Arbitrary (arbitrary),
                                    Gen,
                                    applyFun,
                                    choose,
+                                   elements,
                                    frequency,
                                    suchThat)
 import Test.QuickCheck.HExp       (genReachable)
@@ -323,6 +324,10 @@ data FoldChoice
     | -- | 'rejectedFold': rejects every filling.
       Rejects
     deriving (Show)
+
+-- | Each fold equally often.
+instance Arbitrary FoldChoice where
+    arbitrary = elements [ReadsAll, EndsAfterXs, Rejects]
 
 -- | The fold of a 'FoldChoice'.
 foldOf :: FoldChoice -> FillingFold Text

@@ -38,10 +38,12 @@ import Test.QuickCheck.HExp   (genHExp,
                                genReachable,
                                genSomePluggedHExp,
                                topBitIndex)
-import Test.Helpers           (ForbiddenCharacters (..),
+import Test.Helpers           (FoldChoice,
+                               ForbiddenCharacters (..),
                                PrefixEnd,
                                UnitTest (..),
                                delimitedFold,
+                               foldOf,
                                forbidNothing,
                                forbidZ,
                                occurrences,
@@ -2440,8 +2442,9 @@ prop_genLinear e = nub holesInOrder === holesInOrder .&&. repeatedHoles e === []
 
 -- | A case of 'prop_ambiguousMatcher': a schema, its first ambiguous
 -- hole, the fillings of the empty holes before it, the text after what
--- the schema renders there, all of that input in pieces, and the
--- characters the folds forbid.
+-- the schema renders there, all of that input in pieces, the characters
+-- the delimited folds forbid, and the fold of every other hole
+-- ('Nothing' for the delimited one).
 type AmbiguousCase =
     ( HExp Text Text
     , HoleIndex
@@ -2449,6 +2452,7 @@ type AmbiguousCase =
     , Text
     , [Text]
     , ForbiddenCharacters
+    , Fun HoleIndex (Maybe FoldChoice)
     )
 
 -- | ambiguousHoles agrees with the matcher: on a schema in which no empty
@@ -2456,18 +2460,20 @@ type AmbiguousCase =
 -- schema renders before @i@, each empty hole there with a filling that
 -- ends where its delimiter starts, followed by any text and cut at random
 -- points into non-empty pieces, fails with @i@'s message before any
--- finish, and so does its finish. Each hole is read by the delimited fold
--- of its delimiter, forbidding random characters that no filling holds:
--- they stand for every rejection that accepts each filling's prefixes,
--- since the fold hands its rejection only text known to be filling,
--- which here is a prefix of the filling. A schema with no ambiguous hole
--- matches ('prop_delimitedMatches').
+-- finish, and so does its finish. Each empty hole before @i@ is read by
+-- the delimited fold of its delimiter, forbidding random characters that
+-- no filling holds: they stand for every rejection that accepts each
+-- filling's prefixes, since the fold hands its rejection only text known
+-- to be filling, which here is a prefix of the filling. Every other hole,
+-- @i@ included, is read by any fold, the delimited one or another: the
+-- match never reaches its fold. A schema with no ambiguous hole matches
+-- ('prop_delimitedMatches').
 prop_ambiguousMatcher :: Property
 prop_ambiguousMatcher = checkCoverage (forAll genAmbiguousCase failsAmbiguous)
   where
     -- A schema, its first ambiguous hole, the fillings before it, any
-    -- text after what it renders there, that input in pieces, and the
-    -- characters the folds forbid.
+    -- text after what it renders there, that input in pieces, the
+    -- characters the delimited folds forbid, and the other holes' folds.
     genAmbiguousCase
         :: Gen AmbiguousCase
     genAmbiguousCase = do
@@ -2475,7 +2481,16 @@ prop_ambiguousMatcher = checkCoverage (forAll genAmbiguousCase failsAmbiguous)
         textAfter <- arbitrary
         pieces <- genNonEmptySplits (textBefore <> textAfter)
         forbidden <- genForbiddenOutside expSchema (map snd fillings)
-        pure (expSchema, ambiguousHole, fillings, textAfter, pieces, forbidden)
+        laterFolds <- arbitrary
+        pure
+            ( expSchema
+            , ambiguousHole
+            , fillings
+            , textAfter
+            , pieces
+            , forbidden
+            , laterFolds
+            )
 
     -- The match of the pieces, with the delimited folds forbidding the
     -- characters given, fails with the ambiguous hole's message,
@@ -2483,7 +2498,14 @@ prop_ambiguousMatcher = checkCoverage (forAll genAmbiguousCase failsAmbiguous)
     failsAmbiguous
         :: AmbiguousCase -> Property
     failsAmbiguous
-        (expSchema, ambiguousHole, fillings, textAfter, pieces, forbidden) =
+        ( expSchema
+            , ambiguousHole
+            , fillings
+            , textAfter
+            , pieces
+            , forbidden
+            , laterFolds
+            ) =
             cover 20 (not (null (repeatedHoles expSchema))) "a repeat"
                 . cover 40 (length pieces >= 3) "3+ pieces"
                 . cover 40 (unequalPieces pieces) "unequal pieces"
@@ -2494,14 +2516,29 @@ prop_ambiguousMatcher = checkCoverage (forAll genAmbiguousCase failsAmbiguous)
                     35
                     (forbidsDelimiter expSchema forbidden)
                     "forbids a delimiter"
+                . cover
+                    35
+                    (isJust (applyFun laterFolds ambiguousHole))
+                    "the ambiguous hole's fold isn't delimited"
                 $ failMsg matchResult === Just expectedMessage
                     .&&. failMsg (finishIncremental matchResult)
                         === Just expectedMessage
           where
             -- The match of the pieces, not finished.
             matchResult :: IncResult Text Text
-            matchResult =
-                feedPieces (delimitedFolds forbidden expSchema) expSchema pieces
+            matchResult = feedPieces caseFolds expSchema pieces
+
+            -- Each empty hole before the ambiguous one read by its
+            -- delimited fold, and every other hole by its random fold.
+            caseFolds :: HoleIndex -> FillingFold Text
+            caseFolds hole
+                | hole `elem` map fst fillings = delimitedHere
+                | otherwise =
+                    maybe delimitedHere foldOf (applyFun laterFolds hole)
+              where
+                -- The hole's delimited fold.
+                delimitedHere :: FillingFold Text
+                delimitedHere = delimitedFolds forbidden expSchema hole
 
             -- The matcher's message for the first ambiguous hole.
             expectedMessage :: String

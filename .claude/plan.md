@@ -2578,16 +2578,59 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
               - `make rocq` exit 0, 160 closed, 7.7 s. Stack, cabal,
                 wasm and the metatheory build skipped (no `.hs` or
                 `.tex` file changed).
-            - [ ] **P1.10e4c2 The proof** (~250 Rocq, ~60 TeX):
-              `FailsAhead` and its steps, Section `AmbiguousMatch`
-              (the first ambiguous hole, the split of the indices, no
-              repeated empty index, the facts for the holes before it;
-              a reached hole is before it, the ambiguous holes ahead lie
-              ahead), `matchIncrementalWith_ambiguous`, an example,
-              `Assumptions.v` (161), `thm:ambiguous-matcher` with a
-              proof on paper and "defined" widened; the model's
-              `ambiguousHoles` comment ("Exact when …") brought in line
-              with the Haddock. Its own plan before code.
+            - [ ] **P1.10e4c2 The proof** (split, 2026-12-22). Approved
+              plan `~/.claude/plans/shiny-wiggling-shamir.md`, with the
+              types of both parts. Choice (you, 2026-12-22): 1 B, any
+              fold from the first ambiguous hole on, in the theorem and
+              the property: the match never calls those folds.
+                - [x] **P1.10e4c2a Any fold where the match doesn't
+                  reach** (~20 Rocq, ~30 Haskell, ~15 TeX). Done
+                  2026-12-22 (reviewed). Notes and decisions:
+                  - `node_reads` takes `givenFold` and `reachedFold`
+                    (each reached empty hole read by `holeFold`);
+                    `walkEveryHole` passes `holeFold` and `eq_refl`.
+                    The round trip, the prefix claim and
+                    `delimited_matches` print as at `HEAD` (diffed
+                    against a `HEAD` build).
+                  - `prop_ambiguousMatcher`: every hole but the empty
+                    holes before the ambiguous one takes a random fold,
+                    `Fun HoleIndex (Maybe FoldChoice)` (`Nothing` the
+                    delimited one); `instance Arbitrary FoldChoice` in
+                    `Test.Helpers`. Filled and plugged holes before it
+                    take a random fold too: theirs is never called.
+                  - Cover "the ambiguous hole's fold isn't delimited":
+                    measured 77–79% (4 runs), minimum 35.
+                  - Mutation, the matcher failing with an ambiguous
+                    hole's fold's rejection first (`HExpInternal`):
+                    caught 3 of 3 by the widened property, missed 3 of
+                    3 by `HEAD`'s.
+                  - Metatheory: `conj:ambiguous-matcher` states any fold
+                    from the ambiguous hole on; the record names the
+                    random folds and the cover.
+                  - Size: +42/−22 Rocq (the header doc too), ~+45
+                    Haskell, +18 TeX.
+                  - `/verify`: stack 258/0 (30.0 s), cabal 258/0
+                    (41.8 s, no warnings), wasm 258/0 PASS (233.8 s),
+                    rocq 160 closed, metatheory exit 0, fourmolu,
+                    columns, names and plan references clean.
+                  - Decisions (you, 2026-12-22): `make wasm` always runs
+                    in the background (project rule, in `/verify`); no
+                    time limit on tests, builds or mutation runs (the
+                    watchdog removed from `CLAUDE.md`, `/verify`,
+                    `/mutation-check`, the global rules and the
+                    contract template).
+                - [ ] **P1.10e4c2b The proof** (~300 Rocq, ~80 TeX):
+                  `FailsWith`, `FailsAhead` and their steps,
+                  `ambiguous_ahead` with `isAmbiguousAt_empty`, Section
+                  `AmbiguousMatch` (the first ambiguous hole, the split
+                  of the indices, no repeated empty index, the facts and
+                  folds for the holes before it; `reached_before`),
+                  `matchIncrementalWith_ambiguous`, the example
+                  `ambiguous_in_pieces`, `Assumptions.v` (161),
+                  `thm:ambiguous-matcher` with a proof on paper and
+                  "defined" narrowed to the holes before it; the model's
+                  `ambiguousHoles` comment brought in line with the
+                  Haddock.
     - [ ] **P1.10e5 Own fold and new input** (~300): `conj:own-fold` and
       `conj:new-input` as corollaries. Needs e1, e2.
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):

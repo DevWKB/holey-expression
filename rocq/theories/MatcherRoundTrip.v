@@ -14,13 +14,13 @@
     ([charactersBeforeAmbiguous]), that a literal, an empty hole read by
     the delimited fold and the failure at the first ambiguous hole keep,
     and, when no hole is ambiguous, an empty hole read to the end of
-    input and the done match. The walk asks its facts about holes
-    (defined, the filling ending at its delimiter, the rejection
-    accepting its prefixes, the read-back law) only of the holes it
-    reaches ([ReachedHole]). The round trip's claim is that the match
-    ahead reads those characters ([ReadsAhead]); the prefix claim, that
-    it is partial on every proper prefix of them ([PartialAhead]). Its
-    steps:
+    input and the done match. The walk takes any folds, and asks its
+    facts about holes (read by the delimited fold, defined, the filling
+    ending at its delimiter, the rejection accepting its prefixes, the
+    read-back law) only of the holes it reaches ([ReachedHole]). The
+    round trip's claim is that the match ahead reads those characters
+    ([ReadsAhead]); the prefix claim, that it is partial on every proper
+    prefix of them ([PartialAhead]). Its steps:
     - the delimited fold, fed a filling and its delimiter in any chunks,
       reads on until the chunk that completes the delimiter, and there
       ends with the filling, handing back the delimiter and the rest of
@@ -1954,6 +1954,13 @@ Let expFilled : HExp Text (list Character) :=
 
 Section NodeReads.
 
+(** The fold the match is given for each index. *)
+Variable givenFold : HoleIndex -> FillingFold Character (list Character).
+(** Each empty hole the walk reaches is read by the delimited fold up to
+    its first delimiter. *)
+Hypothesis reachedFold : forall hole : HoleIndex,
+  ReachedHole expSchema hole -> IsEmptyOccurrence expSchema hole ->
+  givenFold hole = holeFold hole.
 (** Every index the walk reaches is defined. *)
 Hypothesis reachedDefined : forall hole : HoleIndex,
   ReachedHole expSchema hole -> IsDefined hole (props expSchema).
@@ -2058,11 +2065,11 @@ Hypothesis ambiguousKeeps : forall (hole : HoleIndex)
   AheadClaim (fun inputText =>
                 failedResult views inputText (AmbiguousHole hole)) [].
 
-(** From any position in the schema, the matcher at that node, with the
-    holes behind it filled, and the characters the schema renders from
-    there up to its first ambiguous hole meet the claim. By induction on
-    the structure ahead, with an inner induction on the run's holes for
-    the nested [holes]. *)
+(** From any position in the schema, the matcher at that node, given
+    the folds [givenFold] and with the holes behind it filled, and the
+    characters the schema renders from there up to its first ambiguous
+    hole meet the claim. By induction on the structure ahead, with an
+    inner induction on the run's holes for the nested [holes]. *)
 Lemma node_reads (rest : IHExp Text) :
   forall (matchedNodes : list (Text * NonEmpty HoleIndex))
          (prefixProps : HoleProps (list Character))
@@ -2070,7 +2077,7 @@ Lemma node_reads (rest : IHExp Text) :
          (seenEntries : list (HoleIndex * option Text)),
   SchemaAt expSchema seenHoles seenEntries [] rest ->
   AheadClaim
-    (node (structure expSchema) holeFold matchedNodes prefixProps
+    (node (structure expSchema) givenFold matchedNodes prefixProps
        (fillEmptyHoles fillingOf seenHoles (props expSchema)) rest)
     (charactersBeforeAmbiguous placeholder (props expSchema) [] rest).
 Proof.
@@ -2237,7 +2244,7 @@ Proof.
         destruct (delimiter_rest placeholder (props expSchema) delimiterFound
                     unitExactlyEmpty afterNode holesAfter delimiterIs)
           as [more [restIs nothingAfter]].
-        rewrite restIs.
+        rewrite restIs, (reachedFold hole reached occurs).
         change (holeFold hole)
           with (delimitedFold (pastDelimiterOf hole) (rejectionOf hole)
                   (delimiterOf hole)).
@@ -2347,10 +2354,11 @@ Hypothesis repeatedReadBack : forall hole : HoleIndex,
   IsEmptyOccurrence expSchema hole -> In hole (repeatedHoles expSchema) ->
   toCharacters (fillingToText (fillingOf hole)) = fillingOf hole.
 
-(** The walk, given its facts about the holes it reaches by this
-    section's facts about every hole. *)
+(** The walk, with every index read by the delimited fold, given its
+    facts about the holes it reaches by this section's facts about every
+    hole. *)
 Let walkEveryHole :=
-  node_reads
+  node_reads holeFold (fun _ _ _ => eq_refl)
     (fun hole reached =>
        allDefined hole (reachedHole_occurs expSchema hole reached))
     (fun hole _ => fillingsEnd hole)

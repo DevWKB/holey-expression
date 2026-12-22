@@ -2262,15 +2262,17 @@ where any delimiter starts.
   Let $x_{<i}$ be what $e$ renders before the occurrence of $i$, with
   each empty hole $j$ there given a filling $f_j$ that ends where its
   delimiter $d_j$ starts, and read by $\delta^{\zeta_j}_{d_j}$ for a
-  rejection $\zeta_j$ undefined on every prefix of $f_j$. Then for every
+  rejection $\zeta_j$ undefined on every prefix of $f_j$; let every other
+  hole, $i$ included, be read by any fold. Then for every
   input $x_{<i}z$, any $z$, and every split $x_1,\dots,x_k$ of it into
   non-empty pieces, $\mathit{match}_\Phi(e)(x_1,\dots,x_k)$ fails with
   $\mu_{\mathrm{amb}}(i)$, before any finish, and so does its finish.
 \end{conjecture}
 The other half, that a schema with $\mathit{ambiguous}(e)$ empty does
 not fail, is \cref{cor:delimited-matches}. Nothing after the place where
-$i$ starts is read: the match fails as soon as it reaches $i$. Each
-hypothesis is needed:
+$i$ starts is read: the match fails as soon as it reaches $i$, without
+calling its fold, so the folds of $i$ and of the holes after it are
+free. Each hypothesis is needed:
 \begin{itemize}
   \item an empty index that repeats can end the search for an earlier
         hole's delimiter once the match has filled it: in
@@ -2306,13 +2308,17 @@ hypothesis is needed:
   of the same kind (\hs{genRepeatedLiteral}). The input is $x_{<i}$,
   with each empty hole's filling ending where its delimiter starts, then
   any text $z$, cut at random points into non-empty pieces
-  (\hs{genNonEmptySplits}); the folds forbid random characters held by
-  no filling, half of them drawn from the schema's literals. It checks
+  (\hs{genNonEmptySplits}); the delimited folds forbid random characters
+  held by no filling, half of them drawn from the schema's literals.
+  Every hole other than the empty holes before $i$ is read by a random
+  fold: the delimited one, \hs{textFold}, a \hs{spanFold} or
+  \hs{rejectedFold}. It checks
   the failure message before and after the finish. At least 20\% with a
   repeated index, 40\% in three or more pieces, 40\% with a piece
   before the last whose length differs from the first's, 35\% with a
   non-empty filling, 35\% with an empty hole before $i$, 45\% with
-  $z$ not empty, and 35\% forbidding a character of a delimiter. The
+  $z$ not empty, 35\% forbidding a character of a delimiter, and 35\%
+  with $i$ read by a fold other than the delimited one. The
   other half is tested with \cref{cor:delimited-matches}. Forbidden
   characters stand for every $\zeta_j$
   undefined on the prefixes of $f_j$, for the reason given for
