@@ -809,7 +809,9 @@ use the names of its definitions where they have one.
   A run keeps its first hole (\cref{lem:merge}, part~2), so it stays
   non-empty. $\normalize$ models the library's \hs{normalize}, which
   computes each run's indices directly: it drops each empty hole that
-  comes right after an empty hole it kept.
+  comes right after an empty hole it kept. The Rocq model translates
+  that clause by clause (\hs{keepAfter}), and \hs{keepAfter\_indices}
+  proves that it keeps the indices of the holes $\merge$ keeps.
 
   $\relabel_s$ renames each index by the number of distinct indices that
   occur before its first occurrence in $\idx(s)$; it changes no
@@ -834,10 +836,11 @@ use the names of its definitions where they have one.
       \nu_{\mathrm{in}}(r)\bigr),
   \end{align*}
   where $\relabel$ numbers the indices by first occurrence in the merged
-  runs. The Rocq model's \hs{normalForm} is $\nfin$, and so are the
-  proofs on paper in this section and in \cref{sec:monoid-laws} that
-  unfold the normal form. Part~6 of \cref{conj:normalize} says
-  $\nf=\nfin$, which carries them over to the library.
+  runs. The Rocq model defines both: its \hs{normalForm} is $\nf$ and
+  its \hs{normalFormInline} is $\nfin$. The proofs that unfold the normal
+  form, on paper in this section and in \cref{sec:monoid-laws} and in
+  Rocq, unfold $\nfin$; \cref{lem:normalize-inline} proves $\nf=\nfin$,
+  which carries them over to the library.
 \end{definition}
 
 \begin{definition}[Tokens and soundness]\label{def:sound}
@@ -892,6 +895,53 @@ use the names of its definitions where they have one.
   empty hole either.
 \end{proof}
 
+\begin{lemma}[normalize agrees with the inline normal form]
+  \label{lem:normalize-inline}
+  For every expression $e$, public or not:
+  \begin{enumerate}
+    \item $\nf(e)=\nfin(e)$;
+    \item no two consecutive holes of a run of $\normalize(e)$ are both
+          empty, by the kinds of $\normalize(e)$'s own props.
+  \end{enumerate}
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.Normalize}: \hs{normalForm\_inline} (part~1), by way of
+  \hs{keepAfter\_indices}, \hs{mergeRun\_kinds} and
+  \hs{normalize\_kinds}; and in \hs{HoleyExp.Soundness}:
+  \hs{normalize\_noAdjacentEmpty} (part~2), stated through $\tok$ as in
+  \cref{fact:rocq-soundness}.}{%
+  part~1 through ``no two empty holes are adjacent in the normal form''
+  and the monoid laws' tests, which run the library's $\nf$; part~2:
+  ``normalize leaves no two empty holes adjacent in a run''
+  (\hs{HExpInternalSpec}), over \hs{genReachable}, with at least 14\%
+  having two empty holes adjacent in a run.}{\cref{lem:merge}.}
+
+\begin{proof}
+  Let $e=(s,\pi)$ and $\normalize(e)=(\mu(s),\pi')$.
+  \begin{itemize}
+    \item \emph{Kinds.} $\pi'$ differs from $\pi$ only in its empty set,
+          which loses exactly the empty indices that are not in
+          $\idx(\mu(s))$. So $\kind_{\pi'}(i)=\kind_\pi(i)$ for every
+          index $i$ of $\idx(\mu(s))$.
+    \item \emph{Runs.} A run $\vec h$ of $s$ becomes
+          $\mathrm{map}\;\holeIx\;(\merge(\mathrm{map}\;\kind_\pi\;\vec
+          h))$ in $\mu(s)$. Since $\kind_\pi(i)$ has index $i$, and
+          $\merge$ adds no element (\cref{lem:merge}, part~3), mapping
+          $\kind_\pi$ over that run gives back
+          $\merge(\mathrm{map}\;\kind_\pi\;\vec h)$. By the kinds, so does
+          mapping $\kind_{\pi'}$.
+    \item \emph{Renaming.} $\relabel_{\mu(s)}$ numbers the indices by
+          first occurrence in $\idx(\mu(s))$, the concatenation of the
+          merged runs' indices, which is the list $\relabel$ numbers in
+          $\nfin$. So the two renamings are the same.
+  \end{itemize}
+  Run by run, then, $\view(\mu(s),\pi')$ and $\nu_{\mathrm{in}}(s)$
+  hold the same holes under the same renaming, which is part~1. For
+  part~2, each run of $\mu(s)$ has the kinds
+  $\merge(\mathrm{map}\;\kind_\pi\;\vec h)$ under $\pi'$, which holds no
+  two consecutive empty holes by \cref{lem:merge}, part~1.
+\end{proof}
+
 \begin{conjecture}[normalize]\label{conj:normalize}
   For every expression $e$:
   \begin{enumerate}
@@ -899,40 +949,37 @@ use the names of its definitions where they have one.
     \item $\normalize(\normalize(e))=\normalize(e)$, with equal
           structures and equal props;
     \item if $e$ is \pred{WellFormed}, so is $\normalize(e)$;
-    \item no two consecutive holes of a run of $\normalize(e)$ are both
-          empty;
     \item $\mathit{ambiguous}(\normalize(e))$ is a subsequence of
-          $\mathit{ambiguous}(e)$: $\normalize$ adds no ambiguous hole;
-    \item $\nf(e)=\nfin(e)$.
+          $\mathit{ambiguous}(e)$: $\normalize$ adds no ambiguous hole.
   \end{enumerate}
   Part~3 needs its hypothesis: $(\composeS(a,[7],\chunkS(b)),
   (\emptyset,\emptyset,\emptyset))$, whose index~7 the props don't
   define, is its own normalized expression, so it stays not
   \pred{WellFormed}. Only \hs{Data.HoleyExp.HExpInternal} can build it.
-  Part~5 can be strict: for $e=\hs{empty}\;1\compose\hs{empty}\;2$,
+  Part~4 can be strict: for $e=\hs{empty}\;1\compose\hs{empty}\;2$,
   $\mathit{ambiguous}(e)=[1]$ and $\mathit{ambiguous}(\normalize(e))=[]$.
+  That no two empty holes are adjacent in a run of $\normalize(e)$, and
+  that $\nf=\nfin$, are \cref{lem:normalize-inline}.
 \end{conjecture}
 \record{conjecture; part~1 follows from part~2 on paper, below.}{none:
-  the model has no $\normalize$, and its \hs{normalForm} is $\nfin$.}{%
+  the model defines $\normalize$, but none of these parts is proved
+  there yet.}{%
   in \hs{HExpInternalSpec}, each over \hs{genReachable}, with at least
   14\% having two empty holes adjacent in a run and 36\% none:
   ``normalize keeps the expression equal'' (part~1); ``normalize is
   idempotent'' (part~2, comparing chunks, hole occurrences, kinds and
   fillings, since \hs{==} would hold whatever the second $\normalize$
-  did); ``normalize leaves no two empty holes adjacent in a run''
-  (part~4); ``normalize resolves ambiguity and adds none'' (part~5,
-  with at least 14\% where the list gets shorter); and ``normalize
-  drops exactly the empty holes after an empty hole'', which checks
-  $\mu$ against a reading of the structure that doesn't go through
-  $\normalize$. Since \hs{==} rests on $\normalize$, a wrong merge that
-  is applied consistently passes part~1; this property catches it. In
+  did); ``normalize resolves ambiguity and adds none'' (part~4, with at
+  least 14\% where the list gets shorter); and ``normalize drops exactly
+  the empty holes after an empty hole'', which checks $\mu$ against a
+  reading of the structure that doesn't go through $\normalize$. Since
+  \hs{==} rests on $\normalize$, a wrong merge that is applied
+  consistently passes part~1; this property catches it. In
   \hs{NormalFormSpec}: ``normalize keeps the invariants'' (part~3, for
   \pred{RunsMaximal} and \pred{PropsAgree}), over \hs{genWithViews}.
-  Part~6 is covered through ``no two empty holes are adjacent in the
-  normal form'' and the monoid laws' tests, which run the library's
-  $\nf$. Gap: expressions that only \hs{Data.HoleyExp.HExpInternal}
-  can build, which the specs, using the public API, never make.}{%
-  \cref{lem:merge}.}
+  Gap: expressions that only \hs{Data.HoleyExp.HExpInternal} can build,
+  which the specs, using the public API, never make.}{%
+  \cref{fact:equality}, for part~1.}
 
 \begin{proof}[Proof of part~1 from part~2]
   $\nf(\normalize(e))=\view(\normalize(\normalize(e)))
@@ -949,7 +996,7 @@ use the names of its definitions where they have one.
   \hs{HoleyExp.Soundness}: \hs{wellFormed\_sound}, by way of the lemma
   \hs{normalized\_sound} of \cref{fact:rocq-soundness}.}{covered only
   through \cref{thm:soundness}'s test.}{\cref{lem:merge}; for the
-  library's normal form, part~6 of \cref{conj:normalize}.}
+  library's normal form, \cref{lem:normalize-inline}.}
 
 \begin{proof}
   Write $s=\composeS(p_0,\vec h_0,\composeS(p_1,\vec h_1,\dots
@@ -1188,8 +1235,8 @@ use the names of its definitions where they have one.
   ``no two empty holes are adjacent in the normal form''
   (\hs{NormalFormSpec}), over \hs{genWithViews}, with the coverage of
   \cref{lem:reachable}.}{%
-  \cref{lem:reachable,lem:well-formed-sound}, and part~6 of
-  \cref{conj:normalize} for the library's normal form.}
+  \cref{lem:reachable,lem:well-formed-sound}, and
+  \cref{lem:normalize-inline} for the library's normal form.}
 
 \begin{proof}
   By \cref{lem:reachable}, $e$ is \pred{WellFormed}, so
@@ -1343,7 +1390,7 @@ equality, under the monoid laws of the text type.
   functional extensionality: it rewrites the renumbering table, a term
   closed under the local functions, and then goes by induction on the
   structure.}{covered only through \cref{thm:monoid-laws}'s
-  tests.}{part~6 of \cref{conj:normalize}, for the library's normal
+  tests.}{\cref{lem:normalize-inline}, for the library's normal
   form.}
 
 \begin{proof}
@@ -1436,8 +1483,8 @@ equality, under the monoid laws of the text type.
   associativity and the left unit only in Rocq.}{%
   \cref{lem:union-kinds,lem:nf-kinds,lem:structure-monoid},
   \cref{lem:reachable} for the right unit of a public expression,
-  \cref{fact:equality}, and part~6 of \cref{conj:normalize}, which
-  carries the laws from the model's normal form to the library's.}
+  \cref{fact:equality}, and \cref{lem:normalize-inline}, which carries
+  the laws from the inline normal form to the library's.}
 
 \begin{proof}
   Write $e_j=(s_j,\pi_j)$. The two sides of associativity are
@@ -3238,17 +3285,20 @@ behind a proved lemma.
         & \cref{def:exp-after-first-run-and-mapping}\\
       \hs{emptyHoles}, \hs{filledHoles}, \hs{pluggedHoles},
         \hs{allHoles} & same names & \cref{def:hole-queries}\\
-      \hs{NHole}, \hs{NExp}, \hs{normalForm}, \hs{merge} & same names
-        & \cref{def:normal-form}\\
+      \hs{NHole}, \hs{NExp}, \hs{normalForm}, \hs{merge},
+        \hs{normalize} & same names & \cref{def:normal-form}\\
       \bottomrule
     \end{tabular}
   \end{center}
   The shapes differ in six places:
   \begin{itemize}
-    \item the model has no \hs{normalize}, and its \hs{normalForm} merges
-          inline: it is $\nfin$, where the library's is $\nf$
-          (\cref{def:normal-form}); part~6 of \cref{conj:normalize} says
-          they agree;
+    \item the model also defines \hs{normalFormInline}, which is $\nfin$
+          (\cref{def:normal-form}) and has no counterpart in the library;
+          \cref{lem:normalize-inline} proves it equal to
+          \hs{normalForm}. The local functions of \hs{normalize}
+          (\hs{isEmptyHole}, \hs{keepAfter}, \hs{mergeRun},
+          \hs{mergeFrom}) are at the top level, with the props as an
+          argument;
     \item a \hs{NonEmpty} list is a pair of its head and its tail, with
           \hs{nonEmptyToList} and \hs{nonEmptyAppend} for \hs{toList} and
           \hs{append};
@@ -3269,12 +3319,14 @@ behind a proved lemma.
   so they associate to the left there, and the Rocq notations do too.
 \end{designfact}
 \record{design fact.}{none.}{%
-  five worked examples in \hs{HoleyExp.HExp}, each proved by computation
+  six worked examples in \hs{HoleyExp.HExp}, each proved by computation
   in Rocq and evaluated against the library in GHCi with the same expected
   value: two empty holes join into one run across a unit prefix, and
   merge in the normal form; the right operand decides a shared index;
   the expression after the first run of a composition keeps only its
-  own holes; and indices are
+  own holes; \hs{normalize} merges a stretch of empty holes into its
+  first, keeping the indices, and drops the merged index from the empty
+  set; and indices are
   renumbered by first occurrence.}{nothing.}
 
 \begin{lemma}[The structural merge satisfies the library's equations]
@@ -3640,8 +3692,8 @@ behind a proved lemma.
   recursive predicate \hs{NoAdjacentEmpty}, false exactly on a list
   that has $\TE$ twice in a row. Part~1 of \cref{lem:merge} is stated
   through $\tok$, which sends exactly the empty holes to $\TE$. The
-  model's \hs{normalForm} builds its structure function, its kinds and
-  its renaming locally; \hs{normalized\_sound} is proved for every
+  model's \hs{normalFormInline} builds its structure function, its kinds
+  and its renaming locally; \hs{normalized\_sound} is proved for every
   structure function with the same two equations, every kind function
   that gives no $\hUndef$ for a defined index, and every renaming that
   keeps each constructor. So the renumbering table never enters the
@@ -3677,6 +3729,9 @@ proved lemma as closed under the global context.
     \ref{fact:derived-operations} & Derived operations & design fact & none\\
     \ref{fact:text-units} & Units of \hs{Text} & design fact & none\\
     \ref{lem:merge} & Merging leaves no adjacent empty holes
+      & proved in Rocq & proved\\
+    \ref{lem:normalize-inline}
+      & normalize agrees with the inline normal form
       & proved in Rocq & proved\\
     \ref{conj:normalize} & normalize & conjecture & none\\
     \ref{lem:well-formed-sound} & Well-formed expressions are sound

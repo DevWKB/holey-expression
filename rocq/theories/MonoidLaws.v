@@ -13,7 +13,7 @@
 
 From Stdlib Require Import NArith List Bool.
 From HoleyExp Require NatMap NatSet.
-From HoleyExp Require Import HExp Reachable PublicExpressions.
+From HoleyExp Require Import HExp Reachable PublicExpressions Normalize.
 Import ListNotations.
 
 (** ** The kinds of a union *)
@@ -111,7 +111,8 @@ Proof.
              merge (List.map (holeKind hprops1) (nonEmptyToList holeRun))
              = merge (List.map (holeKind hprops2) (nonEmptyToList holeRun))).
   { intros holeRun. rewrite (map_ext _ _ sameKinds). reflexivity. }
-  unfold normalForm. cbv beta zeta. cbn [structure props].
+  rewrite !normalForm_inline.
+  unfold normalFormInline. cbv beta zeta. cbn [structure props].
   (* The renumbering table is a closed term, so rewriting it reaches
      under the binders of the local functions; then it is a variable,
      and the structure function is the same on both sides. *)

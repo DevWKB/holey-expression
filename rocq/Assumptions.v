@@ -2,8 +2,8 @@
     checks that each one is closed under the global context. *)
 
 From HoleyExp Require NatMap NatSet HExp Reachable Matcher
-  MatcherInvariants PublicExpressions Soundness MonoidLaws HoleKindLaws
-  HoleQueries RenderingAndSchemas Folds MatcherFunction
+  MatcherInvariants PublicExpressions Normalize Soundness MonoidLaws
+  HoleKindLaws HoleQueries RenderingAndSchemas Folds MatcherFunction
   MatcherFunctionViews MatcherRejection MatcherRoundTrip.
 
 Print Assumptions NatMap.lookup_empty.
@@ -112,11 +112,13 @@ Print Assumptions Matcher.inContext_snoc.
 Print Assumptions MatcherInvariants.stateInvariant_reachable.
 Print Assumptions MatcherInvariants.wellFormed_agreeing.
 Print Assumptions MatcherInvariants.matcherView_wellFormed.
+Print Assumptions Normalize.normalForm_inline.
 Print Assumptions Soundness.merge_noAdjacentEmpty.
 Print Assumptions Soundness.merge_head.
 Print Assumptions Soundness.merge_incl.
 Print Assumptions Soundness.wellFormed_sound.
 Print Assumptions Soundness.reachable_sound.
+Print Assumptions Soundness.normalize_noAdjacentEmpty.
 Print Assumptions MonoidLaws.holeKind_undefined.
 Print Assumptions MonoidLaws.holeKind_union.
 Print Assumptions MonoidLaws.holeKind_union_assoc.

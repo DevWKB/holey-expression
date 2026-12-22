@@ -3075,7 +3075,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   `normalize`, so the merge rule exists once.
   - [x] **P1.20a The function and its tests.** Approved plan
     `~/.claude/plans/shiny-wiggling-shamir.md`. Done 2026-12-22
-    (reviewed). Notes and decisions:
+    (reviewed, `970ec98`). Notes and decisions:
     - `normalize` drops each empty hole right after an empty hole it
       kept (`keepAfter`), and filters the empty set to the indices that
       still occur. `normalForm` is the renumbered view of `normalize e`;
@@ -3116,6 +3116,46 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     clash. List the new lemmas in `rocq/Assumptions.v`, and move the
     metatheory's records (`conj:normalize`, and the "rests on" of the
     four results above) to match. Needs its own plan.
+    Split in three (you, 2026-12-22). Choice 1 (you): A, keep the old
+    form as `normalFormInline` and prove `normalForm_inline`, so the
+    existing proofs change by one line each.
+    - [x] **P1.20b1 The model, `nf = nfin`, no adjacent empty holes.**
+      Approved plan `~/.claude/plans/jaunty-beaming-melody.md`. Done
+      2026-12-22 (reviewed). Notes and decisions:
+      - `HExp.v`: `isEmptyHole`, `keepAfter`, `mergeRun`, `mergeFrom`,
+        `normalize` (the library's locals, at the top level with the
+        props as an argument); the old body renamed `normalFormInline`;
+        the new `normalForm` is the library's `viewFrom`. Example
+        `normalize_merges_a_stretch`, replayed in ghci (same structure,
+        empty set `[1,2]`).
+      - New `Normalize.v` (before `Soundness.v`): `normalForm_inline`
+        for every expression, no hypothesis, via `keepAfter_indices`,
+        `keepAfter_kinds`, `mergeRun_indices`, `mergeRun_kinds`,
+        `holeRuns_mergeFrom`, `normalize_kinds`.
+      - `Soundness.v`: section variable renamed `structureNormalForm`;
+        new `normalize_noAdjacentEmpty`. `normalForm_ext` and
+        `wellFormed_sound` start with `rewrite normalForm_inline`.
+      - Metatheory: old parts 6 and 4 of `conj:normalize` moved into
+        `lem:normalize-inline` (proved in Rocq, proof on paper), placed
+        after `lem:merge`; `conj:normalize` keeps parts 1–4 (equal,
+        idempotent, keeps `WellFormed`, ambiguity). Soundness, monoid
+        laws, `lem:well-formed-sound`, `lem:nf-kinds` rest on the lemma.
+      - Proof pitfalls: `generalize dependent` on a record term fails
+        with "No product"; use `set` and restate the hypothesis for the
+        set variable (by conversion, after undoing any `rewrite` inside
+        the record), then `clearbody`.
+      - Size: ~390 Rocq lines (`Normalize.v` 211), over the 250–300
+        guess, under the 450 stop line.
+      - `make rocq` exit 0, 163 closed; `make metatheory` exit 0; stack,
+        cabal and wasm skipped (no `.hs` file changed).
+    - [ ] **P1.20b2 Idempotence, equality, invariants.** Prove
+      `conj:normalize` parts 2 (idempotent: `merge` is the identity on a
+      list with no adjacent empty holes; filtering the empty set twice is
+      filtering once, by `NatSet.extensionality`), 1 (from 2, as on
+      paper) and 3 (`normalize` keeps `WellFormed`). Needs its own plan.
+    - [ ] **P1.20b3 Ambiguity.** Part 4 of `conj:normalize`
+      (`ambiguous (normalize e)` is a subsequence of `ambiguous e`), or
+      leave it tested only: your call when b2 closes.
 
 ## D1: the paper draft
 

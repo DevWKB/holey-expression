@@ -6,7 +6,9 @@
     tokens hold no undefined hole and no two adjacent empty holes. This
     file proves that every expression the public API builds is sound,
     from [reachable_wellFormed] of [HoleyExp.PublicExpressions]. No law
-    of the text type is needed: only [isUnit].
+    of the text type is needed: only [isUnit]. It also proves that no run
+    of [normalize expression] holds two adjacent empty holes
+    ([normalize_noAdjacentEmpty]).
 
     The names follow the test that checks the same claim in the library:
     [Tok], [tok] and [tokens], with [isUnit] where the test uses
@@ -16,7 +18,7 @@
     [Filling] the type of the fillings. *)
 
 From Stdlib Require Import List Bool.
-From HoleyExp Require Import HExp Reachable PublicExpressions.
+From HoleyExp Require Import HExp Reachable PublicExpressions Normalize.
 Import ListNotations.
 
 (** ** Tokens *)
@@ -201,19 +203,21 @@ Variable kind : HoleIndex -> NHole Filling.
 Variable relabel : NHole Filling -> NHole Filling.
 
 (** The normal form of a structure. *)
-Variable normalize : IHExp Text -> NExp Text Filling.
+Variable structureNormalForm : IHExp Text -> NExp Text Filling.
 
-(** [normalize] of a chunk, as [normalForm] does it. *)
-Hypothesis normalize_chunk :
-  forall chunkText : Text, normalize (IChunk chunkText) = NChunk chunkText.
+(** [structureNormalForm] of a chunk, as [normalFormInline] does it. *)
+Hypothesis structureNormalForm_chunk :
+  forall chunkText : Text,
+    structureNormalForm (IChunk chunkText) = NChunk chunkText.
 
-(** [normalize] of a composition, as [normalForm] does it. *)
-Hypothesis normalize_compose :
+(** [structureNormalForm] of a composition, as [normalFormInline] does
+    it. *)
+Hypothesis structureNormalForm_compose :
   forall (prefix : Text) (holeRun : NonEmpty HoleIndex) (rest : IHExp Text),
-    normalize (ICompose prefix holeRun rest)
+    structureNormalForm (ICompose prefix holeRun rest)
     = NCompose prefix
         (map relabel (merge (map kind (nonEmptyToList holeRun))))
-        (normalize rest).
+        (structureNormalForm rest).
 
 (** [relabel] keeps each constructor. *)
 Hypothesis relabel_tok : forall hole : NHole Filling,
@@ -227,14 +231,14 @@ Hypothesis kind_defined : forall holeIndex : HoleIndex,
     hole. *)
 Lemma normalized_head (subStructure : IHExp Text) :
   noUnitPrefixes subStructure ->
-  hd_error (tokens (normalize subStructure)) <> Some TEmpty.
+  hd_error (tokens (structureNormalForm subStructure)) <> Some TEmpty.
 Proof.
   destruct subStructure as [chunkText | prefix holeRun rest];
     intros noUnit.
-  - rewrite normalize_chunk. cbn [tokens].
+  - rewrite structureNormalForm_chunk. cbn [tokens].
     rewrite <- (app_nil_r (textTokens chunkText)).
     apply textTokens_head. discriminate.
-  - rewrite normalize_compose. cbn [tokens].
+  - rewrite structureNormalForm_compose. cbn [tokens].
     destruct noUnit as [prefixNotUnit _].
     unfold textTokens. rewrite prefixNotUnit. cbn. discriminate.
 Qed.
@@ -247,16 +251,16 @@ Lemma normalized_sound (subStructure : IHExp Text) :
   (forall holeIndex : HoleIndex,
      In holeIndex (holeIndices subStructure) ->
      IsDefined holeIndex hprops) ->
-  ~ In TUndef (tokens (normalize subStructure))
-  /\ NoAdjacentEmpty (tokens (normalize subStructure)).
+  ~ In TUndef (tokens (structureNormalForm subStructure))
+  /\ NoAdjacentEmpty (tokens (structureNormalForm subStructure)).
 Proof.
   induction subStructure as [chunkText | prefix holeRun rest restSound];
     intros runsMaximal allDefined.
-  - rewrite normalize_chunk. cbn [tokens]. split.
+  - rewrite structureNormalForm_chunk. cbn [tokens]. split.
     + exact (proj1 (textTokens_noEmpty chunkText)).
     + rewrite <- (app_nil_r (textTokens chunkText)).
       apply noAdjacentEmpty_textTokens. exact I.
-  - rewrite normalize_compose. cbn [tokens].
+  - rewrite structureNormalForm_compose. cbn [tokens].
     rewrite map_map, (map_ext _ _ relabel_tok).
     (* The run's tokens: merged, so no adjacent empty holes, and from
        defined indices, so no undefined hole. *)
@@ -296,9 +300,10 @@ Lemma wellFormed_sound (expression : HExp Text Filling) :
   Sound expression.
 Proof.
   intros runsMaximal propsAgree.
-  unfold Sound, normalForm. cbv zeta.
-  (* normalForm's structure function is local, so it is taken from the
-     goal; its two equations hold by computation. *)
+  unfold Sound. rewrite normalForm_inline. unfold normalFormInline.
+  cbv zeta.
+  (* normalFormInline's structure function is local, so it is taken from
+     the goal; its two equations hold by computation. *)
   match goal with
   | |- context [tokens (?normalizeTerm (structure expression))] =>
       eapply (normalized_sound (props expression) _ _ normalizeTerm);
@@ -330,6 +335,32 @@ Proof.
   destruct (reachable_wellFormed Filling expression reachable)
     as [runsMaximal [_ propsAgree]].
   exact (wellFormed_sound expression runsMaximal propsAgree).
+Qed.
+
+(** No two adjacent holes of a run of [normalize expression] are both
+    empty, for every expression, public or not. *)
+Theorem normalize_noAdjacentEmpty (expression : HExp Text Filling)
+    (holeRun : NonEmpty HoleIndex) :
+  In holeRun (holeRuns (structure (normalize expression))) ->
+  NoAdjacentEmpty
+    (map tok
+       (map (holeKind (props (normalize expression)))
+          (nonEmptyToList holeRun))).
+Proof.
+  intros inRuns.
+  (* Each index of the run keeps its kind, since it occurs. *)
+  rewrite (map_ext_in _ _ _ (fun holeIndex inRun =>
+             normalize_kinds expression holeIndex
+               (proj2 (in_flat_map _ _ _)
+                  (ex_intro _ holeRun (conj inRuns inRun))))).
+  (* The run is a run of the expression, merged. *)
+  change (structure (normalize expression))
+    with (mergeFrom (props expression) (structure expression)) in inRuns.
+  rewrite holeRuns_mergeFrom in inRuns.
+  apply in_map_iff in inRuns.
+  destruct inRuns as [originalRun [mergedIs _]].
+  rewrite <- mergedIs, mergeRun_kinds.
+  apply merge_noAdjacentEmpty.
 Qed.
 
 End SoundExpressions.

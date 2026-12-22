@@ -8,6 +8,9 @@
     - [merge] recurses structurally, and [merge_emptyEmpty],
       [merge_otherwise] and [merge_nil] prove the library's equations for
       it;
+    - [normalFormInline], which the library doesn't have, is the normal
+      form with the merge inside the view; [normalForm_inline] proves it
+      equal to [normalForm], so that the proofs may unfold it;
     - a map's size is a [nat];
     - [caseHole] spells out the tests that the library's view patterns
       stand for;
@@ -540,26 +543,89 @@ Definition holeKind (hprops : HoleProps Filling) (holeIndex : HoleIndex)
   caseHole holeIndex hprops (NUndef holeIndex) (NEmpty holeIndex)
     (NFilled holeIndex) (NPlugged holeIndex).
 
-(** Consecutive empty holes in a run are merged, and indices are
-    renumbered by first occurrence. *)
-Definition normalForm (expression : HExp Text Filling) : NExp Text Filling :=
+(** Whether an index is an empty hole in [hprops], as [holeKind] decides
+    it: the library's [isEmptyHole]. *)
+Definition isEmptyHole (hprops : HoleProps Filling) (holeIndex : HoleIndex)
+  : bool :=
+  NatSet.member holeIndex (emptyHolesHP hprops).
+
+(** The holes after the last kept one, [keptIndex], without each empty
+    hole that follows an empty kept hole. It compares with the hole kept,
+    so that a whole stretch merges, not only pairs. *)
+Fixpoint keepAfter (hprops : HoleProps Filling) (keptIndex : HoleIndex)
+    (laterIndices : list HoleIndex) : list HoleIndex :=
+  match laterIndices with
+  | [] => []
+  | holeIndex :: afterIndices =>
+      if isEmptyHole hprops keptIndex && isEmptyHole hprops holeIndex
+      then keepAfter hprops keptIndex afterIndices
+      else holeIndex :: keepAfter hprops holeIndex afterIndices
+  end.
+
+(** A run with each stretch of empty holes merged into its first. The
+    first hole is always kept, so the run stays non-empty. *)
+Definition mergeRun (hprops : HoleProps Filling)
+    (holeRun : NonEmpty HoleIndex) : NonEmpty HoleIndex :=
+  (fst holeRun, keepAfter hprops (fst holeRun) (snd holeRun)).
+
+(** The structure from here on, run by run, each run merged. *)
+Fixpoint mergeFrom (hprops : HoleProps Filling) (subStructure : IHExp Text)
+  : IHExp Text :=
+  match subStructure with
+  | IChunk chunkText => IChunk chunkText
+  | ICompose prefix holeRun structureAfterRun =>
+      ICompose prefix (mergeRun hprops holeRun)
+        (mergeFrom hprops structureAfterRun)
+  end.
+
+(** The expression with each stretch of consecutive empty holes in a run
+    merged into its first hole, as the normal form merges them. The
+    indices are kept, and an empty index that no longer occurs leaves the
+    props. *)
+Definition normalize (expression : HExp Text Filling) : HExp Text Filling :=
   let hprops : HoleProps Filling := props expression in
+  (* The structure with every run merged. *)
+  let structureMerged : IHExp Text := mergeFrom hprops (structure expression) in
+  (* The indices that occur in the merged structure. *)
+  let indicesMerged : NatSet.NatSet :=
+    NatSet.fromList (holeIndices structureMerged) in
+  (* Whether an index still occurs once the runs are merged. *)
+  let stillOccurs (holeIndex : HoleIndex) : bool :=
+    NatSet.member holeIndex indicesMerged in
+  MkHExp structureMerged
+    (MkHProps (NatSet.filter stillOccurs (emptyHolesHP hprops))
+       (filledHolesHP hprops) (pluggedHolesHP hprops)).
+
+(** The inline normal form: each run's holes merged inside the view, and
+    indices renumbered by first occurrence in the merged runs. The library
+    has no such function: it is what [normalForm] computed before
+    [normalize] did the merge, and [normalForm_inline] proves the two
+    equal, so that proofs may unfold either. *)
+Definition normalFormInline (expression : HExp Text Filling)
+  : NExp Text Filling :=
+  (* The expression's props. *)
+  let hprops : HoleProps Filling := props expression in
+  (* A run's holes, with their kinds, merged. *)
   let run (holeRun : NonEmpty HoleIndex) : list (NHole Filling) :=
     merge (List.map (holeKind hprops) (nonEmptyToList holeRun)) in
+  (* Gives an index the next label, unless it has one already. *)
   let add (labels : NatMap.NatMap HoleIndex) (holeIndex : HoleIndex)
     : NatMap.NatMap HoleIndex :=
     if NatMap.member holeIndex labels then labels
     else NatMap.insert holeIndex (N.of_nat (NatMap.size labels)) labels in
+  (* Each index's new label: its rank in order of first occurrence. *)
   let table : NatMap.NatMap HoleIndex :=
     fold_left add
       (flat_map (fun holeRun => List.map holeIndexOf (run holeRun))
          (holeRuns (structure expression)))
       NatMap.empty in
+  (* The new label of an index. *)
   let new (holeIndex : HoleIndex) : HoleIndex :=
     match NatMap.lookup holeIndex table with
     | Some label => label
     | None => holeIndex
     end in
+  (* A hole with its index relabelled. *)
   let relabel (hole : NHole Filling) : NHole Filling :=
     match hole with
     | NEmpty holeIndex => NEmpty (new holeIndex)
@@ -567,6 +633,7 @@ Definition normalForm (expression : HExp Text Filling) : NExp Text Filling :=
     | NPlugged holeIndex filling => NPlugged (new holeIndex) filling
     | NUndef holeIndex => NUndef (new holeIndex)
     end in
+  (* The structure, run by run, each run merged and relabelled. *)
   let fix go (subStructure : IHExp Text) : NExp Text Filling :=
     match subStructure with
     | IChunk chunkText => NChunk chunkText
@@ -574,6 +641,48 @@ Definition normalForm (expression : HExp Text Filling) : NExp Text Filling :=
         NCompose prefix (List.map relabel (run holeRun)) (go rest)
     end in
   go (structure expression).
+
+(** The normal form of an expression: [normalize], with each hole's kind
+    and its index renumbered by first occurrence. The merge of empty holes
+    is [normalize]'s alone. *)
+Definition normalForm (expression : HExp Text Filling) : NExp Text Filling :=
+  (* The expression, normalized. *)
+  let expNormalized : HExp Text Filling := normalize expression in
+  (* The normalized expression's props. *)
+  let hprops : HoleProps Filling := props expNormalized in
+  (* Gives an index the next label, unless it has one already. *)
+  let add (labels : NatMap.NatMap HoleIndex) (holeIndex : HoleIndex)
+    : NatMap.NatMap HoleIndex :=
+    if NatMap.member holeIndex labels then labels
+    else NatMap.insert holeIndex (N.of_nat (NatMap.size labels)) labels in
+  (* Each index's new label: its rank in order of first occurrence. *)
+  let table : NatMap.NatMap HoleIndex :=
+    fold_left add (holeIndices (structure expNormalized)) NatMap.empty in
+  (* The new label of an index. *)
+  let new (holeIndex : HoleIndex) : HoleIndex :=
+    match NatMap.lookup holeIndex table with
+    | Some label => label
+    | None => holeIndex
+    end in
+  (* A hole with its index relabelled. *)
+  let relabel (hole : NHole Filling) : NHole Filling :=
+    match hole with
+    | NEmpty holeIndex => NEmpty (new holeIndex)
+    | NFilled holeIndex filling => NFilled (new holeIndex) filling
+    | NPlugged holeIndex filling => NPlugged (new holeIndex) filling
+    | NUndef holeIndex => NUndef (new holeIndex)
+    end in
+  (* The structure, run by run, each hole with its kind and relabelled. *)
+  let fix viewFrom (subStructure : IHExp Text) : NExp Text Filling :=
+    match subStructure with
+    | IChunk chunkText => NChunk chunkText
+    | ICompose prefix holeRun structureAfterRun =>
+        NCompose prefix
+          (List.map relabel
+             (List.map (holeKind hprops) (nonEmptyToList holeRun)))
+          (viewFrom structureAfterRun)
+    end in
+  viewFrom (structure expNormalized).
 
 End NormalForm.
 
@@ -864,6 +973,14 @@ Example decompose_keeps_holes_after_first_run :
   | None => ([], [])
   end
   = ([], [2]).
+Proof. reflexivity. Qed.
+
+Example normalize_merges_a_stretch :
+  let expNormalized : StringExp :=
+    normalize (chunk "a" +> empty 1 +> chunk "-" +> empty 2 +> empty 3) in
+  (structure expNormalized,
+   NatSet.toAscList (emptyHolesHP (props expNormalized)))
+  = (ICompose "a" (1, []) (ICompose "-" (2, []) (IChunk "")), [1; 2]).
 Proof. reflexivity. Qed.
 
 Example relabel_by_first_occurrence :
