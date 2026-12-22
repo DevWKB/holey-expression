@@ -2701,10 +2701,29 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             warnings), wasm 265/0 PASS (196.8 s), metatheory exit 0,
             rocq skipped (no `.v` changed), fourmolu, columns, names
             and plan references clean.
-        - [ ] **P1.10e5a2 Stops in the walk** (~200–250 Rocq):
+        - [x] **P1.10e5a2 Stops in the walk** (~200–250 Rocq):
           `charactersBeforeStop`, `ReachedHole stopHoles`, `node_reads`
           with `stopHoles`, `stopsEmpty`, `stopKeeps`; the list part of
-          `reached_before` shared.
+          `reached_before` shared. Done 2026-12-22 (reviewed). Notes and
+          decisions:
+          - Beyond the approved types, needed by the proof: `isStopAt`
+            (a stop is in the list and empty, so `delimiter_rest` needs
+            no new premise); `delimiter_rest` also gives "no empty hole
+            ahead" for an empty delimiter; `StopsAbsent`, a premise of
+            `toEndKeeps` and `doneKeeps`; `ambiguousOnce` and
+            `ambiguousKeeps` take the position and "no stop hole
+            behind"; `charactersBeforeStop_all` only for no stops (its
+            only use); `fillEmptyHoles_unseen_empty`, `isStopAt_member`,
+            `isStopAt_true` factored out.
+          - `before_first_occurrence`: the list part of
+            `reached_before`, shared with e5a3.
+          - The round trip, the prefix claim, the ambiguity theorem and
+            `delimited_matches` print as at `HEAD` but for the rename
+            (diffed against a `HEAD` build).
+          - Size: +407/−165 Rocq (header doc included).
+          - `make rocq` exit 0, 170 closed; stack, cabal, wasm and
+            `make metatheory` skipped (no `.hs` or `.tex` changed; the
+            metatheory names none of the walk's lemmas).
         - [ ] **P1.10e5a3 The proof** (~200–250 Rocq, ~80 TeX):
           `matchIncrementalWith_rejected`, an example, `Assumptions.v`,
           `thm:own-fold` with a proof on paper. Split again past ~450.

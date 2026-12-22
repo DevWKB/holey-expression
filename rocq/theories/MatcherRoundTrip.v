@@ -14,14 +14,17 @@
     ([matchIncrementalWith_ambiguous]). The three proofs go by one
     induction through the matcher's nodes and runs ([node_reads]), over
     any claim about the match at a position and the characters the
-    schema renders from there up to its first ambiguous hole
-    ([charactersBeforeAmbiguous]), that a literal, an empty hole read by
-    the delimited fold and the failure at the first ambiguous hole keep,
-    and, when no hole is ambiguous, an empty hole read to the end of
-    input and the done match. The walk takes any folds, and asks its
-    facts about holes (read by the delimited fold, defined, the filling
-    ending at its delimiter, the rejection accepting its prefixes, the
-    read-back law) only of the holes it reaches ([ReachedHole]). The
+    schema renders from there up to its first ambiguous hole or stop
+    hole ([charactersBeforeStop]), that a literal, an empty hole read by
+    the delimited fold, the failure at the first ambiguous hole and the
+    match at a stop hole keep, and, when no hole is ambiguous and no
+    stop hole occurs, an empty hole read to the end of input and the
+    done match. The stop holes are given empty holes where the walk
+    stops, whatever follows; the three proofs here give none. The walk
+    takes any folds, and asks its facts about holes (read by the
+    delimited fold, defined, the filling ending at its delimiter, the
+    rejection accepting its prefixes, the read-back law) only of the
+    holes it reaches, before any stop hole ([ReachedHole]). The
     round trip's claim is that the match ahead reads those characters
     ([ReadsAhead]); the prefix claim, that it is partial on every proper
     prefix of them ([PartialAhead]); the failure claim, that it fails at
@@ -62,7 +65,9 @@
       whatever input follows; a failed match stays failed;
     - every ambiguous hole ahead lies ahead and is empty
       ([ambiguous_ahead]), so a hole the walk reaches is before the
-      first ambiguous hole, which occurs once ([reached_before]).
+      first ambiguous hole, which occurs once ([reached_before]): a hole
+      up to which an index has not occurred lies before that index's
+      first occurrence ([before_first_occurrence]).
 
     Each hypothesis is needed:
     - the filling ends at the first occurrence of its delimiter.
@@ -135,7 +140,16 @@
       [x], the input [ax] is partial;
     - the failure claim needs neither the read-back law, since no empty
       index repeats, nor the first two text laws, since its input is
-      stated as characters.
+      stated as characters;
+    - a stop hole is empty: a filled one is read as a literal, not
+      stopped at, so the walk goes past it, where no hole counts as
+      reached and it has no facts about holes;
+    - the walk reaches an empty delimiter or the end of the schema only
+      when no stop hole occurs: the claim at a stop hole, such as a
+      failure there, need not hold at the done match;
+    - the walk asks no empty index to occur once at an ambiguous hole
+      with a stop hole behind it, nor the claim to hold there: it never
+      gets past the stop hole.
 
     Type parameters: [Character] is the type of the characters of the
     input, [Text] the type of the text between holes, and [Filling] the
@@ -916,52 +930,96 @@ Proof.
     discriminate holeEmpty.
 Qed.
 
+(** Whether the hole [hole] is one of the holes [stopHoles] and empty: a
+    walk that stops at those holes stops there. A filled or plugged hole
+    is read as a literal, so it is never a stop. *)
+Definition isStopAt (stopHoles : list HoleIndex)
+    (hprops : HoleProps Filling) (hole : HoleIndex) : bool :=
+  caseHole hole hprops false true (fun _ => false) (fun _ => false)
+  && existsb (N.eqb hole) stopHoles.
+
 (** The characters rendered in plugged mode from the holes [laterHoles]
-    of a run on, then [rest], up to the first ambiguous hole: all of
-    them if there is none. A match reads these before it fails at that
-    hole. *)
-Fixpoint charactersBeforeAmbiguous (placeholder : HoleIndex -> Text)
-    (hprops : HoleProps Filling) (laterHoles : list HoleIndex)
-    (rest : IHExp Text) {struct rest} : list Character :=
+    of a run on, then [rest], up to the first ambiguous hole or empty
+    hole of [stopHoles]: all of them if there is none. A match reads
+    these before it fails at that hole. *)
+Fixpoint charactersBeforeStop (stopHoles : list HoleIndex)
+    (placeholder : HoleIndex -> Text) (hprops : HoleProps Filling)
+    (laterHoles : list HoleIndex) (rest : IHExp Text) {struct rest}
+  : list Character :=
   (* The characters from the holes [runHoles] of the run on. *)
   let fix inRun (runHoles : list HoleIndex) : list Character :=
     match runHoles with
     | hole :: afterHole =>
-        if isAmbiguousAt hprops hole afterHole rest then []
+        if isAmbiguousAt hprops hole afterHole rest
+           || isStopAt stopHoles hprops hole
+        then []
         else holeCharacters placeholder hprops hole ++ inRun afterHole
     | [] =>
         match rest with
         | IChunk chunkText => toCharacters chunkText
         | ICompose prefix holeRun afterNode =>
             toCharacters prefix
-            ++ charactersBeforeAmbiguous placeholder hprops
+            ++ charactersBeforeStop stopHoles placeholder hprops
                  (nonEmptyToList holeRun) afterNode
         end
     end in
   inRun laterHoles.
 
-(** From the hole [hole] on: nothing, if it is ambiguous; otherwise its
-    own characters, then those after it. *)
-Lemma charactersBeforeAmbiguous_cons (placeholder : HoleIndex -> Text)
-    (hprops : HoleProps Filling) (hole : HoleIndex)
-    (afterHole : list HoleIndex) (rest : IHExp Text) :
-  charactersBeforeAmbiguous placeholder hprops (hole :: afterHole) rest
-  = if isAmbiguousAt hprops hole afterHole rest then []
+(** From the hole [hole] on: nothing, if it is ambiguous or a stop;
+    otherwise its own characters, then those after it. *)
+Lemma charactersBeforeStop_cons (stopHoles : list HoleIndex)
+    (placeholder : HoleIndex -> Text) (hprops : HoleProps Filling)
+    (hole : HoleIndex) (afterHole : list HoleIndex) (rest : IHExp Text) :
+  charactersBeforeStop stopHoles placeholder hprops (hole :: afterHole) rest
+  = if isAmbiguousAt hprops hole afterHole rest
+       || isStopAt stopHoles hprops hole
+    then []
     else holeCharacters placeholder hprops hole
-         ++ charactersBeforeAmbiguous placeholder hprops afterHole rest.
+         ++ charactersBeforeStop stopHoles placeholder hprops afterHole rest.
 Proof. destruct rest; reflexivity. Qed.
 
 (** At the end of a run before a node: its prefix's characters, then
     those from its run on. *)
-Lemma charactersBeforeAmbiguous_nil_compose (placeholder : HoleIndex -> Text)
-    (hprops : HoleProps Filling) (prefix : Text)
-    (holeRun : NonEmpty HoleIndex) (afterNode : IHExp Text) :
-  charactersBeforeAmbiguous placeholder hprops []
+Lemma charactersBeforeStop_nil_compose (stopHoles : list HoleIndex)
+    (placeholder : HoleIndex -> Text) (hprops : HoleProps Filling)
+    (prefix : Text) (holeRun : NonEmpty HoleIndex) (afterNode : IHExp Text) :
+  charactersBeforeStop stopHoles placeholder hprops []
     (ICompose prefix holeRun afterNode)
   = toCharacters prefix
-    ++ charactersBeforeAmbiguous placeholder hprops (nonEmptyToList holeRun)
-         afterNode.
+    ++ charactersBeforeStop stopHoles placeholder hprops
+         (nonEmptyToList holeRun) afterNode.
 Proof. reflexivity. Qed.
+
+(** A hole of [stopHoles] that is empty is a stop. *)
+Lemma isStopAt_member (stopHoles : list HoleIndex)
+    (hprops : HoleProps Filling) (hole : HoleIndex) :
+  In hole stopHoles ->
+  NatSet.member hole (emptyHolesHP hprops) = true ->
+  isStopAt stopHoles hprops hole = true.
+Proof.
+  intros inStops isEmpty. unfold isStopAt, caseHole. rewrite isEmpty.
+  apply existsb_exists. exists hole. split; [exact inStops |].
+  apply N.eqb_refl.
+Qed.
+
+(** A stop is one of [stopHoles], and empty. *)
+Lemma isStopAt_true (stopHoles : list HoleIndex)
+    (hprops : HoleProps Filling) (hole : HoleIndex) :
+  isStopAt stopHoles hprops hole = true ->
+  In hole stopHoles /\ NatSet.member hole (emptyHolesHP hprops) = true.
+Proof.
+  unfold isStopAt. intros stopHere.
+  apply andb_prop in stopHere as [holeEmpty inStops].
+  apply existsb_exists in inStops as [stopHole [inList sameHole]].
+  apply N.eqb_eq in sameHole. subst stopHole.
+  split; [exact inList |].
+  unfold caseHole in holeEmpty.
+  destruct (NatSet.member hole (emptyHolesHP hprops)); [reflexivity |].
+  destruct (NatMap.lookup hole (filledHolesHP hprops));
+    [discriminate holeEmpty |].
+  destruct (NatMap.lookup hole (pluggedHolesHP hprops));
+    discriminate holeEmpty.
+Qed.
 
 (** The empty holes among [runHoles], a run before [rest], that have no
     delimiter: the local [inRun] of [ambiguousHoles]. *)
@@ -1001,13 +1059,13 @@ Proof.
   cbn [ambiguousInRun]. rewrite <- afterInRun. reflexivity.
 Qed.
 
-(** With no ambiguous hole ahead, the characters before the first one
-    are all those rendered from there. *)
-Lemma charactersBeforeAmbiguous_all (placeholder : HoleIndex -> Text)
+(** With no stop holes and no ambiguous hole ahead, the characters before
+    the first one are all those rendered from there. *)
+Lemma charactersBeforeStop_all (placeholder : HoleIndex -> Text)
     (hprops : HoleProps Filling) :
   forall (rest : IHExp Text) (laterHoles : list HoleIndex),
   ambiguousInRun hprops laterHoles rest ++ ambiguousFrom hprops rest = [] ->
-  charactersBeforeAmbiguous placeholder hprops laterHoles rest
+  charactersBeforeStop [] placeholder hprops laterHoles rest
   = restCharacters placeholder hprops laterHoles rest.
 Proof.
   (* The step at a hole of the run, for any rest. *)
@@ -1015,15 +1073,16 @@ Proof.
                           (afterHole : list HoleIndex),
             (ambiguousInRun hprops afterHole rest ++ ambiguousFrom hprops rest
              = [] ->
-             charactersBeforeAmbiguous placeholder hprops afterHole rest
+             charactersBeforeStop [] placeholder hprops afterHole rest
              = restCharacters placeholder hprops afterHole rest) ->
             ambiguousInRun hprops (hole :: afterHole) rest
             ++ ambiguousFrom hprops rest = [] ->
-            charactersBeforeAmbiguous placeholder hprops (hole :: afterHole)
+            charactersBeforeStop [] placeholder hprops (hole :: afterHole)
               rest
             = restCharacters placeholder hprops (hole :: afterHole) rest).
   { intros rest hole afterHole laterAll noneAhead.
-    rewrite charactersBeforeAmbiguous_cons, restCharacters_cons.
+    rewrite charactersBeforeStop_cons, restCharacters_cons.
+    unfold isStopAt. rewrite andb_false_r, orb_false_r.
     cbn [ambiguousInRun] in noneAhead.
     destruct (isAmbiguousAt hprops hole afterHole rest);
       [discriminate noneAhead |].
@@ -1035,7 +1094,7 @@ Proof.
     try (apply atHole; exact laterAll).
   - intros _. unfold restCharacters. reflexivity.
   - intros noneAhead.
-    rewrite charactersBeforeAmbiguous_nil_compose,
+    rewrite charactersBeforeStop_nil_compose,
       restCharacters_nil_compose.
     rewrite afterAll; [reflexivity | exact noneAhead].
 Qed.
@@ -1089,22 +1148,27 @@ Proof.
 Qed.
 
 (** The delimiter found starts the characters ahead, up to the first
-    ambiguous hole. When its characters are empty, nothing follows it,
-    and nothing ahead is ambiguous: an empty delimiter is only the last
-    chunk, every literal the search passes over has no characters, and
-    every hole it passes over is filled or plugged. *)
-Lemma delimiter_rest (placeholder : HoleIndex -> Text)
-    (hprops : HoleProps Filling) (delimiterFound : Text) :
+    ambiguous hole or stop. When its characters are empty, nothing
+    follows it, nothing ahead is ambiguous, and no hole ahead is empty:
+    an empty delimiter is only the last chunk, every literal the search
+    passes over has no characters, and every hole it passes over is
+    filled or plugged. *)
+Lemma delimiter_rest (stopHoles : list HoleIndex)
+    (placeholder : HoleIndex -> Text) (hprops : HoleProps Filling)
+    (delimiterFound : Text) :
   (forall text : Text, isUnit text = true <-> toCharacters text = []) ->
   forall (rest : IHExp Text) (laterHoles : list HoleIndex),
   delimiter hprops laterHoles rest = Some delimiterFound ->
   exists more : list Character,
-    charactersBeforeAmbiguous placeholder hprops laterHoles rest
+    charactersBeforeStop stopHoles placeholder hprops laterHoles rest
     = toCharacters delimiterFound ++ more
     /\ (toCharacters delimiterFound = [] ->
         more = []
         /\ ambiguousInRun hprops laterHoles rest ++ ambiguousFrom hprops rest
-           = []).
+           = []
+        /\ Forall
+             (fun hole => NatSet.member hole (emptyHolesHP hprops) = false)
+             (laterHoles ++ holeIndices rest)).
 Proof.
   intros unitLaw.
   (* A literal that isn't a unit has characters. *)
@@ -1117,34 +1181,56 @@ Proof.
                           (afterHole : list HoleIndex),
             (delimiter hprops afterHole rest = Some delimiterFound ->
              exists more : list Character,
-               charactersBeforeAmbiguous placeholder hprops afterHole rest
+               charactersBeforeStop stopHoles placeholder hprops afterHole
+                 rest
                = toCharacters delimiterFound ++ more
                /\ (toCharacters delimiterFound = [] ->
                    more = []
                    /\ ambiguousInRun hprops afterHole rest
-                      ++ ambiguousFrom hprops rest = [])) ->
+                      ++ ambiguousFrom hprops rest = []
+                   /\ Forall
+                        (fun hole =>
+                           NatSet.member hole (emptyHolesHP hprops) = false)
+                        (afterHole ++ holeIndices rest))) ->
             delimiter hprops (hole :: afterHole) rest = Some delimiterFound
             -> exists more : list Character,
-                 charactersBeforeAmbiguous placeholder hprops
+                 charactersBeforeStop stopHoles placeholder hprops
                    (hole :: afterHole) rest
                  = toCharacters delimiterFound ++ more
                  /\ (toCharacters delimiterFound = [] ->
                      more = []
                      /\ ambiguousInRun hprops (hole :: afterHole) rest
-                        ++ ambiguousFrom hprops rest = [])).
+                        ++ ambiguousFrom hprops rest = []
+                     /\ Forall
+                          (fun hole =>
+                             NatSet.member hole (emptyHolesHP hprops) = false)
+                          ((hole :: afterHole) ++ holeIndices rest))).
   { intros rest hole afterHole laterRest.
-    rewrite delimiter_cons, charactersBeforeAmbiguous_cons.
+    rewrite delimiter_cons, charactersBeforeStop_cons.
     cbn [ambiguousInRun].
-    unfold isAmbiguousAt, holeCharacters. rewrite !caseHole_kind.
+    unfold isAmbiguousAt, isStopAt, holeCharacters. rewrite !caseHole_kind.
     destruct (holeKind hprops hole) as
-      [emptyHole | filledHole filling | pluggedHole filling | undefHole];
+      [emptyHole | filledHole filling | pluggedHole filling | undefHole]
+      eqn:kindIs;
       try (intros found; discriminate found);
+      (* A filled or plugged hole is not empty. *)
+      assert (notEmpty : NatSet.member hole (emptyHolesHP hprops) = false)
+        by (unfold holeKind, caseHole in kindIs;
+            destruct (NatSet.member hole (emptyHolesHP hprops));
+            [discriminate kindIs | reflexivity]);
       cbn [pieceText];
       destruct (isUnit (fillingToText filling)) eqn:fillingUnit;
       (* A unit filling has no characters, and the search goes on; any
          other is the delimiter. *)
       solve [ intros found;
-              rewrite (proj1 (unitLaw _) fillingUnit); exact (laterRest found)
+              rewrite (proj1 (unitLaw _) fillingUnit);
+              destruct (laterRest found) as [more [charactersAre emptyCase]];
+              exists more; split; [exact charactersAre |];
+              intros isEmpty;
+              destruct (emptyCase isEmpty)
+                as [moreNil [noneAhead noEmptyAhead]];
+              split; [exact moreNil |]; split; [exact noneAhead |];
+              constructor; [exact notEmpty | exact noEmptyAhead]
             | intros found; injection found as foundIs; subst delimiterFound;
               eexists; split; [reflexivity |];
               intros isEmpty;
@@ -1156,8 +1242,9 @@ Proof.
     try (apply atHole; exact laterFound).
   - intros found. injection found as foundIs. subst delimiterFound.
     exists []. split; [cbn; rewrite app_nil_r; reflexivity |].
-    intros _. split; reflexivity.
-  - rewrite delimiter_nil_compose, charactersBeforeAmbiguous_nil_compose.
+    intros _. split; [reflexivity |]. split; [reflexivity |].
+    simpl. constructor.
+  - rewrite delimiter_nil_compose, charactersBeforeStop_nil_compose.
     destruct (isUnit prefix) eqn:prefixUnit.
     + rewrite (proj1 (unitLaw _) prefixUnit). apply afterFound.
     + intros found. injection found as foundIs. subst delimiterFound.
@@ -1226,6 +1313,29 @@ Proof.
                 rewrite !app_assoc; reflexivity |].
         split; [exact wantedNotEmpty |].
         split; [exact cutPieceIs | exact restInputIs].
+Qed.
+
+(** In a list of holes that the index [marked] splits into
+    [holesBefore], [marked] and [holesAfter], a hole up to which [marked]
+    has not occurred lies in [holesBefore]. *)
+Lemma before_first_occurrence (marked hole : HoleIndex)
+    (upToHole laterHoles holesBefore holesAfter : list HoleIndex) :
+  (upToHole ++ [hole]) ++ laterHoles = holesBefore ++ marked :: holesAfter
+  -> ~ In marked (upToHole ++ [hole]) -> In hole holesBefore.
+Proof.
+  intros indicesAre notUpToHole.
+  destruct (app_eq_app _ _ _ _ indicesAre)
+    as [between [[upToHoleIs splitRest] | [beforeIs _]]].
+  - (* The holes up to [hole] run past [holesBefore]: by no more than
+       nothing, since [marked] is not among them. *)
+    destruct between as [| betweenFirst betweenRest].
+    + rewrite app_nil_r in upToHoleIs.
+      rewrite <- upToHoleIs. apply in_or_app. right. apply in_eq.
+    + injection splitRest as firstIs _. subst betweenFirst.
+      contradiction notUpToHole. rewrite upToHoleIs.
+      apply in_or_app. right. apply in_eq.
+  - rewrite beforeIs. apply in_or_app. left.
+    apply in_or_app. right. apply in_eq.
 Qed.
 
 (** ** Where the match stands in the schema *)
@@ -1322,14 +1432,24 @@ Proof.
   eexists. rewrite <- ambiguousAre. reflexivity.
 Qed.
 
-(** The walk reaches the hole [hole]: it stands at [hole] somewhere in
-    the schema, and [hole] is not ambiguous there. *)
-Definition ReachedHole (hole : HoleIndex) : Prop :=
+(** The walk that stops at the holes [stopHoles] reaches the hole
+    [hole]: it stands at [hole] somewhere in the schema, [hole] is not
+    ambiguous there, and neither [hole] nor any hole behind it is a
+    stop hole. *)
+Definition ReachedHole (stopHoles : list HoleIndex) (hole : HoleIndex)
+  : Prop :=
   exists (seenHoles : list HoleIndex)
          (seenEntries : list (HoleIndex * option Text))
          (afterHole : list HoleIndex) (rest : IHExp Text),
     SchemaAt seenHoles seenEntries (hole :: afterHole) rest
-    /\ isAmbiguousAt (props expSchema) hole afterHole rest = false.
+    /\ isAmbiguousAt (props expSchema) hole afterHole rest = false
+    /\ ~ In hole stopHoles
+    /\ Forall (fun seenHole => ~ In seenHole stopHoles) seenHoles.
+
+(** No hole of [stopHoles] occurs in the structure. *)
+Definition StopsAbsent (stopHoles : list HoleIndex) : Prop :=
+  forall hole : HoleIndex,
+  In hole stopHoles -> ~ In hole (holeIndices (structure expSchema)).
 
 (** No empty index of the schema occurs twice. *)
 Definition NoRepeatedEmpty : Prop :=
@@ -1369,8 +1489,8 @@ Proof.
 Qed.
 
 (** A hole the walk reaches occurs in the structure. *)
-Lemma reachedHole_occurs (hole : HoleIndex) :
-  ReachedHole hole -> In hole (holeIndices (structure expSchema)).
+Lemma reachedHole_occurs (stopHoles : list HoleIndex) (hole : HoleIndex) :
+  ReachedHole stopHoles hole -> In hole (holeIndices (structure expSchema)).
 Proof.
   intros [seenHoles [seenEntries [afterHole [rest [here _]]]]].
   exact (schemaAt_occurs _ _ _ _ _ here).
@@ -1415,6 +1535,26 @@ Proof.
   intros holeDefined. rewrite fillEmptyHoles_kind.
   destruct (_ && _); [discriminate |].
   apply holeKind_defined. exact holeDefined.
+Qed.
+
+(** A hole empty in the schema stays empty once the holes [seenHoles]
+    are filled, if it is not among them. *)
+Lemma fillEmptyHoles_unseen_empty (seenHoles : list HoleIndex)
+    (hole : HoleIndex) :
+  ~ In hole seenHoles ->
+  NatSet.member hole (emptyHolesHP (props expSchema)) = true ->
+  NatSet.member hole
+    (emptyHolesHP (fillEmptyHoles fillingOf seenHoles (props expSchema)))
+  = true.
+Proof.
+  intros notSeen emptyInSchema.
+  apply holeKind_empty. rewrite fillEmptyHoles_kind, emptyInSchema.
+  replace (existsb (N.eqb hole) seenHoles) with false.
+  - apply holeKind_empty. exact emptyInSchema.
+  - symmetry. apply Bool.not_true_iff_false. intros found.
+    apply existsb_exists in found as [seenHole [inSeen sameHole]].
+    apply N.eqb_eq in sameHole. subst seenHole.
+    exact (notSeen inSeen).
 Qed.
 
 (** A hole the match finds empty, with the holes behind it filled, is
@@ -2142,30 +2282,39 @@ Section NodeReads.
 
 (** The fold the match is given for each index. *)
 Variable givenFold : HoleIndex -> FillingFold Character (list Character).
+(** The holes at which the walk stops: the claim holds there whatever is
+    ahead, such as when the match fails there on any input. *)
+Variable stopHoles : list HoleIndex.
+(** Every stop hole is empty in the schema. Otherwise a filled stop hole
+    is read as a literal, not stopped at, and no hole after it counts as
+    reached, so the walk has no facts about those holes. *)
+Hypothesis stopsEmpty : forall hole : HoleIndex,
+  In hole stopHoles -> NatSet.member hole (emptyHolesHP (props expSchema))
+  = true.
 (** Each empty hole the walk reaches is read by the delimited fold up to
     its first delimiter. *)
 Hypothesis reachedFold : forall hole : HoleIndex,
-  ReachedHole expSchema hole -> IsEmptyOccurrence expSchema hole ->
-  givenFold hole = holeFold hole.
+  ReachedHole expSchema stopHoles hole -> IsEmptyOccurrence expSchema hole
+  -> givenFold hole = holeFold hole.
 (** Every index the walk reaches is defined. *)
 Hypothesis reachedDefined : forall hole : HoleIndex,
-  ReachedHole expSchema hole -> IsDefined hole (props expSchema).
+  ReachedHole expSchema stopHoles hole -> IsDefined hole (props expSchema).
 (** Each empty hole the walk reaches has a filling that ends where its
     delimiter first occurs. *)
 Hypothesis reachedFillingsEnd : forall hole : HoleIndex,
-  ReachedHole expSchema hole -> IsEmptyOccurrence expSchema hole ->
+  ReachedHole expSchema stopHoles hole -> IsEmptyOccurrence expSchema hole ->
   delimiterSplit (delimiterOf hole) (fillingOf hole ++ delimiterOf hole)
   = (fillingOf hole, delimiterOf hole).
 (** Each empty hole the walk reaches has a rejection that accepts every
     prefix of its filling. *)
 Hypothesis reachedFillingsAccepted : forall (hole : HoleIndex)
     (prefix : list Character),
-  ReachedHole expSchema hole -> IsEmptyOccurrence expSchema hole ->
+  ReachedHole expSchema stopHoles hole -> IsEmptyOccurrence expSchema hole ->
   IsPrefix prefix (fillingOf hole) -> rejectionOf hole prefix = None.
 (** Each repeated empty index the walk reaches has a filling that reads
     back as its characters. *)
 Hypothesis reachedReadBack : forall hole : HoleIndex,
-  ReachedHole expSchema hole -> IsEmptyOccurrence expSchema hole ->
+  ReachedHole expSchema stopHoles hole -> IsEmptyOccurrence expSchema hole ->
   In hole (repeatedHoles expSchema) ->
   toCharacters (fillingToText (fillingOf hole)) = fillingOf hole.
 
@@ -2210,9 +2359,10 @@ Hypothesis delimitedKeeps : forall (pastDelimiter : list Character)
 (** An empty hole read by the delimited fold, its delimiter empty, keeps
     the claim: from the match after the filling on nothing, to the scan
     on the filling. The walk meets such a hole only when no hole is
-    ambiguous. *)
+    ambiguous and no stop hole occurs: every hole after it is filled or
+    plugged. *)
 Hypothesis toEndKeeps :
-  ambiguousHoles expSchema = [] ->
+  ambiguousHoles expSchema = [] -> StopsAbsent expSchema stopHoles ->
   forall (pastDelimiter : list Character)
     (rejection : list Character -> option (list Character))
     (delimiterText filling : list Character),
@@ -2233,57 +2383,88 @@ Hypothesis toEndKeeps :
           []))
     filling.
 (** The claim holds of the done match with nothing ahead. The walk
-    reaches it only when no hole is ambiguous. *)
+    reaches it only when no hole is ambiguous and no stop hole occurs. *)
 Hypothesis doneKeeps :
-  ambiguousHoles expSchema = [] -> AheadClaim (doneResult expFilled) [].
-(** If the schema has an ambiguous hole, no empty index repeats.
-    Otherwise the match may not fail there: on [empty 1 +> "a" +> empty 2
-    +> empty 1], the ambiguous hole is 2, but the matcher has filled 1 by
-    then, finds a delimiter, and reads on. *)
-Hypothesis ambiguousOnce :
-  ambiguousHoles expSchema <> [] -> NoRepeatedEmpty expSchema.
+  ambiguousHoles expSchema = [] -> StopsAbsent expSchema stopHoles ->
+  AheadClaim (doneResult expFilled) [].
+(** If the walk reaches an ambiguous hole, the match standing there with
+    no stop hole behind it, no empty index repeats. Otherwise the match
+    may not fail there: on [empty 1 +> "a" +> empty 2 +> empty 1], the
+    ambiguous hole is 2, but the matcher has filled 1 by then, finds a
+    delimiter, and reads on. *)
+Hypothesis ambiguousOnce : forall (seenHoles : list HoleIndex)
+    (seenEntries : list (HoleIndex * option Text)) (hole : HoleIndex)
+    (afterHole : list HoleIndex) (rest : IHExp Text),
+  SchemaAt expSchema seenHoles seenEntries (hole :: afterHole) rest ->
+  isAmbiguousAt (props expSchema) hole afterHole rest = true ->
+  Forall (fun seenHole => ~ In seenHole stopHoles) seenHoles ->
+  NoRepeatedEmpty expSchema.
 (** The claim holds of the failure at the schema's first ambiguous hole,
-    with nothing ahead. *)
-Hypothesis ambiguousKeeps : forall (hole : HoleIndex)
+    with nothing ahead, when the match stands there with no stop hole
+    behind it. *)
+Hypothesis ambiguousKeeps : forall (seenHoles : list HoleIndex)
+    (seenEntries : list (HoleIndex * option Text)) (hole : HoleIndex)
+    (afterHole : list HoleIndex) (rest : IHExp Text)
     (laterAmbiguous : list HoleIndex)
     (views : HExp Text (list Character) * HExp Text (list Character)),
+  SchemaAt expSchema seenHoles seenEntries (hole :: afterHole) rest ->
+  Forall (fun seenHole => ~ In seenHole stopHoles) seenHoles ->
   ambiguousHoles expSchema = hole :: laterAmbiguous ->
   AheadClaim (fun inputText =>
                 failedResult views inputText (AmbiguousHole hole)) [].
+(** The claim holds at a stop hole, whatever is ahead. *)
+Hypothesis stopKeeps : forall (hole : HoleIndex)
+    (viewsOf : list Character + list Character
+               -> HExp Text (list Character) * HExp Text (list Character))
+    (onFilling : list Character -> list Character
+                 -> IncResult Text (list Character) Character)
+    (ahead : list Character),
+  In hole stopHoles ->
+  AheadClaim
+    (scanFrom hole viewsOf onFilling (MkHoleProgress (givenFold hole) []))
+    ahead.
 
-(** From any position in the schema, the matcher at that node, given
-    the folds [givenFold] and with the holes behind it filled, and the
-    characters the schema renders from there up to its first ambiguous
-    hole meet the claim. By induction on the structure ahead, with an
-    inner induction on the run's holes for the nested [holes]. *)
+(** From any position in the schema with no stop hole behind it, the
+    matcher at that node, given the folds [givenFold] and with the holes
+    behind it filled, and the characters the schema renders from there
+    up to its first ambiguous hole or stop meet the claim. By induction
+    on the structure ahead, with an inner induction on the run's holes
+    for the nested [holes]. *)
 Lemma node_reads (rest : IHExp Text) :
   forall (matchedNodes : list (Text * NonEmpty HoleIndex))
          (prefixProps : HoleProps (list Character))
          (seenHoles : list HoleIndex)
          (seenEntries : list (HoleIndex * option Text)),
   SchemaAt expSchema seenHoles seenEntries [] rest ->
+  Forall (fun seenHole => ~ In seenHole stopHoles) seenHoles ->
   AheadClaim
     (node (structure expSchema) givenFold matchedNodes prefixProps
        (fillEmptyHoles fillingOf seenHoles (props expSchema)) rest)
-    (charactersBeforeAmbiguous placeholder (props expSchema) [] rest).
+    (charactersBeforeStop stopHoles placeholder (props expSchema) [] rest).
 Proof.
   induction rest as [chunkText | nodePrefix holeRun afterNode afterReads];
-    intros matchedNodes prefixProps seenHoles seenEntries schemaAt;
+    intros matchedNodes prefixProps seenHoles seenEntries schemaAt
+      noStopBehind;
     cbn [node].
   - (* The last chunk: every hole is behind, and the match is done. *)
     assert (allSeen : seenHoles = holeIndices (structure expSchema)).
     { destruct schemaAt as [indicesAre _]. rewrite <- indicesAre.
       simpl. rewrite app_nil_r. reflexivity. }
-    change (charactersBeforeAmbiguous placeholder (props expSchema) []
+    (* Every hole is behind, and none of them is a stop hole. *)
+    assert (stopsAbsent : StopsAbsent expSchema stopHoles).
+    { intros stopHole inStops inIndices. rewrite <- allSeen in inIndices.
+      rewrite Forall_forall in noStopBehind.
+      exact (noStopBehind stopHole inIndices inStops). }
+    change (charactersBeforeStop stopHoles placeholder (props expSchema) []
               (IChunk chunkText))
       with (toCharacters chunkText).
     rewrite <- (app_nil_r (toCharacters chunkText)) at 2.
     apply literalKeeps.
-    rewrite allSeen. apply doneKeeps.
+    rewrite allSeen. apply doneKeeps; [| exact stopsAbsent].
     destruct schemaAt as [_ [_ [_ ambiguousAre]]].
     rewrite <- ambiguousAre. reflexivity.
   - (* A node: its prefix, then its run. *)
-    rewrite charactersBeforeAmbiguous_nil_compose.
+    rewrite charactersBeforeStop_nil_compose.
     apply literalKeeps.
     match goal with
     | |- AheadClaim (?holesFrom [] _ _ _) _ =>
@@ -2293,20 +2474,22 @@ Proof.
                  (seenNow : list HoleIndex)
                  (entriesNow : list (HoleIndex * option Text)),
           SchemaAt expSchema seenNow entriesNow laterHoles afterNode ->
+          Forall (fun seenHole => ~ In seenHole stopHoles) seenNow ->
           AheadClaim
             (holesFrom doneHoles runPrefixProps
                (fillEmptyHoles fillingOf seenNow (props expSchema))
                laterHoles)
-            (charactersBeforeAmbiguous placeholder (props expSchema)
+            (charactersBeforeStop stopHoles placeholder (props expSchema)
                laterHoles afterNode))
     end.
-    { eapply holesReads. eapply schemaAt_enter_run. exact schemaAt. }
+    { eapply holesReads;
+        [eapply schemaAt_enter_run; exact schemaAt | exact noStopBehind]. }
     induction laterHoles as [| hole holesAfter laterReads];
-      intros doneHoles runPrefixProps seenNow entriesNow schemaNow;
+      intros doneHoles runPrefixProps seenNow entriesNow schemaNow stopsNow;
       cbv beta iota zeta.
     + (* No hole left: the rest of the schema comes next. *)
-      exact (afterReads _ _ _ _ schemaNow).
-    + rewrite charactersBeforeAmbiguous_cons.
+      exact (afterReads _ _ _ _ schemaNow stopsNow).
+    + rewrite charactersBeforeStop_cons.
       destruct (isAmbiguousAt (props expSchema) hole holesAfter afterNode)
         eqn:ambiguousHere.
       { (* The schema's first ambiguous hole: no empty index repeats, so
@@ -2314,8 +2497,9 @@ Proof.
         destruct (schemaAt_ambiguous expSchema seenNow entriesNow hole
                     holesAfter afterNode ambiguousHere schemaNow)
           as [laterAmbiguous ambiguousAre].
-        assert (emptyOnce : NoRepeatedEmpty expSchema)
-          by (apply ambiguousOnce; rewrite ambiguousAre; discriminate).
+        pose proof (ambiguousOnce seenNow entriesNow hole holesAfter
+                      afterNode schemaNow ambiguousHere stopsNow)
+          as emptyOnce.
         pose proof (schemaAt_unseen_ahead expSchema seenNow entriesNow
                       (hole :: holesAfter) afterNode emptyOnce schemaNow)
           as unseenAhead.
@@ -2326,18 +2510,9 @@ Proof.
         assert (notSeen : ~ In hole seenNow)
           by (apply unseenAhead; [simpl; left; reflexivity
                                  | exact emptyInSchema]).
-        assert (emptyThere :
-                  NatSet.member hole
-                    (emptyHolesHP
-                       (fillEmptyHoles fillingOf seenNow (props expSchema)))
-                  = true).
-        { apply holeKind_empty. rewrite fillEmptyHoles_kind, emptyInSchema.
-          replace (existsb (N.eqb hole) seenNow) with false.
-          - apply holeKind_empty. exact emptyInSchema.
-          - symmetry. apply Bool.not_true_iff_false. intros found.
-            apply existsb_exists in found as [seenHole [inSeen sameHole]].
-            apply N.eqb_eq in sameHole. subst seenHole.
-            exact (notSeen inSeen). }
+        pose proof (fillEmptyHoles_unseen_empty expSchema fillingOf seenNow
+                      hole notSeen emptyInSchema)
+          as emptyThere.
         assert (noDelimiterThere :
                   delimiter (fillEmptyHoles fillingOf seenNow
                                (props expSchema)) holesAfter afterNode
@@ -2348,15 +2523,52 @@ Proof.
           - intros someHole ahead isEmpty.
             apply unseenAhead; [simpl; right; exact ahead | exact isEmpty]. }
         unfold caseHole. rewrite emptyThere, noDelimiterThere.
-        exact (ambiguousKeeps hole laterAmbiguous _ ambiguousAre). }
-      change (if false then ?noCharacters else ?charactersAhead)
-        with charactersAhead.
+        exact (ambiguousKeeps seenNow entriesNow hole holesAfter afterNode
+                 laterAmbiguous _ schemaNow stopsNow ambiguousAre). }
+      cbn [orb].
+      destruct (isStopAt stopHoles (props expSchema) hole) eqn:stopHere.
+      { (* A stop hole: empty, and not behind, so the matcher reads it
+           with its given fold, where the claim holds whatever is
+           ahead. *)
+        destruct (isStopAt_true stopHoles (props expSchema) hole stopHere)
+          as [inStops emptyInSchema].
+        assert (notSeen : ~ In hole seenNow).
+        { intros seen. rewrite Forall_forall in stopsNow.
+          exact (stopsNow hole seen inStops). }
+        pose proof (fillEmptyHoles_unseen_empty expSchema fillingOf seenNow
+                      hole notSeen emptyInSchema)
+          as emptyThere.
+        assert (kindEmpty :
+                  holeKind (fillEmptyHoles fillingOf seenNow
+                              (props expSchema)) hole
+                  = NEmpty hole)
+          by (apply holeKind_empty; exact emptyThere).
+        destruct (schemaAt_empty expSchema fillingOf seenNow entriesNow hole
+                    holesAfter afterNode ambiguousHere schemaNow kindEmpty)
+          as [_ [_ [delimiterFound [delimiterIs _]]]].
+        unfold caseHole. rewrite emptyThere.
+        rewrite (delimiter_filled_same fillingOf seenNow holesAfter afterNode
+                   (props expSchema) delimiterFound delimiterIs).
+        apply stopKeeps. exact inStops. }
+      (* The hole is not a stop hole, since every stop hole is empty. *)
+      assert (notStop : ~ In hole stopHoles).
+      { intros inStops.
+        rewrite (isStopAt_member stopHoles (props expSchema) hole inStops
+                   (stopsEmpty hole inStops))
+          in stopHere.
+        discriminate stopHere. }
+      assert (stopsNext :
+                Forall (fun seenHole => ~ In seenHole stopHoles)
+                  (seenNow ++ [hole]))
+        by (apply Forall_app; split;
+            [exact stopsNow | constructor; [exact notStop | constructor]]).
       (* Past the hole, the match goes on with the holes after it. *)
       pose proof (fun nextPrefixProps : HoleProps (list Character) =>
                     laterReads (hole :: doneHoles) nextPrefixProps
                       (seenNow ++ [hole]) _
                       (schemaAt_hole expSchema seenNow entriesNow hole
-                         holesAfter afterNode ambiguousHere schemaNow))
+                         holesAfter afterNode ambiguousHere schemaNow)
+                      stopsNext)
         as nextReads.
       (* What is ambiguous past the hole: all of the schema's. *)
       destruct (schemaAt_hole expSchema seenNow entriesNow hole holesAfter
@@ -2365,9 +2577,11 @@ Proof.
       assert (occursHere : In hole (holeIndices (structure expSchema)))
         by exact (schemaAt_occurs expSchema seenNow entriesNow hole
                     holesAfter afterNode schemaNow).
-      assert (reached : ReachedHole expSchema hole)
+      assert (reached : ReachedHole expSchema stopHoles hole)
         by (exists seenNow, entriesNow, holesAfter, afterNode;
-            split; [exact schemaNow | exact ambiguousHere]).
+            split; [exact schemaNow |];
+            split; [exact ambiguousHere |];
+            split; [exact notStop | exact stopsNow]).
       (* The read-back law at this hole, in the form [schemaAt_literal]
          takes it. *)
       assert (readBackHere :
@@ -2420,8 +2634,9 @@ Proof.
                       (props expSchema))
           by (rewrite fillEmptyHoles_app, fillEmptyHoles_cons, emptyThere;
               reflexivity).
-        destruct (delimiter_rest placeholder (props expSchema) delimiterFound
-                    unitExactlyEmpty afterNode holesAfter delimiterIs)
+        destruct (delimiter_rest stopHoles placeholder (props expSchema)
+                    delimiterFound unitExactlyEmpty afterNode holesAfter
+                    delimiterIs)
           as [more [restIs nothingAfter]].
         rewrite restIs, (reachedFold hole reached occurs).
         change (holeFold hole)
@@ -2442,12 +2657,28 @@ Proof.
           intros endsAt nothingAfter filledReads.
         -- (* The empty delimiter: the fold reads to the end of input, and
               nothing follows the filling. *)
-           destruct (nothingAfter eq_refl) as [moreNil noneAfter].
+           destruct (nothingAfter eq_refl)
+             as [moreNil [noneAfter noEmptyAhead]].
            rewrite moreNil in filledReads |- *.
            rewrite !app_nil_r.
            assert (noneAmbiguous : ambiguousHoles expSchema = [])
              by (rewrite <- aheadIs; exact noneAfter).
-           apply (toEndKeeps noneAmbiguous (pastDelimiterOf hole)
+           (* No stop hole occurs: none is behind, the hole is not one,
+              and every hole ahead is filled or plugged. *)
+           assert (stopsAbsent : StopsAbsent expSchema stopHoles).
+           { intros stopHole inStops inIndices.
+             destruct schemaNow as [indicesAre _].
+             rewrite <- indicesAre in inIndices.
+             apply in_app_or in inIndices as [inSeen | inLater].
+             - rewrite Forall_forall in stopsNow.
+               exact (stopsNow stopHole inSeen inStops).
+             - simpl in inLater. destruct inLater as [isHole | inAhead].
+               + subst stopHole. exact (notStop inStops).
+               + rewrite Forall_forall in noEmptyAhead.
+                 pose proof (noEmptyAhead stopHole inAhead) as notEmpty.
+                 rewrite (stopsEmpty stopHole inStops) in notEmpty.
+                 discriminate notEmpty. }
+           apply (toEndKeeps noneAmbiguous stopsAbsent (pastDelimiterOf hole)
                     (rejectionOf hole) []
                     (fillingOf hole) endsAt accepts hole _ _ eq_refl).
            exact filledReads.
@@ -2537,9 +2768,11 @@ Hypothesis repeatedReadBack : forall hole : HoleIndex,
     facts about the holes it reaches by this section's facts about every
     hole. *)
 Let walkEveryHole :=
-  node_reads holeFold (fun _ _ _ => eq_refl)
+  node_reads holeFold []
+    (fun (hole : HoleIndex) (inNil : In hole []) => False_ind _ inNil)
+    (fun _ _ _ => eq_refl)
     (fun hole reached =>
-       allDefined hole (reachedHole_occurs expSchema hole reached))
+       allDefined hole (reachedHole_occurs expSchema [] hole reached))
     (fun hole _ => fillingsEnd hole)
     (fun hole prefix _ => fillingsAccepted hole prefix)
     (fun hole _ => repeatedReadBack hole).
@@ -2570,21 +2803,28 @@ Proof.
                           (fun continuation ahead =>
                              ReadsAhead continuation ahead
                                (doneResult expFilled []))
-                          _ _ _ _ _ _ (structure expSchema) [] emptyHoleProps
-                          [] [] (schemaAt_start expSchema))
+                          _ _ _ _ _ _ _ (structure expSchema) []
+                          emptyHoleProps [] [] (schemaAt_start expSchema)
+                          (Forall_nil _))
     as startReads; cbv beta.
   - intros literal more view onRest. apply lit_reads.
   - intros pastDelimiter rejection delimiterText filling endsAt accepts
       hole viewsOf onFilling more.
     apply scan_reads_delimited; [exact endsAt | exact accepts].
-  - intros _ pastDelimiter rejection delimiterText filling endsAt accepts
+  - intros _ _ pastDelimiter rejection delimiterText filling endsAt accepts
       hole viewsOf onFilling.
     apply scan_reads_to_end; [exact endsAt | exact accepts].
-  - intros _. apply readsAhead_nil, sameResult_refl.
-  - intros someAmbiguous. contradiction (someAmbiguous noAmbiguous).
-  - intros hole laterAmbiguous views ambiguousAre.
+  - intros _ _. apply readsAhead_nil, sameResult_refl.
+  - intros seenHoles seenEntries hole afterHole rest here ambiguousHere _.
+    destruct (schemaAt_ambiguous expSchema seenHoles seenEntries hole
+                afterHole rest ambiguousHere here)
+      as [laterAmbiguous ambiguousAre].
     rewrite noAmbiguous in ambiguousAre. discriminate ambiguousAre.
-  - rewrite (charactersBeforeAmbiguous_all placeholder (props expSchema)
+  - intros seenHoles seenEntries hole afterHole rest laterAmbiguous views _
+      _ ambiguousAre.
+    rewrite noAmbiguous in ambiguousAre. discriminate ambiguousAre.
+  - intros hole viewsOf onFilling ahead inNil. destruct inNil.
+  - rewrite (charactersBeforeStop_all placeholder (props expSchema)
                (structure expSchema) [] none_ambiguous_from_start)
       in startReads.
     unfold matchIncrementalWith.
@@ -2612,22 +2852,28 @@ Proof.
              unitCharacters) in inputPrefix, inputShorter.
   (* The prefix claim at each position: the match ahead is partial on
      every proper prefix of the characters ahead. *)
-  unshelve epose proof (walkEveryHole PartialAhead _ _ _ _ _ _
+  unshelve epose proof (walkEveryHole PartialAhead _ _ _ _ _ _ _
                           (structure expSchema) [] emptyHoleProps [] []
-                          (schemaAt_start expSchema))
+                          (schemaAt_start expSchema) (Forall_nil _))
     as startPartial.
   - intros literal more view onRest. apply lit_partial.
   - intros pastDelimiter rejection delimiterText filling endsAt accepts
       hole viewsOf onFilling more.
     apply scan_partial_delimited; [exact endsAt | exact accepts].
-  - intros _ pastDelimiter rejection delimiterText filling endsAt accepts
+  - intros _ _ pastDelimiter rejection delimiterText filling endsAt accepts
       hole viewsOf onFilling.
     apply scan_partial_to_end; [exact endsAt | exact accepts].
-  - intros _. apply partialAhead_nil.
-  - intros someAmbiguous. contradiction (someAmbiguous noAmbiguous).
-  - intros hole laterAmbiguous views ambiguousAre.
+  - intros _ _. apply partialAhead_nil.
+  - intros seenHoles seenEntries hole afterHole rest here ambiguousHere _.
+    destruct (schemaAt_ambiguous expSchema seenHoles seenEntries hole
+                afterHole rest ambiguousHere here)
+      as [laterAmbiguous ambiguousAre].
     rewrite noAmbiguous in ambiguousAre. discriminate ambiguousAre.
-  - rewrite (charactersBeforeAmbiguous_all placeholder (props expSchema)
+  - intros seenHoles seenEntries hole afterHole rest laterAmbiguous views _
+      _ ambiguousAre.
+    rewrite noAmbiguous in ambiguousAre. discriminate ambiguousAre.
+  - intros hole viewsOf onFilling ahead inNil. destruct inNil.
+  - rewrite (charactersBeforeStop_all placeholder (props expSchema)
                (structure expSchema) [] none_ambiguous_from_start)
       in startPartial.
     unfold matchIncrementalWith.
@@ -2679,10 +2925,10 @@ Hypothesis foldsBefore : forall hole : HoleIndex,
 
 (** A hole the walk reaches is before the first ambiguous hole: that
     hole lies ahead of every hole the walk reaches, and occurs once. *)
-Lemma reached_before (hole : HoleIndex) :
-  ReachedHole expSchema hole -> In hole holesBefore.
+Lemma reached_before (stopHoles : list HoleIndex) (hole : HoleIndex) :
+  ReachedHole expSchema stopHoles hole -> In hole holesBefore.
 Proof.
-  intros [seenHoles [seenEntries [afterHole [rest [here notAmbiguous]]]]].
+  intros [seenHoles [seenEntries [afterHole [rest [here [notAmbiguous _]]]]]].
   destruct here as [indicesAre [_ [_ ambiguousAhead]]].
   cbn [ambiguousInRun] in ambiguousAhead.
   rewrite notAmbiguous, ambiguousAre in ambiguousAhead.
@@ -2716,19 +2962,8 @@ Proof.
   replace (seenHoles ++ (hole :: afterHole) ++ holeIndices rest)
     with ((seenHoles ++ [hole]) ++ afterHole ++ holeIndices rest)
     in indicesAre by (rewrite <- !app_assoc; reflexivity).
-  destruct (app_eq_app _ _ _ _ indicesAre)
-    as [between [[upToHoleIs splitRest] | [beforeIs _]]].
-  - (* The holes up to the reached one run past [holesBefore]: by no
-       more than nothing, since the first ambiguous hole is not among
-       them. *)
-    destruct between as [| betweenFirst betweenRest].
-    + rewrite app_nil_r in upToHoleIs.
-      rewrite <- upToHoleIs. apply in_or_app. right. apply in_eq.
-    + injection splitRest as firstIs _. subst betweenFirst.
-      contradiction notUpToHole. rewrite upToHoleIs.
-      apply in_or_app. right. apply in_eq.
-  - rewrite beforeIs. apply in_or_app. left.
-    apply in_or_app. right. apply in_eq.
+  exact (before_first_occurrence firstAmbiguous hole seenHoles _
+           holesBefore holesAfter indicesAre notUpToHole).
 Qed.
 
 (** The match of any input that starts with what the schema renders
@@ -2737,7 +2972,7 @@ Qed.
 Theorem matchIncrementalWith_ambiguous (pieces : list (list Character)) :
   Forall (fun piece => piece <> []) pieces ->
   IsPrefix
-    (charactersBeforeAmbiguous placeholder (props expSchema) []
+    (charactersBeforeStop [] placeholder (props expSchema) []
        (structure expSchema))
     (concat pieces) ->
   FailsWith (AmbiguousHole firstAmbiguous)
@@ -2750,19 +2985,24 @@ Proof.
   (* The failure claim at each position: the match ahead fails at the
      first ambiguous hole on every input that starts with the characters
      ahead. *)
-  unshelve epose proof (node_reads givenFold _ _ _ _ _
+  unshelve epose proof (node_reads givenFold []
+                          (fun (hole : HoleIndex) (inNil : In hole []) =>
+                             False_ind _ inNil)
+                          _ _ _ _ _
                           (FailsAhead (AmbiguousHole firstAmbiguous))
-                          _ _ _ _ _ _ (structure expSchema) []
-                          emptyHoleProps [] [] (schemaAt_start expSchema))
+                          _ _ _ _ _ _ _ (structure expSchema) []
+                          emptyHoleProps [] [] (schemaAt_start expSchema)
+                          (Forall_nil _))
     as startFails.
   - intros hole reached occurs.
-    exact (foldsBefore hole (reached_before hole reached) occurs).
+    exact (foldsBefore hole (reached_before [] hole reached) occurs).
   - intros hole reached.
-    exact (definedBefore hole (reached_before hole reached)).
+    exact (definedBefore hole (reached_before [] hole reached)).
   - intros hole reached.
-    exact (fillingsEndBefore hole (reached_before hole reached)).
+    exact (fillingsEndBefore hole (reached_before [] hole reached)).
   - intros hole prefix reached.
-    exact (fillingsAcceptedBefore hole prefix (reached_before hole reached)).
+    exact (fillingsAcceptedBefore hole prefix
+             (reached_before [] hole reached)).
   - (* No empty index repeats, so no read-back law is needed. *)
     intros hole _ [_ isEmpty] repeated.
     rewrite (emptyOnce hole repeated) in isEmpty. discriminate isEmpty.
@@ -2774,11 +3014,13 @@ Proof.
     discriminate noneAmbiguous.
   - intros noneAmbiguous. rewrite ambiguousAre in noneAmbiguous.
     discriminate noneAmbiguous.
-  - intros _. exact emptyOnce.
-  - intros hole otherAmbiguous views ambiguousHere.
+  - intros _ _ _ _ _ _ _ _. exact emptyOnce.
+  - intros seenHoles seenEntries hole afterHole rest otherAmbiguous views _
+      _ ambiguousHere.
     rewrite ambiguousAre in ambiguousHere.
     injection ambiguousHere as sameHole _. subst hole.
     apply failsAhead_failed.
+  - intros hole viewsOf onFilling ahead inNil. destruct inNil.
   - unfold matchIncrementalWith.
     destruct pieces as [| firstPiece laterPieces].
     + exact (startFails [] [] (Forall_nil _) inputStarts).
@@ -2910,7 +3152,7 @@ Definition expAmbiguousRun : StringExp :=
     placeholder [x] for hole 1: [ax-]. *)
 Example rendered_before_the_ambiguous_hole :
   (ambiguousHoles expAmbiguousRun,
-   charactersBeforeAmbiguous letterPlaceholder (props expAmbiguousRun) []
+   charactersBeforeStop [] letterPlaceholder (props expAmbiguousRun) []
      (structure expAmbiguousRun))
   = ([2], list_ascii_of_string "ax-").
 Proof. reflexivity. Qed.
