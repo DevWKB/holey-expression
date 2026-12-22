@@ -1945,6 +1945,9 @@ repeats}:
         =\mathit{toText}(t)\,\mathit{toText}(t')$,
         $\mathit{toText}(\unit)=\langle\rangle$, and $\isUnit(t)$ exactly
         when $\mathit{toText}(t)=\langle\rangle$;
+  \item the fillings are the delimited fold's, $\Phi=C^*$, and each
+        index $i$ that occurs more than once in $s$ has
+        $\mathit{toText}(\mathit{fillingText}(f_i))=f_i$;
   \item each empty index $i$ has a placeholder $\varphi(i)\in\Text$, and
         its filling is $f_i=\mathit{toText}(\varphi(i))$;
   \item the input is
@@ -1955,7 +1958,8 @@ repeats}:
   \item $i$ is read by $\Phi_i=\delta^{\zeta_i}_{d_i}$, for any rejection
         $\zeta_i$ undefined on every prefix of $f_i$.
 \end{itemize}
-The delimited setting is a case of it: there, every index occurs once,
+The delimited setting is a case of it: there, every index occurs once
+(so the law on repeated indices asks nothing),
 $\varphi(i)=\mathit{fromText}(f_i)$, and $\zeta_i=\zeta_\emptyset$ (with
 \cref{ax:text-sequences} for the laws). Each hypothesis is needed:
 \begin{itemize}
@@ -1971,16 +1975,26 @@ $\varphi(i)=\mathit{fromText}(f_i)$, and $\zeta_i=\zeta_\emptyset$ (with
         it never ends and reads the rest; and a unit literal with
         characters is passed over as a delimiter, so its characters end
         up in the filling;
+  \item without the law on repeated indices, a $\mathit{fillingText}$
+        that drops the last character breaks the match of
+        $\mathrm{a}\compose\hs{empty}\;1\compose\mathrm{b}\compose
+        \hs{empty}\;1\compose\mathrm{c}$, with $f_1=\mathrm{x}$, on
+        the input $\mathrm{axbxc}$: the later occurrence of 1 is read as
+        the empty literal, then c meets xc, and the match fails with
+        $\mu_{\mathrm{expect}}(\mathrm{c})$. An index that occurs once
+        is never read back as a literal, so it needs no such law;
   \item if $f_i$ held $d_i$, as $f_i=\mathrm{a{>}b}$ with
         $d_i=\mathrm{{>}}$, the fold would end at the first ${>}$, and
         the match would go on with the b where the delimiter should be;
   \item a $\zeta_i$ defined on a prefix of $f_i$ rejects it, and the
         match fails with $\mu_{\mathrm{hole}}$.
 \end{itemize}
-Repeating an index needs no hypothesis. The matcher fills the first
-occurrence of $i$ with $f_i$. From then on, $i$ is filled in the schema
-props, so each later occurrence is read as the literal
-$\mathit{toText}(f_i)$, which is what the rendering puts there. A
+Repeating an index needs only the law on repeated indices. The matcher
+fills the first occurrence of $i$ with $f_i$. From then on, $i$ is
+filled in the schema props, so each later occurrence is read as the
+literal $\mathit{toText}(\mathit{fillingText}(f_i))$, which the law
+makes $f_i=\mathit{toText}(\varphi(i))$, what the rendering puts
+there. A
 repeated index also leaves every delimiter as it is: in a delimited
 schema, the search for a delimiter ends at a literal before it meets any
 empty hole, so filling empty holes changes nothing it sees. For example,
