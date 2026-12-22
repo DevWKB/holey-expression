@@ -191,6 +191,25 @@ Lemma sameResult_refl (incResult : IncResult Text Filling Character) :
   SameResult incResult incResult.
 Proof. intros further. split; reflexivity. Qed.
 
+(** Results the same as a third are the same as each other. *)
+Lemma sameResult_trans (first second third : IncResult Text Filling Character)
+  : SameResult first second -> SameResult second third ->
+    SameResult first third.
+Proof.
+  intros firstSame secondSame further.
+  destruct (firstSame further) as [firstViews firstOutcome].
+  destruct (secondSame further) as [secondViews secondOutcome].
+  split; congruence.
+Qed.
+
+(** The end of input after pieces is one more, empty, piece. *)
+Lemma finish_feedPieces (incResult : IncResult Text Filling Character)
+    (pieces : list (list Character)) :
+  finish (feedPieces incResult pieces) = feedPieces incResult (pieces ++ [[]]).
+Proof.
+  unfold finish, feedPieces. rewrite fold_left_app. reflexivity.
+Qed.
+
 (** Two results with the same views and outcome, that stay the same
     after any more input, are the same. *)
 Lemma sameResult_intro (first second : IncResult Text Filling Character) :

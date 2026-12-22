@@ -316,15 +316,6 @@ Proof.
   unfold lit, finish. rewrite outcomeIs. reflexivity.
 Qed.
 
-(** The end of input after pieces is one more, empty, piece. *)
-Lemma finish_feedPieces
-    (incResult : IncResult (list Character) (list Character) Character)
-    (pieces : list (list Character)) :
-  finish (feedPieces incResult pieces) = feedPieces incResult (pieces ++ [[]]).
-Proof.
-  unfold finish, feedPieces. rewrite fold_left_app. reflexivity.
-Qed.
-
 (** ** The delimited fold, on a prefix of the filling and its delimiter *)
 
 (** Having read the filling and the delimiter, the text known to be

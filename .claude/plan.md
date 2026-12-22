@@ -2244,7 +2244,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       (with the finish), induction over the schema through `node` and
       `holes`; `conj:delimited-matches` as its corollary with empty
       fillings. Needs e1. Split 2026-12-19, before any code, into
-      e2a–e2c; approved plan `~/.claude/plans/woolly-swimming-gosling.md`.
+      e2a–e2c; approved plan `~/.claude/plans/woolly-swimming-gosling.md`
+      (now holding e2b's first draft; e2b's approved plan is
+      `~/.claude/plans/humming-snuggling-locket.md`).
       Decisions (your call, approving that plan): linearity dropped from
       both claims (each index's fold and delimiter are its first
       occurrence's; hand examples in ghci matched); generic `Text` with
@@ -2277,13 +2279,67 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         - `/verify`: stack 258/0 (60.7 s), cabal 258/0 (46.1 s, no
           warnings), wasm 258/0 PASS (150.7 s), metatheory exit 0, rocq
           157 closed, fourmolu, 80 columns, plan references clean.
-      - [ ] **P1.10e2b Rocq building blocks** (~300–450): the delimited
+      - [x] **P1.10e2b Rocq building blocks** (~300–450): the delimited
         fold on a filling and its delimiter, `delimiter_filled_same`,
         `lit_pieces_read_from`, `renderWith_characters`,
         `firstDelimiter`, `fillEmptyHoles`.
-      - [ ] **P1.10e2c The theorem** (~400–600):
-        `matchIncrementalWith_round_trip` by induction through `node` and
-        `holes`, `delimited_matches`, `Assumptions.v`, metatheory status.
+        Done 2026-12-22 (reviewed, `85a87c0`). New
+        `rocq/theories/MatcherRoundTrip.v` (one line in `_RocqProject`):
+        `delimitedFold_reading` / `_ending`, `certainText_within_filling`,
+        `fillEmptyHoles` / `_kind`, `caseHole_kind`,
+        `delimiter_same_kinds`, `delimiter_filled_same`, `delimitersFrom`
+        and its equations, `firstDelimiter`, `lit_pieces_read_from`,
+        `concatTexts_characters` (the plan's `renderWith_characters`),
+        two worked examples replayed in ghci. 157 closed; nothing added to
+        `Assumptions.v` until e2c. Decisions and notes:
+        - The fourth text law (your call, approving the plan):
+          `toText(fillingText(f_i)) = f_i` for each repeated index, with
+          the counterexample `fillingText` dropping its last character on
+          `"a" +> empty 1 +> "b" +> empty 1 +> "c"`, input `axbxc`. In the
+          metatheory's setting with repeats; "Repeating an index needs no
+          hypothesis" corrected.
+        - e2c reads empty holes through `scanFrom_pieces_*` (no
+          `KeepsReason`), with the fold lemmas giving their form.
+        - `certainText_within_filling` as planned was false: with the
+          empty delimiter nothing is held back (filling `a`, text `ab`
+          gives `ab`). Added `delimiterText <> [] \/ extra = []`. Not a
+          bug: an empty delimiter reads to the end of input, and
+          `delimiter` gives the empty text only from the schema's last
+          chunk, so the round trip always has `extra = []` there.
+        - Helpers beyond the plan: `delimiterSplit_past`,
+          `readFrom_before_end`, `readFrom_chunks`, the unfolding
+          equations of `delimiter`, `delimitersFrom`, `fillEmptyHoles`.
+          `delimiterRead_false_split` (`MatcherRejection.v`) couldn't be
+          reused: it carries its section's forbidden-character
+          hypothesis; the step is inlined.
+        - `lit_pieces_read_from` is in the new file, not
+          `MatcherFunction.v`; `Matcher` isn't imported until e2c needs it.
+        - Decision (you, 2026-12-22): the fold lemmas get no metatheory
+          entry and no property of their own; they are steps of
+          `conj:round-trip`'s proof.
+        - `/verify`: stack 258/0 (63.8 s), cabal 258/0 (27.1 s, no
+          warnings), wasm 258/0 PASS (157.2 s), metatheory exit 0, rocq
+          157 closed, plan references clean.
+      - [ ] **P1.10e2c The theorem** (~400–600; ~800–950 once worked
+        out): `matchIncrementalWith_round_trip` by induction through
+        `node` and `holes`, `delimited_matches`, `Assumptions.v`,
+        metatheory status. Split 2026-12-22, before any code, into
+        e2c1–e2c2; approved plan
+        `~/.claude/plans/humming-snuggling-locket.md`, which also fixes
+        the theorem's statement (`SameResult` with
+        `doneResult expFilled []`, a past-delimiter reason per hole, each
+        hypothesis only at the empty indices that occur).
+        - [ ] **P1.10e2c1 The schema side** (~350–450): rendered
+          characters from a position (`holeCharacters`,
+          `structureCharacters`, `restCharacters`,
+          `renderWith_characters`), `delimiter_rest`, `pieces_cut`,
+          `ambiguousInRun` / `ambiguousFrom`, the state `SchemaAt` with
+          its steps and the facts at a hole; `finish_feedPieces` moved to
+          `MatcherFunction.v`, `sameResult_trans`.
+        - [ ] **P1.10e2c2 The induction and the theorem** (~400–500): the
+          induction through `node` / `holes`, the theorem,
+          `delimited_matches`, `Assumptions.v`, the metatheory's status.
+          Its own plan when e2c1 is done.
     - [ ] **P1.10e3 Every proper prefix is partial** (~300):
       `conj:prefix-partial`. Needs e2.
     - [ ] **P1.10e4 `ambiguousHoles` agrees with the matcher** (~400):

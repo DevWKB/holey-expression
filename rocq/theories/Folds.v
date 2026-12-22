@@ -1000,6 +1000,19 @@ Proof.
   destruct (test head); [intros same; exact same | exact tailFound].
 Qed.
 
+(** Where no item of [items] passes the test, [find] in [items] then
+    [more] finds what it finds in [more]. *)
+Lemma find_app_none {Item : Type} (test : Item -> bool)
+    (items more : list Item) :
+  (forall item : Item, In item items -> test item = false) ->
+  find test (items ++ more) = find test more.
+Proof.
+  induction items as [| head tail tailSkips]; intros noneFound;
+    [reflexivity |].
+  simpl. rewrite (noneFound head (or_introl eq_refl)).
+  apply tailSkips. intros item inTail. apply noneFound. right. exact inTail.
+Qed.
+
 Section ForbiddenRejection.
 Context {Character : Type} `{CharacterEq Character}.
 
