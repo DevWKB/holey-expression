@@ -2254,20 +2254,21 @@ where any delimiter starts.
   text type is only \hs{Data.Text}, as for \cref{thm:round-trip}.}{%
   \cref{thm:round-trip}.}
 
-\begin{conjecture}[ambiguousHoles agrees with the matcher]
-  \label{conj:ambiguous-matcher}
+\begin{theorem}[ambiguousHoles agrees with the matcher]
+  \label{thm:ambiguous-matcher}
   Let $e=(s,\pi)$ be a schema in which no empty index occurs more than
-  once and every index of $\idx(s)$ is defined, with the text laws of
-  the delimited setting with repeats, and $\mathit{ambiguous}(e)=i:L$.
-  Let $x_{<i}$ be what $e$ renders before the occurrence of $i$, with
-  each empty hole $j$ there given a filling $f_j$ that ends where its
-  delimiter $d_j$ starts, and read by $\delta^{\zeta_j}_{d_j}$ for a
+  once, with the third text law of the delimited setting with repeats,
+  and $\mathit{ambiguous}(e)=i:L$. Let $x_{<i}$ be the characters $e$
+  renders before the occurrence of $i$, with every index there defined,
+  and each empty hole $j$ there given a filling $f_j$ that ends where
+  its delimiter $d_j$ starts, and read by $\delta^{\zeta_j}_{d_j}$ for a
   rejection $\zeta_j$ undefined on every prefix of $f_j$; let every other
-  hole, $i$ included, be read by any fold. Then for every
-  input $x_{<i}z$, any $z$, and every split $x_1,\dots,x_k$ of it into
-  non-empty pieces, $\mathit{match}_\Phi(e)(x_1,\dots,x_k)$ fails with
-  $\mu_{\mathrm{amb}}(i)$, before any finish, and so does its finish.
-\end{conjecture}
+  hole, $i$ included, be read by any fold, and be defined or not. Then
+  for every input $x_{<i}z$, any $z$, and every split $x_1,\dots,x_k$ of
+  it into non-empty pieces, $\mathit{match}_\Phi(e)(x_1,\dots,x_k)$
+  fails with $\mu_{\mathrm{amb}}(i)$, before any finish, and so does its
+  finish.
+\end{theorem}
 The other half, that a schema with $\mathit{ambiguous}(e)$ empty does
 not fail, is \cref{cor:delimited-matches}. Nothing after the place where
 $i$ starts is read: the match fails as soon as it reaches $i$, without
@@ -2283,8 +2284,17 @@ free. Each hypothesis is needed:
         changes nothing, since filling empty holes leaves it as it is;
   \item an undefined index before $i$ fails with
         $\mu_{\mathrm{undef}}$;
-  \item without the text laws, the input is not what the matcher reads,
-        as for \cref{thm:prefix-partial};
+  \item without the third text law, a literal before $i$ that is not a
+        unit but has no characters is the delimiter $\langle\rangle$ of
+        the empty hole before it, whose fold then reads to the end of
+        input and never reaches $i$: the match stays
+        $\mathsf{partial}$;
+  \item a hole before $i$ read by a fold other than
+        $\delta^{\zeta_j}_{d_j}$ can end elsewhere: on
+        $\mathrm{a}\compose\hs{empty}\;1\compose\mathrm{{-}}\compose
+        \hs{empty}\;2\compose\hs{empty}\;3$ with $f_1=\mathrm{xy}$, a
+        fold for 1 that ends after one character ends after x, and y
+        meets the literal, with $\mu_{\mathrm{expect}}(\mathrm{{-}})$;
   \item if $f_j$ held $d_j$ earlier, as $f_1=\mathrm{a{-}b}$ in
         $\hs{empty}\;1\compose\mathrm{{-}}\compose\hs{filled}\;5\;
         \mathrm{q}\compose\hs{empty}\;2\compose\hs{empty}\;3$, hole 1
@@ -2301,7 +2311,25 @@ free. Each hypothesis is needed:
         \compose\hs{empty}\;2\compose\hs{empty}\;3$ with
         $f_1=\mathrm{b}$, such as ab, is partial.
 \end{itemize}
-\record{conjecture.}{none.}{%
+The first two text laws are not needed, since $x_{<i}$ is stated as
+characters; with them, $x_{<i}$ is the text of what $e$ renders before
+$i$, as in \cref{thm:round-trip}.
+\record{proved in Rocq; the proof on paper follows.}{proved:
+  \hs{matchIncrementalWith\_ambiguous} of \hs{HoleyExp.MatcherRoundTrip},
+  over any text type with the third text law as a hypothesis, any
+  placeholders $\varphi$, for each index before $i$ its own rejection
+  $\zeta_j$ and its own reason for an ended fold's whole reading, and
+  any folds for $i$ and the holes after it. It takes the split
+  $\idx(s)=B\,i\,A$ of the indices around the occurrence of $i$, and
+  asks that the indices of $B$ are defined, and the fold facts of the
+  empty ones, and nothing of $A$. It states that the outcome of the
+  match of $x_1,\dots,x_k$, and of its finish, is a failure with
+  $\mu_{\mathrm{amb}}(i)$, with any input unread. Its example
+  \hs{ambiguous\_in\_pieces} computes the match of ax-zz on
+  $\mathrm{a}\compose\hs{empty}\;1\compose\mathrm{{-}}\compose
+  \hs{empty}\;2\compose\hs{empty}\;3$, in the pieces a, x-z and z:
+  failed with $\mu_{\mathrm{amb}}(2)$ and z unread, before and after
+  the finish; the library gives the same.}{%
   ``ambiguousHoles agrees with the matcher'' (\hs{HExpInternalSpec}),
   over \hs{genLinear} kept to schemas with an ambiguous hole, half of
   them with later filled and plugged holes renamed to earlier indices
@@ -2323,8 +2351,59 @@ free. Each hypothesis is needed:
   characters stand for every $\zeta_j$
   undefined on the prefixes of $f_j$, for the reason given for
   \cref{thm:prefix-partial}. Gap: the text type is only
-  \hs{Data.Text}, where the laws hold by \cref{ax:text-sequences}.}{%
-  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  \hs{Data.Text}, where the laws hold by \cref{ax:text-sequences}. Gap:
+  every index is defined, after $i$ too, since the public API never
+  builds an undefined index, and the spec uses only the public API.}{%
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation,fact:fold-translation} and
+  on \cref{ax:text-sequences}, which gives the text laws for
+  \hs{Data.Text}.}
+
+\begin{proof}
+  As for \cref{thm:round-trip}, the claim is shown at every position of
+  the match in $e$ up to the occurrence of $i$, with the indices $S$
+  behind it and the schema props $\pi_S$: the match there, started on
+  any text $y$ and then fed any non-empty pieces $x_1,\dots,x_k$ such
+  that $yx_1\cdots x_k$ starts with what $e$ renders from that position
+  up to $i$, fails with $\mu_{\mathrm{amb}}(i)$, and so does its finish.
+  The theorem is the first position, with $y$ the first piece, or empty
+  if there is none. The induction, and the cases of literals and holes,
+  are those of \cref{thm:round-trip}, and they need their facts about
+  an index only at the holes the match reaches. Each of those lies
+  before the occurrence of $i$: at every position up to it, $i$ is the
+  first ambiguous hole ahead, so it occurs among the holes ahead; and it
+  occurs only once, as an empty index that does not repeat.
+
+  \emph{A literal} $l$, followed by $z$, what is rendered after it up to
+  $i$: the input starts with $l$, which ends in $y$ or in some piece.
+  The literal is read there (\cref{lem:lit-pieces}), and the match goes
+  on with the rest of that text and the later pieces, which start with
+  $z$, whatever follows: it fails by the claim after $l$, and so does
+  its finish, since the match is the same as the one after $l$ from
+  there on. Filled and plugged holes are literals, as in
+  \cref{thm:round-trip}.
+
+  \emph{An empty hole} $j$ before $i$, read by
+  $\delta^{\zeta_j}_{d_j}$, with $f_jd_jz$ rendered from $j$ up to $i$.
+  As $j$ is not ambiguous, $d_j$ exists, and it is not
+  $\langle\rangle$: an empty delimiter is found only where no hole
+  ahead is ambiguous (by the third text law), and $i$ is ahead. The fold
+  ends with $f_j$ at the text that completes $d_j$, handing back $d_j$
+  and the rest of that text (\cref{lem:scan-pieces}), and the match
+  after $f_j$ is fed what starts with $d_jz$: it fails by the claim
+  after $j$.
+
+  \emph{The hole $i$}: no empty index repeats, so neither $i$ nor any
+  empty hole after it in its run is in $S$, and filling the holes of $S$
+  leaves the search for its delimiter as in $\pi$, where it finds none.
+  The matcher fails there with $\mu_{\mathrm{amb}}(i)$, without calling
+  $i$'s fold, and a failed match stays failed whatever follows, the end
+  of input included.
+
+  The last chunk, where the match is done, and an empty hole with the
+  empty delimiter, whose fold reads to the end of input, are never
+  reached: both come only where no hole ahead is ambiguous.
+\end{proof}
 
 \begin{conjecture}[The views of a match]\label{conj:match-views}
   In the delimited setting, with each empty hole $i$ read by
@@ -3579,8 +3658,9 @@ proved lemma as closed under the global context.
       & proved\\
     \ref{cor:delimited-matches} & A delimited schema matches
       & proved in Rocq & proved\\
-    \ref{conj:ambiguous-matcher}
-      & ambiguousHoles agrees with the matcher & conjecture & none\\
+    \ref{thm:ambiguous-matcher}
+      & ambiguousHoles agrees with the matcher & proved in Rocq
+      & proved\\
     \ref{conj:match-views} & The views of a match & conjecture & none\\
     \ref{conj:own-fold} & Each hole is read by its own fold
       & conjecture & none\\

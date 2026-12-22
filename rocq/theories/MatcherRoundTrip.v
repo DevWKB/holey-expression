@@ -7,7 +7,11 @@
     placeholder the unit, a delimited schema matches
     ([delimited_matches]). Matching a proper prefix of the rendering, in
     any non-empty pieces and with no finish, is partial
-    ([matchIncrementalWith_prefix_partial]). Both proofs go by one
+    ([matchIncrementalWith_prefix_partial]). On a schema where no empty
+    index repeats, any input that starts with what the schema renders
+    before its first ambiguous hole, in any non-empty pieces, fails with
+    that hole's message, and so does its finish
+    ([matchIncrementalWith_ambiguous]). The three proofs go by one
     induction through the matcher's nodes and runs ([node_reads]), over
     any claim about the match at a position and the characters the
     schema renders from there up to its first ambiguous hole
@@ -20,7 +24,9 @@
     read-back law) only of the holes it reaches ([ReachedHole]). The
     round trip's claim is that the match ahead reads those characters
     ([ReadsAhead]); the prefix claim, that it is partial on every proper
-    prefix of them ([PartialAhead]). Its steps:
+    prefix of them ([PartialAhead]); the failure claim, that it fails at
+    the first ambiguous hole on every input that starts with them
+    ([FailsAhead]). Its steps:
     - the delimited fold, fed a filling and its delimiter in any chunks,
       reads on until the chunk that completes the delimiter, and there
       ends with the filling, handing back the delimiter and the rest of
@@ -51,7 +57,12 @@
       reading the characters ahead: the fold ends at a non-empty
       delimiter, and reads to the end of input at the empty one;
     - the same two, each partial on every proper prefix: inside the
-      literal, or short of the end of the delimiter, the match waits.
+      literal, or short of the end of the delimiter, the match waits;
+    - the same two, each carrying the failure back across its cut,
+      whatever input follows; a failed match stays failed;
+    - every ambiguous hole ahead lies ahead and is empty
+      ([ambiguous_ahead]), so a hole the walk reaches is before the
+      first ambiguous hole, which occurs once ([reached_before]).
 
     Each hypothesis is needed:
     - the filling ends at the first occurrence of its delimiter.
@@ -112,7 +123,19 @@
       fails at the end of input. The prefix claim needs them too: the
       pieces [a] and [""] fail at [b];
     - the prefix claim needs a proper prefix: on a schema that ends with
-      a literal, the whole rendering is done before any finish.
+      a literal, the whole rendering is done before any finish;
+    - the failure claim asks its facts only of the holes before the
+      first ambiguous hole, and each of them is needed there. On
+      ["a" +> empty 1 +> "-" +> empty 2 +> empty 3], an undefined hole
+      before 2 fails as undefined first; hole 1 read by a fold that ends
+      after one character, with the filling [xy], ends after [x], and
+      the literal [-] meets [y];
+    - the failure claim needs the input to start with all the characters
+      before the first ambiguous hole: on that schema, with the filling
+      [x], the input [ax] is partial;
+    - the failure claim needs neither the read-back law, since no empty
+      index repeats, nor the first two text laws, since its input is
+      stated as characters.
 
     Type parameters: [Character] is the type of the characters of the
     input, [Text] the type of the text between holes, and [Filling] the
@@ -877,6 +900,22 @@ Definition isAmbiguousAt (hprops : HoleProps Filling) (hole : HoleIndex)
      | Some _ => false
      end.
 
+(** An ambiguous hole is empty. *)
+Lemma isAmbiguousAt_empty (hprops : HoleProps Filling) (hole : HoleIndex)
+    (afterHole : list HoleIndex) (rest : IHExp Text) :
+  isAmbiguousAt hprops hole afterHole rest = true ->
+  NatSet.member hole (emptyHolesHP hprops) = true.
+Proof.
+  unfold isAmbiguousAt. intros ambiguousHere.
+  apply andb_prop in ambiguousHere as [holeEmpty _].
+  unfold caseHole in holeEmpty.
+  destruct (NatSet.member hole (emptyHolesHP hprops)); [reflexivity |].
+  destruct (NatMap.lookup hole (filledHolesHP hprops));
+    [discriminate holeEmpty |].
+  destruct (NatMap.lookup hole (pluggedHolesHP hprops));
+    discriminate holeEmpty.
+Qed.
+
 (** The characters rendered in plugged mode from the holes [laterHoles]
     of a run on, then [rest], up to the first ambiguous hole: all of
     them if there is none. A match reads these before it fails at that
@@ -999,6 +1038,54 @@ Proof.
     rewrite charactersBeforeAmbiguous_nil_compose,
       restCharacters_nil_compose.
     rewrite afterAll; [reflexivity | exact noneAhead].
+Qed.
+
+(** Every ambiguous hole ahead, from the holes [laterHoles] of a run on
+    and then [rest], is among the holes ahead, and is empty. *)
+Lemma ambiguous_ahead (hprops : HoleProps Filling) :
+  forall (rest : IHExp Text) (laterHoles : list HoleIndex)
+         (ambiguousHole : HoleIndex),
+  In ambiguousHole
+    (ambiguousInRun hprops laterHoles rest ++ ambiguousFrom hprops rest) ->
+  In ambiguousHole (laterHoles ++ holeIndices rest)
+  /\ NatSet.member ambiguousHole (emptyHolesHP hprops) = true.
+Proof.
+  (* The step at a hole of the run, for any rest. *)
+  assert (atHole : forall (rest : IHExp Text) (hole : HoleIndex)
+                          (afterHole : list HoleIndex),
+            (forall ambiguousHole : HoleIndex,
+               In ambiguousHole
+                 (ambiguousInRun hprops afterHole rest
+                  ++ ambiguousFrom hprops rest) ->
+               In ambiguousHole (afterHole ++ holeIndices rest)
+               /\ NatSet.member ambiguousHole (emptyHolesHP hprops) = true)
+            -> forall ambiguousHole : HoleIndex,
+               In ambiguousHole
+                 (ambiguousInRun hprops (hole :: afterHole) rest
+                  ++ ambiguousFrom hprops rest) ->
+               In ambiguousHole ((hole :: afterHole) ++ holeIndices rest)
+               /\ NatSet.member ambiguousHole (emptyHolesHP hprops) = true).
+  { intros rest hole afterHole laterAhead ambiguousHole inAmbiguous.
+    cbn [ambiguousInRun] in inAmbiguous. cbn [app In].
+    destruct (isAmbiguousAt hprops hole afterHole rest) eqn:ambiguousHere.
+    - cbn [app In] in inAmbiguous.
+      destruct inAmbiguous as [isHole | inLater].
+      + subst ambiguousHole. split; [left; reflexivity |].
+        exact (isAmbiguousAt_empty _ _ _ _ ambiguousHere).
+      + destruct (laterAhead ambiguousHole inLater) as [ahead isEmpty].
+        split; [right; exact ahead | exact isEmpty].
+    - destruct (laterAhead ambiguousHole inAmbiguous) as [ahead isEmpty].
+      split; [right; exact ahead | exact isEmpty]. }
+  intros rest.
+  induction rest as [chunkText | prefix holeRun afterNode afterAhead];
+    intros laterHoles;
+    induction laterHoles as [| hole afterHole laterAhead];
+    try (apply atHole; exact laterAhead).
+  - intros ambiguousHole inAmbiguous. contradiction inAmbiguous.
+  - intros ambiguousHole inAmbiguous.
+    cbn [ambiguousInRun ambiguousFrom app] in inAmbiguous.
+    rewrite app_nil_l, holeIndices_ICompose.
+    exact (afterAhead (nonEmptyToList holeRun) ambiguousHole inAmbiguous).
 Qed.
 
 (** The delimiter found starts the characters ahead, up to the first
@@ -1465,6 +1552,25 @@ Definition PartialAhead
   length (firstText ++ concat pieces) < length ahead ->
   resultOutcome (feedPieces (continuation firstText) pieces) = Partial.
 
+(** The result [incResult] has failed with the message [message], with
+    any input unread. *)
+Definition FailsWith (message : FailureMessage Character)
+    (incResult : IncResult Text Filling Character) : Prop :=
+  exists unread : list Character,
+    resultOutcome incResult = Failed unread message.
+
+(** The match [continuation], started on any first text and fed any
+    non-empty pieces that together start with [ahead], has failed with
+    [message], and so has its finish. *)
+Definition FailsAhead (message : FailureMessage Character)
+    (continuation : list Character -> IncResult Text Filling Character)
+    (ahead : list Character) : Prop :=
+  forall (firstText : list Character) (pieces : list (list Character)),
+  Forall (fun piece => piece <> []) pieces ->
+  IsPrefix ahead (firstText ++ concat pieces) ->
+  FailsWith message (feedPieces (continuation firstText) pieces)
+  /\ FailsWith message (finish (feedPieces (continuation firstText) pieces)).
+
 (** The match [continuation], started on any first text and fed any
     non-empty pieces that make [readText], is, cut there, the match
     [continuationAfter] started on a first text and fed non-empty pieces
@@ -1556,6 +1662,54 @@ Proof.
     | rewrite afterIs; exact afterShorter].
 Qed.
 
+(** A result the same as a failed one has failed with the same
+    message. *)
+Lemma failsWith_same (first second : IncResult Text Filling Character)
+    (message : FailureMessage Character) :
+  SameResult first second -> FailsWith message second ->
+  FailsWith message first.
+Proof.
+  intros same [unread secondFailed]. exists unread.
+  destruct (same []) as [_ sameOutcome].
+  exact (eq_trans sameOutcome secondFailed).
+Qed.
+
+(** A cut, whatever input follows what it cuts, carries the failure
+    claim back across it. *)
+Lemma failsAhead_cut (message : FailureMessage Character)
+    (continuation : list Character -> IncResult Text Filling Character)
+    (readText : list Character)
+    (continuationAfter : list Character -> IncResult Text Filling Character)
+    (readAfter : list Character) :
+  (forall extra : list Character,
+     CutsTo continuation (readText ++ extra) continuationAfter
+       (readAfter ++ extra)) ->
+  FailsAhead message continuationAfter readAfter ->
+  FailsAhead message continuation readText.
+Proof.
+  intros cuts afterFails firstText pieces nonEmpty [extra inputIs].
+  destruct (cuts extra firstText pieces nonEmpty inputIs)
+    as [firstTextAfter [piecesAfter [afterNotEmpty [afterIs sameAfter]]]].
+  destruct (afterFails firstTextAfter piecesAfter afterNotEmpty
+              (ex_intro _ extra afterIs))
+    as [failsNow failsFinished].
+  split.
+  - exact (failsWith_same _ _ message sameAfter failsNow).
+  - exact (failsWith_same _ _ message (sameResult_finish _ _ sameAfter)
+             failsFinished).
+Qed.
+
+(** A failed match has failed on any input, and so has its finish. *)
+Lemma failsAhead_failed (message : FailureMessage Character)
+    (views : HExp Text Filling * HExp Text Filling) :
+  FailsAhead message (fun inputText => failedResult views inputText message)
+    [].
+Proof.
+  intros firstText pieces _ _.
+  rewrite finish_feedPieces, !feedPieces_failed.
+  split; exists firstText; reflexivity.
+Qed.
+
 (** A literal, cut where it ends: the match [onRest] on the characters
     [more] after it. *)
 Lemma lit_cut (literal more : list Character)
@@ -1620,6 +1774,21 @@ Proof.
     exact (partialAhead_cut _ _ _ _ _ firstText pieces
              (lit_cut literal moreRead view onRest) restPartial readPrefix
              readShorter nonEmpty inputIs).
+Qed.
+
+(** A literal, then the failure of [onRest] on what starts with the
+    characters after it. *)
+Lemma lit_fails (message : FailureMessage Character)
+    (literal more : list Character)
+    (view : list Character -> HExp Text Filling * HExp Text Filling)
+    (onRest : list Character -> IncResult Text Filling Character) :
+  FailsAhead message onRest more ->
+  FailsAhead message (lit literal view onRest) (literal ++ more).
+Proof.
+  intros restFails.
+  apply (failsAhead_cut message _ _ onRest more); [| exact restFails].
+  intros extra. rewrite <- app_assoc.
+  exact (lit_cut literal (more ++ extra) view onRest).
 Qed.
 
 End ReadingAhead.
@@ -1871,6 +2040,23 @@ Proof.
     [rewrite delimiterNil, app_nil_r; exact inputPrefix
     | left; exact delimiterNil
     | exact outcomeIs].
+Qed.
+
+(** With a non-empty delimiter, the scan fails on what starts with the
+    filling, the delimiter and [more] when the match after the filling
+    fails on what starts with the delimiter and [more]. *)
+Lemma scan_fails_delimited (message : FailureMessage Character)
+    (more : list Character) :
+  delimiterText <> [] ->
+  FailsAhead message (onFilling filling) (delimiterText ++ more) ->
+  FailsAhead message scanFromStart (filling ++ delimiterText ++ more).
+Proof.
+  intros delimiterNotNil afterFails.
+  apply (failsAhead_cut message _ _ (onFilling filling)
+           (delimiterText ++ more));
+    [| exact afterFails].
+  intros extra. rewrite <- !app_assoc.
+  exact (scan_cut (more ++ extra) delimiterNotNil).
 Qed.
 
 End ScanAhead.
@@ -2133,17 +2319,10 @@ Proof.
         pose proof (schemaAt_unseen_ahead expSchema seenNow entriesNow
                       (hole :: holesAfter) afterNode emptyOnce schemaNow)
           as unseenAhead.
+        pose proof (isAmbiguousAt_empty _ _ _ _ ambiguousHere)
+          as emptyInSchema.
         unfold isAmbiguousAt in ambiguousHere.
-        apply andb_prop in ambiguousHere as [holeEmpty noDelimiter].
-        assert (emptyInSchema :
-                  NatSet.member hole (emptyHolesHP (props expSchema)) = true).
-        { unfold caseHole in holeEmpty.
-          destruct (NatSet.member hole (emptyHolesHP (props expSchema)));
-            [reflexivity |].
-          destruct (NatMap.lookup hole (filledHolesHP (props expSchema)));
-            [discriminate holeEmpty |].
-          destruct (NatMap.lookup hole (pluggedHolesHP (props expSchema)));
-            discriminate holeEmpty. }
+        apply andb_prop in ambiguousHere as [_ noDelimiter].
         assert (notSeen : ~ In hole seenNow)
           by (apply unseenAhead; [simpl; left; reflexivity
                                  | exact emptyInSchema]).
@@ -2461,6 +2640,154 @@ Qed.
 
 End RoundTrip.
 
+Section AmbiguousMatch.
+
+(** The fold the match is given for each index. *)
+Context (givenFold : HoleIndex -> FillingFold Character (list Character)).
+(** The schema's first ambiguous hole, and the ambiguous holes after
+    it. *)
+Context (firstAmbiguous : HoleIndex) (laterAmbiguous : list HoleIndex).
+Hypothesis ambiguousAre :
+  ambiguousHoles expSchema = firstAmbiguous :: laterAmbiguous.
+(** The holes of the structure before the first ambiguous one, and
+    after it. *)
+Context (holesBefore holesAfter : list HoleIndex).
+Hypothesis indicesSplit : holeIndices (structure expSchema)
+  = holesBefore ++ firstAmbiguous :: holesAfter.
+(** No empty index occurs twice. *)
+Hypothesis emptyOnce : NoRepeatedEmpty expSchema.
+(** Every index before the first ambiguous hole is defined. *)
+Hypothesis definedBefore : forall hole : HoleIndex,
+  In hole holesBefore -> IsDefined hole (props expSchema).
+(** Each empty hole before it has a filling that ends where its
+    delimiter first occurs. *)
+Hypothesis fillingsEndBefore : forall hole : HoleIndex,
+  In hole holesBefore -> IsEmptyOccurrence expSchema hole ->
+  delimiterSplit (delimiterOf hole) (fillingOf hole ++ delimiterOf hole)
+  = (fillingOf hole, delimiterOf hole).
+(** Each empty hole before it has a rejection that accepts every prefix
+    of its filling. *)
+Hypothesis fillingsAcceptedBefore : forall (hole : HoleIndex)
+    (prefix : list Character),
+  In hole holesBefore -> IsEmptyOccurrence expSchema hole ->
+  IsPrefix prefix (fillingOf hole) -> rejectionOf hole prefix = None.
+(** Each empty hole before it is read by the delimited fold up to its
+    first delimiter. *)
+Hypothesis foldsBefore : forall hole : HoleIndex,
+  In hole holesBefore -> IsEmptyOccurrence expSchema hole ->
+  givenFold hole = holeFold hole.
+
+(** A hole the walk reaches is before the first ambiguous hole: that
+    hole lies ahead of every hole the walk reaches, and occurs once. *)
+Lemma reached_before (hole : HoleIndex) :
+  ReachedHole expSchema hole -> In hole holesBefore.
+Proof.
+  intros [seenHoles [seenEntries [afterHole [rest [here notAmbiguous]]]]].
+  destruct here as [indicesAre [_ [_ ambiguousAhead]]].
+  cbn [ambiguousInRun] in ambiguousAhead.
+  rewrite notAmbiguous, ambiguousAre in ambiguousAhead.
+  destruct (ambiguous_ahead (props expSchema) rest afterHole firstAmbiguous)
+    as [firstAhead firstEmpty];
+    [rewrite ambiguousAhead; apply in_eq |].
+  (* The first ambiguous hole is empty, so not repeated: it occurs once,
+     ahead, and not among the holes up to the reached one. *)
+  assert (occursOnce :
+            count_occ N.eq_dec (holeIndices (structure expSchema))
+              firstAmbiguous < 2).
+  { destruct (Nat.lt_ge_cases
+                (count_occ N.eq_dec (holeIndices (structure expSchema))
+                   firstAmbiguous) 2)
+      as [fewer | repeated]; [exact fewer |].
+    apply (proj2 (proj2 (repeatedHoles_spec expSchema) firstAmbiguous))
+      in repeated.
+    rewrite (emptyOnce firstAmbiguous repeated) in firstEmpty.
+    discriminate firstEmpty. }
+  assert (notUpToHole : ~ In firstAmbiguous (seenHoles ++ [hole])).
+  { rewrite <- indicesAre in occursOnce.
+    replace (seenHoles ++ (hole :: afterHole) ++ holeIndices rest)
+      with ((seenHoles ++ [hole]) ++ afterHole ++ holeIndices rest)
+      in occursOnce by (rewrite <- !app_assoc; reflexivity).
+    rewrite count_occ_app in occursOnce.
+    (* Stated at [HoleIndex], as the count in [occursOnce] is, so that
+       [lia] sees one term. *)
+    apply (@count_occ_In HoleIndex N.eq_dec) in firstAhead.
+    apply (@count_occ_not_In HoleIndex N.eq_dec). lia. }
+  rewrite indicesSplit in indicesAre.
+  replace (seenHoles ++ (hole :: afterHole) ++ holeIndices rest)
+    with ((seenHoles ++ [hole]) ++ afterHole ++ holeIndices rest)
+    in indicesAre by (rewrite <- !app_assoc; reflexivity).
+  destruct (app_eq_app _ _ _ _ indicesAre)
+    as [between [[upToHoleIs splitRest] | [beforeIs _]]].
+  - (* The holes up to the reached one run past [holesBefore]: by no
+       more than nothing, since the first ambiguous hole is not among
+       them. *)
+    destruct between as [| betweenFirst betweenRest].
+    + rewrite app_nil_r in upToHoleIs.
+      rewrite <- upToHoleIs. apply in_or_app. right. apply in_eq.
+    + injection splitRest as firstIs _. subst betweenFirst.
+      contradiction notUpToHole. rewrite upToHoleIs.
+      apply in_or_app. right. apply in_eq.
+  - rewrite beforeIs. apply in_or_app. left.
+    apply in_or_app. right. apply in_eq.
+Qed.
+
+(** The match of any input that starts with what the schema renders
+    before its first ambiguous hole, in any non-empty pieces, fails with
+    that hole's message, and so does its finish. *)
+Theorem matchIncrementalWith_ambiguous (pieces : list (list Character)) :
+  Forall (fun piece => piece <> []) pieces ->
+  IsPrefix
+    (charactersBeforeAmbiguous placeholder (props expSchema) []
+       (structure expSchema))
+    (concat pieces) ->
+  FailsWith (AmbiguousHole firstAmbiguous)
+    (matchPieces (matchIncrementalWith expSchema givenFold) pieces)
+  /\ FailsWith (AmbiguousHole firstAmbiguous)
+       (finish (matchPieces (matchIncrementalWith expSchema givenFold)
+                  pieces)).
+Proof.
+  intros nonEmpty inputStarts.
+  (* The failure claim at each position: the match ahead fails at the
+     first ambiguous hole on every input that starts with the characters
+     ahead. *)
+  unshelve epose proof (node_reads givenFold _ _ _ _ _
+                          (FailsAhead (AmbiguousHole firstAmbiguous))
+                          _ _ _ _ _ _ (structure expSchema) []
+                          emptyHoleProps [] [] (schemaAt_start expSchema))
+    as startFails.
+  - intros hole reached occurs.
+    exact (foldsBefore hole (reached_before hole reached) occurs).
+  - intros hole reached.
+    exact (definedBefore hole (reached_before hole reached)).
+  - intros hole reached.
+    exact (fillingsEndBefore hole (reached_before hole reached)).
+  - intros hole prefix reached.
+    exact (fillingsAcceptedBefore hole prefix (reached_before hole reached)).
+  - (* No empty index repeats, so no read-back law is needed. *)
+    intros hole _ [_ isEmpty] repeated.
+    rewrite (emptyOnce hole repeated) in isEmpty. discriminate isEmpty.
+  - intros literal more view onRest. apply lit_fails.
+  - intros pastDelimiter rejection delimiterText filling endsAt accepts
+      hole viewsOf onFilling more.
+    apply scan_fails_delimited; [exact endsAt | exact accepts].
+  - intros noneAmbiguous. rewrite ambiguousAre in noneAmbiguous.
+    discriminate noneAmbiguous.
+  - intros noneAmbiguous. rewrite ambiguousAre in noneAmbiguous.
+    discriminate noneAmbiguous.
+  - intros _. exact emptyOnce.
+  - intros hole otherAmbiguous views ambiguousHere.
+    rewrite ambiguousAre in ambiguousHere.
+    injection ambiguousHere as sameHole _. subst hole.
+    apply failsAhead_failed.
+  - unfold matchIncrementalWith.
+    destruct pieces as [| firstPiece laterPieces].
+    + exact (startFails [] [] (Forall_nil _) inputStarts).
+    + apply Forall_cons_iff in nonEmpty as [_ laterNotEmpty].
+      exact (startFails firstPiece laterPieces laterNotEmpty inputStarts).
+Qed.
+
+End AmbiguousMatch.
+
 End MatchingRenderings.
 
 Section DelimitedMatches.
@@ -2625,6 +2952,28 @@ Example prefix_partial_in_pieces :
              (fun _ => pastDelimiterReason) (fun _ _ => None)))
        [textOf "x-"; textOf "y,"])
   = Partial.
+Proof. reflexivity. Qed.
+
+(** [expAmbiguousRun] with its fillings as lists of characters, as the
+    matcher reads it. *)
+Definition expAmbiguousRunRead : HExp string (list ascii) :=
+  fmap list_ascii_of_string expAmbiguousRun.
+
+(** The input [ax-zz], which starts with [ax-], what [expAmbiguousRun]
+    renders before its first ambiguous hole, in the pieces [a], [x-z] and
+    [z], each index read by the tests' delimited fold up to its first
+    delimiter: it fails at hole 2, with [z] unread, and so does its
+    finish. *)
+Example ambiguous_in_pieces :
+  let matched : IncResult string (list ascii) ascii :=
+    matchPieces
+      (matchIncrementalWith expAmbiguousRunRead
+         (firstDelimitedFolds expAmbiguousRunRead
+            (fun _ => pastDelimiterReason) (fun _ _ => None)))
+      [textOf "a"; textOf "x-z"; textOf "z"] in
+  (resultOutcome matched, resultOutcome (finish matched))
+  = (Failed (textOf "z") (AmbiguousHole 2),
+     Failed (textOf "z") (AmbiguousHole 2)).
 Proof. reflexivity. Qed.
 
 End MatcherRoundTripExamples.

@@ -166,3 +166,4 @@ Print Assumptions MatcherFunction.scan_pieces_reading.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_round_trip.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_prefix_partial.
 Print Assumptions MatcherRoundTrip.delimited_matches.
+Print Assumptions MatcherRoundTrip.matchIncrementalWith_ambiguous.

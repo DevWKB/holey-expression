@@ -775,7 +775,9 @@ Fixpoint delimiter (hprops : HoleProps Filling)
 
 (** The empty holes of [expression], in reading order, that have no
     delimiter: those [matchIncremental] reports as ambiguous. Exact when
-    [repeatedHoles] is empty. *)
+    no empty index repeats: then the matcher fails at the first of them
+    as soon as it reaches it. A repeated filled or plugged index changes
+    nothing. *)
 Definition ambiguousHoles (expression : HExp Text Filling) : list HoleIndex :=
   let hprops : HoleProps Filling := props expression in
   (* Whether the hole at [holeIndex] is empty. *)

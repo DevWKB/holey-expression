@@ -2472,7 +2472,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           - `make rocq` 160 closed, `make metatheory` exit 0, `About` on
             the 14 new or changed definitions; stack, cabal and wasm
             skipped (no `.hs` file changed).
-    - [ ] **P1.10e4 `ambiguousHoles` agrees with the matcher** (~400,
+    - [x] **P1.10e4 `ambiguousHoles` agrees with the matcher** (~400,
       worked out larger, so split): `conj:ambiguous-matcher`, e2's
       induction up to the first ambiguous hole. Needs e2. Approved plan
       `~/.claude/plans/humming-snuggling-locket.md` (rewritten for e4).
@@ -2547,7 +2547,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             build skipped (no `.hs` or `.tex` file changed).
           - Global rule added at your request: "Plain notation" in
             `~/.claude/rules/plans.md` (no raw LaTeX in plans).
-        - [ ] **P1.10e4c The proof** (worked out larger, so split).
+        - [x] **P1.10e4c The proof** (worked out larger, so split).
           Approved plan `~/.claude/plans/humming-snuggling-locket.md`
           (rewritten for e4c). Choice (you, 2026-12-22): 1 B, the walk
           asks its facts about holes only of the holes it reaches; the
@@ -2578,7 +2578,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
               - `make rocq` exit 0, 160 closed, 7.7 s. Stack, cabal,
                 wasm and the metatheory build skipped (no `.hs` or
                 `.tex` file changed).
-            - [ ] **P1.10e4c2 The proof** (split, 2026-12-22). Approved
+            - [x] **P1.10e4c2 The proof** (split, 2026-12-22). Approved
               plan `~/.claude/plans/shiny-wiggling-shamir.md`, with the
               types of both parts. Choice (you, 2026-12-22): 1 B, any
               fold from the first ambiguous hole on, in the theorem and
@@ -2619,7 +2619,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
                     watchdog removed from `CLAUDE.md`, `/verify`,
                     `/mutation-check`, the global rules and the
                     contract template).
-                - [ ] **P1.10e4c2b The proof** (~300 Rocq, ~80 TeX):
+                - [x] **P1.10e4c2b The proof** (~300 Rocq, ~80 TeX):
                   `FailsWith`, `FailsAhead` and their steps,
                   `ambiguous_ahead` with `isAmbiguousAt_empty`, Section
                   `AmbiguousMatch` (the first ambiguous hole, the split
@@ -2630,7 +2630,36 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
                   `thm:ambiguous-matcher` with a proof on paper and
                   "defined" narrowed to the holes before it; the model's
                   `ambiguousHoles` comment brought in line with the
-                  Haddock.
+                  Haddock. Done 2026-12-22 (reviewed). Notes and
+                  decisions:
+                  - The theorem takes only the third text law
+                    (`unitExactlyEmpty`): its input is stated as
+                    characters. The metatheory says so, and that with
+                    the first two laws the input is the rendered text.
+                  - No read-back fact asked: under "no empty index
+                    repeats" its premise is false. `node_reads`'s
+                    inline "ambiguous means empty" proof became
+                    `isAmbiguousAt_empty`.
+                  - `reached_before`: the count lemmas stated at
+                    `HoleIndex` for `lia`, as in
+                    `schemaAt_unseen_ahead`.
+                  - Example `ambiguous_in_pieces` (`ax-zz` in `a`,
+                    `x-z`, `z` on `expAmbiguousRun`): fails at hole 2
+                    with `z` unread, before and after the finish;
+                    replayed in ghci, same message and unread text.
+                  - Size: +377/−34 Rocq (the header doc too), +118 TeX,
+                    past the ~300 / ~80 guess, under the 450 stop line.
+                  - `make rocq` exit 0, 161 closed; `make metatheory`
+                    exit 0; stack, cabal and wasm skipped (no `.hs`
+                    file changed).
+                  - Review question (you, 2026-12-22): the schema `"a" +>
+                    empty 1 +> "-" +> empty 2 +> empty 3` is `==` to its
+                    merged form, which matches `ax-zz`, while it fails
+                    as ambiguous. Documented behaviour ("Matching is
+                    structural"), and no filled result can be `==` to
+                    the merged one, since filling breaks the merge.
+                    Decision: keep the matcher, and add a public
+                    `normalize` (P1.20).
     - [ ] **P1.10e5 Own fold and new input** (~300): `conj:own-fold` and
       `conj:new-input` as corollaries. Needs e1, e2.
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
@@ -3032,6 +3061,47 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   Changing the result of a public function needs a CHANGELOG entry, a
   PVP bump and a property. Decide after P1.10e4, which proves only the
   case with no repeated empty index and doesn't depend on it.
+- [ ] **P1.20 A public `normalize`.** Added 2026-12-22, your decision on
+  P1.10e4c2b's review (option C). `normalize :: HExp text filling ->
+  HExp text filling` merges each stretch of consecutive empty holes in a
+  run into its first, keeping the original indices, so a caller can
+  match `normalize expSchema` and have such a stretch read as one hole.
+  The matcher stays structural. Additive (PVP minor). Needs its own
+  plan: types, properties (`normalize e == e`, idempotent, the
+  normal-form invariants, no two adjacent empty holes in a run), a
+  metatheory claim, the CHANGELOG, and whether to prove it in Rocq here
+  or later.
+
+## D1: the paper draft
+
+### Context
+
+The paper in `docs/draft` (`paper.tex`, the Ott spec `spec.ott`,
+`spec-inc.tex`, built by its own `Makefile`) is at an early stage: an
+introduction and one section. This list holds the work on it. The paper
+stands on its own, like the other docs: no task ids or plan references
+in its text.
+
+### Tasks
+
+- [ ] **D1.1 An example of `normalize` and the ambiguity case.** Added
+  2026-12-22, from P1.10e4c2b's review. Show in the paper:
+  - the schema `"a" +> empty 1 +> "-" +> empty 2 +> empty 3`, which is
+    `==` to `"a" +> empty 1 +> "-" +> empty 2`, since the normal form
+    merges the adjacent empty holes 2 and 3;
+  - that matching is structural: on `ax-zz` the first schema fails with
+    "ambiguous hole 2" (`ambiguousHoles` gives `[2]`), while the merged
+    one is done with 1 filled with `x` and 2 with `zz`;
+  - why the matcher doesn't merge on its own: filling a hole breaks the
+    merge, so no filled result of the first schema is `==` to the merged
+    one's;
+  - `normalize`, which merges the stretch so that the match reads `zz`
+    into hole 2.
+
+  Needs P1.20 (`normalize` must exist, with its name and behaviour
+  settled). Its own plan decides the section, and whether the example
+  goes into the Ott spec or the prose only. Check: the draft builds with
+  its `Makefile`.
 
 ## Tooling
 
