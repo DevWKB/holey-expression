@@ -722,6 +722,23 @@ Proof.
   split; [exact viewsAre | split; [exact outcomeIs | exact finishIs]].
 Qed.
 
+(** A non-empty literal started on no input waits: fed a non-empty
+    piece, it is the literal started on that piece. *)
+Lemma feedPieces_lit_nil (literal firstPiece : list Character)
+    (laterPieces : list (list Character)) :
+  literal <> [] -> firstPiece <> [] ->
+  feedPieces (lit literal view onRest []) (firstPiece :: laterPieces)
+  = feedPieces (lit literal view onRest firstPiece) laterPieces.
+Proof.
+  intros literalNotEmpty firstNotEmpty.
+  destruct (literalFrom_partial [] [] literal literalNotEmpty)
+    as [_ [_ [_ moreIs]]].
+  cbn [app] in moreIs.
+  unfold feedPieces at 1. cbn [fold_left]. unfold feed at 2.
+  unfold lit at 1. rewrite (moreIs firstPiece firstNotEmpty).
+  reflexivity.
+Qed.
+
 (** A literal read in pieces: the piece [piece], after the pieces
     [earlier], breaks the literal. The match fails at that piece, not at
     the start: with the views of the text read before it, that piece

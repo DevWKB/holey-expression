@@ -5,12 +5,16 @@
     the schema, then finishing, gives back the fillings, however the
     input is split ([matchIncrementalWith_round_trip]); with every
     placeholder the unit, a delimited schema matches
-    ([delimited_matches]). The proof goes by an induction through the
-    matcher's nodes and runs ([node_reads]), over any claim about the
-    match at a position and the characters the schema renders from there
-    that a literal, an empty hole read by the delimited fold and the done
-    match keep. The round trip's claim is that the match ahead reads
-    those characters ([ReadsAhead]). Its steps:
+    ([delimited_matches]). Matching a proper prefix of the rendering, in
+    any non-empty pieces and with no finish, is partial
+    ([matchIncrementalWith_prefix_partial]). Both proofs go by one
+    induction through the matcher's nodes and runs ([node_reads]), over
+    any claim about the match at a position and the characters the
+    schema renders from there that a literal, an empty hole read by the
+    delimited fold and the done match keep. The round trip's claim is
+    that the match ahead reads those characters ([ReadsAhead]); the
+    prefix claim, that it is partial on every proper prefix of them
+    ([PartialAhead]). Its steps:
     - the delimited fold, fed a filling and its delimiter in any chunks,
       reads on until the chunk that completes the delimiter, and there
       ends with the filling, handing back the delimiter and the rest of
@@ -30,11 +34,14 @@
       delimiters, and nothing ambiguous ahead; its steps, and what holds
       at the hole it stands at;
     - a literal, and an empty hole read by the delimited fold, each cut
-      where it ends ([lit_cut], [scan_cut]), and the fold reading on
-      while short of its delimiter ([scan_reading]);
+      where it ends ([lit_cut], [scan_cut]), a cut carrying either claim
+      back across it ([CutsTo]), and the fold reading on while short of
+      its delimiter ([scan_reading]);
     - a literal, and an empty hole read by the delimited fold, each
       reading the characters ahead: the fold ends at a non-empty
-      delimiter, and reads to the end of input at the empty one.
+      delimiter, and reads to the end of input at the empty one;
+    - the same two, each partial on every proper prefix: inside the
+      literal, or short of the end of the delimiter, the match waits.
 
     Each hypothesis is needed:
     - the filling ends at the first occurrence of its delimiter.
@@ -86,7 +93,10 @@
     - the round trip needs non-empty pieces: an empty piece ends the
       input. On ["a" +> empty 1 +> "b"] with the filling [x], the pieces
       [a], [""] and [xb] end hole 1 with the empty filling, and [b]
-      fails at the end of input.
+      fails at the end of input. The prefix claim needs them too: the
+      pieces [a] and [""] fail at [b];
+    - the prefix claim needs a proper prefix: on a schema that ends with
+      a literal, the whole rendering is done before any finish.
 
     Type parameters: [Character] is the type of the characters of the
     input, [Text] the type of the text between holes, and [Filling] the
@@ -601,8 +611,6 @@ Proof.
     assert (literalNotEmpty : literal <> []).
     { rewrite literalIs. simpl. intros isNil.
       apply app_eq_nil in isNil as [_ wantedNil]. contradiction. }
-    destruct (literalFrom_partial view onRest [] [] literal literalNotEmpty)
-      as [_ [_ [_ moreIs]]].
     assert (firstNotEmpty : forall (firstPiece : list Character)
                                    (piecesAfter : list (list Character)),
               earlier ++ piece :: laterPieces = firstPiece :: piecesAfter ->
@@ -616,9 +624,8 @@ Proof.
         exact headNotEmpty. }
     destruct (earlier ++ piece :: laterPieces) as [| firstPiece piecesAfter]
       eqn:piecesAre; [destruct earlier; discriminate |].
-    unfold feedPieces at 1. cbn [fold_left]. unfold feed at 2.
-    unfold lit at 1. cbn [app] in moreIs.
-    rewrite (moreIs firstPiece (firstNotEmpty _ _ eq_refl)).
+    rewrite (feedPieces_lit_nil view onRest literal firstPiece piecesAfter
+               literalNotEmpty (firstNotEmpty _ _ eq_refl)).
     change (SameResult (matchPieces (lit literal view onRest)
                           (firstPiece :: piecesAfter))
               (feedPieces (onRest restInput) laterPieces)).
@@ -633,6 +640,45 @@ Proof.
     + rewrite literalIs. cbn [concat]. rewrite app_assoc. reflexivity.
     + right. exact wantedNotEmpty.
     + exact pieceIs.
+Qed.
+
+(** A literal started on [firstText], then fed non-empty pieces that make
+    a proper prefix of it, is partial. *)
+Lemma lit_pieces_partial_from (literal firstText wanted : list Character)
+    (pieces : list (list Character)) :
+  Forall (fun piece => piece <> []) pieces ->
+  literal = firstText ++ concat pieces ++ wanted -> wanted <> [] ->
+  resultOutcome (feedPieces (lit literal view onRest firstText) pieces)
+  = Partial.
+Proof.
+  intros nonEmpty literalIs wantedNotEmpty.
+  destruct firstText as [| firstHead firstRest].
+  - (* Started on nothing, the literal waits for the first piece. *)
+    assert (literalNotEmpty : literal <> []).
+    { rewrite literalIs. simpl. intros isNil.
+      apply app_eq_nil in isNil as [_ wantedNil]. contradiction. }
+    destruct pieces as [| firstPiece laterPieces].
+    + destruct (lit_pieces_partial view onRest literal wanted []
+                  (Forall_nil _) literalIs wantedNotEmpty)
+        as [_ [outcomeIs _]].
+      exact outcomeIs.
+    + pose proof nonEmpty as firstAndLater.
+      apply Forall_cons_iff in firstAndLater as [firstNotEmpty _].
+      rewrite (feedPieces_lit_nil view onRest literal firstPiece laterPieces
+                 literalNotEmpty firstNotEmpty).
+      destruct (lit_pieces_partial view onRest literal wanted
+                  (firstPiece :: laterPieces) nonEmpty literalIs
+                  wantedNotEmpty)
+        as [_ [outcomeIs _]].
+      exact outcomeIs.
+  - (* A non-empty first text is a first piece. *)
+    destruct (lit_pieces_partial view onRest literal wanted
+                ((firstHead :: firstRest) :: pieces))
+      as [_ [outcomeIs _]];
+      [constructor; [discriminate | exact nonEmpty]
+      | rewrite literalIs; cbn [concat]; rewrite app_assoc; reflexivity
+      | exact wantedNotEmpty
+      | exact outcomeIs].
 Qed.
 
 End LiteralFromFirstText.
@@ -1179,6 +1225,37 @@ Definition ReadsAhead
   SameResult (finish (feedPieces (continuation firstText) pieces))
     expected.
 
+(** The match [continuation], started on any first text and fed any
+    non-empty pieces that make a proper prefix of [ahead], is
+    partial. *)
+Definition PartialAhead
+    (continuation : list Character -> IncResult Text Filling Character)
+    (ahead : list Character) : Prop :=
+  forall (firstText : list Character) (pieces : list (list Character)),
+  Forall (fun piece => piece <> []) pieces ->
+  IsPrefix (firstText ++ concat pieces) ahead ->
+  length (firstText ++ concat pieces) < length ahead ->
+  resultOutcome (feedPieces (continuation firstText) pieces) = Partial.
+
+(** The match [continuation], started on any first text and fed any
+    non-empty pieces that make [readText], is, cut there, the match
+    [continuationAfter] started on a first text and fed non-empty pieces
+    that make [readAfter]. *)
+Definition CutsTo
+    (continuation : list Character -> IncResult Text Filling Character)
+    (readText : list Character)
+    (continuationAfter : list Character -> IncResult Text Filling Character)
+    (readAfter : list Character) : Prop :=
+  forall (firstText : list Character) (pieces : list (list Character)),
+  Forall (fun piece => piece <> []) pieces ->
+  firstText ++ concat pieces = readText ->
+  exists (firstTextAfter : list Character)
+         (piecesAfter : list (list Character)),
+    Forall (fun piece => piece <> []) piecesAfter
+    /\ firstTextAfter ++ concat piecesAfter = readAfter
+    /\ SameResult (feedPieces (continuation firstText) pieces)
+         (feedPieces (continuationAfter firstTextAfter) piecesAfter).
+
 (** With nothing ahead, only the empty input is left: the match is the
     one finished on it. *)
 Lemma readsAhead_nil
@@ -1195,24 +1272,70 @@ Proof.
   contradiction.
 Qed.
 
-(** A literal started on [firstText] and fed the non-empty [pieces] that
-    make it and the characters [more] after it: cut where the literal
-    ends, it is the match [onRest] started on a first text and fed
-    non-empty pieces that make [more]. *)
+(** Nothing is a proper prefix of nothing. *)
+Lemma partialAhead_nil
+    (continuation : list Character -> IncResult Text Filling Character) :
+  PartialAhead continuation [].
+Proof.
+  intros firstText pieces _ _ shorter. simpl in shorter. lia.
+Qed.
+
+(** A cut carries the round trip's claim back across it. *)
+Lemma readsAhead_cut
+    (continuation : list Character -> IncResult Text Filling Character)
+    (readText : list Character)
+    (continuationAfter : list Character -> IncResult Text Filling Character)
+    (readAfter : list Character)
+    (expected : IncResult Text Filling Character) :
+  CutsTo continuation readText continuationAfter readAfter ->
+  ReadsAhead continuationAfter readAfter expected ->
+  ReadsAhead continuation readText expected.
+Proof.
+  intros cuts afterReads firstText pieces nonEmpty inputIs.
+  destruct (cuts firstText pieces nonEmpty inputIs)
+    as [firstTextAfter [piecesAfter [afterNotEmpty [afterIs sameAfter]]]].
+  eapply sameResult_trans; [apply sameResult_finish; exact sameAfter |].
+  exact (afterReads firstTextAfter piecesAfter afterNotEmpty afterIs).
+Qed.
+
+(** A cut to a proper prefix of what the match after it is partial on
+    leaves the match partial. *)
+Lemma partialAhead_cut
+    (continuation : list Character -> IncResult Text Filling Character)
+    (readText : list Character)
+    (continuationAfter : list Character -> IncResult Text Filling Character)
+    (readAfter aheadAfter firstText : list Character)
+    (pieces : list (list Character)) :
+  CutsTo continuation readText continuationAfter readAfter ->
+  PartialAhead continuationAfter aheadAfter ->
+  IsPrefix readAfter aheadAfter -> length readAfter < length aheadAfter ->
+  Forall (fun piece => piece <> []) pieces ->
+  firstText ++ concat pieces = readText ->
+  resultOutcome (feedPieces (continuation firstText) pieces) = Partial.
+Proof.
+  intros cuts partialAfter afterPrefix afterShorter nonEmpty inputIs.
+  destruct (cuts firstText pieces nonEmpty inputIs)
+    as [firstTextAfter [piecesAfter [afterNotEmpty [afterIs sameAfter]]]].
+  destruct (sameAfter []) as [_ sameOutcome].
+  (* No further pieces: the outcomes themselves are equal. *)
+  change (resultOutcome (feedPieces (continuation firstText) pieces)
+          = resultOutcome (feedPieces (continuationAfter firstTextAfter)
+                             piecesAfter))
+    in sameOutcome.
+  rewrite sameOutcome.
+  apply partialAfter;
+    [exact afterNotEmpty | rewrite afterIs; exact afterPrefix
+    | rewrite afterIs; exact afterShorter].
+Qed.
+
+(** A literal, cut where it ends: the match [onRest] on the characters
+    [more] after it. *)
 Lemma lit_cut (literal more : list Character)
     (view : list Character -> HExp Text Filling * HExp Text Filling)
-    (onRest : list Character -> IncResult Text Filling Character)
-    (firstText : list Character) (pieces : list (list Character)) :
-  Forall (fun piece => piece <> []) pieces ->
-  firstText ++ concat pieces = literal ++ more ->
-  exists (firstTextAfter : list Character)
-         (piecesAfter : list (list Character)),
-    Forall (fun piece => piece <> []) piecesAfter
-    /\ firstTextAfter ++ concat piecesAfter = more
-    /\ SameResult (feedPieces (lit literal view onRest firstText) pieces)
-         (feedPieces (onRest firstTextAfter) piecesAfter).
+    (onRest : list Character -> IncResult Text Filling Character) :
+  CutsTo (lit literal view onRest) (literal ++ more) onRest more.
 Proof.
-  intros nonEmpty inputIs.
+  intros firstText pieces nonEmpty inputIs.
   destruct (pieces_cut pieces firstText literal more nonEmpty inputIs)
     as [[firstRest [firstIs restIs]]
        | [earlier [wantedAtPiece [piece [restInput [laterPieces
@@ -1241,12 +1364,34 @@ Lemma lit_reads (literal more : list Character)
   ReadsAhead onRest more expected ->
   ReadsAhead (lit literal view onRest) (literal ++ more) expected.
 Proof.
-  intros restReads firstText pieces nonEmpty inputIs.
-  destruct (lit_cut literal more view onRest firstText pieces nonEmpty
-              inputIs)
-    as [firstTextAfter [piecesAfter [afterNotEmpty [afterIs sameAfter]]]].
-  eapply sameResult_trans; [apply sameResult_finish; exact sameAfter |].
-  exact (restReads firstTextAfter piecesAfter afterNotEmpty afterIs).
+  intros restReads.
+  exact (readsAhead_cut _ _ _ _ _ (lit_cut literal more view onRest)
+           restReads).
+Qed.
+
+(** A literal, then what [onRest] is partial on after it. *)
+Lemma lit_partial (literal more : list Character)
+    (view : list Character -> HExp Text Filling * HExp Text Filling)
+    (onRest : list Character -> IncResult Text Filling Character) :
+  PartialAhead onRest more ->
+  PartialAhead (lit literal view onRest) (literal ++ more).
+Proof.
+  intros restPartial firstText pieces nonEmpty inputPrefix inputShorter.
+  destruct (properPrefix_app _ literal more inputPrefix inputShorter)
+    as [[[wanted literalIs] shorterThanLiteral]
+       | [moreRead [inputIs [readPrefix readShorter]]]].
+  - (* The input ends inside the literal. *)
+    apply (lit_pieces_partial_from view onRest literal firstText wanted
+             pieces nonEmpty).
+    + rewrite literalIs, <- app_assoc. reflexivity.
+    + intros wantedNil. subst wanted.
+      rewrite app_nil_r in literalIs. rewrite literalIs in shorterThanLiteral.
+      lia.
+  - (* The input runs past the literal: the match after it is fed a
+       proper prefix of [more]. *)
+    exact (partialAhead_cut _ _ _ _ _ firstText pieces
+             (lit_cut literal moreRead view onRest) restPartial readPrefix
+             readShorter nonEmpty inputIs).
 Qed.
 
 End ReadingAhead.
@@ -1285,24 +1430,15 @@ Let scanFromStart
   scanFrom hole viewsOf onFilling
     (MkHoleProgress (delimitedFold pastDelimiter rejection delimiterText) []).
 
-(** With a non-empty delimiter, the scan started on [firstText] and fed
-    the non-empty [pieces] that make the filling, the delimiter and the
-    characters [more] after it: cut where the fold ends, it is the match
-    after the filling, started on a first text and fed non-empty pieces
-    that make the delimiter and [more]. *)
-Lemma scan_cut (more firstText : list Character)
-    (pieces : list (list Character)) :
+(** With a non-empty delimiter, the scan, cut where the fold ends: the
+    match after the filling, on the delimiter and the characters [more]
+    after it. *)
+Lemma scan_cut (more : list Character) :
   delimiterText <> [] ->
-  Forall (fun piece => piece <> []) pieces ->
-  firstText ++ concat pieces = filling ++ delimiterText ++ more ->
-  exists (firstTextAfter : list Character)
-         (piecesAfter : list (list Character)),
-    Forall (fun piece => piece <> []) piecesAfter
-    /\ firstTextAfter ++ concat piecesAfter = delimiterText ++ more
-    /\ SameResult (feedPieces (scanFromStart firstText) pieces)
-         (feedPieces (onFilling filling firstTextAfter) piecesAfter).
+  CutsTo scanFromStart (filling ++ delimiterText ++ more)
+    (onFilling filling) (delimiterText ++ more).
 Proof.
-  intros delimiterNotNil nonEmpty inputIs.
+  intros delimiterNotNil firstText pieces nonEmpty inputIs.
   assert (someDelimiter : 0 < length delimiterText)
     by (destruct delimiterText; [contradiction | simpl; lia]).
   rewrite app_assoc in inputIs.
@@ -1384,11 +1520,9 @@ Lemma scan_reads_delimited (more : list Character) :
   ReadsAhead (onFilling filling) (delimiterText ++ more) expected ->
   ReadsAhead scanFromStart (filling ++ delimiterText ++ more) expected.
 Proof.
-  intros delimiterNotNil afterReads firstText pieces nonEmpty inputIs.
-  destruct (scan_cut more firstText pieces delimiterNotNil nonEmpty inputIs)
-    as [firstTextAfter [piecesAfter [afterNotEmpty [afterIs sameAfter]]]].
-  eapply sameResult_trans; [apply sameResult_finish; exact sameAfter |].
-  exact (afterReads firstTextAfter piecesAfter afterNotEmpty afterIs).
+  intros delimiterNotNil afterReads.
+  exact (readsAhead_cut _ _ _ _ _ (scan_cut more delimiterNotNil)
+           afterReads).
 Qed.
 
 (** While the input read is a prefix of the filling and the delimiter,
@@ -1462,6 +1596,53 @@ Proof.
     | left; exact delimiterNil |].
   rewrite finishIs, inputIs.
   exact (afterReads [] [] (Forall_nil _) eq_refl).
+Qed.
+
+(** With a non-empty delimiter, the scan is partial short of the end of
+    the delimiter, and past it is the match after the filling, fed a
+    proper prefix of the delimiter and what follows. *)
+Lemma scan_partial_delimited (more : list Character) :
+  delimiterText <> [] ->
+  PartialAhead (onFilling filling) (delimiterText ++ more) ->
+  PartialAhead scanFromStart (filling ++ delimiterText ++ more).
+Proof.
+  intros delimiterNotNil afterPartial firstText pieces nonEmpty inputPrefix
+    inputShorter.
+  (* The input ends short of the end of the delimiter, or runs past it;
+     split at the filling and the delimiter together. *)
+  pose proof (properPrefix_app (firstText ++ concat pieces)
+                (filling ++ delimiterText) more)
+    as inputCases.
+  rewrite <- app_assoc in inputCases.
+  destruct (inputCases inputPrefix inputShorter)
+    as [[readPrefix readShorter]
+       | [moreRead [inputIs [[moreAfter moreIs] readShorter]]]].
+  - (* Short of the end of the delimiter, the fold reads on. *)
+    exact (proj1 (scan_reading firstText pieces nonEmpty readPrefix
+                    (or_intror readShorter))).
+  - (* Past it, the match after the filling is fed the delimiter and a
+       proper prefix of [more]. *)
+    rewrite <- app_assoc in inputIs.
+    apply (partialAhead_cut _ _ _ _ (delimiterText ++ more) firstText pieces
+             (scan_cut moreRead delimiterNotNil) afterPartial);
+      [| | exact nonEmpty | exact inputIs].
+    + exists moreAfter. rewrite moreIs, app_assoc. reflexivity.
+    + rewrite !length_app. lia.
+Qed.
+
+(** With the empty delimiter, the fold reads on over every proper prefix
+    of the filling. The claim after the filling is not needed: nothing
+    is a proper prefix of nothing. *)
+Lemma scan_partial_to_end :
+  delimiterText = [] ->
+  PartialAhead (onFilling filling) [] ->
+  PartialAhead scanFromStart filling.
+Proof.
+  intros delimiterNil _ firstText pieces nonEmpty inputPrefix _.
+  destruct (scan_reading firstText pieces nonEmpty) as [outcomeIs _];
+    [rewrite delimiterNil, app_nil_r; exact inputPrefix
+    | left; exact delimiterNil
+    | exact outcomeIs].
 Qed.
 
 End ScanAhead.
@@ -1868,6 +2049,44 @@ Proof.
       exact (startReads firstPiece laterPieces laterNotEmpty inputIs).
 Qed.
 
+(** Every proper prefix of the rendering, in any non-empty pieces and
+    with no finish, is partial. *)
+Theorem matchIncrementalWith_prefix_partial
+    (pieces : list (list Character)) :
+  Forall (fun piece => piece <> []) pieces ->
+  IsPrefix (concat pieces)
+    (toCharacters (renderWith FilledAsPlugged placeholder expSchema)) ->
+  length (concat pieces)
+  < length (toCharacters (renderWith FilledAsPlugged placeholder expSchema))
+  ->
+  resultOutcome (matchPieces (matchIncrementalWith expSchema holeFold) pieces)
+  = Partial.
+Proof.
+  intros nonEmpty inputPrefix inputShorter.
+  rewrite (renderWith_characters placeholder expSchema appendCharacters
+             unitCharacters) in inputPrefix, inputShorter.
+  (* The prefix claim at each position: the match ahead is partial on
+     every proper prefix of the characters ahead. *)
+  unshelve epose proof (node_reads PartialAhead _ _ _ _ (structure expSchema)
+                          [] emptyHoleProps [] []
+                          (schemaAt_start expSchema noAmbiguous))
+    as startPartial.
+  - intros literal more view onRest. apply lit_partial.
+  - intros pastDelimiter rejection delimiterText filling endsAt accepts
+      hole viewsOf onFilling more.
+    apply scan_partial_delimited; [exact endsAt | exact accepts].
+  - intros pastDelimiter rejection delimiterText filling endsAt accepts
+      hole viewsOf onFilling.
+    apply scan_partial_to_end; [exact endsAt | exact accepts].
+  - apply partialAhead_nil.
+  - unfold matchIncrementalWith.
+    destruct pieces as [| firstPiece laterPieces].
+    + exact (startPartial [] [] (Forall_nil _) inputPrefix inputShorter).
+    + apply Forall_cons_iff in nonEmpty as [_ laterNotEmpty].
+      exact (startPartial firstPiece laterPieces laterNotEmpty inputPrefix
+               inputShorter).
+Qed.
+
 End RoundTrip.
 
 Section DelimitedMatches.
@@ -2006,6 +2225,18 @@ Example round_trip_in_pieces :
    viewProps (snd (resultViews finished)))
   = (Done [], ([], [(1, "x"); (2, "y")], []),
      ([], [(1, "x"); (2, "y")], [])).
+Proof. reflexivity. Qed.
+
+(** The proper prefix [x-y,] of that rendering, in the pieces [x-] and
+    [y,], with no finish: partial. *)
+Example prefix_partial_in_pieces :
+  resultOutcome
+    (matchPieces
+       (matchIncrementalWith repeatedSchemaRead
+          (firstDelimitedFolds repeatedSchemaRead
+             (fun _ => pastDelimiterReason) (fun _ _ => None)))
+       [textOf "x-"; textOf "y,"])
+  = Partial.
 Proof. reflexivity. Qed.
 
 End MatcherRoundTripExamples.

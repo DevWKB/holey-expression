@@ -2396,8 +2396,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           - `/verify`: stack 258/0 (55.0 s), cabal 258/0 (48.8 s, no
             warnings), wasm 258/0 PASS (123.1 s), metatheory exit 0,
             rocq 159 closed, plan references clean.
-    - [ ] **P1.10e3 Every proper prefix is partial** (~300, worked out
-      ~450–550, so split): `conj:prefix-partial`. Needs e2. Choices
+    - [x] **P1.10e3 Every proper prefix is partial** (~300, worked out
+      ~450–550, so split): `conj:prefix-partial`, now
+      `thm:prefix-partial`. Needs e2. Done 2026-12-22. Choices
       (you, 2026-12-22): 1 B, widen the claim and the property to the
       delimited setting with repeats, any non-empty split and any
       rejection accepting the filling's prefixes; 2 B, one generic
@@ -2426,13 +2427,51 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             warnings), wasm 258/0 PASS (166.9 s), metatheory exit 0;
             rocq skipped (no `rocq/` file changed); plan references
             clean.
-        - [ ] **P1.10e3b One induction for both claims** (~150, Rocq
+        - [x] **P1.10e3b One induction for both claims** (~150, Rocq
           only): `node_reads` replaces `node_round_trip`; `lit_cut`,
-          `scan_cut`, `scan_reading`.
-        - [ ] **P1.10e3c The proof** (~250 Rocq, ~30 TeX):
+          `scan_cut`, `scan_reading`. Done 2026-12-22 (reviewed,
+          `5ebfd45`). Notes and decisions:
+          - Size: +247/−82 in `MatcherRoundTrip.v`, past the ~150 guess;
+            the four hypotheses of the section `NodeReads` spell out each
+            step's types (~70 lines).
+          - `toEndKeeps` takes `delimiterText = []` as a premise, as
+            `scan_reads_to_end` does, so every hypothesis has its step
+            lemma's shape; the theorem discharges the four by `unshelve
+            epose proof`.
+          - The file's header doc describes the generic induction and
+            the three new lemmas.
+          - Decision (you, 2026-12-22): a predicate that both cuts
+            conclude, so that "cut, then the claim after" is proved once
+            per claim rather than once per step; it goes into e3c.
+          - `make rocq`: exit 0, 159 closed; `About` on the six new or
+            changed lemmas. Stack, cabal, wasm and the metatheory build
+            skipped (no `.hs` or `.tex` file changed).
+        - [x] **P1.10e3c The proof** (~250 Rocq, ~30 TeX):
           `PartialAhead`, its four steps, `feedPieces_lit_nil`,
           `matchIncrementalWith_prefix_partial`, an example,
           `Assumptions.v`, `thm:prefix-partial` with a proof on paper.
+          Approved plan `~/.claude/plans/humming-snuggling-locket.md`
+          (rewritten for e3c). Done 2026-12-22 (reviewed). Notes and
+          decisions:
+          - `CutsTo` (your decision on e3b's review): `lit_cut` and
+            `scan_cut` conclude it; `readsAhead_cut` and
+            `partialAhead_cut` carry each claim across a cut, so
+            `lit_reads` and `scan_reads_delimited` are one line each.
+          - Helpers beyond e3's first plan: `properPrefix_app`
+            (`Folds.v`), `lit_pieces_partial_from`; `feedPieces_lit_nil`
+            now serves `lit_pieces_read_from` too.
+          - `scan_partial_to_end`'s premise is unused (nothing is a
+            proper prefix of `[]`); kept for `toEndKeeps`'s shape.
+          - Size: ~+330 Rocq, +61 TeX, past the ~280 / ~40 guess (the
+            proof on paper).
+          - Metatheory: `conj:prefix-partial` became `thm:prefix-partial`,
+            proved in Rocq with a proof on paper; "rests on" as for
+            `thm:round-trip` (drops `lem:delimited-fold-lawful`).
+          - Example `prefix_partial_in_pieces` (`x-y,` in `x-`, `y,`),
+            replayed in ghci: `OPartial`.
+          - `make rocq` 160 closed, `make metatheory` exit 0, `About` on
+            the 14 new or changed definitions; stack, cabal and wasm
+            skipped (no `.hs` file changed).
     - [ ] **P1.10e4 `ambiguousHoles` agrees with the matcher** (~400):
       `conj:ambiguous-matcher`, e2's induction up to the first ambiguous
       hole. Needs e2.

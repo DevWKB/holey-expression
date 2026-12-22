@@ -2095,13 +2095,13 @@ $\mathsf{partial}$ until the input ends.
   $f_i$.
 \end{proof}
 
-\begin{conjecture}[Every proper prefix of the input is partial]
-  \label{conj:prefix-partial}
+\begin{theorem}[Every proper prefix of the input is partial]
+  \label{thm:prefix-partial}
   In the delimited setting with repeats, for every $y\sqsubseteq x$
   with $|y|<|x|$ and every split $y_1,\dots,y_k$ of $y$ into non-empty
   pieces, $\mathit{match}_\Phi(e)(y_1,\dots,y_k)$ is a
   $\mathsf{partial}$ result.
-\end{conjecture}
+\end{theorem}
 No finish is applied: the claim is about the match before the end of
 input. Each hypothesis is needed:
 \begin{itemize}
@@ -2143,7 +2143,19 @@ input. Each hypothesis is needed:
   \item $y=x$ is not partial when $e$ ends with a literal: the match of
         $x$ is done already, before any finish.
 \end{itemize}
-\record{conjecture.}{none.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved:
+  \hs{matchIncrementalWith\_prefix\_partial} of
+  \hs{HoleyExp.MatcherRoundTrip}, over the domain of
+  \cref{thm:round-trip}: any text type with the three text laws as
+  hypotheses, any placeholders $\varphi$, and for each index its own
+  rejection $\zeta_i$ and its own reason for an ended fold's whole
+  reading. It states that the outcome of the match of $y_1,\dots,y_k$,
+  not finished, is $\mathsf{partial}$. Its example
+  \hs{prefix\_partial\_in\_pieces} computes the match of the prefix
+  x-y, of the rendering x-y,x of
+  $\hs{empty}\;1\compose\mathrm{{-}}\compose\hs{empty}\;2\compose
+  \mathrm{,}\compose\hs{empty}\;1$, in the pieces x- and y,: partial;
+  the library gives the same outcome.}{%
   ``every proper prefix of an input is partial''
   (\hs{HExpInternalSpec}), over \hs{genDelimitedInput}, as for
   \cref{thm:round-trip}: repeated indices, the fillings, and the input
@@ -2167,7 +2179,48 @@ input. Each hypothesis is needed:
   hands its rejection no other text. Gap: the text type is only
   \hs{Data.Text}, where the laws hold by
   \cref{ax:text-sequences}.}{%
-  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation,fact:fold-translation} and
+  on \cref{ax:text-sequences}, which gives the text laws for
+  \hs{Data.Text}.}
+
+\begin{proof}
+  As for \cref{thm:round-trip}, the claim is shown at every position of
+  the match in $e$, with the indices $S$ behind it and the schema props
+  $\pi_S$: the match there, started on any text $y$ and then fed any
+  non-empty pieces $y_1,\dots,y_k$ such that $yy_1\cdots y_k$ is a
+  proper prefix of what $e$ renders from that position on, is
+  $\mathsf{partial}$. The theorem is the first position, with $y$ the
+  first piece, or empty if there is none. The induction, and the cases
+  of the holes, are those of \cref{thm:round-trip}; at each step only
+  the claim made of the match after it differs. Where nothing is
+  rendered ahead, as after the last chunk, there is no proper prefix,
+  and nothing to show.
+
+  \emph{A literal} $l$, followed by what is rendered after it, $z$: if
+  the input ends inside $l$, short of its end, the literal waits, and
+  the match is $\mathsf{partial}$ (\cref{lem:lit-pieces}; a literal
+  started on no input waits for the first piece). Otherwise the input
+  is $l$ followed by a proper prefix of $z$. The literal is read where it
+  ends, and the match goes on with the rest of that text and the later
+  pieces, which make a proper prefix of $z$: $\mathsf{partial}$ by the
+  claim after $l$. Filled and plugged holes are literals, as in
+  \cref{thm:round-trip}.
+
+  \emph{An empty hole} $i$, read by $\delta^{\zeta_i}_{d_i}$, with
+  $f_id_iz$ rendered from $i$ on. If $d_i\ne\langle\rangle$ and the
+  input ends short of the end of $f_id_i$, the fold reads on, since
+  $\zeta_i$ accepts every prefix of $f_i$ and $d_i$ first occurs at the
+  end of $f_i$, and the match is $\mathsf{partial}$
+  (\cref{lem:scan-pieces}). Otherwise the input is $f_id_i$ followed by
+  a proper prefix of $z$: the fold ends with $f_i$ at the text that
+  completes $d_i$, handing back $d_i$ and the rest of that text, so the
+  match after $f_i$ is fed $d_i$ and a proper prefix of $z$, which is a
+  proper prefix of $d_iz$: $\mathsf{partial}$ by the claim after $i$. If
+  $d_i=\langle\rangle$, nothing follows $f_i$, and the input is a proper
+  prefix of $f_i$: the fold reads on, and the match is
+  $\mathsf{partial}$.
+\end{proof}
 
 \begin{corollary}[A delimited schema matches]
   \label{cor:delimited-matches}
@@ -3465,8 +3518,9 @@ proved lemma as closed under the global context.
       & proved on paper & none\\
     \ref{thm:round-trip} & The matcher recovers the fillings
       & proved in Rocq & proved\\
-    \ref{conj:prefix-partial}
-      & Every proper prefix of the input is partial & conjecture & none\\
+    \ref{thm:prefix-partial}
+      & Every proper prefix of the input is partial & proved in Rocq
+      & proved\\
     \ref{cor:delimited-matches} & A delimited schema matches
       & proved in Rocq & proved\\
     \ref{conj:ambiguous-matcher}

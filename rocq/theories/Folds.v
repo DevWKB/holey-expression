@@ -385,6 +385,34 @@ Proof.
     rewrite inText in notInText. discriminate.
 Qed.
 
+(** A proper prefix of [wanted ++ more] is a proper prefix of [wanted],
+    or [wanted] followed by a proper prefix of [more]. *)
+Lemma properPrefix_app (shorter wanted more : list Character) :
+  IsPrefix shorter (wanted ++ more) ->
+  length shorter < length (wanted ++ more) ->
+  (IsPrefix shorter wanted /\ length shorter < length wanted)
+  \/ (exists moreRead : list Character,
+        shorter = wanted ++ moreRead /\ IsPrefix moreRead more
+        /\ length moreRead < length more).
+Proof.
+  intros [after isAfter] shorterLength.
+  rewrite length_app in shorterLength.
+  apply app_eq_app in isAfter
+    as [middle [[wantedIs afterIs] | [shorterIs moreIs]]].
+  - (* [shorter] ends inside [wanted], or at its end. *)
+    destruct middle as [| middleHead middleTail].
+    + right. exists []. rewrite app_nil_r in wantedIs. subst wanted.
+      split; [symmetry; apply app_nil_r |].
+      split; [exists more; reflexivity | simpl; lia].
+    + left. split; [exists (middleHead :: middleTail); exact wantedIs |].
+      rewrite wantedIs, length_app. simpl. lia.
+  - (* [shorter] runs on into [more]. *)
+    right. exists middle.
+    split; [exact shorterIs |].
+    split; [exists after; exact moreIs |].
+    rewrite shorterIs, length_app in shorterLength. lia.
+Qed.
+
 (** The two parts of [breakOn] join to the text. *)
 Lemma breakOn_join (needle text : list Character) :
   text = fst (breakOn needle text) ++ snd (breakOn needle text).
