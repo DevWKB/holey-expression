@@ -1436,8 +1436,9 @@ repeatedHoles (HExp e _) =
     [i | (i : _ : _) <- L.group (L.sort (holeIndices e))]
 
 -- | Empty holes, in order, that 'matchIncremental' reports as ambiguous:
--- no non-empty literal comes before the next empty hole. Exact when
--- 'repeatedHoles' is empty.
+-- no non-empty literal comes before the next empty hole. Exact when no
+-- empty index repeats: then the matcher fails at the first of them as soon
+-- as it reaches it. A repeated filled or plugged index changes nothing.
 ambiguousHoles
     :: forall text filling
      . (HoleFilling text filling)

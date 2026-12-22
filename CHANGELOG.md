@@ -54,6 +54,8 @@ and this project adheres to the
   `fromList [(0,"a")]`.
 
 ### Changed
+- `ambiguousHoles`' documentation: it is exact whenever no empty index
+  repeats, not only when no index repeats.
 - `genReachable` (`Test.QuickCheck.HExp`) gives a bare chunk one time in
   eight, at any size, so that a law over several expressions sees the
   chunks of its operands join. Its type is unchanged.

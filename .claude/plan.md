@@ -2472,9 +2472,55 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           - `make rocq` 160 closed, `make metatheory` exit 0, `About` on
             the 14 new or changed definitions; stack, cabal and wasm
             skipped (no `.hs` file changed).
-    - [ ] **P1.10e4 `ambiguousHoles` agrees with the matcher** (~400):
-      `conj:ambiguous-matcher`, e2's induction up to the first ambiguous
-      hole. Needs e2.
+    - [ ] **P1.10e4 `ambiguousHoles` agrees with the matcher** (~400,
+      worked out larger, so split): `conj:ambiguous-matcher`, e2's
+      induction up to the first ambiguous hole. Needs e2. Approved plan
+      `~/.claude/plans/humming-snuggling-locket.md` (rewritten for e4).
+      Choices (you, 2026-12-22): 1 B, any input that starts with what the
+      schema renders before its first ambiguous hole, any split, fillings
+      ending at their delimiters, rejections accepting their prefixes, no
+      finish needed; 2 B, "no empty index repeats" (repeated filled and
+      plugged indices allowed); 3 B, `node_reads` made general over
+      positions, with `SchemaAt` carrying the ambiguous holes ahead.
+        - [x] **P1.10e4a The claim and its test** (~90 Haskell, ~50
+          TeX): the claim restated with a counterexample per hypothesis;
+          `prop_ambiguousMatcher` widened (`genAmbiguousInput`,
+          `genRepeatedLiteral`); the `ambiguousHoles` Haddock.
+          Done 2026-12-22 (reviewed). Notes and decisions:
+          - The plan's examples run in ghci first: every verdict as
+            traced; the third Choice 2 example gives `[1]`, not
+            `[1', 3]` (my trace), still a disagreement. Finding: P1.19.
+          - Moved out, not copied: `schemaPieces` (from `delimiters`),
+            `genFillingEndingAt`, `fillingAlphabet`, `genFillings` (from
+            `genFilledInput`), `genRenaming` (from `genRepeatedEmpty`);
+            one-letter names renamed in the definitions touched. New:
+            `genRepeatedLiteral`, `renderedBefore`, `genAmbiguousInput`,
+            the type `AmbiguousCase`. `suchThatMap` imported.
+          - `+>` keeps the right operand's filling for filled and plugged
+            holes (checked in ghci), as `genRepeatedLiteral`'s doc says.
+          - Covers (measured / minimum): text after the hole 96–97 / 45,
+            3+ pieces 82–93 / 40, unequal pieces 79–91 / 40, forbids a
+            delimiter 73–81 / 35, an empty hole before it 72–78 / 35, a
+            filling 72–77 / 35, a repeat 40–48 / 20.
+          - Mutations, 3 of 3 each: the matcher naming the next hole of
+            the run as ambiguous; `ambiguousHoles` counting plugged holes
+            as empty.
+          - CHANGELOG: one line under "Changed" for the Haddock.
+          - Size: +328/−80 in the spec (the moved helpers), +70 TeX, past
+            the ~90 / ~50 guess.
+          - `/verify`: stack 258/0 (62.0 s), cabal 258/0 (52.8 s, no
+            warnings), wasm 258/0 PASS (164.9 s), metatheory exit 0;
+            rocq skipped (no `rocq/` file changed); plan references
+            clean.
+        - [ ] **P1.10e4b The walk over ambiguous positions** (~200, Rocq
+          only): `SchemaAt` with the ambiguous holes ahead; `node_reads`
+          over position-indexed claims, with a fifth hypothesis.
+        - [ ] **P1.10e4c The proof** (~250 Rocq, ~40 TeX):
+          `charactersBefore`, `FailsBefore` and its steps,
+          `delimiter_filled_none`, `matchIncrementalWith_ambiguous`, an
+          example, `Assumptions.v` (161), `thm:ambiguous-matcher`; the
+          model's `ambiguousHoles` comment ("Exact when …") brought in
+          line with the Haddock.
     - [ ] **P1.10e5 Own fold and new input** (~300): `conj:own-fold` and
       `conj:new-input` as corollaries. Needs e1, e2.
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
@@ -2859,6 +2905,23 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   `delimitedFold`, and prove it lawful beside `delimitedFold_lawful`,
   for any test. Then list it in `rocq/Assumptions.v` and move the
   metatheory's entry to "proved in Rocq". Independent of P1.10e.
+- [ ] **P1.19 `ambiguousHoles` skips later occurrences of a repeated empty
+  index?** Added 2026-12-22, at your request, from P1.10e4a's review.
+  With a repeated empty index, `ambiguousHoles` reports more than the
+  matcher fails on, never less (no missed holes: `cor:delimited-matches`;
+  the converse reasoned from the model, not proved). Two kinds of false
+  report:
+  - `empty 1 +> "-" +> empty 2 +> "-" +> empty 1 +> empty 3` gives `[1]`
+    for the *second* occurrence of 1, which the matcher always reads as a
+    literal, so it can never fail there; and the bare index reads as if
+    hole 1 were ambiguous. Fixable: skip later occurrences.
+  - `empty 1 +> "a" +> empty 2 +> empty 1` gives `[2]`; whether 2 is
+    ambiguous depends on hole 1's filling at match time. Not fixable from
+    the schema alone; reporting it is the safe answer.
+
+  Changing the result of a public function needs a CHANGELOG entry, a
+  PVP bump and a property. Decide after P1.10e4, which proves only the
+  case with no repeated empty index and doesn't depend on it.
 
 ## Tooling
 
