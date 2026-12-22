@@ -2759,7 +2759,44 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             references clean.
       - [ ] **P1.10e5b New input**: `conj:new-input`; its own plan, which
         decides how to state it (the chunks a fold is fed show in no
-        result).
+        result). Split 2026-12-22 (approved plan
+        `~/.claude/plans/functional-percolating-hanrahan.md`, choice
+        "a guard fold"):
+        - [x] **P1.10e5b1 The claim and its test** (~130 Haskell, ~50
+          TeX): `guardedFold` in `Test.Helpers` replaces the spec's
+          `chunkBounded`; `conj:new-input` restated with the guarded
+          fold: every fed text is empty or a suffix of one piece, on
+          any schema and input, with each empty index read by the
+          delimited fold of its first delimiter and any rejection.
+          Done 2026-12-22 (reviewed). Notes and decisions:
+          - The stronger form (no "or a suffix of what was handed back")
+            held from the first run: the literal after a hole eats the
+            delimiter, which starts the handed-back text.
+          - `prop_foldReadsNewInput`: guarded vs unguarded `alike` with
+            the same message, after each piece and the finish
+            (`stepResults`); a third each of `genDelimitedInput`,
+            `genAmbiguousInput` and `genReachable` renderings, then any
+            text; `genSplits` (empty pieces) or short pieces; random
+            forbidden characters. Covers measured over 3 runs, minimums
+            about half; "the match is done" (~17%) added beyond the plan.
+          - Empty pieces need no hypothesis; the remaining two (delimited
+            folds, first delimiter) have counterexamples, replayed in
+            ghci with the predicted results.
+          - Mutations (`scan`, `lit`): a one-character piece joined to
+            the next (only the guard sees it), refeeding all text read,
+            the literal handing on what it read from earlier pieces:
+            each caught 3 of 3 by the guard's message.
+          - A first draft generalized `feedPieces`; `stepResults` already
+            did the job, so it was reverted and reused.
+          - Size: ~+260 spec (the covers' position code), +19 helpers,
+            ~+80 TeX.
+          - `/verify`: stack 265/0 (62.5 s), cabal 265/0 (32.2 s, no
+            warnings), wasm 265/0 PASS (206.5 s), metatheory exit 0,
+            rocq skipped (no `rocq/` change), fourmolu, columns, names,
+            plan references clean. A local renamed (`fillingPositions`)
+            after the full runs; rebuilt with both and the property
+            rerun.
+        - [ ] **P1.10e5b2 The proof**: its own plan.
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
     matching a renamed schema gives the renamed results. Needs d, e.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
@@ -3091,10 +3128,11 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       `genClockText` (0–3 later fields) → sized, short cases kept as a
       weighted branch.
   - [ ] **P1.17b Matcher properties** (`HExpInternalSpec`):
-    - M1 equal chunks (`DT.chunksOf`) in `prop_foldReadsNewInput`,
-      `prop_earlyFailure`, `prop_roundTrip` → any split
-      (`genNonEmptySplits`). (`prop_foldPerHole` was replaced by
-      `prop_rejectingFold`, over any split, in P1.10e5a1.)
+    - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
+      `prop_roundTrip` → any split (`genNonEmptySplits`).
+      (`prop_foldPerHole` was replaced by `prop_rejectingFold`, over any
+      split, in P1.10e5a1; `prop_foldReadsNewInput` was rewritten over
+      any split, empty pieces included, in P1.10e5b1.)
     - M4 (finding, P1.10e5a1) `prop_ambiguousMatcher`'s later folds come
       from the three folds of `FoldChoice`, a sub-family → any fold
       (`RandomFold`).

@@ -2984,20 +2984,86 @@ though $g$ holds a b. The pieces must be non-empty and make $ogc$, as in
   text, and the result is $\mathsf{done}$.
 \end{proof}
 
-The claims that follow are in the delimited setting again.
+The next claim is about what the matcher feeds each fold, the texts $y$
+of $\phi\langle y\rangle$ in \emph{scan} (\cref{def:matcher-function}),
+which no result shows. A guard makes them seen. It holds on any schema;
+the claims after it are in the delimited setting again.
+
+\begin{definition}[The guarded fold]\label{def:guarded-fold}
+  For a set $P\subseteq C^*$ of allowed texts, a reason $r\in R$ and a
+  fold $\phi$, the \emph{guarded fold} $\gamma^r_P(\phi)$, the test
+  helper \hs{guardedFold}, has the outputs of $\phi$; fed $y\in P$ it
+  is $\gamma^r_P(\phi\langle y\rangle)$, and fed any other $y$ it is
+  \hs{rejectedFold}~$r$. So the first text outside $P$ that a guarded
+  fold is fed rejects it with $r$, on that step.
+\end{definition}
 
 \begin{conjecture}[The fold reads only new input]\label{conj:new-input}
-  In the delimited setting, for every split of $x$, each text $y$ that
-  \emph{scan} gives a fold to read in one step, $\phi\langle y\rangle$
-  in \cref{def:matcher-function}, is a suffix of one piece $x_j$, or a
-  suffix of the text the fold of the empty hole before it handed back.
+  Let $e=(s,\pi)$ be any schema whose texts are character sequences, and
+  read each empty index $i$ by $\Phi_i=\delta^{\zeta_i}_{d_i}$, with
+  $d_i$ the delimiter at the first occurrence of $i$, or $\langle\rangle$
+  if it has none, and any rejection $\zeta_i$ (\cref{def:folds}). Let
+  $x_1,\dots,x_k$ be any pieces, empty ones included, and $P$ the set of
+  the empty text and of every suffix of some $x_j$. Let
+  $\Phi^\gamma_i=\gamma^r_P(\Phi_i)$ for any reason $r$. For $j\le k$,
+  let $\varrho_j$ and $\varrho^\gamma_j$ be the results of
+  $\mathit{match}_\Phi(e)$ and $\mathit{match}_{\Phi^\gamma}(e)$ after
+  the first $j$ pieces are fed in turn, without the finish, with
+  $\varrho_0=\mathit{match}_\Phi(e)(\langle\rangle)$ and likewise for
+  $\Phi^\gamma$. Then $\varrho^\gamma_j\approx\varrho_j$ for every
+  $j\le k$, and $\mathit{finish}(\varrho^\gamma_k)
+  \approx\mathit{finish}(\varrho_k)$.
 \end{conjecture}
+With a reason $r$ that no $\zeta_i$ gives, the claim says that every
+text the matcher feeds a fold is empty or a suffix of one piece: a
+fold fed any other text would fail the guarded match with
+$\mu_{\mathrm{hole}}(i,r)$ on that step, which the unguarded match
+never gives. A fold is fed the rest of the text where it starts, then
+each later piece whole, and nothing at the end of input. The delimited
+fold hands back its delimiter and the rest of the piece that completes
+it, and the literal after its hole starts with that delimiter, so the
+next fold starts on a suffix of that piece. The text a fold hands back
+is never fed whole to another fold. The schema and the input are any:
+the match may fail, at an ambiguous hole, at a literal or at a
+rejection, and the claim holds of every result up to there and after.
+
+Each hypothesis is needed. The examples are on
+$\hs{empty}\;1\compose\mathrm{a}\compose\hs{empty}\;2$, with hole 2
+read by $\gamma^r_P(\delta_{\langle\rangle})$; the library gives each
+result given here.
+\begin{itemize}
+  \item a fold other than the delimited one can hand back text that
+        spans pieces: with hole 1 read by a fold that ends after it is
+        fed two texts, handing back all of them, in the pieces ab and
+        cd, a eats a, hole 2 is fed bcd, and the guarded match fails
+        with $\mu_{\mathrm{hole}}(2,r)$, bcd unread;
+  \item a delimiter other than the first one can start in an earlier
+        piece than the literal eats: with hole 1 read by
+        $\delta_{\mathrm{abc}}$ in the pieces xab and cz, the fold holds
+        back ab, ends on cz, and hands back abcz; a eats a, hole 2 is fed
+        bcz, and the guarded match fails with $\mu_{\mathrm{hole}}(2,r)$.
+        With $\delta_{\mathrm{a}}$, hole 1's first delimiter, it is
+        $\mathsf{done}$.
+\end{itemize}
+Empty pieces need no hypothesis: feeding the empty text ends the input,
+which feeds no fold.
 \record{conjecture.}{none.}{%
-  ``the fold reads only new input'' (\hs{HExpInternalSpec}), with
-  mostly short pieces, at least 25\% with a filling longer than a piece
-  and the longest delimiter together. It checks the bound the claim
-  gives: no text read in one step is longer than a piece and the longest
-  delimiter.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  ``the fold reads only new input'' (\hs{HExpInternalSpec}), over three
+  kinds of schema, a third each: those of \hs{genDelimitedInput},
+  delimited and with empty indices repeated or not, rendered with their
+  fillings; those of \hs{genAmbiguousInput}, with an ambiguous hole,
+  rendered up to it; and those of \hs{genReachable}, rendered with random
+  fillings. The input is that rendering then any text, cut by
+  \hs{genSplits}, empty pieces included, or half the time into pieces of
+  one or two characters; the rejections forbid random characters, drawn
+  from the input's. It compares the guarded match with the unguarded one
+  after each piece and after the finish: views, outcome and message.
+  At least 15\% of each kind of schema, 35\% with a filling that spans
+  a cut, 35\% with a filling that starts inside a piece, 30\% with a
+  delimiter that spans a cut, 14\% with an empty piece, 28\% that fail
+  at a rejection, 8\% done, and 45\% in three or more pieces. Gap: the
+  text type is only \hs{Data.Text}.}{%
+  \cref{ax:text-sequences}.}
 
 \begin{conjecture}[Early and late rejection fail alike]
   \label{conj:early-failure}

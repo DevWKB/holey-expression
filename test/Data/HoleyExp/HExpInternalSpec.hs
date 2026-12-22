@@ -49,6 +49,7 @@ import Test.Helpers           (FoldChoice,
                                foldOf,
                                forbidNothing,
                                forbidZ,
+                               guardedFold,
                                hasEmptyRun,
                                markedOccurrences,
                                occurrences,
@@ -91,6 +92,7 @@ import Test.QuickCheckHelpers (allNonEmptySplits,
                                covering,
                                genNonEmptySplits,
                                genShortText,
+                               genSplits,
                                genTextCharacter)
 {- FOURMOLU_ENABLE -}
 
@@ -1624,53 +1626,272 @@ prop_filledInputNonTrivial = forAll genFilledInput $ \(e, fs, _) ->
     heldBack :: (Text, Text) -> Bool
     heldBack (d, f) = any (`DT.isSuffixOf` f) (prefixes d)
 
--- | The fold reads only new input: each chunk it reads comes from one piece
--- of input, or from the text the fold before it handed back, which is at
--- most its delimiter and a piece. A matcher that re-read the filling so far
--- would feed longer chunks.
+-- | Where the input of a case of 'prop_foldReadsNewInput' comes from.
+data NewInputSource
+    = -- | A delimited schema, its empty holes repeated or not, rendered with
+      -- its fillings.
+      FromDelimited
+    | -- | A schema with an ambiguous hole, rendered up to that hole.
+      FromAmbiguous
+    | -- | Any schema the public API builds, rendered with random fillings.
+      FromReachable
+    deriving (Eq, Show)
+
+-- | A case of 'prop_foldReadsNewInput'. A record, so that no two fields of
+-- one type can be swapped.
+data NewInputCase = NewInputCase
+    { expNewInput :: HExp Text Text
+    -- ^ The schema matched.
+    , newInputSource :: NewInputSource
+    -- ^ Where the input comes from.
+    , newInputFillings :: [(HoleIndex, Text)]
+    -- ^ The text the input holds at each empty index, for the covers.
+    , newInputText :: Text
+    -- ^ The whole input: what the schema renders with the fillings, then
+    -- any text.
+    , newInputPieces :: [Text]
+    -- ^ The input, cut at random points, empty pieces included.
+    , newInputForbidden :: ForbiddenCharacters
+    -- ^ The characters the delimited folds forbid.
+    }
+    deriving (Show)
+
+-- | The fold reads only new input: every text the matcher feeds a fold is
+-- empty or a suffix of one piece. Each empty hole is read by the delimited
+-- fold of its first delimiter, forbidding random characters, and every fold
+-- is guarded so that it rejects with 'pieceGuardReason' when fed any other
+-- text. After each piece, and after the finish, the guarded match is
+-- 'alike' the unguarded one, with the same message. A matcher that re-read
+-- the filling so far, or joined pieces before feeding them, would feed
+-- other texts. The schema is delimited, ambiguous, or any reachable one;
+-- the input is a rendering of it followed by any text, cut anywhere, empty
+-- pieces included.
 prop_foldReadsNewInput :: Property
 prop_foldReadsNewInput =
-    forAll genFilledInput $ \(schema, fillings, inputText) ->
-        forAll (genPieceLength inputText) $ \pieceLength ->
-            let longestDelimiter :: Int
-                longestDelimiter =
-                    maximum (0 : map (DT.length . snd) (delimiters schema))
-
-                bound :: Int
-                bound = pieceLength + longestDelimiter
-
-                spansPieces :: Bool
-                spansPieces = any ((> bound) . DT.length . snd) fillings
-             in checkCoverage
-                    . cover 25 spansPieces "a filling longer than a piece"
-                    $ fillingsOf
-                        (map fst fillings)
-                        ( feedAll
-                            ( chunkBounded bound
-                                . delimitedFolds forbidNothing schema
-                            )
-                            schema
-                            (DT.chunksOf pieceLength inputText)
-                        )
-                        === Just (map snd fillings)
+    checkCoverage (forAll genNewInputCase sameWhenGuarded)
   where
-    -- Mostly short pieces, so that fillings span several of them.
-    genPieceLength :: Text -> Gen Int
-    genPieceLength inputText =
-        frequency
-            [ (3, choose (1, 2))
-            , (1, choose (1, max 1 (DT.length inputText)))
-            ]
+    -- A schema, an input for it in pieces, and the forbidden characters.
+    genNewInputCase :: Gen NewInputCase
+    genNewInputCase = do
+        (source, (expSchema, fillings, renderedText)) <-
+            oneof
+                [ (,) FromDelimited <$> genDelimitedInput
+                , (,) FromAmbiguous <$> genAmbiguousRendering
+                , (,) FromReachable <$> genReachableRendering
+                ]
+        textAfter <- arbitrary
+        let
+            -- What the schema renders, then any text.
+            inputText :: Text
+            inputText = renderedText <> textAfter
+        pieces <-
+            frequency
+                [(1, genSplits inputText), (1, genShortPieces inputText)]
+        forbidden <-
+            ForbiddenCharacters . DT.pack
+                <$> listOf (genBiasedTo (DT.unpack inputText))
+        pure
+            NewInputCase
+                { expNewInput = expSchema
+                , newInputSource = source
+                , newInputFillings = fillings
+                , newInputText = inputText
+                , newInputPieces = pieces
+                , newInputForbidden = forbidden
+                }
 
-    -- The fold, but it rejects a chunk longer than the bound.
-    chunkBounded :: Int -> FillingFold Text -> FillingFold Text
-    chunkBounded bound holeFold =
-        holeFold
-            { foldMore = \newText ->
-                if DT.length newText > bound
-                    then rejectedFold "read a chunk longer than the input gives"
-                    else chunkBounded bound (foldMore holeFold newText)
-            }
+    -- A schema with an ambiguous hole, the filling of each empty hole
+    -- before it, and what the schema renders before that hole with them.
+    genAmbiguousRendering :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
+    genAmbiguousRendering =
+        ( \(expSchema, _, fillings, textBefore) ->
+            (expSchema, fillings, textBefore)
+        )
+            <$> genAmbiguousInput
+
+    -- A schema the public API builds, a random filling for each empty
+    -- hole, and the schema's rendering with them.
+    genReachableRendering :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
+    genReachableRendering = do
+        expSchema <- genReachable
+        placeholderOf <- arbitrary
+        let
+            -- The random filling of each hole.
+            fillingOf :: HoleIndex -> Text
+            fillingOf hole = DT.pack (applyFun placeholderOf hole)
+        pure
+            ( expSchema
+            , [(hole, fillingOf hole) | hole <- emptyHoles expSchema]
+            , renderWith FilledAsPlugged fillingOf expSchema
+            )
+
+    -- The text cut into pieces of one or two characters, each length drawn
+    -- anew: short pieces, so that fillings and delimiters span several.
+    genShortPieces :: Text -> Gen [Text]
+    genShortPieces text
+        | DT.null text = pure []
+        | otherwise = do
+            pieceLength <- choose (1, 2)
+            (DT.take pieceLength text :)
+                <$> genShortPieces (DT.drop pieceLength text)
+
+    -- After each piece, and after the finish, the guarded match is alike
+    -- the unguarded one.
+    sameWhenGuarded :: NewInputCase -> Property
+    sameWhenGuarded
+        NewInputCase
+            { expNewInput = expSchema
+            , newInputSource = source
+            , newInputFillings = fillings
+            , newInputText = inputText
+            , newInputPieces = pieces
+            , newInputForbidden = forbidden
+            } =
+            cover 15 (source == FromDelimited) "a delimited schema"
+                . cover 15 (source == FromAmbiguous) "an ambiguous schema"
+                . cover 15 (source == FromReachable) "a reachable schema"
+                . cover 35 fillingSpansCut "a filling spans a cut"
+                . cover 35 foldStartsMidPiece "a fold starts inside a piece"
+                . cover 30 delimiterSpansCut "a delimiter spans a cut"
+                . cover 14 (any DT.null pieces) "an empty piece"
+                . cover 28 rejectsSomewhere "a fold rejects"
+                . cover 8 (isDone plainFinished) "the match is done"
+                . cover 45 (length pieces >= 3) "3+ pieces"
+                $ conjoin
+                    ( zipWith
+                        alikeWithMessage
+                        (stepResults guardedFolds expSchema pieces)
+                        (stepResults plainFolds expSchema pieces)
+                    )
+          where
+            -- Each empty hole read by the delimited fold of its first
+            -- delimiter.
+            plainFolds :: HoleIndex -> FillingFold Text
+            plainFolds = delimitedFolds forbidden expSchema
+
+            -- The same folds, each rejecting when fed a text that ends no
+            -- piece.
+            guardedFolds :: HoleIndex -> FillingFold Text
+            guardedFolds =
+                guardedFold (isPieceSuffix pieces) pieceGuardReason . plainFolds
+
+            -- The unguarded match, finished.
+            plainFinished :: IncResult Text Text
+            plainFinished = feedAll plainFolds expSchema pieces
+
+            -- Where each empty index's first filling starts and ends, and
+            -- where its delimiter ends, in the input.
+            fillingPositions :: [(Int, Int, Int)]
+            fillingPositions = fillingSpans expSchema fillings
+
+            -- The positions inside the input where one piece ends and the
+            -- next starts.
+            innerCuts :: [Int]
+            innerCuts =
+                filter
+                    (\cut -> cut > 0 && cut < DT.length inputText)
+                    (scanl1 (+) (map DT.length pieces))
+
+            -- Whether a cut falls strictly between the two positions.
+            cutBetween :: Int -> Int -> Bool
+            cutBetween fromPosition toPosition =
+                any (\cut -> fromPosition < cut && cut < toPosition) innerCuts
+
+            -- A filling spans a cut, so its fold is fed several pieces.
+            fillingSpansCut :: Bool
+            fillingSpansCut =
+                any
+                    ( \(fillingStart, fillingEnd, _) ->
+                        cutBetween fillingStart fillingEnd
+                    )
+                    fillingPositions
+
+            -- A filling starts inside a piece, so its fold starts on a proper
+            -- suffix of it.
+            foldStartsMidPiece :: Bool
+            foldStartsMidPiece =
+                any
+                    ( \(fillingStart, _, _) ->
+                        fillingStart > 0
+                            && fillingStart < DT.length inputText
+                            && fillingStart `notElem` innerCuts
+                    )
+                    fillingPositions
+
+            -- A delimiter spans a cut, so its start is held back, then handed
+            -- back.
+            delimiterSpansCut :: Bool
+            delimiterSpansCut =
+                any
+                    ( \(_, delimiterStart, delimiterEnd) ->
+                        cutBetween delimiterStart delimiterEnd
+                    )
+                    fillingPositions
+
+            -- The unguarded match fails at a fold's rejection.
+            rejectsSomewhere :: Bool
+            rejectsSomewhere =
+                maybe
+                    False
+                    (DT.isPrefixOf "hole " . DT.pack)
+                    (failMsg plainFinished)
+
+    -- The same outcome and views, and the same message.
+    alikeWithMessage :: IncResult Text Text -> IncResult Text Text -> Property
+    alikeWithMessage guardedResult plainResult =
+        alike guardedResult plainResult
+            .&&. failMsg guardedResult === failMsg plainResult
+
+    -- Whether the text is empty or a suffix of one of the pieces.
+    isPieceSuffix :: [Text] -> Text -> Bool
+    isPieceSuffix pieces fedText =
+        DT.null fedText || any (fedText `DT.isSuffixOf`) pieces
+
+    -- The guard's reason: two characters or more, so no delimited fold
+    -- gives it.
+    pieceGuardReason :: Text
+    pieceGuardReason = "fed a text that ends no piece"
+
+    -- Where each empty index's first filling starts and ends, and where
+    -- its delimiter ends, in what the schema renders with the fillings.
+    fillingSpans :: HExp Text Text -> [(HoleIndex, Text)] -> [(Int, Int, Int)]
+    fillingSpans expSchema fillings =
+        [ (fillingStart, fillingEnd, fillingEnd + DT.length delimiterText)
+        | ((isFirst, fillingStart, fillingEnd), (_, delimiterText)) <-
+            zip
+                (occurrencesFrom 0 [] (schemaPieces expSchema))
+                (delimiters expSchema)
+        , isFirst
+        ]
+      where
+        -- Each occurrence of an empty hole, from the position on, past the
+        -- indices already seen: whether it is the first, and where its
+        -- filling starts and ends.
+        occurrencesFrom
+            :: Int
+            -> [HoleIndex]
+            -> [Either HoleIndex Text]
+            -> [(Bool, Int, Int)]
+        occurrencesFrom position seenHoles schemaParts = case schemaParts of
+            [] -> []
+            Right literalText : laterParts ->
+                occurrencesFrom
+                    (position + DT.length literalText)
+                    seenHoles
+                    laterParts
+            Left hole : laterParts ->
+                let
+                    -- Where the hole's filling ends.
+                    fillingEnd :: Int
+                    fillingEnd =
+                        position
+                            + DT.length (fromMaybe "" (lookup hole fillings))
+                 in
+                    (hole `notElem` seenHoles, position, fillingEnd)
+                        : occurrencesFrom
+                            fillingEnd
+                            (hole : seenHoles)
+                            laterParts
 
 -- | A fold that rejects as soon as it reads a @z@ fails the same way as one
 -- that checks its filling only at its end, and no later in the input.

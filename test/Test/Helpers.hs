@@ -23,6 +23,7 @@ module Test.Helpers (
     forbidNothing,
     forbidZ,
     delimitedFold,
+    guardedFold,
     firstPrefixFold,
     PrefixEnd (..),
     prefixFoldOf,
@@ -255,6 +256,24 @@ delimitedFold (ForbiddenCharacters forbiddenText) delimiterText =
         -- The longest suffix that may be held back.
         longest :: Int
         longest = min (DT.length delimiterText - 1) (DT.length textSoFar)
+
+-- | The fold, as long as every text it is fed satisfies the predicate;
+-- fed any other text, it rejects for good with the guard reason. A test's
+-- window on the texts a matcher feeds a fold, which no result shows.
+-- Costs one predicate call per fed text.
+guardedFold
+    :: (Text -> Bool) -> Text -> FillingFold filling -> FillingFold filling
+guardedFold isAllowedText guardReason innerFold =
+    innerFold
+        { foldMore = \fedText ->
+            if isAllowedText fedText
+                then
+                    guardedFold
+                        isAllowedText
+                        guardReason
+                        (foldMore innerFold fedText)
+                else rejectedFold guardReason
+        }
 
 -- | A fold that ends at the shortest prefix of the text read that the
 -- test accepts, the empty prefix included, with that prefix as its filling,
