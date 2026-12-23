@@ -25,12 +25,15 @@ import Data.List              (find,
                                group,
                                isSubsequenceOf,
                                nub,
-                               sort)
+                               sort,
+                               stripPrefix)
 import Data.Maybe             (fromMaybe,
                                isJust,
                                isNothing,
-                               listToMaybe)
+                               listToMaybe,
+                               mapMaybe)
 import Data.Text              qualified as DT
+import Data.Tuple             (swap)
 import Numeric.Natural        (Natural)
 import Test.QuickCheck.HExp   (genHExp,
                                genLinear,
@@ -79,6 +82,8 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                frequency,
                                listOf,
                                oneof,
+                               property,
+                               resize,
                                shuffle,
                                sublistOf,
                                suchThat,
@@ -192,8 +197,10 @@ spec = do
                 prop_prefixPartial
             prop "repeated holes of a composition" $
                 forAllPairs prop_repeatedCompose
-            prop "matching respects == when folds end at delimiters" $
-                prop_matchRespectsEq
+            prop "matching commutes with renaming" prop_matchRenamed
+            prop
+                "without ambiguous holes, == is a renaming and matches alike"
+                prop_equalIsRenaming
             prop "genFilledInput is non-trivial" prop_filledInputNonTrivial
         describe "showAST" $ do
             prop "showAST is total" $
@@ -1627,8 +1634,8 @@ prop_filledInputNonTrivial = forAll genFilledInput $ \(e, fs, _) ->
     heldBack :: (Text, Text) -> Bool
     heldBack (d, f) = any (`DT.isSuffixOf` f) (prefixes d)
 
--- | Where the input of a case of 'prop_fedTextsArePieceSuffixes' comes from.
-data FedSuffixSource
+-- | Where a schema and its rendering come from ('genSchemaRendering').
+data RenderingSource
     = -- | A delimited schema, its empty holes repeated or not, rendered with
       -- its fillings.
       FromDelimited
@@ -1638,12 +1645,66 @@ data FedSuffixSource
       FromReachable
     deriving (Eq, Show)
 
+-- | A schema, the filling of each empty hole the rendering holds, and the
+-- rendering, from one of three sources, a third each: a delimited schema,
+-- its empty holes repeated or not, rendered with its fillings
+-- ('genDelimitedInput'); a schema with an ambiguous hole, rendered up to
+-- that hole; or any schema the public API builds, rendered with random
+-- fillings ('genReachableRendering').
+genSchemaRendering
+    :: Gen (RenderingSource, (HExp Text Text, [(HoleIndex, Text)], Text))
+genSchemaRendering =
+    oneof
+        [ (,) FromDelimited <$> genDelimitedInput
+        , (,) FromAmbiguous <$> genAmbiguousRendering
+        , (,) FromReachable <$> genReachableRendering
+        ]
+  where
+    -- A schema with an ambiguous hole, the filling of each empty hole
+    -- before it, and what the schema renders before that hole with them.
+    genAmbiguousRendering :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
+    genAmbiguousRendering =
+        ( \(expSchema, _, fillings, textBefore) ->
+            (expSchema, fillings, textBefore)
+        )
+            <$> genAmbiguousInput
+
+-- | A schema the public API builds, a random filling for each empty hole,
+-- and the schema's rendering with them.
+genReachableRendering :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
+genReachableRendering = do
+    expSchema <- genReachable
+    placeholderOf <- arbitrary
+    let
+        -- The random filling of each hole.
+        fillingOf :: HoleIndex -> Text
+        fillingOf hole = DT.pack (applyFun placeholderOf hole)
+    pure
+        ( expSchema
+        , [(hole, fillingOf hole) | hole <- emptyHoles expSchema]
+        , renderWith FilledAsPlugged fillingOf expSchema
+        )
+
+-- | Each index of the schema read by its delimited fold, forbidding the
+-- characters, or by its random fold, if the function gives it one.
+delimitedOrRandom
+    :: ForbiddenCharacters
+    -> HExp Text Text
+    -> Fun HoleIndex (Maybe RandomFold)
+    -> HoleIndex
+    -> FillingFold Text
+delimitedOrRandom forbidden expSchema randomFolds index =
+    maybe
+        (delimitedFolds forbidden expSchema index)
+        randomFoldOf
+        (applyFun randomFolds index)
+
 -- | A case of 'prop_fedTextsArePieceSuffixes'. A record, so that no two
 -- fields of one type can be swapped.
 data FedSuffixCase = FedSuffixCase
     { expFedSuffixSchema :: HExp Text Text
     -- ^ The schema matched.
-    , fedSuffixSource :: FedSuffixSource
+    , fedSuffixSource :: RenderingSource
     -- ^ Where the input comes from.
     , fedSuffixFillings :: [(HoleIndex, Text)]
     -- ^ The text the input holds at each empty index, for the covers.
@@ -1674,12 +1735,7 @@ prop_fedTextsArePieceSuffixes =
     -- A schema, an input for it in pieces, and the forbidden characters.
     genFedSuffixCase :: Gen FedSuffixCase
     genFedSuffixCase = do
-        (source, (expSchema, fillings, renderedText)) <-
-            oneof
-                [ (,) FromDelimited <$> genDelimitedInput
-                , (,) FromAmbiguous <$> genAmbiguousRendering
-                , (,) FromReachable <$> genReachableRendering
-                ]
+        (source, (expSchema, fillings, renderedText)) <- genSchemaRendering
         textAfter <- arbitrary
         let
             -- What the schema renders, then any text.
@@ -1700,31 +1756,6 @@ prop_fedTextsArePieceSuffixes =
                 , fedSuffixPieces = pieces
                 , fedSuffixForbidden = forbidden
                 }
-
-    -- A schema with an ambiguous hole, the filling of each empty hole
-    -- before it, and what the schema renders before that hole with them.
-    genAmbiguousRendering :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
-    genAmbiguousRendering =
-        ( \(expSchema, _, fillings, textBefore) ->
-            (expSchema, fillings, textBefore)
-        )
-            <$> genAmbiguousInput
-
-    -- A schema the public API builds, a random filling for each empty
-    -- hole, and the schema's rendering with them.
-    genReachableRendering :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
-    genReachableRendering = do
-        expSchema <- genReachable
-        placeholderOf <- arbitrary
-        let
-            -- The random filling of each hole.
-            fillingOf :: HoleIndex -> Text
-            fillingOf hole = DT.pack (applyFun placeholderOf hole)
-        pure
-            ( expSchema
-            , [(hole, fillingOf hole) | hole <- emptyHoles expSchema]
-            , renderWith FilledAsPlugged fillingOf expSchema
-            )
 
     -- The text cut into pieces of one or two characters, each length drawn
     -- anew: short pieces, so that fillings and delimiters span several.
@@ -2071,7 +2102,7 @@ prop_rejectingFold = checkCoverage (forAll genRejectingCase failsAtRejected)
                         (rejectingFoldOf reason)
                         holeFold
                 | otherwise =
-                    maybe delimitedHere randomFoldOf (applyFun laterFolds index)
+                    delimitedOrRandom forbidden expSchema laterFolds index
               where
                 -- The index's delimited fold.
                 delimitedHere :: FillingFold Text
@@ -3392,34 +3423,394 @@ alike leftResult rightResult =
             && incSchema leftResult == incSchema rightResult
             && incPrefix leftResult == incPrefix rightResult
 
-prop_matchRespectsEq :: Property
-prop_matchRespectsEq = forAll genFilledInput $ \(schema, _, inputText) ->
-    forAll (shuffle (allHoles schema)) $ \permuted ->
-        forAll (choose (0, DT.length inputText)) $ \cutAt ->
-            let renameIndex :: HoleIndex -> HoleIndex
-                renameIndex index =
-                    fromMaybe index (lookup index renaming)
+-- | A one-to-one renaming of the indices, as pairs: each index gets a
+-- distinct one, drawn from the indices themselves and from fresh ones, so
+-- that a renaming both permutes indices and moves them to new ones. The
+-- indices are distinct.
+genInjectiveRenaming :: [HoleIndex] -> Gen [(HoleIndex, HoleIndex)]
+genInjectiveRenaming indices = do
+    freshIndices <- listOf arbitrary
+    targets <- shuffle (nub (indices <> freshIndices))
+    pure (zip indices targets)
 
-                renaming :: [(HoleIndex, HoleIndex)]
-                renaming = zip (allHoles schema) permuted
+-- | The index the renaming gives, or the index itself if it gives none.
+renamedBy :: [(HoleIndex, HoleIndex)] -> HoleIndex -> HoleIndex
+renamedBy renaming index = fromMaybe index (lookup index renaming)
 
-                renamed :: HExp Text Text
-                renamed = rename renameIndex schema
-
-                cut :: Text
-                cut = DT.take cutAt inputText
-
-                both :: (HExp Text Text -> IncResult Text Text) -> Property
-                both matchWith = alike (matchWith schema) (matchWith renamed)
-             in checkCoverage
-                    . cover 10 (permuted /= allHoles schema) "indices renamed"
-                    $ schema === renamed
-                        .&&. both (run cut)
-                        .&&. both (finishIncremental . run cut)
-                        .&&. both (finishIncremental . run inputText)
+-- | The matcher's message with the hole it names renamed: an ambiguous
+-- hole, or a hole whose fold rejected. Any other message is left as it is.
+-- The public API builds no undefined index, so its message never comes.
+renameMessage :: [(HoleIndex, HoleIndex)] -> String -> String
+renameMessage renaming message =
+    fromMaybe message (listToMaybe (mapMaybe renamedFor renaming))
   where
-    run :: Text -> HExp Text Text -> IncResult Text Text
-    run input target = matchDelimited target input
+    -- The message renamed, if it names the first index of the pair.
+    renamedFor :: (HoleIndex, HoleIndex) -> Maybe String
+    renamedFor (index, renamedIndex)
+        | message == ambiguousMsg index = Just (ambiguousMsg renamedIndex)
+        | otherwise =
+            rejectedMsg renamedIndex . DT.pack
+                <$> stripPrefix ("hole " <> show index <> ": ") message
+
+-- | The renaming that pairs the hole occurrences of two expressions in
+-- reading order, if it is one-to-one and renames the first expression
+-- into the second, runs, chunks, kinds and fillings alike (compared by
+-- 'showAST'). 'Nothing' otherwise.
+renamingBetween
+    :: HExp Text Text -> HExp Text Text -> Maybe [(HoleIndex, HoleIndex)]
+renamingBetween expFirst expSecond
+    | length firstOccurrences == length secondOccurrences
+    , isOneToOne
+    , showAST (rename (renamedBy pairing) expFirst) == showAST expSecond =
+        Just pairing
+    | otherwise = Nothing
+  where
+    -- The hole occurrences of each expression, in reading order.
+    firstOccurrences, secondOccurrences :: [HoleIndex]
+    firstOccurrences = occurrences expFirst
+    secondOccurrences = occurrences expSecond
+
+    -- Each index of the first expression with its partner, once.
+    pairing :: [(HoleIndex, HoleIndex)]
+    pairing = nub (zip firstOccurrences secondOccurrences)
+
+    -- No index has two partners, either way.
+    isOneToOne :: Bool
+    isOneToOne =
+        length (nub (map fst pairing)) == length pairing
+            && length (nub (map snd pairing)) == length pairing
+
+-- | A case of 'prop_matchRenamed'. A record, so that no two fields of one
+-- type can be swapped.
+data RenamedCase = RenamedCase
+    { expRenamedSchema :: HExp Text Text
+    -- ^ The schema matched, before renaming.
+    , renamedSource :: RenderingSource
+    -- ^ Where the schema and its rendering come from.
+    , renamedPieces :: [Text]
+    -- ^ The rendering, then any text, cut at random points, empty pieces
+    -- included.
+    , renamedRenaming :: [(HoleIndex, HoleIndex)]
+    -- ^ The one-to-one renaming of the schema's indices.
+    , renamedForbidden :: ForbiddenCharacters
+    -- ^ The characters the delimited folds forbid.
+    , renamedRandomFolds :: Fun HoleIndex (Maybe RandomFold)
+    -- ^ The random fold of each index that has one.
+    }
+    deriving (Show)
+
+-- | Matching commutes with renaming: matching a renamed schema, each
+-- renamed index read by the fold of the index it came from, gives the
+-- renamed results. After each piece and after the finish, the renamed
+-- side's views are the original views renamed, compared by 'showAST'
+-- (runs, chunks and props alike), and its outcome is the original's, with
+-- the hole its message names renamed. The schema is delimited, ambiguous,
+-- or any reachable one; the input is its rendering, then any text, cut
+-- anywhere, empty pieces included; the renaming is one-to-one, onto the
+-- schema's own indices and fresh ones; each index is read by its delimited
+-- fold, forbidding random characters, or by a random fold.
+prop_matchRenamed :: Property
+prop_matchRenamed = checkCoverage (forAll genRenamedCase renamedMatchesAlike)
+  where
+    -- A schema, its input in pieces, a renaming, and the folds.
+    genRenamedCase :: Gen RenamedCase
+    genRenamedCase = do
+        (source, (expSchema, _, renderedText)) <- genSchemaRendering
+        textAfter <- arbitrary
+        let
+            -- What the schema renders, then any text.
+            inputText :: Text
+            inputText = renderedText <> textAfter
+        pieces <- genSplits inputText
+        renaming <- genInjectiveRenaming (allHoles expSchema)
+        forbidden <-
+            ForbiddenCharacters . DT.pack
+                <$> listOf (genBiasedTo (DT.unpack inputText))
+        randomFolds <- arbitrary
+        pure
+            RenamedCase
+                { expRenamedSchema = expSchema
+                , renamedSource = source
+                , renamedPieces = pieces
+                , renamedRenaming = renaming
+                , renamedForbidden = forbidden
+                , renamedRandomFolds = randomFolds
+                }
+
+    -- After each piece and after the finish, the renamed match gives the
+    -- renamed results.
+    renamedMatchesAlike :: RenamedCase -> Property
+    renamedMatchesAlike
+        RenamedCase
+            { expRenamedSchema = expSchema
+            , renamedSource = source
+            , renamedPieces = pieces
+            , renamedRenaming = renaming
+            , renamedForbidden = forbidden
+            , renamedRandomFolds = randomFolds
+            } =
+            cover 15 (source == FromDelimited) "a delimited schema"
+                . cover 18 (source == FromAmbiguous) "an ambiguous schema"
+                . cover 16 (source == FromReachable) "a reachable schema"
+                . cover 40 movedToFresh "an index moved to a fresh one"
+                . cover
+                    40
+                    (any (isJust . applyFun randomFolds) (emptyHoles expSchema))
+                    "an empty hole with a random fold"
+                . cover 29 namesHole "a failure names a hole"
+                . cover 5 (isDone lastResult) "the match is done"
+                . cover 45 (length pieces >= 3) "3+ pieces"
+                $ conjoin
+                    ( zipWith
+                        (renamedAlike renaming)
+                        originalResults
+                        (stepResults renamedFolds expRenamed pieces)
+                    )
+          where
+            -- The schema renamed.
+            expRenamed :: HExp Text Text
+            expRenamed = rename (renamedBy renaming) expSchema
+
+            -- Each renamed index read by the fold of the index it came
+            -- from; no other index is read.
+            renamedFolds :: HoleIndex -> FillingFold Text
+            renamedFolds renamedIndex =
+                maybe
+                    (delimitedFolds forbidNothing expRenamed renamedIndex)
+                    holeFolds
+                    (lookup renamedIndex (map swap renaming))
+
+            -- Each index read by its delimited fold or its random fold.
+            holeFolds :: HoleIndex -> FillingFold Text
+            holeFolds = delimitedOrRandom forbidden expSchema randomFolds
+
+            -- The results on the original schema.
+            originalResults :: [IncResult Text Text]
+            originalResults = stepResults holeFolds expSchema pieces
+
+            -- The result after the finish.
+            lastResult :: IncResult Text Text
+            lastResult = feedAll holeFolds expSchema pieces
+
+            -- Some index is renamed to one the schema doesn't have.
+            movedToFresh :: Bool
+            movedToFresh =
+                any ((`notElem` allHoles expSchema) . snd) renaming
+
+            -- The match fails with a message that names a hole.
+            namesHole :: Bool
+            namesHole =
+                maybe
+                    False
+                    (\message -> renameMessage renaming message /= message)
+                    (failMsg lastResult)
+
+-- | The renamed result has the original's outcome, its message with the
+-- hole renamed, and its views renamed, compared by 'showAST'.
+renamedAlike
+    :: [(HoleIndex, HoleIndex)]
+    -> IncResult Text Text
+    -> IncResult Text Text
+    -> Property
+renamedAlike renaming originalResult renamedResult =
+    counterexample (show (originalResult, renamedResult)) $
+        outcome renamedResult === outcome originalResult
+            .&&. failMsg renamedResult
+                === fmap (renameMessage renaming) (failMsg originalResult)
+            .&&. showAST (incSchema renamedResult)
+                === showAST (renamed (incSchema originalResult))
+            .&&. showAST (incPrefix renamedResult)
+                === showAST (renamed (incPrefix originalResult))
+  where
+    -- A view renamed.
+    renamed :: HExp Text Text -> HExp Text Text
+    renamed = rename (renamedBy renaming)
+
+-- | Where a pair of schemas for 'prop_equalIsRenaming' comes from.
+data PairSource
+    = -- | A schema and a one-to-one renaming of it.
+      PairRenamed
+    | -- | A schema with some indices merged, then renamed one-to-one: a
+      -- near miss, as sharing and kinds change.
+      PairNearMiss
+    | -- | Two small schemas the public API builds, for any '==' that
+      -- comes by chance.
+      PairSmall
+    | -- | A schema and its 'normalize', renamed one-to-one: '==', and,
+      -- when the schema has a stretch of empty holes, ambiguous and not a
+      -- renaming, the region the hypothesis rules out.
+      PairNormalized
+    | -- | A schema with one filled hole plugged by 'commit', then renamed
+      -- one-to-one: a near miss in which only a kind changes, filled to
+      -- plugged, with the same filling.
+      PairCommitted
+    deriving (Eq, Show)
+
+-- | Without ambiguous holes, '==' is a renaming, and matching respects it.
+-- For any pair of schemas: a renaming is '=='; when neither has an
+-- ambiguous hole, '==' holds only between renamings; and then matching the
+-- first schema's rendering, then any text, cut anywhere, with each index
+-- read by the delimited fold of its first delimiter, gives the same
+-- outcome on both, with the message's hole renamed, and views that are
+-- '=='. The pairs are renamings, near misses, small schemas, which are
+-- '==' by chance, a schema and its 'normalize', ambiguous ones included,
+-- or a schema and itself with a filled hole committed.
+prop_equalIsRenaming :: Property
+prop_equalIsRenaming =
+    checkCoverage $
+        forAll genSchemaPair $
+            \(source, (expFirst, renderedText), expSecond) ->
+                forAll arbitrary $ \textAfter ->
+                    forAll (genSplits (renderedText <> textAfter)) $ \pieces ->
+                        equalExactlyWhenRenamed source expFirst expSecond pieces
+  where
+    -- A pair of schemas, with the first one's rendering.
+    genSchemaPair :: Gen (PairSource, (HExp Text Text, Text), HExp Text Text)
+    genSchemaPair =
+        oneof
+            [ do
+                (expFirst, renderedText) <- genFirst
+                renaming <- genInjectiveRenaming (allHoles expFirst)
+                pure
+                    ( PairRenamed
+                    , (expFirst, renderedText)
+                    , rename (renamedBy renaming) expFirst
+                    )
+            , do
+                (expFirst, renderedText) <- genFirst
+                merging <- genRenaming (occurrences expFirst)
+                let
+                    -- The schema with some indices merged.
+                    expMerged :: HExp Text Text
+                    expMerged = rename (renamedBy merging) expFirst
+                renaming <- genInjectiveRenaming (allHoles expMerged)
+                pure
+                    ( PairNearMiss
+                    , (expFirst, renderedText)
+                    , rename (renamedBy renaming) expMerged
+                    )
+            , do
+                (expFirst, _, renderedText) <- resize 4 genReachableRendering
+                expSecond <- resize 4 genReachable
+                pure (PairSmall, (expFirst, renderedText), expSecond)
+            , do
+                (expFirst, _, renderedText) <- genReachableRendering
+                let
+                    -- The schema with each stretch of empty holes merged.
+                    expNormalized :: HExp Text Text
+                    expNormalized = normalize expFirst
+                renaming <- genInjectiveRenaming (allHoles expNormalized)
+                pure
+                    ( PairNormalized
+                    , (expFirst, renderedText)
+                    , rename (renamedBy renaming) expNormalized
+                    )
+            , do
+                (expFirst, renderedText) <- genFirst
+                expCommitted <- genCommitted expFirst
+                renaming <- genInjectiveRenaming (allHoles expCommitted)
+                pure
+                    ( PairCommitted
+                    , (expFirst, renderedText)
+                    , rename (renamedBy renaming) expCommitted
+                    )
+            ]
+
+    -- The schema with one of its filled holes, if it has any, plugged with
+    -- its filling by 'commit'.
+    genCommitted :: HExp Text Text -> Gen (HExp Text Text)
+    genCommitted expSchema =
+        case filter (isJust . fillingInHole expSchema) (allHoles expSchema) of
+            [] -> pure expSchema
+            filledIndices ->
+                -- 'commit' of a filled index is never 'Nothing'.
+                fromMaybe expSchema . commit expSchema
+                    <$> elements filledIndices
+
+    -- A schema from any source, and its rendering.
+    genFirst :: Gen (HExp Text Text, Text)
+    genFirst =
+        (\(_, (expSchema, _, renderedText)) -> (expSchema, renderedText))
+            <$> genSchemaRendering
+
+    -- A renaming is '=='; without ambiguous holes, '==' is a renaming, and
+    -- matching the pieces is alike on both, the message renamed.
+    equalExactlyWhenRenamed
+        :: PairSource -> HExp Text Text -> HExp Text Text -> [Text] -> Property
+    equalExactlyWhenRenamed source expFirst expSecond pieces =
+        cover 9 (source == PairRenamed) "a renaming"
+            . cover 9 (source == PairNearMiss) "a near miss"
+            . cover 9 (source == PairSmall) "small schemas"
+            . cover 9 (source == PairNormalized) "a schema and its normalize"
+            . cover 9 (source == PairCommitted) "a filled hole committed"
+            . cover
+                4
+                ( source == PairCommitted
+                    && unambiguous
+                    && isNothing renamingFound
+                )
+                "unambiguous, a filled hole against a plugged one"
+            . cover 17 (unambiguous && isEqual) "unambiguous and =="
+            . cover 13 (unambiguous && not isEqual) "unambiguous, not =="
+            . cover
+                3
+                (not unambiguous && isEqual && isNothing renamingFound)
+                "ambiguous, ==, not a renaming"
+            . cover
+                5
+                (unambiguous && isEqual && not (null (repeatedHoles expFirst)))
+                "unambiguous, ==, an index repeated"
+            $ case renamingFound of
+                Just renaming ->
+                    counterexample "a renaming that is not ==" isEqual
+                        .&&. matchesAlike renaming
+                Nothing ->
+                    counterexample
+                        "== without ambiguous holes, but not a renaming"
+                        (not (unambiguous && isEqual))
+      where
+        -- The renaming between them, if there is one.
+        renamingFound :: Maybe [(HoleIndex, HoleIndex)]
+        renamingFound = renamingBetween expFirst expSecond
+
+        -- Whether the two schemas are '=='.
+        isEqual :: Bool
+        isEqual = expFirst == expSecond
+
+        -- Neither schema has an ambiguous hole.
+        unambiguous :: Bool
+        unambiguous =
+            null (ambiguousHoles expFirst) && null (ambiguousHoles expSecond)
+
+        -- When neither schema has an ambiguous hole, matching the pieces
+        -- is alike on both after each piece and after the finish.
+        matchesAlike :: [(HoleIndex, HoleIndex)] -> Property
+        matchesAlike renaming
+            | unambiguous =
+                conjoin
+                    ( zipWith
+                        (alikeRenamed renaming)
+                        (stepResults firstFolds expFirst pieces)
+                        (stepResults secondFolds expSecond pieces)
+                    )
+            | otherwise = property True
+
+        -- Each index read by the delimited fold of its first delimiter.
+        firstFolds, secondFolds :: HoleIndex -> FillingFold Text
+        firstFolds = delimitedFolds forbidNothing expFirst
+        secondFolds = delimitedFolds forbidNothing expSecond
+
+    -- The same outcome, the message's hole renamed, and views that are
+    -- '=='.
+    alikeRenamed
+        :: [(HoleIndex, HoleIndex)]
+        -> IncResult Text Text
+        -> IncResult Text Text
+        -> Property
+    alikeRenamed renaming firstResult secondResult =
+        alike firstResult secondResult
+            .&&. failMsg secondResult
+                === fmap (renameMessage renaming) (failMsg firstResult)
 
 test_eqMatchBoundary :: UnitTest (Bool, Maybe String, Maybe [Text])
 test_eqMatchBoundary =

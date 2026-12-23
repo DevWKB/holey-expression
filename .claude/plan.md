@@ -2922,6 +2922,62 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
                 cabal and wasm skipped (no `.hs` changed).
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
     matching a renamed schema gives the renamed results. Needs d, e.
+    Split 2026-12-22, before it started (approved plan
+    `~/.claude/plans/functional-percolating-hanrahan.md`, choice "wide").
+    Findings: renaming commutes with matching on every schema, with any
+    folds that correspond, one-to-one on the schema's indices; and without
+    ambiguous holes `==` is exactly a renaming (`normalForm` merges only a
+    pair of consecutive empty holes, whose first is ambiguous), so matching
+    respects `==` on every schema with no ambiguous hole, repeats
+    included: wider than CLAUDE.md's "exactly on `isLinearDelimited`".
+    `prop_matchRespectsEq` cut at one point, permuted only the schema's
+    own indices, drew only linear delimited schemas and ignored messages.
+    The Rocq model has no renaming.
+    - [x] **P1.10f1 The claims and their tests** (~200 Haskell, ~100 TeX):
+      `def:renaming`, `conj:match-renamed`, `conj:renaming-equal`,
+      `conj:respects-eq` restated over schemas with no ambiguous hole;
+      `prop_matchRenamed` and `prop_equalIsRenaming` replace
+      `prop_matchRespectsEq`.
+      Done 2026-12-22. Decisions:
+      - `FedSuffixSource` renamed `RenderingSource`; its two local
+        generators hoisted to the top level behind `genSchemaRendering`,
+        shared by the fed-suffix property and `prop_matchRenamed`.
+      - `delimitedOrRandom` is `prop_rejectingFold`'s otherwise-branch,
+        now shared.
+      - Views are compared by `showAST`, not `shapeOf`: `shapeOf` loses
+        run boundaries (finding, not fixed; its other users take its parts
+        apart).
+      - `renameMessage` renames the ambiguous and the `hole i: ` forms
+        only; the public API builds no undefined-index message.
+      - `prop_equalIsRenaming` has five pair sources. `PairNormalized`
+        (a schema and its `normalize`) was added because the ambiguous,
+        `==`, not-a-renaming region measured 0.78%; `PairCommitted` (one
+        filled hole plugged by `commit`) because the mutation "normalForm
+        reads filled as plugged" was missed 0/3 without it.
+      - The planned mutation "normalForm merges two empty holes across a
+        literal" needed `mergeFrom` restructured; replaced by "normalize
+        merges an empty hole after any hole".
+      Coverage measured (`prop_matchRenamed`): 3+ pieces 90%, random fold
+      80%, fresh 80%, names a hole 58%, ambiguous 36%, reachable 34%,
+      delimited 30%, done 11%. (`prop_equalIsRenaming`): unambiguous and
+      `==` 35%, unambiguous not `==` 28%, sources 18–23%, repeated 9%,
+      filled against plugged 7.9%, ambiguous `==` not a renaming 6.2%.
+      Minimums at about half. Mutations (3 runs each): ambiguity by index
+      order 3/3, message index plus one 3/3, filling recorded only at even
+      indices 3/3, normalForm skips relabelling 3/3, filled read as plugged
+      3/3 (after `PairCommitted`), normalize merges after any hole 3/3.
+      Checks: stack 266/0 (40.3 s), cabal 266/0 (34.8 s, no warnings),
+      wasm 266/0 PASS (153.2 s); fourmolu, 80 columns, names, plan
+      references clean; `make metatheory` exit 0; `make rocq` skipped
+      (no `.v` changed).
+      Size: Haskell +454/−63, TeX +132/−15, over the ~200/~100 estimate
+      (hoisting, the `RenamedCase` record, five pair sources).
+    - [ ] **P1.10f2 Matching commutes with renaming, in Rocq** (~500): a
+      renaming relation on structures, props, views and outcomes; `lit`,
+      `scanFrom`, the walk; the theorem; an example. Its own plan.
+    - [ ] **P1.10f3 Renaming and `==`, in Rocq** (~400): a renaming keeps
+      `normalForm`; without ambiguous holes equal normal forms give a
+      renaming; matching respects `==`; CLAUDE.md corrected. Its own plan.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
   the ready-made folds of `FillingFolds` meet the fold laws, on which the
   matcher claims rest. Not in this milestone. Needs P1.10c.

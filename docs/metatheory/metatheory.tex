@@ -3170,22 +3170,136 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
   (\hs{HExpInternalSpec}), at least 35\% with a filling that holds a
   z.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
-\begin{conjecture}[Matching respects equality on linear, delimited
-  schemas]\label{conj:respects-eq}
-  In the delimited setting, let $\theta$ be a permutation of the indices
-  of $e$, and $e'$ the schema $e$ with every index $i$ renamed
-  $\theta(i)$, in its structure and its props, so $e'\;\hs{==}\;e$. Read
-  each empty hole $\theta(i)$ of $e'$ by $\delta_{d_i}$. For each
-  $y\sqsubseteq x$, the results $\mathit{match}_\Phi(e)(y)$ and
-  $\mathit{match}_{\Phi'}(e')(y)$, their finishes, and the finishes of
-  the matches on $x$, have pairwise the same outcome ($\mathsf{partial}$,
-  or $\mathsf{done}$ or $\mathsf{fail}$ with the same input left over),
-  and schema and prefix views equal under \hs{==}.
+The next three claims are about renaming indices, and hold outside the
+delimited setting: the first two on any schema, the third on any schema
+with no ambiguous hole.
+
+\begin{definition}[Renaming]\label{def:renaming}
+  Let $e=(s,\pi)$ be a schema and $\theta$ a map of indices that is
+  one-to-one on $\idx(s)$. A schema $e'=(s',\pi')$ is a \emph{renaming of
+  $e$ by $\theta$} when $s'$ is $s$ with each index $i$ replaced by
+  $\theta(i)$, and $\kind_{\pi'}(\theta(i))=\theta\cdot\kind_\pi(i)$ for
+  each $i\in\idx(s)$, where $\theta\cdot$ renames the index of a kind and
+  keeps its filling. The props at indices outside $s'$ are free: neither
+  the matcher nor $\nf$ reads them. For an outcome $o$, $\theta\cdot o$
+  renames the index in $\mu_{\mathrm{amb}}(i)$, $\mu_{\mathrm{undef}}(i)$
+  and $\mu_{\mathrm{hole}}(i,r)$, and keeps the rest.
+\end{definition}
+
+\begin{conjecture}[Matching commutes with renaming]
+  \label{conj:match-renamed}
+  Let $e=(s,\pi)$ be any schema, $e'$ a renaming of it by $\theta$,
+  $\Phi$ any folds, and $\Phi'$ folds with $\Phi'_{\theta(i)}=\Phi_i$ for
+  each $i\in\idx(s)$. Let $x_1,\dots,x_k$ be any pieces, empty ones
+  included, and $\varrho_j$ and $\varrho'_j$ the results of
+  $\mathit{match}_\Phi(e)$ and $\mathit{match}_{\Phi'}(e')$ after the
+  first $j$ pieces are fed in turn, with
+  $\varrho_0=\mathit{match}_\Phi(e)(\langle\rangle)$ and likewise for
+  $\varrho'_0$. Then for every $j\le k$, and for
+  $\mathit{finish}(\varrho_k)$ and $\mathit{finish}(\varrho'_k)$: each
+  view of $\varrho'_j$ is a renaming by $\theta$ of the same view of
+  $\varrho_j$, and the outcome of $\varrho'_j$ is $\theta\cdot$ the
+  outcome of $\varrho_j$.
 \end{conjecture}
+The matcher uses an index only as a key: to look up its kind, to fill
+it in the props, and in a message. So the claim needs no text law, no
+fold law and no delimited setting: ambiguous holes, repeated indices and
+rejecting folds are all covered. Each hypothesis is needed; the library
+gives each result here, on $e=\hs{empty}\;1\compose{-}\compose
+\hs{empty}\;2$ with hole 1 read by $\delta_{-}$ and hole 2 by
+$\delta_{\langle\rangle}$, finished on the input x${-}$y, which is
+$\mathsf{done}$ with 1 filled with x and 2 with y.
+\begin{itemize}
+  \item a map that is not one-to-one: sending both indices to 1 gives
+        $\hs{empty}\;1\compose{-}\compose\hs{empty}\;1$, whose second
+        occurrence is read as the literal x, and the match fails with
+        $\mu_{\mathrm{expect}}(\mathrm{x})$, y unread;
+  \item folds that do not correspond: with hole 1 of $e'=e$ read by
+        \hs{rejectedFold}~no, the match fails with
+        $\mu_{\mathrm{hole}}(1,\mathrm{no})$, x${-}$y unread.
+\end{itemize}
 \record{conjecture.}{none.}{%
-  ``matching respects == when folds end at delimiters''
-  (\hs{HExpInternalSpec}), at least 10\% with indices renamed; it also
-  checks $e\;\hs{==}\;e'$.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  ``matching commutes with renaming'' (\hs{HExpInternalSpec}), over three
+  kinds of schema, a third each: those of \hs{genDelimitedInput},
+  delimited and with empty indices repeated or not; those of
+  \hs{genAmbiguousInput}, with an ambiguous hole, rendered up to it; and
+  those of \hs{genReachable}, rendered with random fillings. The input is
+  the rendering then any text, cut by \hs{genSplits}, empty pieces
+  included. The renaming is one-to-one onto the schema's own indices and
+  fresh ones. Each index is read by its delimited fold, forbidding random
+  characters drawn from the input's, or by a \hs{randomFoldOf}. After
+  each piece and after the finish it compares the views by \hs{showAST},
+  runs, chunks and props alike, and the outcome with the message's hole
+  renamed. At least 15\% of each kind of schema, 40\% with an index moved
+  to a fresh one, 40\% with an empty hole read by a random fold, 29\%
+  failing with a message that names a hole, 5\% done, and 45\% in three
+  or more pieces. Gap: the text type is only \hs{Data.Text}.}{%
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation,fact:fold-translation} and on
+  \cref{ax:text-sequences}.}
+
+\begin{conjecture}[A renaming is equal]\label{conj:renaming-equal}
+  Every renaming $e'$ of a schema $e$ is equal to it: $e'\;\hs{==}\;e$,
+  that is, $\nf(e')=\nf(e)$ (\cref{fact:equality}).
+\end{conjecture}
+$\nf$ relabels indices by first occurrence and reads only the structure
+and the kinds of its indices, so a one-to-one renaming leaves it as it
+is. The map must be one-to-one: sending both indices of
+$\hs{empty}\;1\compose{-}\compose\hs{empty}\;2$ to 1 gives a schema that
+is not equal to it, as the library gives, since sharing an index
+matters.
+\record{conjecture.}{none.}{%
+  ``without ambiguous holes, == is a renaming and matches alike''
+  (\hs{HExpInternalSpec}) checks \hs{==} on every pair it draws that
+  \hs{renamingBetween} finds to be a renaming: a schema of the three
+  kinds above with a one-to-one renaming onto its own indices and fresh
+  ones; a near miss, with some indices merged first, or with one filled
+  hole plugged by \hs{commit}; or a schema and its \hs{normalize}. At
+  least 9\% of each kind of pair. Gap: the text type is only
+  \hs{Data.Text}.}{%
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:equality}.}
+
+\begin{conjecture}[Matching respects equality on schemas with no
+  ambiguous hole]\label{conj:respects-eq}
+  Let $e=(s,\pi)$ and $e'$ be schemas with $\mathit{ambiguous}(e)$ and
+  $\mathit{ambiguous}(e')$ empty, and $e\;\hs{==}\;e'$. Then $e'$ is a
+  renaming of $e$, by the map $\theta$ that pairs their hole occurrences
+  in reading order. So, with each empty index $i$ of $e$ read by
+  $\delta^{\zeta_i}_{d_i}$ of its first delimiter, and $\theta(i)$ of
+  $e'$ by $\delta^{\zeta_i}_{d'_{\theta(i)}}$ of its own, for any pieces
+  the results on $e$ and $e'$ have pairwise the outcomes of
+  \cref{conj:match-renamed}, the same up to the message's hole, and views
+  equal under \hs{==}.
+\end{conjecture}
+$\nf$ merges only consecutive empty holes in a run, and the first of two
+such holes has no delimiter, so it is ambiguous. Without ambiguous holes
+$\nf$ only relabels, and equal normal forms pair the occurrences
+one-to-one, with the same chunks, runs, kinds and fillings. A delimiter
+reads only literals and kinds, so the first delimiter of $\theta(i)$ in
+$e'$ is that of $i$ in $e$, and the folds correspond. Repeated indices
+are allowed. The hypothesis is needed on both sides: $\hs{empty}\;1
+\compose\hs{empty}\;2\compose\mathrm{a}$ is equal to
+$\hs{empty}\;1\compose\mathrm{a}$, but is not a renaming of it; on the
+input xa, finished, the first fails with $\mu_{\mathrm{amb}}(1)$, and the
+second is $\mathsf{done}$ with 1 filled with x, as the library gives.
+\record{conjecture.}{none.}{%
+  ``without ambiguous holes, == is a renaming and matches alike''
+  (\hs{HExpInternalSpec}), over pairs of five kinds, at least 9\% each:
+  renamings and the two kinds of near miss as for
+  \cref{conj:renaming-equal}, small schemas of \hs{genReachable}, equal
+  by chance or not, and a schema and its \hs{normalize}, renamed. It checks that two equal schemas with no
+  ambiguous hole are a renaming (\hs{renamingBetween}), and then that
+  matching the first schema's rendering, then any text, cut by
+  \hs{genSplits}, gives on both the same outcome, the message's hole
+  renamed, and views equal under \hs{==}, after each piece and after the
+  finish. At least 17\% equal with no ambiguous hole, 13\% not equal with
+  none, 4\% with none where a filled hole faces a plugged one with the
+  same filling, 5\% equal with none and an index repeated, and 3\% equal
+  and ambiguous but not a renaming, the region the hypothesis rules out.
+  Gap: the text type is only \hs{Data.Text}, and the folds forbid
+  nothing.}{%
+  \cref{conj:match-renamed,conj:renaming-equal}.}
 
 The next claim is outside the delimited setting: it is about $\mathit{lit}$
 alone (\cref{def:matcher-function}), for any literal, views and
@@ -4205,8 +4319,11 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{conj:early-failure} & Early and late rejection fail alike
       & conjecture & none\\
+    \ref{conj:match-renamed} & Matching commutes with renaming
+      & conjecture & none\\
+    \ref{conj:renaming-equal} & A renaming is equal & conjecture & none\\
     \ref{conj:respects-eq}
-      & Matching respects equality on linear, delimited schemas
+      & Matching respects equality on schemas with no ambiguous hole
       & conjecture & none\\
     \ref{lem:lit-pieces} & A literal read in pieces & proved in Rocq
       & proved\\
