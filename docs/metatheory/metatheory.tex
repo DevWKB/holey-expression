@@ -3186,8 +3186,8 @@ with no ambiguous hole.
   and $\mu_{\mathrm{hole}}(i,r)$, and keeps the rest.
 \end{definition}
 
-\begin{conjecture}[Matching commutes with renaming]
-  \label{conj:match-renamed}
+\begin{theorem}[Matching commutes with renaming]
+  \label{thm:match-renamed}
   Let $e=(s,\pi)$ be any schema, $e'$ a renaming of it by $\theta$,
   $\Phi$ any folds, and $\Phi'$ folds with $\Phi'_{\theta(i)}=\Phi_i$ for
   each $i\in\idx(s)$. Let $x_1,\dots,x_k$ be any pieces, empty ones
@@ -3200,25 +3200,43 @@ with no ambiguous hole.
   view of $\varrho'_j$ is a renaming by $\theta$ of the same view of
   $\varrho_j$, and the outcome of $\varrho'_j$ is $\theta\cdot$ the
   outcome of $\varrho_j$.
-\end{conjecture}
+\end{theorem}
 The matcher uses an index only as a key: to look up its kind, to fill
 it in the props, and in a message. So the claim needs no text law, no
-fold law and no delimited setting: ambiguous holes, repeated indices and
-rejecting folds are all covered. Each hypothesis is needed; the library
-gives each result here, on $e=\hs{empty}\;1\compose{-}\compose
-\hs{empty}\;2$ with hole 1 read by $\delta_{-}$ and hole 2 by
-$\delta_{\langle\rangle}$, finished on the input x${-}$y, which is
-$\mathsf{done}$ with 1 filled with x and 2 with y.
+fold law and no delimited setting: ambiguous holes, repeated indices,
+undefined indices, props that give an index two kinds, and rejecting
+folds are all covered. Each hypothesis is needed. The examples are on
+$e=\hs{empty}\;1\compose{-}\compose\hs{empty}\;2$, with every hole read
+by $\delta_{-}$, so that folds correspond under any map; finished on the
+input x${-}$y, it is $\mathsf{done}$ with 1 filled with x and 2 with y.
 \begin{itemize}
   \item a map that is not one-to-one: sending both indices to 1 gives
-        $\hs{empty}\;1\compose{-}\compose\hs{empty}\;1$, whose second
-        occurrence is read as the literal x, and the match fails with
-        $\mu_{\mathrm{expect}}(\mathrm{x})$, y unread;
-  \item folds that do not correspond: with hole 1 of $e'=e$ read by
-        \hs{rejectedFold}~no, the match fails with
-        $\mu_{\mathrm{hole}}(1,\mathrm{no})$, x${-}$y unread.
+        $\hs{empty}\;1\compose{-}\compose\hs{empty}\;1$, with the
+        structure and the kinds of $e$ renamed, and folds that
+        correspond. Its second occurrence of 1 is filled with x by then,
+        so it is read as the literal x, and the match fails with
+        $\mu_{\mathrm{expect}}(\mathrm{x})$, y unread, while $\theta\cdot$
+        the outcome of $e$ is $\mathsf{done}$;
+  \item folds that do not correspond: with $\theta$ the identity, $e'=e$,
+        and hole 1 of $e'$ read by \hs{rejectedFold}~no, the match on
+        $e'$ fails with $\mu_{\mathrm{hole}}(1,\mathrm{no})$, x${-}$y
+        unread, while the match on $e$ is $\mathsf{done}$.
 \end{itemize}
-\record{conjecture.}{none.}{%
+The model gives each result here (the examples of
+\hs{HoleyExp.MatcherRenaming}).
+\record{proved in Rocq; the proof on paper follows.}{proved:
+  \hs{matchIncrementalWith\_renamed} of \hs{HoleyExp.MatcherRenaming},
+  over any text type with no text law, any schema and props (no
+  well-formedness), any map $\theta$ one-to-one on $\idx(s)$, any folds
+  $\Phi$ and $\Phi'$ that correspond, any first input and any further
+  pieces. The relation of the two results is an instance of
+  \hs{ResultsRelate} (\hs{HoleyExp.MatcherFunctionViews}), whose
+  builders cover the literals, the scans, the failures and the end of the
+  match. Its walk over the schema is \hs{node\_renamed}, over the lemmas
+  of \hs{HoleyExp.Renaming} for the case split on a kind, the updates of
+  the props, the delimiter search and the views. Its examples are those
+  above: a renamed done match, a renamed rejection, and the map that is
+  not one-to-one.}{%
   ``matching commutes with renaming'' (\hs{HExpInternalSpec}), over three
   kinds of schema, a third each: those of \hs{genDelimitedInput},
   delimited and with empty indices repeated or not; those of
@@ -3233,10 +3251,95 @@ $\mathsf{done}$ with 1 filled with x and 2 with y.
   renamed. At least 15\% of each kind of schema, 40\% with an index moved
   to a fresh one, 40\% with an empty hole read by a random fold, 29\%
   failing with a message that names a hole, 5\% done, and 45\% in three
-  or more pieces. Gap: the text type is only \hs{Data.Text}.}{%
+  or more pieces. Gaps: the text type is only \hs{Data.Text}; and no
+  schema drawn has an index its props leave undefined, or props that give
+  an index two kinds, since the generators merge indices only within one
+  kind. The proof covers both.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation,fact:fold-translation} and on
   \cref{ax:text-sequences}.}
+
+\begin{proof}
+  Call two results \emph{renamed} when, after any further pieces fed to
+  both in turn, each view of the second is a renaming by $\theta$ of the
+  same view of the first, and the outcome of the second is $\theta\cdot$
+  the outcome of the first. The claim is that
+  $\mathit{match}_\Phi(e)(x)$ and $\mathit{match}_{\Phi'}(e')(x)$ are
+  renamed for every first input $x$: $\varrho_j$ is then a result
+  reached by further pieces, and $\mathit{finish}(\varrho_k)$ is
+  $\varrho_k$ fed one more, empty, piece.
+
+  The two matches are walked together through the clauses of
+  \cref{def:matcher-function}, the second on $s'=\theta\cdot s$, with
+  the matched nodes $\theta\cdot N$, the holes done $\theta\cdot D$ and
+  the holes ahead $\theta\cdot L$. The invariant has two parts. The
+  indices of $N$, of the rest of the schema, and of $D$ and $L$ are in
+  $\idx(s)$. The props reached $\rho$ and $\rho'$ are related on
+  $\idx(s)$: $\kind_{\rho'}(\theta(i))=\theta\cdot\kind_\rho(i)$ for each
+  $i\in\idx(s)$; and so are the schema props $\sigma$ and $\sigma'$. At
+  the start $N$ is empty, $\varnothing$ is related to itself by any map,
+  and $\pi$ and $\pi'$ are related by \cref{def:renaming}.
+
+  Under the invariant the views are renamed: $\mathit{chunkView}$,
+  $\eta=\mathit{runView}$ and $\tau$ on the second side are built from
+  $s'$, $\theta\cdot N$ and $\theta\cdot D$ as those on the first are
+  from $s$, $N$ and $D$, with related props. So each has the structure
+  renamed, its indices are in $\idx(s)$, where $\theta$ is one-to-one,
+  and its kinds are related there.
+
+  Each way of building a result keeps the relation. Two literals
+  $\mathit{lit}(l,\omega,\kappa)$ and $\mathit{lit}(l,\omega',\kappa')$
+  fed the same pieces take the same branches, since they read the same
+  $l$. So they are renamed when $\omega'(a)$ renames $\omega(a)$ for
+  every $a$ and $\kappa$ and $\kappa'$ give renamed results on every
+  input: $\mathsf{partial}$, $\mu_{\mathrm{end}}$ and
+  $\mu_{\mathrm{expect}}$ name no hole, and $\theta\cdot$ keeps them.
+  Two scans of $i$ and of $\theta(i)$ from the same fold, fed the same
+  pieces, take the same branches. They are renamed when $\tau'$ renames
+  $\tau$ for every reading and the continuations give renamed results on
+  every filling and every text handed back: the message
+  $\mu_{\mathrm{hole}}(\theta(i),\varrho)$ is $\theta\cdot
+  \mu_{\mathrm{hole}}(i,\varrho)$. A failure stays as it is, so two are
+  renamed when their views are and the second's message is the first's
+  renamed. Two $\mathsf{done}$ results with the same input left over are
+  renamed when their matched schemas are, since more input adds the same
+  to both.
+
+  The walk goes by induction on the rest of the schema, with an inner
+  induction on $L$. A chunk is the literal $\mathit{toText}(c)$ on both
+  sides, then $\mathsf{done}((s,\sigma),x)$ and
+  $\mathsf{done}((s',\sigma'),x)$, renamed by the invariant. A
+  composition $\composeS(p,\vec h,r)$ is the literal $\mathit{toText}(p)$,
+  then its holes. With none left, $\mathit{node}$ goes on with the nodes
+  $N\append[(p,\vec h)]$ and $\theta\cdot N\append[(p,\theta\cdot\vec
+  h)]$, which keep the invariant. At a hole $i$ the second side is at
+  $\theta(i)$, and $\kind_{\sigma'}(\theta(i))=\theta\cdot\kind_\sigma(i)$,
+  so both take the same case:
+  \begin{itemize}
+    \item $\hUndef$: both fail, with $\eta$ and $\eta'$, the input, and
+          $\mu_{\mathrm{undef}}(i)$ and $\mu_{\mathrm{undef}}(\theta(i))$;
+    \item $\hFilled$ or $\hPlugged$ with $f$: both read the literal of
+          $f$, with $\eta$ and $\eta'$, then go on past the hole, with
+          the props reached updated at $i$ and at $\theta(i)$;
+    \item $\hEmpty$: the delimiter search reads only the kinds and the
+          texts of $L$ and $r$, which are related, so
+          $\mathit{delim}_{\sigma'}(\theta\cdot L,\theta\cdot r)
+          =\mathit{delim}_\sigma(L,r)$, and $\theta$ need not be
+          one-to-one for it. If it is $\bot$, both fail with
+          $\mu_{\mathrm{amb}}(i)$ and $\mu_{\mathrm{amb}}(\theta(i))$.
+          Otherwise both scan, from $\Phi_i$ and $\Phi'_{\theta(i)}$,
+          which are the same fold since the folds correspond, and go on
+          past the hole with $\mathit{filledWith}(v)$ on each side.
+  \end{itemize}
+  Each update past a hole changes the props at $i$ on one side and at
+  $\theta(i)$ on the other, to related kinds. As $\theta$ is one-to-one
+  on $\idx(s)$, $\theta(i)$ is $\theta(j)$ for no other $j\in\idx(s)$, so
+  the kinds at the other indices stay related. This is where injectivity
+  is used: in the first counterexample above, filling 1 on the second
+  side fills both occurrences. The folds that correspond are used only at
+  the scan, where they make both sides feed the same texts to the same
+  fold.
+\end{proof}
 
 \begin{conjecture}[A renaming is equal]\label{conj:renaming-equal}
   Every renaming $e'$ of a schema $e$ is equal to it: $e'\;\hs{==}\;e$,
@@ -3269,7 +3372,7 @@ matters.
   $\delta^{\zeta_i}_{d_i}$ of its first delimiter, and $\theta(i)$ of
   $e'$ by $\delta^{\zeta_i}_{d'_{\theta(i)}}$ of its own, for any pieces
   the results on $e$ and $e'$ have pairwise the outcomes of
-  \cref{conj:match-renamed}, the same up to the message's hole, and views
+  \cref{thm:match-renamed}, the same up to the message's hole, and views
   equal under \hs{==}.
 \end{conjecture}
 $\nf$ merges only consecutive empty holes in a run, and the first of two
@@ -3299,7 +3402,7 @@ second is $\mathsf{done}$ with 1 filled with x, as the library gives.
   and ambiguous but not a renaming, the region the hypothesis rules out.
   Gap: the text type is only \hs{Data.Text}, and the folds forbid
   nothing.}{%
-  \cref{conj:match-renamed,conj:renaming-equal}.}
+  \cref{thm:match-renamed,conj:renaming-equal}.}
 
 The next claim is outside the delimited setting: it is about $\mathit{lit}$
 alone (\cref{def:matcher-function}), for any literal, views and
@@ -4319,8 +4422,8 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{conj:early-failure} & Early and late rejection fail alike
       & conjecture & none\\
-    \ref{conj:match-renamed} & Matching commutes with renaming
-      & conjecture & none\\
+    \ref{thm:match-renamed} & Matching commutes with renaming
+      & proved in Rocq & proved\\
     \ref{conj:renaming-equal} & A renaming is equal & conjecture & none\\
     \ref{conj:respects-eq}
       & Matching respects equality on schemas with no ambiguous hole

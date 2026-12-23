@@ -20,5 +20,6 @@ theories/MatcherFunction.v
 theories/MatcherFunctionViews.v
 theories/MatcherRejection.v
 theories/MatcherRoundTrip.v
+theories/MatcherRenaming.v
 theories/MatcherFedSuffixes.v
 theories/NormalizeAmbiguity.v

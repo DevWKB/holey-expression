@@ -3016,7 +3016,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         included), `HExp.v` +57/−18, `MatcherRoundTrip.v` +8/−72; over
         the ~350 estimate.
         Finding: `MatcherRoundTrip.v` line 27 is 81 columns, from before.
-      - [ ] **P1.10f2b The result builders, the walk and the theorem**
+      - [x] **P1.10f2b The result builders, the walk and the theorem**
         (~400 Rocq and ~30 TeX at first; split into f2b1 and f2b2):
         `renameMessage`, `renameOutcome`, the result relation; failed,
         done, `literalFrom` and `scanFrom` keep it; the walk `node`;
@@ -3053,12 +3053,55 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           `src/`, `quickcheck/`, `test/`, build or `docs/metatheory/`
           file changed); 5 and 8 pass.
           Size: `MatcherFunctionViews.v` +180/−49.
-        - [ ] **P1.10f2b2 The walk and the theorem** (~400 Rocq, ~40 TeX):
+        - [x] **P1.10f2b2 The walk and the theorem** (~400 Rocq, ~40 TeX):
           `renameMessage`, `renameOutcome`, `RenamedResult` as an
           instance of `ResultsRelate`; `node_renamed`;
           `matchIncrementalWith_renamed`; worked examples;
           `conj:match-renamed` moved to proved with a proof on paper; a
           line in `_RocqProject`, asked for in its plan. Its own plan.
+          Done 2026-12-23. Decisions:
+          - New `rocq/theories/MatcherRenaming.v`: `renameMessage`,
+            `renameOutcome`, `IsRenamedOutcome`, `RenamedResult` (an
+            instance of `ResultsRelate`); section `RenamedWalk` over the
+            schema, the map, injectivity, both folds and the fold
+            correspondence; `node_renamed`; `matchIncrementalWith_renamed`
+            outside it, from `IsRenaming`. Width: any text, filling and
+            character types with the four instances and no law, any
+            props (no `HPropsOk`), any first input and further pieces.
+          - The walk's invariant: the matched nodes' and the rest's
+            indices are the schema's; inside a run, the done holes and
+            those ahead are the run's; props reached and schema props are
+            `RenamedProps` on the schema's indices.
+          - Examples (changed from the plan, for a reason): every hole is
+            read by one `-`-delimited fold (`dashFold`), not
+            `firstDelimitedFolds`. With per-schema folds, collapsing both
+            indices to 1 also breaks the fold correspondence (hole 2 has
+            no delimiter in `expDashed`), so the example would not isolate
+            injectivity. Three: done renamed, rejected renamed (with the
+            direction of `renameOutcome`), and the collapsed map, with
+            its structure and kinds renamed (`collapsed_renamed_but_not_
+            injective`) and its outcome not renamed
+            (`collapsed_not_renamed`).
+          - The metatheory's counterexamples had the same flaw (holes 1
+            and 2 read by different folds); rewritten with δ₋ for every
+            hole, and the folds counterexample with θ the identity. They
+            now say the model gives the results (the Rocq examples); the
+            library was not run on the new folds.
+          - No `MatcherRoundTrip` import in the end, so the
+            `_RocqProject` line sits after `MatcherRoundTrip.v` as
+            approved, though nothing there requires the order.
+          - The test record names two gaps: no undefined index, and no
+            props giving an index two kinds (the generators merge indices
+            within one kind only).
+          Checks: `make rocq` exit 0, 190 closed (188 + 2); the 188
+          listed statements identical before and after (`Check` of
+          each); `MatcherRenaming.v` compiles in about 0.2 s;
+          `make metatheory` exit 0, final pass with no warning or
+          undefined reference, and the same 8 overfull boxes as HEAD;
+          80 columns on every added line; plan-reference hook and grep
+          clean. No `.hs` file changed, so no Haskell suite ran.
+          Size: `MatcherRenaming.v` 389 lines; `metatheory.tex`
+          +124/−21.
     - [ ] **P1.10f3 Renaming and `==`, in Rocq** (~400): a renaming keeps
       `normalForm`; without ambiguous holes equal normal forms give a
       renaming; matching respects `==`; CLAUDE.md corrected. Its own plan.
@@ -3615,6 +3658,11 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     message, 3 runs.
   - The metatheory record of the renaming claim lists the new branch and
     cover, and drops the gap if it names one.
+  - Widened 2026-12-23 (P1.10f2b2): the record names a second gap, props
+    that give an index two kinds, which the proof covers too. A second
+    biased branch that gives one index a second kind in the props (the
+    internals can build it), with its own cover; check what the renamed
+    side's props must then be for `IsRenaming` to hold.
   Needs its own plan; independent of P1.10f2b2, but its test record
   changes there too, so do it after.
 
