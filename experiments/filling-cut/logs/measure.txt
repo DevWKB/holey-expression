@@ -1,0 +1,4 @@
+holes: 12638, old falls back on 7.912644405760404e-3%
+cut draws ending where the delimiter starts: 100.0%
+old: 2+ empty holes 83.0%, a long filling 87.6%, a delimiter start 80.3%, held back 73.1%; empty fillings 1.4005380598195918% of holes, mean length 35.72068365247666
+cut: 2+ empty holes 83.0%, a long filling 86.6%, a delimiter start 80.9%, held back 73.2%; empty fillings 1.6458300363981642% of holes, mean length 35.163079601202725

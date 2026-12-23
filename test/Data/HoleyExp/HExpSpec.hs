@@ -83,6 +83,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                elements,
                                forAll,
                                frequency,
+                               generate,
                                listOf,
                                oneof,
                                property,
@@ -92,7 +93,6 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                sublistOf,
                                suchThat,
                                suchThatMap,
-                               suchThatMaybe,
                                total,
                                (.&&.),
                                (===))
@@ -206,6 +206,9 @@ spec = do
                 "without ambiguous holes, == is a renaming and matches alike"
                 prop_equalIsRenaming
             prop "genFilledInput is non-trivial" prop_filledInputNonTrivial
+            prop
+                "a cut filling ends where its delimiter starts"
+                prop_cutEndsAtDelimiter
         describe "showAST" $ do
             prop "showAST is total" $
                 forAll genReachable prop_showASTTotal
@@ -280,6 +283,19 @@ spec = do
             test_case "a complete hole that may read on is partial" $
                 test_createPartial
             test_case "free text reads to the end" test_freeTextReadsOn
+        describe "Cutting a filling before its delimiter:" $ do
+            it "an occurrence that runs into the appended delimiter" $
+                generate (genEndingBefore "aa" (pure "xa"))
+                    `shouldReturn` "x"
+            it "part of the delimiter is kept" $
+                generate (genEndingBefore "ab" (pure "xa"))
+                    `shouldReturn` "xa"
+            it "the first occurrence decides" $
+                generate (genEndingBefore "ab" (pure "xabyab"))
+                    `shouldReturn` "x"
+            it "the empty delimiter cuts nothing" $
+                generate (genEndingBefore "" (pure "abc"))
+                    `shouldReturn` "abc"
         describe "showAST:" $ do
             test_case "a chunk, escaped" test_showASTChunk
             test_case "every kind of hole" test_showASTKinds
@@ -1459,13 +1475,33 @@ prefixes d = [DT.take k d | k <- [1 .. DT.length d - 1]]
 fillingAlphabet :: HExp Text Text -> [Char]
 fillingAlphabet expSchema = nub (DT.unpack (emptyFilled expSchema)) <> "xyz"
 
+-- | Draws a text and cuts it before the first occurrence of the delimiter
+-- in the text followed by the delimiter. The result is a prefix of the
+-- drawn text, and the delimiter first occurs right after it ('endsAt'):
+-- the result followed by the delimiter is a prefix of the text followed
+-- by the delimiter, so an earlier occurrence there would have been
+-- earlier in the text too. An empty delimiter cuts nothing. Never fails.
+-- One draw, and one 'DT.breakOn': O(n + m) for a text of n and a
+-- delimiter of m characters, O(n × m) in its rare bad cases.
+genEndingBefore :: Text -> Gen Text -> Gen Text
+genEndingBefore delimiterText genCandidate = cutBefore <$> genCandidate
+  where
+    -- The candidate up to the delimiter's first occurrence in the
+    -- candidate followed by the delimiter.
+    cutBefore :: Text -> Text
+    cutBefore candidateText
+        -- 'DT.breakOn' throws on an empty pattern.
+        | DT.null delimiterText = candidateText
+        | otherwise =
+            fst (DT.breakOn delimiterText (candidateText <> delimiterText))
+
 -- | A filling, from the characters given, that ends where the delimiter
--- given starts; the empty filling if none turns up. It sometimes ends in
--- part of the delimiter, which the matcher must hold back and then give
--- back to the filling.
+-- given starts ('genEndingBefore'). It sometimes ends in part of the
+-- delimiter, which the matcher must hold back and then give back to the
+-- filling.
 genFillingEndingAt :: [Char] -> Text -> Gen Text
 genFillingEndingAt alphabet delimiterText =
-    fromMaybe "" <$> candidate `suchThatMaybe` endsAt delimiterText
+    genEndingBefore delimiterText candidate
   where
     -- Characters of the alphabet, now and then followed by part of the
     -- delimiter.
@@ -1700,6 +1736,86 @@ prop_filledInputNonTrivial = forAll genFilledInput $ \(e, fs, _) ->
     -- The filling ends with a proper prefix of its delimiter.
     heldBack :: (Text, Text) -> Bool
     heldBack (d, f) = any (`DT.isSuffixOf` f) (prefixes d)
+
+-- | A case of 'prop_cutEndsAtDelimiter'. A record, so that no two fields
+-- of one type can be swapped.
+data CutCase = CutCase
+    { cutDelimiter :: Text
+    -- ^ The delimiter the text is cut before.
+    , cutDrawn :: Text
+    -- ^ The text drawn.
+    , cutResult :: Text
+    -- ^ What 'genEndingBefore' keeps of the drawn text.
+    }
+    deriving (Show)
+
+-- | A delimiter, a text, and what 'genEndingBefore' keeps of the text.
+-- Half the delimiters are over the alphabet @ab@, so that they overlap
+-- themselves (@aa@, @aba@); the rest are of any characters. The text's
+-- characters are half the time the delimiter's own, so that it holds the
+-- delimiter or parts of it; half the texts end in a proper prefix of the
+-- delimiter, which only the delimiter appended to the text completes.
+-- Every length grows with QuickCheck's size, and the empty delimiter and
+-- the empty text are included.
+genCutCase :: Gen CutCase
+genCutCase = do
+    delimiterText <-
+        DT.pack <$> oneof [listOf (elements "ab"), listOf genTextCharacter]
+    baseText <- DT.pack <$> listOf (genBiasedTo (DT.unpack delimiterText))
+    endText <-
+        frequency $
+            (1, pure "")
+                : [ (1, elements (prefixes delimiterText))
+                  | DT.length delimiterText > 1
+                  ]
+    let
+        -- The text drawn: the base, then the ending.
+        drawnText :: Text
+        drawnText = baseText <> endText
+    CutCase delimiterText drawnText
+        <$> genEndingBefore delimiterText (pure drawnText)
+
+-- | The cut keeps a prefix of the text drawn, and the delimiter first
+-- occurs right after what it keeps ('endsAt'), for any delimiter and any
+-- text.
+prop_cutEndsAtDelimiter :: Property
+prop_cutEndsAtDelimiter =
+    forAll genCutCase $ \cutCase ->
+        covering
+            [ atLeast 3.5 "the cut shortens the text" cutShortens
+            , atLeast 25 "the text ends in part of the delimiter" endsInPart
+            , atLeast 2.5 "the empty delimiter" (DT.null . cutDelimiter)
+            , atLeast 1.2 "a non-empty text cut to empty" cutToEmpty
+            , atLeast 1 "the occurrence runs into the delimiter" runsInto
+            ]
+            cutCase
+            $ cutResult cutCase `DT.isPrefixOf` cutDrawn cutCase
+                .&&. endsAt (cutDelimiter cutCase) (cutResult cutCase)
+  where
+    -- The cut keeps less than the text drawn.
+    cutShortens :: CutCase -> Bool
+    cutShortens cutCase =
+        DT.length (cutResult cutCase) < DT.length (cutDrawn cutCase)
+
+    -- The text drawn ends in a proper prefix of the delimiter.
+    endsInPart :: CutCase -> Bool
+    endsInPart cutCase =
+        any
+            (`DT.isSuffixOf` cutDrawn cutCase)
+            (prefixes (cutDelimiter cutCase))
+
+    -- The text drawn is not empty, and the cut keeps none of it.
+    cutToEmpty :: CutCase -> Bool
+    cutToEmpty cutCase =
+        not (DT.null (cutDrawn cutCase)) && DT.null (cutResult cutCase)
+
+    -- The cut shortens the text, though the delimiter doesn't occur in
+    -- it: the first occurrence starts in the text and ends in the
+    -- delimiter appended.
+    runsInto :: CutCase -> Bool
+    runsInto cutCase =
+        cutShortens cutCase
+            && not (cutDelimiter cutCase `DT.isInfixOf` cutDrawn cutCase)
 
 -- | Where a schema and its rendering come from ('genSchemaRendering').
 data RenderingSource
@@ -2266,18 +2382,16 @@ genRejectionSetting = do
     notElemText :: Char -> Text -> Bool
     notElemText character = not . DT.elem character
 
--- | A filling for the setting, of any length, cut before the first
--- occurrence of the closing text in the filling and the closing text
--- joined. The cut makes that occurrence the last one: the filling and the
--- closing text joined are a prefix of what was cut, so an earlier
--- occurrence in them would have been earlier there too. Each character is
--- drawn, by weight, from the forbidden characters, so that rejections are
--- common; from the closing text, so that the filling holds parts of the
--- delimiter; from the opening text; or from any character.
+-- | A filling for the setting, of any length, that ends where the closing
+-- text starts ('genEndingBefore'). Each character is drawn, by weight,
+-- from the forbidden characters, so that rejections are common; from the
+-- closing text, so that the filling holds parts of the delimiter; from
+-- the opening text; or from any character.
 genBracketFilling :: RejectionSetting -> Gen Text
-genBracketFilling setting = do
-    candidate <- DT.pack <$> listOf (frequency characterBranches)
-    pure (cutBeforeClosing candidate)
+genBracketFilling setting =
+    genEndingBefore
+        (closingText setting)
+        (DT.pack <$> listOf (frequency characterBranches))
   where
     -- The weighted ways to draw a character.
     characterBranches :: [(Int, Gen Char)]
@@ -2293,18 +2407,6 @@ genBracketFilling setting = do
                         ]
               , not (null pool)
               ]
-
-    -- The candidate up to where the closing text first occurs in the
-    -- candidate followed by the closing text; the whole candidate when the
-    -- closing text is empty.
-    cutBeforeClosing :: Text -> Text
-    cutBeforeClosing candidate
-        | DT.null closing = candidate
-        | otherwise = fst (DT.breakOn closing (candidate <> closing))
-
-    -- The setting's closing text.
-    closing :: Text
-    closing = closingText setting
 
 -- | The longest input checked in every split into non-empty pieces.
 -- There are @2^(n-1)@ splits of @n@ characters, so the number checked

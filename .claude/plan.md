@@ -3622,9 +3622,55 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         rocq` and `make metatheory` (no `rocq/` or `docs/` change).
         fourmolu, columns, names, module list, sdist and plan
         references clean.
-    - T2 `genFilledInput`'s `suchThatMaybe` falls back to the empty
+    - [x] T2 `genFilledInput`'s `suchThatMaybe` falls back to the empty
       filling → cut before the delimiter's first occurrence; never
       fails.
+      - Done 2026-12-23 (reviewed). `genEndingBefore :: Text -> Gen Text
+        -> Gen Text` in `HExpSpec` is the one cut: `genFillingEndingAt`
+        and `genBracketFilling` both draw through it, and
+        `genBracketFilling`'s local `cutBeforeClosing` and `closing`
+        are gone, along with the `suchThatMaybe` import.
+        `prop_cutEndsAtDelimiter`, with `CutCase` and `genCutCase`,
+        and four unit tests under "Cutting a filling before its
+        delimiter". `lem:cut-before-delimiter` in the metatheory.
+      - Decisions:
+        - The helper's arguments have different types, so they can't
+          be swapped. It stays in `HExpSpec`, since both its users
+          are there.
+        - The Rocq proof is its own task, P1.24 (your call, through
+          the plan).
+        - `ax:text-sequences` now covers `breakOn` (text 2.1.3's docs,
+          fetched; 2.1.4's source says the same). It covers only a
+          pattern that occurs, which is all the lemma needs.
+        - "The occurrence runs into the delimiter" was covered too.
+          It is the case only the appended delimiter handles.
+      - Finding: the fallback almost never fired (1 hole in 12,638;
+        `suchThatMaybe` makes n + 1 tries at size n). The cut moves
+        every cover of "genFilledInput is non-trivial" by at most a
+        point. So T2 makes the generator total and removes the
+        duplicate cut; it opens no new cases. Evidence:
+        `experiments/filling-cut/`.
+      - Covers, at about half of the lowest measured rate:
+        - shortens 3.5% (measured 6.9–9.1%);
+        - ends in part of the delimiter 25% (52–55%);
+        - empty delimiter 2.5% (4.7–5.9%);
+        - cut to empty 1.2% (2.1–3.6%);
+        - runs into the delimiter 1% (1.7–2.5%).
+
+        The last one makes `checkCoverage` run 3200–6400 tests (56 ms).
+      - Mutants, run on copies in GHCi (`HExpSpec` is never mutated),
+        3 runs at 1000 tests each:
+        - the text cut alone, without the delimiter appended: caught
+          3/3;
+        - no cut: caught 3/3;
+        - no guard for the empty delimiter: caught 3/3;
+        - control: passed 3/3.
+      - `/verify`:
+        - stack 272/0 (80.1 s, beside wasm), cabal 272/0 (48.4 s, no
+          warnings), wasm 272/0 PASS (160.0 s);
+        - `make metatheory` exit 0, 8 overfull boxes (unchanged);
+        - fourmolu, columns, names and plan references clean;
+        - `make rocq` skipped (no `rocq/` change).
     - T3 `genWordKey`/`genLargeIndex`: nothing between 9 and the top
       bit → add any `Word` (`genLargeIndex` is public: you decide).
     - T4 the "however the input is split" claims → also every split of
@@ -3965,6 +4011,17 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     wasm 267/0 PASS (162.9 s); `make metatheory` exit 0, 8 overfull
     boxes; fourmolu, naming, plan-reference hook and grep clean; Rocq
     and `make d` skipped (no `rocq/` or library change).
+- [ ] **P1.24 A cut filling ends where its delimiter starts, in Rocq.**
+  Added 2026-12-23 (your call, through P1.17f T2's plan).
+  `lem:cut-before-delimiter` is proved on paper only. For lists `g` and
+  a non-empty `d`, let `f` be the part of `g ++ d` before the first
+  occurrence of `d`. Then `f` is a prefix of `g`, and `d` first occurs
+  in `f ++ d` at position `length f`. The proof goes beside
+  `firstPrefixFold_lawful` in `Folds.v`, or in a module of its own. It
+  needs lemmas about the first occurrence of a pattern in a list, which
+  Stdlib 9.3.0 may lack. Then list it in `rocq/Assumptions.v`, and move
+  the metatheory's entry and table row to "proved in Rocq".
+  Independent of P1.17.
 
 ## D1: the paper draft
 

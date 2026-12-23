@@ -1,0 +1,106 @@
+:module *Data.HoleyExp.HExpSpec Test.QuickCheck.HExp Test.QuickCheck
+import qualified Data.Text as DT
+import Data.Maybe (fromMaybe, isNothing)
+import Data.Text (Text)
+:{
+-- | The candidate filling 'genFillingEndingAt' draws: characters of the
+-- alphabet, now and then followed by a proper prefix of the delimiter.
+-- A copy, so that the script measures the old generator and the cut side
+-- by side whatever the spec holds now.
+candidateFor :: [Char] -> Text -> Gen Text
+candidateFor alphabet delimiterText = do
+    baseText <- DT.pack <$> listOf (elements alphabet)
+    endText <-
+        frequency $
+            (2, pure "")
+                : [ (1, elements (prefixes delimiterText))
+                  | DT.length delimiterText > 1
+                  ]
+    pure (baseText <> endText)
+:}
+:{
+-- | The cut: the text before the delimiter's first occurrence in the text
+-- followed by the delimiter; the whole text when the delimiter is empty.
+cutBefore :: Text -> Text -> Text
+cutBefore delimiterText candidateText
+    | DT.null delimiterText = candidateText
+    | otherwise =
+        fst (DT.breakOn delimiterText (candidateText <> delimiterText))
+:}
+:{
+-- | One case of 'genFilledInput' at a size: for each empty hole, its
+-- delimiter, the old draw ('Nothing' when 'suchThatMaybe' gives up and
+-- the old generator falls back to the empty filling) and the cut draw.
+caseAt :: Int -> Gen [(Text, Maybe Text, Text)]
+caseAt sizeParam = resize sizeParam $ do
+    expSchema <- genLinearDelimited
+    traverse
+        ( \(_, delimiterText) -> do
+            oldDraw <-
+                candidateFor (fillingAlphabet expSchema) delimiterText
+                    `suchThatMaybe` endsAt delimiterText
+            cutDraw <-
+                cutBefore delimiterText
+                    <$> candidateFor (fillingAlphabet expSchema) delimiterText
+            pure (delimiterText, oldDraw, cutDraw)
+        )
+        (delimiters expSchema)
+:}
+:{
+-- | The share, in percent, of a list that passes a test.
+percentOf :: (item -> Bool) -> [item] -> Double
+percentOf keep items
+    | null items = 0
+    | otherwise =
+        100 * fromIntegral (length (filter keep items))
+            / fromIntegral (length items)
+:}
+:{
+-- | The filling ends with a proper prefix of its delimiter.
+isHeldBack :: (Text, Text) -> Bool
+isHeldBack (delimiterText, fillingText) =
+    any (`DT.isSuffixOf` fillingText) (prefixes delimiterText)
+:}
+:{
+-- | The filling holds its delimiter's first character.
+startsInside :: (Text, Text) -> Bool
+startsInside (delimiterText, fillingText) =
+    not (DT.null delimiterText)
+        && DT.take 1 delimiterText `DT.isInfixOf` fillingText
+:}
+:{
+-- | Prints the covers of "genFilledInput is non-trivial", per case, and
+-- the empty fillings and mean filling length, per hole.
+report :: String -> [[(Text, Text)]] -> IO ()
+report label fillingCases = do
+    let holeFillings :: [(Text, Text)]
+        holeFillings = concat fillingCases
+    putStrLn $
+        label
+            <> ": 2+ empty holes "
+            <> show (percentOf ((>= 2) . length) fillingCases)
+            <> "%, a long filling "
+            <> show (percentOf (any ((>= 4) . DT.length . snd)) fillingCases)
+            <> "%, a delimiter start "
+            <> show (percentOf (any startsInside) fillingCases)
+            <> "%, held back "
+            <> show (percentOf (any isHeldBack) fillingCases)
+            <> "%; empty fillings "
+            <> show (percentOf (DT.null . snd) holeFillings)
+            <> "% of holes, mean length "
+            <> show
+                ( fromIntegral (sum (map (DT.length . snd) holeFillings))
+                    / fromIntegral (max 1 (length holeFillings))
+                    :: Double
+                )
+:}
+-- Ten cases at each size from 0 to 99, as a 1000-test run draws them.
+sampleCases <- concat <$> traverse (\sizeParam -> generate (vectorOf 10 (caseAt sizeParam))) [0 .. 99 :: Int]
+-- How many holes, and how often the old generator falls back.
+putStrLn ("holes: " <> show (length (concat sampleCases)) <> ", old falls back on " <> show (percentOf (\(_, oldDraw, _) -> isNothing oldDraw) (concat sampleCases)) <> "%")
+-- How often a cut draw ends where its delimiter starts.
+putStrLn ("cut draws ending where the delimiter starts: " <> show (percentOf (\(delimiterText, _, cutDraw) -> endsAt delimiterText cutDraw) (concat sampleCases)) <> "%")
+-- The old generator's fillings, a fallback counted as the empty filling.
+report "old" [[(delimiterText, fromMaybe "" oldDraw) | (delimiterText, oldDraw, _) <- caseDraws] | caseDraws <- sampleCases]
+-- The cut's fillings.
+report "cut" [[(delimiterText, cutDraw) | (delimiterText, _, cutDraw) <- caseDraws] | caseDraws <- sampleCases]

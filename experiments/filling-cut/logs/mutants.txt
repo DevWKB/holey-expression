@@ -1,0 +1,12 @@
+control run 1: passed
+control run 2: passed
+control run 3: passed
+text alone run 1: caught after 33 tests
+text alone run 2: caught after 18 tests
+text alone run 3: caught after 5 tests
+no cut run 1: caught after 9 tests
+no cut run 2: caught after 6 tests
+no cut run 3: caught after 25 tests
+no guard run 1: caught after 2 tests
+no guard run 2: caught after 2 tests
+no guard run 3: caught after 2 tests

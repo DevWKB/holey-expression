@@ -536,8 +536,10 @@ use the names of its definitions where they have one.
   \hs{length}, \hs{drop}, \hs{isPrefixOf} and \hs{stripPrefix} are
   concatenation, $\langle\rangle$, the test for $\langle\rangle$, $|x|$,
   dropping the first characters, $\sqsubseteq$, and $y/x$ (with
-  \hs{Nothing} when $x\not\sqsubseteq y$)
-  \cite{text-docs,text-docs-sequences}.
+  \hs{Nothing} when $x\not\sqsubseteq y$). For a non-empty pattern $d$,
+  and a text $y$ in which $d$ occurs, the first component of
+  \hs{breakOn}~$d$~$y$ is the text of $y$ before the first occurrence of
+  $d$ \cite{text-docs,text-docs-sequences}.
 \end{axiom}
 \record{axiom.}{not expressible in Rocq: it relates the Haskell code to
   the model.}{%
@@ -2147,6 +2149,54 @@ fold of a machine can.
 
 \subsection{Matching}
 
+The tests draw each filling that must end where its delimiter starts
+by cutting a random text, so that no draw is ever thrown away.
+
+\begin{lemma}[A cut filling ends where its delimiter starts]
+  \label{lem:cut-before-delimiter}
+  Let $g,d\in C^*$ with $d\ne\langle\rangle$, and let $f$ be the text
+  before the first occurrence of $d$ in $gd$: by
+  \cref{ax:text-sequences}, \hs{fst (breakOn d (g <> d))}, which
+  \hs{genEndingBefore} of \hs{HExpSpec} computes, and through which the
+  generators \hs{genFillingEndingAt} and \hs{genBracketFilling} draw
+  their fillings. Then $f\sqsubseteq g$, and the first occurrence of $d$
+  in $fd$ starts at position $|f|$.
+\end{lemma}
+\record{proved on paper; the proof follows.}{none.}{%
+  ``a cut filling ends where its delimiter starts'' (\hs{HExpSpec}):
+  $d$ and $g$ of any characters, every length growing with QuickCheck's
+  size, half the delimiters over the alphabet \hs{ab}, so that they
+  overlap themselves, half of each text's characters drawn from the
+  delimiter's own, and half the texts ending in a proper prefix of $d$;
+  the empty $d$ included (at least 2.5\%), where the code cuts nothing.
+  At least 3.5\% of the cuts shorten the text, 1.2\% cut a non-empty
+  text to empty, and 1\% find a first occurrence that starts in $g$ and
+  ends in the $d$ appended. Four unit tests, under ``Cutting a filling
+  before its delimiter''. No gap.}{\cref{ax:text-sequences}.}
+
+\begin{proof}
+  $d$ occurs in $gd$ at position $|g|$, so its first occurrence there
+  is at a position $p\le|g|$. The text $f$ is the first $p$ characters
+  of $gd$, which are characters of $g$, so $f\sqsubseteq g$. Since $d$
+  occurs in $gd$ at $p$, $fd$ is the first $p+|d|$ characters of $gd$,
+  so $fd\sqsubseteq gd$. An occurrence of $d$ in $fd$ at a position $q$
+  is then one in $gd$ at $q$, so $q\ge p=|f|$; and $d$ occurs in $fd$
+  at $|f|$.
+\end{proof}
+Both conditions are needed:
+\begin{itemize}
+  \item \emph{The delimiter appended.} Cutting $g$ alone, before the
+        first occurrence of $d$ in $g$, is not enough: with
+        $d=\hs{aa}$ and $g=\hs{xa}$, $d$ doesn't occur in $g$, so that
+        cut keeps \hs{xa}; but $d$ first occurs in $\hs{xa}d=\hs{xaaa}$
+        at position 1, not 2.
+  \item \emph{A non-empty delimiter.} The empty text occurs in $fd$ at
+        position 0, which is not $|f|$ when $f\ne\langle\rangle$; and
+        \hs{breakOn} needs a non-empty pattern. With
+        $d=\langle\rangle$ the code keeps all of $g$, which is what the
+        settings below ask of a filling whose delimiter is empty.
+\end{itemize}
+
 The claims below hold in the \emph{delimited setting}, which the
 generator \hs{genFilledInput} builds:
 \begin{itemize}
@@ -2155,7 +2205,9 @@ generator \hs{genFilledInput} builds:
         =\mathit{toText}(\mathit{delim}_\pi(L,r))$ at its position, and
         a filling $f_i\in C^*$ that ends where its delimiter starts:
         when $d_i\ne\langle\rangle$, the first occurrence of $d_i$ in
-        $f_id_i$ starts at position $|f_i|$;
+        $f_id_i$ starts at position $|f_i|$, which holds of every
+        filling \hs{genFilledInput} draws, by
+        \cref{lem:cut-before-delimiter};
   \item the input is
         $x=\mathit{toText}(\mathit{renderWith}_{\mathsf{plugged}}
         (\varphi)(e))$, with $\varphi(i)=\mathit{fromText}(f_i)$;
@@ -2938,7 +2990,8 @@ nothing fails).
   over the lemma's whole domain: $o$, $c$ and $Z$ of any Unicode scalar
   values, each of any length growing with QuickCheck's size; a filling
   drawn from $Z$, $c$, $o$ and any character, cut before the first
-  occurrence of $c$ in it and $c$ joined. Half the closing texts are
+  occurrence of $c$ in it and $c$ joined, so that it meets the second
+  hypothesis (\cref{lem:cut-before-delimiter}). Half the closing texts are
   free of $Z$, and for those it checks the result after every piece,
   and the first failure; the other half draw on $Z$, for
   \cref{lem:rejects-at-end}. An input of at most 18 characters is
@@ -4628,6 +4681,9 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{lem:prefix-fold-lawful} & The tests' prefix fold is lawful
       & proved in Rocq & proved\\
+    \ref{lem:cut-before-delimiter}
+      & A cut filling ends where its delimiter starts & proved on paper
+      & none\\
     \ref{thm:round-trip} & The matcher recovers the fillings
       & proved in Rocq & proved\\
     \ref{thm:prefix-partial}
@@ -4731,7 +4787,11 @@ build plan. The sources cited have no DOI; each was fetched on
     is a prefix of the second''; \hs{drop}: ``returns the suffix of the
     Text after the first n characters''; \hs{length}: ``Returns the
     number of characters in a Text''; \hs{null}: ``Tests whether a Text
-    is empty or not''.
+    is empty or not''; \hs{breakOn}: ``Find the first instance of
+    \hs{needle} (which must be non-\hs{null}) in \hs{haystack}. The
+    first element of the returned tuple is the prefix of \hs{haystack}
+    before \hs{needle} is matched''. \hs{text} 2.1.4, which the wasm32
+    build uses, documents \hs{breakOn} in the same words.
     \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/Data-Text.html}.
   \bibitem{containers-0.7} The documentation of \hs{Data.IntMap.Lazy},
     \hs{containers} 0.7 (the version stack uses): \hs{fromList} ``Create[s]

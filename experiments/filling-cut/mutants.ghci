@@ -1,0 +1,83 @@
+:module *Data.HoleyExp.HExpSpec Test.QuickCheck
+import qualified Data.Text as DT
+import Data.Text (Text)
+:{
+-- | 'genCutCase', with the cut given (the delimiter first) in place of
+-- 'genEndingBefore'. A copy, because the spec is not mutated in place.
+genCutCaseWith :: (Text -> Text -> Text) -> Gen CutCase
+genCutCaseWith cutWith = do
+    delimiterText <-
+        DT.pack <$> oneof [listOf (elements "ab"), listOf genTextCharacter]
+    baseText <- DT.pack <$> listOf (genBiasedTo (DT.unpack delimiterText))
+    endText <-
+        frequency $
+            (1, pure "")
+                : [ (1, elements (prefixes delimiterText))
+                  | DT.length delimiterText > 1
+                  ]
+    let drawnText :: Text
+        drawnText = baseText <> endText
+    pure (CutCase delimiterText drawnText (cutWith delimiterText drawnText))
+:}
+:{
+-- | The check of 'prop_cutEndsAtDelimiter', over cases cut by the cut
+-- given.
+checkWith :: (Text -> Text -> Text) -> Property
+checkWith cutWith =
+    forAll (genCutCaseWith cutWith) $ \cutCase ->
+        cutResult cutCase `DT.isPrefixOf` cutDrawn cutCase
+            .&&. endsAt (cutDelimiter cutCase) (cutResult cutCase)
+:}
+:{
+-- | The cut as the spec has it: the control, which must pass.
+cutControl :: Text -> Text -> Text
+cutControl delimiterText drawnText
+    | DT.null delimiterText = drawnText
+    | otherwise = fst (DT.breakOn delimiterText (drawnText <> delimiterText))
+:}
+:{
+-- | A mutant that cuts the text alone, without the delimiter appended.
+cutTextAlone :: Text -> Text -> Text
+cutTextAlone delimiterText drawnText
+    | DT.null delimiterText = drawnText
+    | otherwise = fst (DT.breakOn delimiterText drawnText)
+:}
+:{
+-- | A mutant that keeps the whole text.
+cutNothing :: Text -> Text -> Text
+cutNothing _ drawnText = drawnText
+:}
+:{
+-- | A mutant with no guard for the empty delimiter, where 'DT.breakOn'
+-- throws.
+cutUnguarded :: Text -> Text -> Text
+cutUnguarded delimiterText drawnText =
+    fst (DT.breakOn delimiterText (drawnText <> delimiterText))
+:}
+:{
+-- | Runs a cut three times, 1000 tests each, and prints whether each run
+-- caught it.
+runMutant :: String -> (Text -> Text -> Text) -> IO ()
+runMutant label cutWith =
+    mapM_
+        ( \runNumber -> do
+            outcome <-
+                quickCheckWithResult
+                    stdArgs{maxSuccess = 1000, chatty = False}
+                    (checkWith cutWith)
+            putStrLn $
+                label
+                    <> " run "
+                    <> show runNumber
+                    <> ": "
+                    <> if isSuccess outcome
+                        then "passed"
+                        else "caught after " <> show (numTests outcome + 1) <> " tests"
+        )
+        [1 .. 3 :: Int]
+:}
+-- The control passes; each mutant must be caught.
+runMutant "control" cutControl
+runMutant "text alone" cutTextAlone
+runMutant "no cut" cutNothing
+runMutant "no guard" cutUnguarded
