@@ -44,9 +44,11 @@ import Test.QuickCheck.HExp   (genHExp,
                                topBitIndex)
 import Test.Helpers           (FoldChoice,
                                ForbiddenCharacters (..),
+                               KindChange (..),
                                PrefixEnd,
                                RandomFold,
                                UnitTest (..),
+                               changeKind,
                                chunkTexts,
                                delimitedFold,
                                foldOf,
@@ -61,6 +63,7 @@ import Test.Helpers           (FoldChoice,
                                randomFoldOf,
                                rejectZ,
                                rejectingFoldOf,
+                               renameIndices,
                                testParseHExp,
                                test_case)
 import Test.Hspec
@@ -1268,6 +1271,10 @@ emptyFilled = renderWith FilledAsPlugged (const "")
 ambiguousMsg :: HoleIndex -> String
 ambiguousMsg i =
     "ambiguous hole " <> show i <> ": followed by another empty hole"
+
+-- | The matcher's message for a hole index the props leave undefined.
+undefinedMsg :: HoleIndex -> String
+undefinedMsg hole = "undefined hole index " <> show hole
 
 -- | The matcher's message for a hole whose fold rejected with a reason.
 rejectedMsg :: HoleIndex -> Text -> String
@@ -3437,9 +3444,9 @@ genInjectiveRenaming indices = do
 renamedBy :: [(HoleIndex, HoleIndex)] -> HoleIndex -> HoleIndex
 renamedBy renaming index = fromMaybe index (lookup index renaming)
 
--- | The matcher's message with the hole it names renamed: an ambiguous
--- hole, or a hole whose fold rejected. Any other message is left as it is.
--- The public API builds no undefined index, so its message never comes.
+-- | The matcher's message with the hole it names renamed: an undefined
+-- hole, an ambiguous hole, or a hole whose fold rejected. Any other
+-- message is left as it is.
 renameMessage :: [(HoleIndex, HoleIndex)] -> String -> String
 renameMessage renaming message =
     fromMaybe message (listToMaybe (mapMaybe renamedFor renaming))
@@ -3447,6 +3454,7 @@ renameMessage renaming message =
     -- The message renamed, if it names the first index of the pair.
     renamedFor :: (HoleIndex, HoleIndex) -> Maybe String
     renamedFor (index, renamedIndex)
+        | message == undefinedMsg index = Just (undefinedMsg renamedIndex)
         | message == ambiguousMsg index = Just (ambiguousMsg renamedIndex)
         | otherwise =
             rejectedMsg renamedIndex . DT.pack
@@ -3484,9 +3492,12 @@ renamingBetween expFirst expSecond
 -- type can be swapped.
 data RenamedCase = RenamedCase
     { expRenamedSchema :: HExp Text Text
-    -- ^ The schema matched, before renaming.
+    -- ^ The schema matched, before renaming: the rendered one, with the
+    -- kind change applied if there is one.
     , renamedSource :: RenderingSource
     -- ^ Where the schema and its rendering come from.
+    , renamedKindChange :: Maybe (HoleIndex, KindChange Text)
+    -- ^ The hole whose kinds the props change, and how, if one does.
     , renamedPieces :: [Text]
     -- ^ The rendering, then any text, cut at random points, empty pieces
     -- included.
@@ -3505,24 +3516,37 @@ data RenamedCase = RenamedCase
 -- side's views are the original views renamed, compared by 'showAST'
 -- (runs, chunks and props alike), and its outcome is the original's, with
 -- the hole its message names renamed. The schema is delimited, ambiguous,
--- or any reachable one; the input is its rendering, then any text, cut
--- anywhere, empty pieces included; the renaming is one-to-one, onto the
--- schema's own indices and fresh ones; each index is read by its delimited
--- fold, forbidding random characters, or by a random fold.
+-- or any reachable one, and half the time its props then leave one hole
+-- undefined or give it a second kind, which no public operation builds
+-- ('changeKind'). The input is its rendering, then any text, cut anywhere,
+-- empty pieces included; the renaming is one-to-one on the indices of the
+-- structure, onto those indices and fresh ones, and renames the props
+-- exactly ('renameIndices'); each index is read by its delimited fold,
+-- forbidding random characters, or by a random fold.
 prop_matchRenamed :: Property
 prop_matchRenamed = checkCoverage (forAll genRenamedCase renamedMatchesAlike)
   where
     -- A schema, its input in pieces, a renaming, and the folds.
     genRenamedCase :: Gen RenamedCase
     genRenamedCase = do
-        (source, (expSchema, _, renderedText)) <- genSchemaRendering
+        (source, (expRendered, _, renderedText)) <- genSchemaRendering
+        kindChange <- genKindChange expRendered
         textAfter <- arbitrary
         let
+            -- The schema matched: the rendered one, with the kind change
+            -- applied if there is one.
+            expSchema :: HExp Text Text
+            expSchema =
+                maybe
+                    expRendered
+                    (\(hole, change) -> changeKind hole change expRendered)
+                    kindChange
+
             -- What the schema renders, then any text.
             inputText :: Text
             inputText = renderedText <> textAfter
         pieces <- genSplits inputText
-        renaming <- genInjectiveRenaming (allHoles expSchema)
+        renaming <- genInjectiveRenaming (nub (occurrences expSchema))
         forbidden <-
             ForbiddenCharacters . DT.pack
                 <$> listOf (genBiasedTo (DT.unpack inputText))
@@ -3531,11 +3555,50 @@ prop_matchRenamed = checkCoverage (forAll genRenamedCase renamedMatchesAlike)
             RenamedCase
                 { expRenamedSchema = expSchema
                 , renamedSource = source
+                , renamedKindChange = kindChange
                 , renamedPieces = pieces
                 , renamedRenaming = renaming
                 , renamedForbidden = forbidden
                 , renamedRandomFolds = randomFolds
                 }
+
+    -- No change half the time. The other half, when the schema has a
+    -- hole, one hole of its structure and a change its kind doesn't
+    -- already make: leaving it undefined, or adding a kind it lacks.
+    -- Adding a kind the hole has would only replace its filling, giving a
+    -- well-formed schema, which the unchanged half reaches already.
+    genKindChange
+        :: HExp Text Text -> Gen (Maybe (HoleIndex, KindChange Text))
+    genKindChange expRendered =
+        case nub (occurrences expRendered) of
+            [] -> pure Nothing
+            schemaIndices ->
+                frequency
+                    [ (1, pure Nothing)
+                    , (1, Just <$> (elements schemaIndices >>= changeFor))
+                    ]
+      where
+        -- The hole with a change drawn for it.
+        changeFor :: HoleIndex -> Gen (HoleIndex, KindChange Text)
+        changeFor hole =
+            (,) hole <$> oneof (pure Undefine : kindsLacking hole)
+
+        -- The changes that add a kind the hole lacks in the rendered
+        -- schema.
+        kindsLacking :: HoleIndex -> [Gen (KindChange Text)]
+        kindsLacking hole = case kindOf expRendered hole of
+            KEmpty -> [genAlsoFilled, genAlsoPlugged]
+            KFilled _ -> [pure AlsoEmpty, genAlsoPlugged]
+            KPlugged _ -> [pure AlsoEmpty, genAlsoFilled]
+            KUndef -> [pure AlsoEmpty, genAlsoFilled, genAlsoPlugged]
+
+        -- The filled kind, with any filling.
+        genAlsoFilled :: Gen (KindChange Text)
+        genAlsoFilled = AlsoFilled <$> arbitrary
+
+        -- The plugged kind, with any filling.
+        genAlsoPlugged :: Gen (KindChange Text)
+        genAlsoPlugged = AlsoPlugged <$> arbitrary
 
     -- After each piece and after the finish, the renamed match gives the
     -- renamed results.
@@ -3544,6 +3607,7 @@ prop_matchRenamed = checkCoverage (forAll genRenamedCase renamedMatchesAlike)
         RenamedCase
             { expRenamedSchema = expSchema
             , renamedSource = source
+            , renamedKindChange = kindChange
             , renamedPieces = pieces
             , renamedRenaming = renaming
             , renamedForbidden = forbidden
@@ -3560,6 +3624,9 @@ prop_matchRenamed = checkCoverage (forAll genRenamedCase renamedMatchesAlike)
                 . cover 29 namesHole "a failure names a hole"
                 . cover 5 (isDone lastResult) "the match is done"
                 . cover 45 (length pieces >= 3) "3+ pieces"
+                . cover 8 leftUndefined "an index left undefined"
+                . cover 14 givenSecondKind "an index with two kinds"
+                . cover 2 failsUndefined "a failure names an undefined hole"
                 $ conjoin
                     ( zipWith
                         (renamedAlike renaming)
@@ -3569,7 +3636,7 @@ prop_matchRenamed = checkCoverage (forAll genRenamedCase renamedMatchesAlike)
           where
             -- The schema renamed.
             expRenamed :: HExp Text Text
-            expRenamed = rename (renamedBy renaming) expSchema
+            expRenamed = renameIndices (renamedBy renaming) expSchema
 
             -- Each renamed index read by the fold of the index it came
             -- from; no other index is read.
@@ -3592,10 +3659,31 @@ prop_matchRenamed = checkCoverage (forAll genRenamedCase renamedMatchesAlike)
             lastResult :: IncResult Text Text
             lastResult = feedAll holeFolds expSchema pieces
 
-            -- Some index is renamed to one the schema doesn't have.
+            -- Some index is renamed to one the structure doesn't have.
             movedToFresh :: Bool
             movedToFresh =
-                any ((`notElem` allHoles expSchema) . snd) renaming
+                any ((`notElem` occurrences expSchema) . snd) renaming
+
+            -- The props leave a hole of the structure undefined.
+            leftUndefined :: Bool
+            leftUndefined = case kindChange of
+                Just (_, Undefine) -> True
+                _ -> False
+
+            -- The props give a hole a second kind: the generator adds
+            -- only a kind the hole lacks.
+            givenSecondKind :: Bool
+            givenSecondKind = case kindChange of
+                Just (_, Undefine) -> False
+                Just _ -> True
+                Nothing -> False
+
+            -- The match fails at the hole the props leave undefined.
+            failsUndefined :: Bool
+            failsUndefined = case kindChange of
+                Just (hole, Undefine) ->
+                    failMsg lastResult == Just (undefinedMsg hole)
+                _ -> False
 
             -- The match fails with a message that names a hole.
             namesHole :: Bool
@@ -3622,9 +3710,9 @@ renamedAlike renaming originalResult renamedResult =
             .&&. showAST (incPrefix renamedResult)
                 === showAST (renamed (incPrefix originalResult))
   where
-    -- A view renamed.
+    -- A view renamed exactly, props and all.
     renamed :: HExp Text Text -> HExp Text Text
-    renamed = rename (renamedBy renaming)
+    renamed = renameIndices (renamedBy renaming)
 
 -- | Where a pair of schemas for 'prop_equalIsRenaming' comes from.
 data PairSource

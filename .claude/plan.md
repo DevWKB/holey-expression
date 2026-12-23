@@ -3639,7 +3639,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Size: 290 Rocq lines, over the 150–220 guess, under 350.
       - `make rocq` exit 0, 170 closed; `make metatheory` exit 0; stack,
         cabal and wasm skipped (no `.hs` file changed).
-- [ ] **P1.21 `prop_matchRenamed` draws undefined indices** (~60
+- [x] **P1.21 `prop_matchRenamed` draws undefined indices** (~60
   Haskell, ~10 TeX). Added 2026-12-22, at your request, from P1.10f2b's
   replan. `prop_matchRenamed` never draws a schema with an index that the
   structure has and the props don't define, so its matches never fail
@@ -3665,6 +3665,51 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     side's props must then be for `IsRenaming` to hold.
   Needs its own plan; independent of P1.10f2b2, but its test record
   changes there too, so do it after.
+  Done 2026-12-23. Decisions:
+  - Found when planning: `HExpInternalSpec` imports only the public API
+    (the note above was wrong), and its `rename` rebuilds through the
+    public operations, turning an undefined hole into `mempty` and losing
+    a second kind. So both changes are built in `Test.Helpers`.
+  - `Test.Helpers`: `renameIndices` renames the structure and every key
+    of the props exactly (the Rocq `IsRenaming`); `KindChange` (a sum
+    type: `Undefine`, `AlsoEmpty`, `AlsoFilled`, `AlsoPlugged`) and
+    `changeKind`. The specs' `rename` stays for the tests whose maps
+    merge indices.
+  - `prop_matchRenamed`: half the schemas get one hole of the structure
+    left undefined or given a kind it lacks (the property's own
+    generator, not `genSchemaRendering`, which three other properties
+    share). The renaming and the hole come from the structure's indices
+    (`nub (occurrences …)`), since `allHoles` reads the props. The
+    renamed side and the view comparison use `renameIndices`.
+    `undefinedMsg` added; `renameMessage` renames it.
+  - The renamed props: every key renamed, so each renamed index keeps
+    the original's kinds, both of them when there are two.
+  - Covers, measured over 3 runs (17.5/17.1/15.2% undefined, 27.6/29.4/
+    31.1% two kinds, 4.1/3.5/3.8% failing at the undefined hole): set at
+    8, 14 and 2. "The match is done" fell to 8–9.4%, still above its 5.
+  - The metatheory record lists the changed half, the exact renaming and
+    the new covers; its two gaps are gone.
+  Checks: `/mutation-check`, both caught 3 of 3 and the file restored
+  (`cmp`): the undefined message naming `hole + 1`, and `caseHole`
+  checking filled before empty for an even index. The second is
+  invisible without two kinds, since one kind matches one pattern.
+  `/verify`: stack 266 examples, 0 failures, 74.8 s; cabal 266, 0, 46.9
+  s, no warnings; wasm 266, 0, PASS, 180.4 s; `make metatheory` exit 0,
+  no warning, the same 8 overfull boxes; Rocq skipped (no `rocq/`
+  change); fourmolu, 80 columns, naming check, plan-reference hook and
+  grep clean; no new module. Size: `Test.Helpers` +98, the spec
+  +103/−15, TeX +17/−13.
+- [ ] **P1.22 Rename `HExpInternalSpec` to `HExpSpec`** (~45 lines
+  touched, no logic). Added 2026-12-23, at your request, from P1.21's
+  finding. Since `ff92371` the spec imports only the public API, so
+  "Internal" in its name is wrong, and it misled P1.21's note. Its
+  subject is `Data.HoleyExp.HExp`, as `TextSpec`'s is
+  `Data.HoleyExp.Text`. There is no `HExpSpec` to merge it into. The
+  references: 1 in `holeyexp.cabal` (the test suite's `other-modules`,
+  asked for in its plan), 2 in the module's header, 34 in the
+  metatheory's test records, 6 in `experiments/` READMEs. hspec's
+  top-level group becomes `Data.HoleyExp.HExp`; `-m` filters on
+  property names are unchanged. Its own plan.
 
 ## D1: the paper draft
 

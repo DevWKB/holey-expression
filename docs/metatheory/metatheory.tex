@@ -3241,20 +3241,24 @@ The model gives each result here (the examples of
   kinds of schema, a third each: those of \hs{genDelimitedInput},
   delimited and with empty indices repeated or not; those of
   \hs{genAmbiguousInput}, with an ambiguous hole, rendered up to it; and
-  those of \hs{genReachable}, rendered with random fillings. The input is
+  those of \hs{genReachable}, rendered with random fillings. Half the
+  time the props then change one hole of the structure
+  (\hs{changeKind}, which no public operation does): they leave it
+  undefined, or give it a kind it lacks, so that it has two. The input is
   the rendering then any text, cut by \hs{genSplits}, empty pieces
-  included. The renaming is one-to-one onto the schema's own indices and
-  fresh ones. Each index is read by its delimited fold, forbidding random
-  characters drawn from the input's, or by a \hs{randomFoldOf}. After
-  each piece and after the finish it compares the views by \hs{showAST},
-  runs, chunks and props alike, and the outcome with the message's hole
-  renamed. At least 15\% of each kind of schema, 40\% with an index moved
-  to a fresh one, 40\% with an empty hole read by a random fold, 29\%
-  failing with a message that names a hole, 5\% done, and 45\% in three
-  or more pieces. Gaps: the text type is only \hs{Data.Text}; and no
-  schema drawn has an index its props leave undefined, or props that give
-  an index two kinds, since the generators merge indices only within one
-  kind. The proof covers both.}{%
+  included. The renaming is one-to-one on the indices of the structure,
+  onto them and fresh ones, and renames the structure and every key of
+  the props exactly (\hs{renameIndices}), as \cref{def:renaming} does.
+  Each index is read by its delimited fold, forbidding random characters
+  drawn from the input's, or by a \hs{randomFoldOf}. After each piece and
+  after the finish it compares the views by \hs{showAST}, runs, chunks
+  and props alike, and the outcome with the message's hole renamed. At
+  least 15\% of each kind of schema, 40\% with an index moved to a fresh
+  one, 40\% with an empty hole read by a random fold, 29\% failing with a
+  message that names a hole, 5\% done, 45\% in three or more pieces, 8\%
+  with an index left undefined, 14\% with an index of two kinds, and 2\%
+  failing at the undefined index. Gap: the text type is only
+  \hs{Data.Text}.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation,fact:fold-translation} and on
   \cref{ax:text-sequences}.}

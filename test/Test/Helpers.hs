@@ -42,6 +42,11 @@ module Test.Helpers (
     firstEmptyAmbiguous,
     hasEmptyRun,
     markedOccurrences,
+
+    -- * Hole indices and kinds
+    renameIndices,
+    KindChange (..),
+    changeKind,
 ) where
 
 {- FOURMOLU_DISABLE -}
@@ -50,6 +55,8 @@ import Data.Either.Extra          (eitherToMaybe)
 import Data.Foldable              (toList)
 import Data.HoleyExp.HExpInternal (FillingFold (..),
                                    HExp (HExp),
+                                   HoleProps (MkHProps),
+                                   IHExp (IChunk, ICompose),
                                    endedFold,
                                    foldChunks,
                                    holeRuns,
@@ -74,6 +81,8 @@ import Data.List                  (find)
 import Data.List.NonEmpty         qualified as NE
 import Data.Maybe                 (fromMaybe,
                                    isJust)
+import Data.NatMap                qualified as NatMap
+import Data.NatSet                qualified as NatSet
 import Data.Text                  qualified as DT
 import Test.Hspec
 import Test.QuickCheck            (Arbitrary (arbitrary),
@@ -562,3 +571,92 @@ markedOccurrences expression@(HExp structure _) =
     bothEmpty :: HoleIndex -> HoleIndex -> Bool
     bothEmpty leftHole rightHole =
         all (`elem` emptyHoles expression) [leftHole, rightHole]
+
+-- | The expression with every hole index renamed by the map, in the
+-- structure and in each key of the props, and nothing else changed. On a
+-- map one to one on the expression's indices it is a renaming whatever
+-- the props hold: an index they leave undefined stays undefined, and one
+-- they give two kinds keeps both. The specs' @rename@ rebuilds through the
+-- public operations instead, so it drops an undefined hole and merges
+-- indices as '+>' does; the two agree on a public expression and a
+-- one-to-one map. Meant for one-to-one maps: keys that another map sends
+-- to one index keep one entry, whichever 'NatMap.fromList' keeps. Linear
+-- in the size of the expression, with a log factor for the props.
+renameIndices
+    :: forall text filling
+     . (HoleIndex -> HoleIndex)
+    -> HExp text filling
+    -> HExp text filling
+renameIndices
+    renameIndex
+    (HExp structure (MkHProps emptySet filledMap pluggedMap)) =
+        HExp
+            (renameStructure structure)
+            ( MkHProps
+                (NatSet.fromList (map renameIndex (NatSet.toAscList emptySet)))
+                (renameKeys filledMap)
+                (renameKeys pluggedMap)
+            )
+      where
+        -- The structure with each index renamed; its texts are kept.
+        renameStructure :: IHExp text -> IHExp text
+        renameStructure (IChunk chunkText) = IChunk chunkText
+        renameStructure (ICompose prefix holeRun afterNode) =
+            ICompose
+                prefix
+                (fmap renameIndex holeRun)
+                (renameStructure afterNode)
+
+        -- A map of holes with each key renamed.
+        renameKeys :: NatMap.NatMap filling -> NatMap.NatMap filling
+        renameKeys holeMap =
+            NatMap.fromList (NatMap.foldrWithKey renamedEntry [] holeMap)
+
+        -- One entry of a map of holes, renamed, before the later ones.
+        renamedEntry
+            :: HoleIndex
+            -> filling
+            -> [(HoleIndex, filling)]
+            -> [(HoleIndex, filling)]
+        renamedEntry hole filling laterEntries =
+            (renameIndex hole, filling) : laterEntries
+
+-- | A change to the kinds the props give one hole, which no public
+-- operation makes. @filling@ is the type of the fillings.
+data KindChange filling
+    = -- | Drop every kind of the hole: the props leave it undefined.
+      Undefine
+    | -- | Make the hole empty too, keeping its other kinds.
+      AlsoEmpty
+    | -- | Make the hole filled with the filling too.
+      AlsoFilled filling
+    | -- | Make the hole plugged with the filling too.
+      AlsoPlugged filling
+    deriving (Show)
+
+-- | The expression with the kinds of one hole changed in its props; its
+-- structure is kept. Logarithmic in the number of holes.
+changeKind
+    :: HoleIndex -> KindChange filling -> HExp text filling -> HExp text filling
+changeKind
+    hole
+    kindChange
+    (HExp structure (MkHProps emptySet filledMap pluggedMap)) =
+        HExp structure $ case kindChange of
+            Undefine ->
+                MkHProps
+                    (NatSet.delete hole emptySet)
+                    (NatMap.delete hole filledMap)
+                    (NatMap.delete hole pluggedMap)
+            AlsoEmpty ->
+                MkHProps (NatSet.insert hole emptySet) filledMap pluggedMap
+            AlsoFilled filling ->
+                MkHProps
+                    emptySet
+                    (NatMap.insert hole filling filledMap)
+                    pluggedMap
+            AlsoPlugged filling ->
+                MkHProps
+                    emptySet
+                    filledMap
+                    (NatMap.insert hole filling pluggedMap)
