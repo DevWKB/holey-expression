@@ -1,4 +1,4 @@
-(** * Every fed text is a suffix of a piece: the steps
+(** * Every fed text is a suffix of a piece
 
     The matcher feeds a hole's fold the rest of the text the fold starts
     on, then each later piece of input whole. When every empty hole is
@@ -8,7 +8,11 @@
     about results: the match with guarded folds agrees with the match
     with the plain ones.
 
-    This file proves the steps the walk over a schema is made of:
+    The theorem is [matchIncrementalWith_fed_suffixes]: over any text
+    type, schema, reasons and rejections, and any guard that allows every
+    piece suffix, the guarded match agrees with the plain one after each
+    prefix of the pieces and after the finish. The walk over the schema
+    ([node_agrees]) is made of three steps:
     - the delimited fold, once it ends, hands back its delimiter, then a
       suffix of the chunk that completed it ([delimitedFold_hands_back]);
     - a literal, on an input that is a suffix of a piece or the delimiter
@@ -28,8 +32,9 @@
     [Filling] the type of the fillings, and [Character] the type of the
     characters of the input. *)
 
-From Stdlib Require Import List Arith Lia.
-From HoleyExp Require Import HExp Folds MatcherFunction.
+From Stdlib Require Import NArith List Arith Lia.
+From HoleyExp Require Import HExp Matcher Folds MatcherFunction
+  MatcherRoundTrip.
 Import ListNotations.
 
 (** ** The delimited fold's hand-back *)
@@ -172,6 +177,23 @@ Proof.
                  handedBack).
 Qed.
 
+(** A fresh delimited fold has not ended: with the empty delimiter it
+    never ends, and any other is not in the empty text. *)
+Lemma delimitedFold_not_ended (pastDelimiter : list Character)
+    (rejection : list Character -> option (list Character))
+    (delimiterText : list Character) :
+  fillingEnded (delimitedFold pastDelimiter rejection delimiterText) = None.
+Proof.
+  unfold delimitedFold.
+  pose proof (f_equal snd (readFrom_outputs pastDelimiter rejection
+                             delimiterText [])) as endedIs.
+  cbn [snd foldOutputs] in endedIs. rewrite endedIs.
+  destruct (rejection (certainText delimiterText [])); [reflexivity |].
+  replace (delimiterRead delimiterText []) with false
+    by (destruct delimiterText; reflexivity).
+  reflexivity.
+Qed.
+
 (** The tests' delimited fold hands back its delimiter, then a suffix of
     the chunk that completed it. *)
 Lemma delimitedFold_hands_back (pastDelimiter : list Character)
@@ -242,17 +264,22 @@ Lemma pendingInput_no_input (pendingDelimiter : list Character) :
   PendingInput pendingDelimiter [].
 Proof. left. left. reflexivity. Qed.
 
+(** The results [resultGuarded] and [resultPlain] agree: the same views
+    and the same outcome. Unlike [SameResult], no further input is
+    compared. *)
+Definition Agree
+    (resultGuarded resultPlain : IncResult Text Filling Character) : Prop :=
+  resultViews resultGuarded = resultViews resultPlain
+  /\ resultOutcome resultGuarded = resultOutcome resultPlain.
+
 (** The results [resultGuarded] and [resultPlain] agree after any further
-    pieces that are each empty or a suffix of a piece: the same views and
-    the same outcome. *)
+    pieces that are each empty or a suffix of a piece. *)
 Definition AgreeOnPieces
     (resultGuarded resultPlain : IncResult Text Filling Character) : Prop :=
   forall further : list (list Character),
     Forall IsPieceSuffix further ->
-    resultViews (feedPieces resultGuarded further)
-    = resultViews (feedPieces resultPlain further)
-    /\ resultOutcome (feedPieces resultGuarded further)
-       = resultOutcome (feedPieces resultPlain further).
+    Agree (feedPieces resultGuarded further)
+      (feedPieces resultPlain further).
 
 (** Every result agrees with itself. *)
 Lemma agreeOnPieces_refl (incResult : IncResult Text Filling Character) :
@@ -533,3 +560,434 @@ Proof.
 Qed.
 
 End FedSuffixes.
+
+(** ** The walk over a schema *)
+
+Section FedSuffixWalk.
+Context {Text Character : Type} `{TextMonoid Text} `{CharacterEq Character}
+  `{TextLike Text Character} `{HoleFilling Text (list Character)}.
+
+(** The input's pieces. *)
+Variable inputPieces : list (list Character).
+(** The schema matched. *)
+Variable expSchema : HExp Text (list Character).
+(** The reason each index's delimited fold gives for a reading past its
+    delimiter. *)
+Variable pastDelimiterOf : HoleIndex -> list Character.
+(** The rejection each index's delimited fold makes of its readings. *)
+Variable rejectionOf : HoleIndex -> list Character -> option (list Character).
+(** The guard: whether a guarded fold may be fed a text. *)
+Variable isAllowedText : list Character -> bool.
+(** The reason a guarded fold rejects with, fed a text the guard does not
+    allow. *)
+Variable guardReason : list Character.
+
+(** The guard allows every text that is empty or a suffix of a piece.
+    Otherwise it can reject the first text fed: on [empty 1 +> "a" +>
+    empty 2] with the piece [xa], a guard that allows nothing fails hole
+    1, while the plain match reads on. *)
+Hypothesis suffixAllowed : forall text : list Character,
+  IsPieceSuffix inputPieces text -> isAllowedText text = true.
+
+(** Each index read by the delimited fold up to its first delimiter. *)
+Let plainFolds : HoleIndex -> FillingFold Character (list Character) :=
+  firstDelimitedFolds expSchema pastDelimiterOf rejectionOf.
+(** The same folds, guarded. *)
+Let guardedFolds (hole : HoleIndex) : FillingFold Character (list Character) :=
+  guardedFold isAllowedText guardReason (plainFolds hole).
+
+(** At a position with the schema props [schemaProps], before the holes
+    [laterHoles] of a run, then [rest], the text [pendingDelimiter] still
+    to be read is empty, or a suffix of the characters of the delimiter
+    the search finds there. *)
+Definition PendingAhead (schemaProps : HoleProps (list Character))
+    (laterHoles : list HoleIndex) (rest : IHExp Text)
+    (pendingDelimiter : list Character) : Prop :=
+  pendingDelimiter = []
+  \/ exists delimiterFound : Text,
+       delimiter schemaProps laterHoles rest = Some delimiterFound
+       /\ IsSuffix pendingDelimiter (toCharacters delimiterFound).
+
+(** A literal [literalText] that the search for a delimiter meets, at a
+    node's prefix or at a filled or plugged hole, keeps the pending text
+    ahead once the literal's characters are read. The search there gives
+    what it gives past the literal, if the literal is the unit, and the
+    literal otherwise. A unit literal is skipped, so the delimiter ahead
+    stays; any other is the delimiter, at least as long as the pending
+    text, so nothing stays pending. *)
+Lemma pendingAhead_literal (schemaProps : HoleProps (list Character))
+    (laterHoles laterAfter : list HoleIndex) (rest restAfter : IHExp Text)
+    (literalText : Text) (pendingDelimiter : list Character) :
+  delimiter schemaProps laterHoles rest
+  = (if isUnit literalText then delimiter schemaProps laterAfter restAfter
+     else Some literalText) ->
+  PendingAhead schemaProps laterHoles rest pendingDelimiter ->
+  PendingAhead schemaProps laterAfter restAfter
+    (skipn (length (toCharacters literalText)) pendingDelimiter).
+Proof.
+  intros searchIs [pendingNil | [delimiterFound [foundIs pendingSuffix]]].
+  - left. subst pendingDelimiter. apply skipn_nil.
+  - destruct pendingSuffix as [beforePending delimiterIs].
+    rewrite searchIs in foundIs.
+    destruct (isUnit literalText).
+    + (* What is left of a suffix of the delimiter is one too. *)
+      right. exists delimiterFound. split; [exact foundIs |].
+      exists (beforePending
+              ++ firstn (length (toCharacters literalText)) pendingDelimiter).
+      rewrite delimiterIs, <- app_assoc, firstn_skipn. reflexivity.
+    + left. injection foundIs as literalIs. subst delimiterFound.
+      apply skipn_all2. rewrite delimiterIs, length_app. lia.
+Qed.
+
+(** At a hole empty in [schemaProps], the search for a delimiter stops
+    with none, so nothing is pending there. *)
+Lemma pendingAhead_empty (schemaProps : HoleProps (list Character))
+    (hole : HoleIndex) (afterHole : list HoleIndex) (rest : IHExp Text)
+    (pendingDelimiter : list Character) :
+  NatSet.member hole (emptyHolesHP schemaProps) = true ->
+  PendingAhead schemaProps (hole :: afterHole) rest pendingDelimiter ->
+  pendingDelimiter = [].
+Proof.
+  intros emptyHere [pendingNil | [delimiterFound [foundIs _]]];
+    [exact pendingNil |].
+  rewrite delimiter_cons, caseHole_kind,
+    (proj2 (holeKind_empty _ _) emptyHere) in foundIs.
+  discriminate foundIs.
+Qed.
+
+(** From any position in the schema, with the holes [seenHoles] behind it
+    filled with any fillings [fillingOf], the occurrences behind it
+    recorded, and a text [pendingDelimiter] pending that is empty or a
+    suffix of the delimiter ahead: on any input pending that text, the
+    match with guarded folds agrees with the plain one. By induction on
+    the structure ahead, with an inner induction on the run's holes for
+    the nested [holes]. *)
+Lemma node_agrees (rest : IHExp Text) :
+  forall (matchedNodes : list (Text * NonEmpty HoleIndex))
+         (prefixProps : HoleProps (list Character))
+         (fillingOf : HoleIndex -> list Character)
+         (seenHoles : list HoleIndex)
+         (seenEntries : list (HoleIndex * option Text))
+         (pendingDelimiter : list Character),
+  OccurrencesBehind expSchema seenHoles seenEntries [] rest ->
+  PendingAhead (fillEmptyHoles fillingOf seenHoles (props expSchema)) []
+    rest pendingDelimiter ->
+  forall inputText : list Character,
+  PendingInput inputPieces pendingDelimiter inputText ->
+  AgreeOnPieces inputPieces
+    (node (structure expSchema) guardedFolds matchedNodes prefixProps
+       (fillEmptyHoles fillingOf seenHoles (props expSchema)) rest
+       inputText)
+    (node (structure expSchema) plainFolds matchedNodes prefixProps
+       (fillEmptyHoles fillingOf seenHoles (props expSchema)) rest
+       inputText).
+Proof.
+  induction rest as [chunkText | nodePrefix holeRun afterNode afterAgrees];
+    intros matchedNodes prefixProps fillingOf seenHoles seenEntries
+      pendingDelimiter behind pendingAhead inputText pending;
+    cbn [node].
+  - (* The last chunk: past it the match is done, alike on both sides. *)
+    apply (lit_agrees inputPieces (toCharacters chunkText) pendingDelimiter);
+      [| exact pending].
+    intros restInput _. apply agreeOnPieces_refl.
+  - (* A node: its prefix, then its run. *)
+    apply (lit_agrees inputPieces (toCharacters nodePrefix) pendingDelimiter);
+      [| exact pending].
+    intros restInput pendingRest.
+    pose proof (pendingAhead_literal _ _ _ _ _ nodePrefix pendingDelimiter
+                  (delimiter_nil_compose _ nodePrefix holeRun afterNode)
+                  pendingAhead)
+      as pendingRun.
+    match goal with
+    | |- AgreeOnPieces _ (?holesGuarded [] _ _ _ _)
+           (?holesPlain [] _ _ _ _) =>
+        enough (holesAgree :
+          forall (laterHoles doneHoles : list HoleIndex)
+                 (runPrefixProps : HoleProps (list Character))
+                 (fillingNow : HoleIndex -> list Character)
+                 (seenNow : list HoleIndex)
+                 (entriesNow : list (HoleIndex * option Text))
+                 (pendingNow : list Character),
+          OccurrencesBehind expSchema seenNow entriesNow laterHoles
+            afterNode ->
+          PendingAhead (fillEmptyHoles fillingNow seenNow (props expSchema))
+            laterHoles afterNode pendingNow ->
+          forall inputNow : list Character,
+          PendingInput inputPieces pendingNow inputNow ->
+          AgreeOnPieces inputPieces
+            (holesGuarded doneHoles runPrefixProps
+               (fillEmptyHoles fillingNow seenNow (props expSchema))
+               laterHoles inputNow)
+            (holesPlain doneHoles runPrefixProps
+               (fillEmptyHoles fillingNow seenNow (props expSchema))
+               laterHoles inputNow))
+    end.
+    { eapply holesAgree;
+        [eapply occurrencesBehind_enter_run; exact behind | exact pendingRun
+        | exact pendingRest]. }
+    induction laterHoles as [| hole holesAfter laterAgree];
+      intros doneHoles runPrefixProps fillingNow seenNow entriesNow
+        pendingNow behindNow pendingAheadNow inputNow pendingIn;
+      cbv beta iota zeta.
+    + (* No hole left: the rest of the schema comes next. *)
+      exact (afterAgrees _ _ _ _ _ _ behindNow pendingAheadNow inputNow
+               pendingIn).
+    + unfold caseHole.
+      destruct (NatSet.member hole
+                  (emptyHolesHP
+                     (fillEmptyHoles fillingNow seenNow (props expSchema))))
+        eqn:emptyThere.
+      * (* An empty hole: nothing is pending, so the input is a suffix of
+           a piece, and the fold of the hole's first delimiter reads it. *)
+        pose proof (pendingAhead_empty _ hole holesAfter afterNode pendingNow
+                      emptyThere pendingAheadNow)
+          as pendingNil.
+        subst pendingNow.
+        apply (proj1 (pendingInput_nil inputPieces inputNow)) in pendingIn.
+        destruct (delimiter
+                    (fillEmptyHoles fillingNow seenNow (props expSchema))
+                    holesAfter afterNode)
+          as [delimiterHere |]; [| apply agreeOnPieces_refl].
+        destruct (fillEmptyHoles_empty_unseen fillingNow (props expSchema)
+                    seenNow hole (proj2 (holeKind_empty _ _) emptyThere))
+          as [emptyInSchema notSeen].
+        pose proof (occurrencesBehind_first_delimiter expSchema seenNow
+                      entriesNow hole holesAfter afterNode behindNow
+                      emptyInSchema notSeen)
+          as firstIs.
+        apply (scanFrom_agrees inputPieces hole _ _ _ isAllowedText
+                 guardReason (firstDelimiterCharacters expSchema hole));
+          [exact suffixAllowed | | apply delimitedFold_not_ended
+          | apply delimitedFold_hands_back | exact pendingIn].
+        intros filling handedBack pendingBack.
+        cbn [filledWith fst snd].
+        rewrite (fillEmptyHoles_update fillingNow seenNow hole filling
+                   (props expSchema) notSeen emptyThere).
+        pose proof (occurrencesBehind_hole expSchema seenNow entriesNow hole
+                      holesAfter afterNode behindNow)
+          as behindNext.
+        rewrite emptyInSchema in behindNext.
+        apply (laterAgree _ _ _ _ _ (firstDelimiterCharacters expSchema hole)
+                 behindNext);
+          [| exact pendingBack].
+        (* The hand-back's delimiter is the one ahead, if any. *)
+        unfold firstDelimiterCharacters. rewrite firstIs.
+        destruct (delimiter (props expSchema) holesAfter afterNode)
+          as [delimiterFound |] eqn:schemaDelimiter; [| left; reflexivity].
+        right. exists delimiterFound. split; [| exists []; reflexivity].
+        apply delimiter_filled_same. exact schemaDelimiter.
+      * (* A filled or plugged hole leaves the props as they are, and its
+           filling is read as a literal. *)
+        assert (propsNext :
+                  fillEmptyHoles fillingNow (seenNow ++ [hole])
+                    (props expSchema)
+                  = fillEmptyHoles fillingNow seenNow (props expSchema))
+          by (rewrite fillEmptyHoles_app, fillEmptyHoles_cons, emptyThere;
+              reflexivity).
+        pose proof (fun nextPrefixProps : HoleProps (list Character) =>
+                      laterAgree (hole :: doneHoles) nextPrefixProps
+                        fillingNow (seenNow ++ [hole]))
+          as nextAgree.
+        rewrite propsNext in nextAgree.
+        destruct (NatMap.lookup hole
+                    (filledHolesHP
+                       (fillEmptyHoles fillingNow seenNow (props expSchema))))
+          as [filling |] eqn:filledThere;
+          [| destruct (NatMap.lookup hole
+                         (pluggedHolesHP
+                            (fillEmptyHoles fillingNow seenNow
+                               (props expSchema))))
+               as [filling |] eqn:pluggedThere].
+        1, 2:
+          assert (searchIs :
+                    delimiter
+                      (fillEmptyHoles fillingNow seenNow (props expSchema))
+                      (hole :: holesAfter) afterNode
+                    = if isUnit (fillingToText filling)
+                      then delimiter
+                             (fillEmptyHoles fillingNow seenNow
+                                (props expSchema))
+                             holesAfter afterNode
+                      else Some (fillingToText filling))
+            by (rewrite delimiter_cons; unfold caseHole;
+                rewrite emptyThere, filledThere; try rewrite pluggedThere;
+                reflexivity);
+          apply (lit_agrees inputPieces (toCharacters (fillingToText filling))
+                   pendingNow); [| exact pendingIn];
+          intros inputAfterFilling pendingAfterFilling;
+          exact (nextAgree _ _ _
+                   (occurrencesBehind_hole expSchema seenNow entriesNow hole
+                      holesAfter afterNode behindNow)
+                   (pendingAhead_literal _ _ _ _ _ _ _ searchIs
+                      pendingAheadNow)
+                   inputAfterFilling pendingAfterFilling).
+        (* An undefined hole fails alike on both sides. *)
+        apply agreeOnPieces_refl.
+Qed.
+
+(** The match from the start, on any input that is empty or a suffix of a
+    piece: guarded, it agrees with the plain match. *)
+Lemma start_agrees (inputText : list Character) :
+  IsPieceSuffix inputPieces inputText ->
+  AgreeOnPieces inputPieces
+    (matchIncrementalWith expSchema guardedFolds inputText)
+    (matchIncrementalWith expSchema plainFolds inputText).
+Proof.
+  intros inputSuffix.
+  exact (node_agrees (structure expSchema) [] emptyHoleProps (fun _ => [])
+           [] [] [] (occurrencesBehind_start expSchema) (or_introl eq_refl)
+           inputText (proj2 (pendingInput_nil inputPieces inputText)
+                        inputSuffix)).
+Qed.
+
+(** Started on the first of [pieces], fed the others, then the further
+    pieces [further], all of them empty or suffixes of a piece: the match
+    with guarded folds agrees with the plain one. *)
+Lemma pieces_agree (pieces further : list (list Character)) :
+  Forall (IsPieceSuffix inputPieces) pieces ->
+  Forall (IsPieceSuffix inputPieces) further ->
+  Agree
+    (feedPieces (matchPieces (matchIncrementalWith expSchema guardedFolds)
+                   pieces)
+       further)
+    (feedPieces (matchPieces (matchIncrementalWith expSchema plainFolds)
+                   pieces)
+       further).
+Proof.
+  intros piecesSuffixes furtherSuffixes.
+  destruct pieces as [| firstPiece laterPieces]; cbn [matchPieces].
+  - exact (start_agrees [] (or_introl eq_refl) further furtherSuffixes).
+  - apply Forall_cons_iff in piecesSuffixes as [firstSuffix laterSuffixes].
+    rewrite <- !feedPieces_app.
+    exact (start_agrees firstPiece firstSuffix (laterPieces ++ further)
+             (proj2 (Forall_app _ _ _) (conj laterSuffixes furtherSuffixes))).
+Qed.
+
+(** Every fed text is a suffix of a piece: the match with every fold
+    guarded agrees with the plain match after each prefix of the pieces,
+    and after the finish. *)
+Theorem matchIncrementalWith_fed_suffixes (count : nat) :
+  Agree
+    (matchPieces (matchIncrementalWith expSchema guardedFolds)
+       (firstn count inputPieces))
+    (matchPieces (matchIncrementalWith expSchema plainFolds)
+       (firstn count inputPieces))
+  /\ Agree
+       (finish (matchPieces (matchIncrementalWith expSchema guardedFolds)
+                  inputPieces))
+       (finish (matchPieces (matchIncrementalWith expSchema plainFolds)
+                  inputPieces)).
+Proof.
+  (* Every piece of the input is a suffix of itself. *)
+  assert (piecesSuffixes :
+            forall pieces : list (list Character),
+            (forall piece : list Character,
+               In piece pieces -> In piece inputPieces) ->
+            Forall (IsPieceSuffix inputPieces) pieces).
+  { intros pieces within. apply Forall_forall. intros piece inPieces.
+    right. exists piece.
+    split; [exact (within piece inPieces) | exists []; reflexivity]. }
+  split.
+  - apply (pieces_agree (firstn count inputPieces) []); [| constructor].
+    apply piecesSuffixes. intros piece inPrefix.
+    rewrite <- (firstn_skipn count inputPieces).
+    apply in_or_app. left. exact inPrefix.
+  - (* The finish is feeding the empty piece. *)
+    apply (pieces_agree inputPieces [[]]);
+      [apply piecesSuffixes; intros piece inPieces; exact inPieces |].
+    constructor; [left; reflexivity | constructor].
+Qed.
+
+End FedSuffixWalk.
+
+(** ** Examples *)
+
+Module MatcherFedSuffixesExamples.
+Import FoldExamples MatcherFunctionExamples Ascii String.
+Local Open Scope string_scope.
+Local Open Scope N_scope.
+
+(** Hole 1, [a], then holes 2 and 1 in one run, with its fillings as
+    lists of characters, as the matcher reads it. [ambiguousHoles] calls
+    hole 2 ambiguous, but the matcher reads it anyway: by then hole 1 is
+    filled, and delimits it. *)
+Definition expRefilledRead : HExp string (list ascii) :=
+  fmap list_ascii_of_string
+    (empty 1 +> chunk "a" +> empty 2 +> empty 1 : StringExp).
+
+(** Whether [text] is empty or a suffix of one of [pieces]. *)
+Definition isPieceSuffixOf (pieces : list (list ascii)) (text : list ascii)
+  : bool :=
+  match text with
+  | [] => true
+  | _ :: _ => existsb (fun piece => isPrefixOf (rev text) (rev piece)) pieces
+  end.
+
+(** The pieces [xa], [y] and [x]. *)
+Definition refilledPieces : list (list ascii) :=
+  [textOf "xa"; textOf "y"; textOf "x"].
+
+(** Each index read by the tests' delimited fold up to its first
+    delimiter. *)
+Definition refilledPlainFolds (hole : HoleIndex)
+  : FillingFold ascii (list ascii) :=
+  firstDelimitedFolds expRefilledRead (fun _ => pastDelimiterReason)
+    (fun _ _ => None) hole.
+
+(** The same folds, guarded by [isPieceSuffixOf refilledPieces]. *)
+Definition refilledGuardedFolds (hole : HoleIndex)
+  : FillingFold ascii (list ascii) :=
+  guardedFold (isPieceSuffixOf refilledPieces) (textOf "guard")
+    (refilledPlainFolds hole).
+
+(** After each prefix of the pieces the guarded and the plain match are
+    both partial. At the finish both fail alike: hole 2's first delimiter
+    is none, so its fold reads [yx] to the end, and the filled hole 1
+    then wants its [x]. *)
+Example fed_suffixes_in_pieces :
+  (ambiguousHoles expRefilledRead,
+   map (fun count : nat =>
+          (resultOutcome
+             (matchPieces (matchIncrementalWith expRefilledRead
+                             refilledGuardedFolds)
+                (firstn count refilledPieces)),
+           resultOutcome
+             (matchPieces (matchIncrementalWith expRefilledRead
+                             refilledPlainFolds)
+                (firstn count refilledPieces))))
+     [0; 1; 2; 3]%nat,
+   resultOutcome
+     (finish (matchPieces (matchIncrementalWith expRefilledRead
+                             refilledGuardedFolds)
+                refilledPieces)),
+   resultOutcome
+     (finish (matchPieces (matchIncrementalWith expRefilledRead
+                             refilledPlainFolds)
+                refilledPieces)))
+  = ([2],
+     [(Partial, Partial); (Partial, Partial); (Partial, Partial);
+      (Partial, Partial)],
+     Failed [] (EndBeforeLiteral (textOf "x")),
+     Failed [] (EndBeforeLiteral (textOf "x"))).
+Proof. reflexivity. Qed.
+
+(** Without the guard's hypothesis the two differ: on [empty 1 +> "a" +>
+    empty 2] with the piece [xa], a guard that allows nothing fails hole
+    1 at once, while the plain match reads on. *)
+Example guard_allowing_nothing :
+  let expCounterRead : HExp string (list ascii) :=
+    fmap list_ascii_of_string (empty 1 +> chunk "a" +> empty 2 : StringExp) in
+  let counterPlainFolds : HoleIndex -> FillingFold ascii (list ascii) :=
+    firstDelimitedFolds expCounterRead (fun _ => pastDelimiterReason)
+      (fun _ _ => None) in
+  (resultOutcome
+     (matchIncrementalWith expCounterRead
+        (fun hole => guardedFold (fun _ => false) (textOf "guard")
+                       (counterPlainFolds hole))
+        (textOf "xa")),
+   resultOutcome
+     (matchIncrementalWith expCounterRead counterPlainFolds (textOf "xa")))
+  = (Failed (textOf "xa") (HoleRejected 1 (textOf "guard")), Partial).
+Proof. reflexivity. Qed.
+
+End MatcherFedSuffixesExamples.

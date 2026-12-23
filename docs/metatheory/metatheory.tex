@@ -3002,15 +3002,15 @@ the claims after it are in the delimited setting again.
   fold is fed rejects it with $r$, on that step.
 \end{definition}
 
-\begin{conjecture}[Every fed text is a suffix of a piece]%
-  \label{conj:fed-suffixes}
-  Let $e=(s,\pi)$ be any schema whose texts are character sequences, and
-  read each empty index $i$ by $\Phi_i=\delta^{\zeta_i}_{d_i}$, with
-  $d_i$ the delimiter at the first occurrence of $i$, or $\langle\rangle$
-  if it has none, and any rejection $\zeta_i$ (\cref{def:folds}). Let
-  $x_1,\dots,x_k$ be any pieces, empty ones included, and $P$ the set of
-  the empty text and of every suffix of some $x_j$. Let
-  $\Phi^\gamma_i=\gamma^r_P(\Phi_i)$ for any reason $r$. For $j\le k$,
+\begin{theorem}[Every fed text is a suffix of a piece]%
+  \label{thm:fed-suffixes}
+  Let $e=(s,\pi)$ be any schema, and read each empty index $i$ by
+  $\Phi_i=\delta^{\zeta_i}_{d_i}$, with $d_i$ the delimiter at the first
+  occurrence of $i$, or $\langle\rangle$ if it has none, and any
+  rejection $\zeta_i$ (\cref{def:folds}). Let $x_1,\dots,x_k$ be any
+  pieces, empty ones included, $P$ the set of the empty text and of
+  every suffix of some $x_j$, and $P'\supseteq P$ any set of texts. Let
+  $\Phi^\gamma_i=\gamma^r_{P'}(\Phi_i)$ for any reason $r$. For $j\le k$,
   let $\varrho_j$ and $\varrho^\gamma_j$ be the results of
   $\mathit{match}_\Phi(e)$ and $\mathit{match}_{\Phi^\gamma}(e)$ after
   the first $j$ pieces are fed in turn, without the finish, with
@@ -3018,8 +3018,9 @@ the claims after it are in the delimited setting again.
   $\Phi^\gamma$. Then $\varrho^\gamma_j\simeq\varrho_j$ for every
   $j\le k$, and $\mathit{finish}(\varrho^\gamma_k)
   \simeq\mathit{finish}(\varrho_k)$.
-\end{conjecture}
-With a reason $r$ that no $\zeta_i$ gives, the claim says that every
+\end{theorem}
+With $P'=P$ and a reason $r$ that no $\zeta_i$ gives, the claim says
+that every
 text the matcher feeds a fold is empty or a suffix of one piece: a
 fold fed any other text would fail the guarded match with
 $\mu_{\mathrm{hole}}(i,r)$ on that step, which the unguarded match
@@ -3037,6 +3038,10 @@ $\hs{empty}\;1\compose\mathrm{a}\compose\hs{empty}\;2$, with hole 2
 read by $\gamma^r_P(\delta_{\langle\rangle})$; the library gives each
 result given here.
 \begin{itemize}
+  \item a guard that allows less than $P$ can reject a text the matcher
+        feeds: with $P'$ empty, in the one piece xa, hole 1 is fed xa,
+        and the guarded match fails with $\mu_{\mathrm{hole}}(1,r)$, xa
+        unread, while the unguarded one is $\mathsf{partial}$;
   \item a fold other than the delimited one can hand back text that
         spans pieces: with hole 1 read by a fold that ends after it is
         fed two texts, handing back all of them, in the pieces ab and
@@ -3060,15 +3065,27 @@ $P=\{\langle\rangle,\mathrm{x}\}$, and after x both results are
 $\mathsf{partial}$, hole 1 reading on. Fed the further text yy, the
 unguarded result is still $\mathsf{partial}$, while the guarded one
 fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
-\record{conjecture.}{in part. \hs{HoleyExp.MatcherFedSuffixes}
-  proves the steps of a match, with agreement after further pieces that
-  are each empty or a suffix of a piece (\hs{AgreeOnPieces}): the
-  delimited fold, once it ends, hands back $d_i$, then a suffix of the
-  chunk that completed it (\hs{delimitedFold\_hands\_back}); any
-  literal agrees on an input that is a suffix of a piece, or the
-  delimiter still pending followed by one (\hs{lit\_agrees}); and a hole agrees, guarded by \hs{guardedFold} and
-  plain, when its fold hands back so (\hs{scanFrom\_agrees}). The walk
-  over the schema, and so the claim, is not proved yet.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved:
+  \hs{matchIncrementalWith\_fed\_suffixes} of
+  \hs{HoleyExp.MatcherFedSuffixes}, over any text type with no text law,
+  any schema, for each index its own rejection $\zeta_i$ and its own
+  reason for an ended fold's whole reading, any guard that allows every
+  text in $P$, and any reason $r$. Its walk over the schema is
+  \hs{node\_agrees}, with agreement after further pieces that are each
+  in $P$ (\hs{AgreeOnPieces}), over three steps: the delimited fold,
+  once it ends, hands back $d_i$, then a suffix of the chunk that
+  completed it (\hs{delimitedFold\_hands\_back}); any literal agrees on
+  an input that is in $P$, or the delimiter still pending followed by
+  a text in $P$ (\hs{lit\_agrees}); and a hole agrees, guarded by
+  \hs{guardedFold} and plain, when its fold hands back so
+  (\hs{scanFrom\_agrees}). Its example \hs{fed\_suffixes\_in\_pieces}
+  computes the match on $\hs{empty}\;1\compose\mathrm{a}\compose
+  \hs{empty}\;2\compose\hs{empty}\;1$, whose hole 2 \hs{ambiguousHoles}
+  reports, in the pieces xa, y and x: guarded and plain, it is
+  $\mathsf{partial}$ after each prefix, and its finish fails alike with
+  $\mu_{\mathrm{end}}(\mathrm{x})$, nothing unread;
+  \hs{guard\_allowing\_nothing} computes the first counterexample above.
+  The library gives the same results.}{%
   ``every text fed to a fold is a suffix of a piece''
   (\hs{HExpInternalSpec}), over three
   kinds of schema, a third each: those of \hs{genDelimitedInput},
@@ -3083,9 +3100,59 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
   At least 15\% of each kind of schema, 35\% with a filling that spans
   a cut, 35\% with a filling that starts inside a piece, 30\% with a
   delimiter that spans a cut, 14\% with an empty piece, 28\% that fail
-  at a rejection, 8\% done, and 45\% in three or more pieces. Gap: the
-  text type is only \hs{Data.Text}.}{%
-  \cref{ax:text-sequences}.}
+  at a rejection, 8\% done, and 45\% in three or more pieces. The guard
+  allows $P$ itself, the narrowest guard the theorem allows: a wider one
+  only rejects less. Gap: the text type is only \hs{Data.Text}.}{%
+  nothing in the model. Carried over to the library, it rests on
+  \cref{fact:matcher-function-translation,fact:fold-translation} and
+  on \cref{ax:text-sequences}.}
+
+\begin{proof}
+  The claim is shown at every position of the match in $e$, with the
+  indices $S$ behind it filled with any fillings, which gives the schema
+  props $\pi_S$, and with a text $w$ pending: $w$ is empty, or a suffix
+  of the characters of the delimiter that the search finds from the
+  position in $\pi_S$. On every input $y$ that is in $P$, or is $wy'$
+  with $y'\in P$, the guarded match there and the plain one agree after
+  any further pieces, each in $P$. The theorem is the first position,
+  with no index behind and nothing pending, on $x_1$, or on the empty
+  text when $k=0$; the later pieces $x_2,\dots,x_j$ are in $P$, and so
+  is the empty text, which the finish feeds. The proof is by induction
+  on the structure ahead, with an inner induction on the holes of the
+  run.
+
+  \emph{A literal} $l$: a node's prefix, the filling of a filled or
+  plugged hole, or the last chunk. It feeds no fold, and reads alike on
+  both sides. If $y\in P$, the input past $l$ is a suffix of $y$, or,
+  when $l$ is read across later pieces, a suffix of one of them: in $P$
+  either way. If $y=wy'$, then $l$ is a prefix of $w$, and the rest of
+  $w$ stays pending before $y'$; or $w$ is a prefix of $l$, and the input
+  past $l$ is a suffix of $y'$; or $l$ fails alike on both sides. The
+  pending text stays a suffix of the delimiter ahead. If $l$ is the
+  unit, the search skips it, and finds past $l$ the delimiter it found
+  before, of which what is left of $w$ is a suffix still. Otherwise $l$
+  is that delimiter, so $w$ is no longer than $l$, and nothing stays
+  pending. Past the last chunk the match is done on both sides, with the
+  same input left over.
+
+  \emph{An undefined index, or an empty hole with no delimiter} in
+  $\pi_S$: the match fails there alike on both sides.
+
+  \emph{An empty hole $i$ with a delimiter}: the search stops at an
+  empty hole with none, so $w$ is empty, and $y\in P$. As $i$ is empty in
+  $\pi_S$, it is empty in $\pi$ and not in $S$, so no occurrence of $i$
+  is behind, and $d_i$ is the delimiter that the search finds from here
+  in $\pi$, or $\langle\rangle$. The fold $\Phi_i$ has read nothing, so
+  it has not ended. It is fed $y$, then later pieces whole, each in $P$,
+  which the guard allows: so the guarded fold has the outputs of the
+  plain one. Once the fold ends, on a text $z$ it is fed, it hands back
+  $d_iu$, with $u$ a suffix of $z$, so in $P$. At the end of input the
+  filling ends there, handing back the empty text. The match goes on
+  past $i$ with $S\cup\{i\}$ filled and $d_i$ pending: $d_i$ is empty, or
+  the delimiter found from there in $\pi$, which the search finds in
+  $\pi_{S\cup\{i\}}$ too, since filling empty holes leaves a found
+  delimiter as it is.
+\end{proof}
 
 \begin{conjecture}[Early and late rejection fail alike]
   \label{conj:early-failure}
@@ -3756,9 +3823,9 @@ behind a proved lemma.
 
 \begin{designfact}[Translation of the folds]\label{fact:fold-translation}
   \hs{HoleyExp.Folds} translates the folds of
-  \hs{Data.HoleyExp.HExpInternal}, and the tests' delimited fold of
-  \hs{Test.Helpers}, under the same names. Each Rocq definition
-  implements part of \cref{def:folds}:
+  \hs{Data.HoleyExp.HExpInternal}, and the tests' delimited and guarded
+  folds of \hs{Test.Helpers}, under the same names. Each Rocq definition
+  implements part of \cref{def:folds} or \cref{def:guarded-fold}:
   \begin{center}
     \begin{tabular}{@{}lll@{}}
       \toprule
@@ -3767,6 +3834,7 @@ behind a proved lemma.
       \hs{FillingFold} and its fields & same names & a fold\\
       \hs{runFold} & same name & $\mathit{run}$\\
       \hs{delimitedFold} & same name & $\delta^\zeta_d$\\
+      \hs{guardedFold} & same name & $\gamma^r_P$\\
       \hs{ForbiddenCharacters} & \hs{forbiddenRejection} & $\zeta_Z$\\
       the laws of \hs{FillingFold} & \hs{Lawful} & lawful\\
       --- & \hs{KeepsReason} & keeps its reason\\
@@ -4133,8 +4201,8 @@ proved lemma as closed under the global context.
     \ref{lem:rejects-at-end}
       & A rejection fails the match at the end of input & proved in Rocq
       & proved\\
-    \ref{conj:fed-suffixes} & Every fed text is a suffix of a piece
-      & conjecture & in part\\
+    \ref{thm:fed-suffixes} & Every fed text is a suffix of a piece
+      & proved in Rocq & proved\\
     \ref{conj:early-failure} & Early and late rejection fail alike
       & conjecture & none\\
     \ref{conj:respects-eq}

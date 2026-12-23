@@ -5,7 +5,7 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherInvariants PublicExpressions Normalize Soundness NormalizeLaws
   MonoidLaws HoleKindLaws HoleQueries RenderingAndSchemas Folds
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
-  NormalizeAmbiguity.
+  NormalizeAmbiguity MatcherFedSuffixes.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -178,3 +178,4 @@ Print Assumptions MatcherRoundTrip.matchIncrementalWith_prefix_partial.
 Print Assumptions MatcherRoundTrip.delimited_matches.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_ambiguous.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_rejected.
+Print Assumptions MatcherFedSuffixes.matchIncrementalWith_fed_suffixes.

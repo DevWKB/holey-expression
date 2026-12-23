@@ -523,6 +523,49 @@ Proof.
       rewrite firstEmpty. reflexivity.
 Qed.
 
+(** Filling functions that agree on [holes] fill them alike. *)
+Lemma fillEmptyHoles_agree (fillingOf otherFillingOf : HoleIndex -> Filling)
+    (holes : list HoleIndex) :
+  forall hprops : HoleProps Filling,
+  (forall hole : HoleIndex, In hole holes ->
+     fillingOf hole = otherFillingOf hole) ->
+  fillEmptyHoles fillingOf holes hprops
+  = fillEmptyHoles otherFillingOf holes hprops.
+Proof.
+  induction holes as [| firstHole laterHoles laterAgree];
+    intros hprops sameFillings; [reflexivity |].
+  rewrite !fillEmptyHoles_cons, (sameFillings firstHole (or_introl eq_refl)).
+  apply laterAgree. intros hole inLater.
+  apply sameFillings. right. exact inLater.
+Qed.
+
+(** Filling the hole [hole], still empty and not among [seenHoles], with
+    [filling] is filling [seenHoles] then [hole], with [filling] given
+    for [hole]: what the matcher does at its first empty occurrence. *)
+Lemma fillEmptyHoles_update (fillingOf : HoleIndex -> Filling)
+    (seenHoles : list HoleIndex) (hole : HoleIndex) (filling : Filling)
+    (hprops : HoleProps Filling) :
+  ~ In hole seenHoles ->
+  NatSet.member hole
+    (emptyHolesHP (fillEmptyHoles fillingOf seenHoles hprops)) = true ->
+  emptyHole2Filled (fillEmptyHoles fillingOf seenHoles hprops) hole filling
+  = fillEmptyHoles
+      (fun someHole => if N.eqb someHole hole then filling
+                       else fillingOf someHole)
+      (seenHoles ++ [hole]) hprops.
+Proof.
+  intros notSeen stillEmpty.
+  rewrite fillEmptyHoles_app, fillEmptyHoles_cons.
+  rewrite (fillEmptyHoles_agree
+             (fun someHole => if N.eqb someHole hole then filling
+                              else fillingOf someHole)
+             fillingOf seenHoles hprops).
+  - rewrite stillEmpty, N.eqb_refl. reflexivity.
+  - intros seenHole inSeen.
+    destruct (N.eqb_spec seenHole hole) as [sameHole | _];
+      [subst seenHole; contradiction | reflexivity].
+Qed.
+
 (** The search for a delimiter after the hole [hole], at the holes of
     its run still to come. *)
 Lemma delimiter_cons (hprops : HoleProps Filling) (hole : HoleIndex)

@@ -2660,7 +2660,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
                     the merged one, since filling breaks the merge.
                     Decision: keep the matcher, and add a public
                     `normalize` (P1.20).
-    - [ ] **P1.10e5 Own fold and new input** (~300): `conj:own-fold` and
+    - [x] **P1.10e5 Own fold and new input** (~300): `conj:own-fold` and
       `conj:fed-suffixes` as corollaries. Needs e1, e2. Split 2026-12-22
       (approved plan `~/.claude/plans/functional-percolating-hanrahan.md`,
       with the claim and the types of e5a2 and e5a3): neither is a
@@ -2757,7 +2757,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           - `make rocq` exit 0, 171 closed; `make metatheory` exit 0;
             stack, cabal and wasm skipped (no `.hs` changed); plan
             references clean.
-      - [ ] **P1.10e5b Fed suffixes** (named "new input" until e5b2a):
+      - [x] **P1.10e5b Fed suffixes** (named "new input" until e5b2a):
         `conj:fed-suffixes`; its own plan, which
         decides how to state it (the chunks a fold is fed show in no
         result). Split 2026-12-22 (approved plan
@@ -2797,7 +2797,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             plan references clean. A local renamed (`fillingPositions`)
             after the full runs; rebuilt with both and the property
             rerun.
-        - [ ] **P1.10e5b2 The proof**. Split 2026-12-22 (approved plan
+        - [x] **P1.10e5b2 The proof**. Split 2026-12-22 (approved plan
           `~/.claude/plans/functional-percolating-hanrahan.md`): the proof
           needs a walk of its own (any input, props filled by what the
           folds read, schema-ambiguous holes passed when a repeated
@@ -2844,7 +2844,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
               undefined references; stack 265/0 (38.8 s), cabal 265/0
               (25.1 s, no warnings), wasm 265/0 PASS (218.4 s);
               fourmolu, columns, names, plan references clean.
-          - [ ] **P1.10e5b2b The walk and the theorem**. Split
+          - [x] **P1.10e5b2b The walk and the theorem**. Split
             2026-12-22 (approved plan
             `~/.claude/plans/functional-percolating-hanrahan.md`), ~450
             Rocq in all. Findings: `SchemaAt`'s "no ambiguous hole
@@ -2877,12 +2877,49 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
                 references clean; stack, cabal and wasm skipped (no
                 `.hs` changed). Finding: line 27 of
                 `MatcherRoundTrip.v` is 81 columns, from before.
-            - [ ] **P1.10e5b2b2 The walk and the theorem**:
+            - [x] **P1.10e5b2b2 The walk and the theorem**:
               `PendingAhead`, `fillEmptyHoles_update`, the walk
               `node_agrees`, `Agree`, the theorem
               `matchIncrementalWith_fed_suffixes` (any text type, no
               text law), an example, `Assumptions.v`, the metatheory
               moved to proved with a proof on paper. Its own plan.
+              Done 2026-12-22 (reviewed). Notes and decisions:
+              - `MatcherRoundTrip.v`: `fillEmptyHoles_agree` and
+                `fillEmptyHoles_update`, as planned.
+              - `MatcherFedSuffixes.v`: `delimitedFold_not_ended`;
+                `Agree`, with `AgreeOnPieces` restated through it;
+                section `FedSuffixWalk` with `PendingAhead`,
+                `pendingAhead_literal` (one lemma for a node prefix and a
+                filled or plugged hole), `pendingAhead_empty` (stated
+                over membership, as the walk destructs it), `node_agrees`,
+                `start_agrees`, `pieces_agree` and the theorem. The
+                theorem's one hypothesis is the guard allowing every piece
+                suffix; it prints closed under the global context, with
+                the section's `Let`s inlined. `NArith` added to the
+                file's imports, for the examples' indices.
+              - Examples: `fed_suffixes_in_pieces` (`empty 1 +> "a" +>
+                empty 2 +> empty 1`, pieces xa / y / x: partial on both
+                sides after each prefix; the finish fails alike, wanting
+                hole 1's x after hole 2 read yx), and, beyond the plan,
+                `guard_allowing_nothing`, the hypothesis's counterexample.
+                Both replayed in ghci: the library gives the same.
+              - Metatheory: `conj:fed-suffixes` → `thm:fed-suffixes`,
+                widened to any schema and any guard set containing the
+                piece suffixes, with the new hypothesis's counterexample;
+                record proved in Rocq, rests on nothing in the model; the
+                coverage text says why the property's guard is the piece
+                suffixes alone (the narrowest guard); proof on paper;
+                `guardedFold` in `fact:fold-translation`'s table and
+                intro.
+              - Size: +468/−10 `MatcherFedSuffixes.v` (~110 of it the
+                examples), +43 `MatcherRoundTrip.v`, +2/−1
+                `Assumptions.v`, +96/−28 TeX. Past the ~450 Rocq stop
+                mark: it compiled whole before the size was seen.
+              - Checks: `make rocq` exit 0, 172 closed; the `Check` of
+                the 171 earlier theorems identical to a `b3843b5` build
+                (1750 lines); `make metatheory` exit 0, no warnings or
+                undefined references; plan references clean; stack,
+                cabal and wasm skipped (no `.hs` changed).
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
     matching a renamed schema gives the renamed results. Needs d, e.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
