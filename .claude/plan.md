@@ -3755,7 +3755,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         undefined reference, the same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change); fourmolu, 80 columns, names,
         imports and plan references clean.
-    - [ ] **P1.17a3b** F2 `genValidateCase` over random lawful folds,
+    - [x] **P1.17a3b** F2 `genValidateCase` over random lawful folds,
       delimited folds and machines as biased branches, and checks as
       random functions. Planned on its own after a3a.
       - Decision (your call, 2026-12-23): delete `EndingFold`,
@@ -3763,6 +3763,43 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         (`MarkedBeforeX`) is a machine fold, so random machines reach
         its case. Add a line to `experiments/validatefold-rejection`'s
         README "Later" section (its script already doesn't load).
+      - Done 2026-12-23 (reviewed; ticked and committed at your request).
+      - Bug found by reading, confirmed by the new property (falsified
+        after 24 tests on the old code): `validateFold` froze its whole
+        reading when the inner fold ended (`endedFold checked
+        checkedSoFar`), breaking law 1 over lawful folds whose whole
+        reading changes after their end. Fixed in this task (your call):
+        local `checkedEnd` keeps reading through the inner fold, check
+        run once on the value. CHANGELOG Unreleased → Changed.
+      - Decisions: checked type `Text` (machines shown with `DT.show`,
+        through `foldOfSource`; parametricity argument in
+        `conj:folds-lawful`'s record); `readingByText` renamed
+        `eitherByText` and exported; `genLawfulSourceCase` returns the
+        full fold input, shared by both properties; new `SourceFamily`
+        (sum type, instead of a swappable Bool triple) for the family
+        covers. Property renamed "validateFold over any lawful fold".
+      - Covers (3 runs → minimum): random 30.8 → 15, delimited 32.5 →
+        16, machine 33.5 → 16, ended 43.0 → 21, check rejects end 21.9 →
+        11, β case 5.3 → 2.6, reading changes after end 10.9 → 5.4,
+        check rejects a reading-on whole reading 8.5 → 4.2, rejected by
+        its fold 33.4 → 16, text > 9 characters 68.8 → 34, a character
+        outside abxz, 92.0 → 45. About 1.3 s per run.
+      - Mutations of `validateFold`, 3/3 each: frozen whole reading (the
+        old code; blind spot of the old domain) caught after 21–130
+        tests; rejected end keeps the inner reading through the check,
+        caught; handed-back text dropped, caught; inner rejection
+        dropped before an end: lawful, so missed by the laws property,
+        caught by "stops as soon as no text can complete it".
+      - Findings, not raised as tasks: `listFold` freezes its whole
+        reading at its end the same way (unchecked; a4's widened item
+        folds should reach it); `validateFold`'s oracle property covers
+        one inner fold and one check only (noted in the metatheory).
+      - `/verify`: stack 275/0 (88.2 s), cabal 275/0 (74.1 s, no
+        warnings), wasm 275/0 PASS (384.3 s; started before an 80-column
+        rewrap, re-checked on stack); `make metatheory` exit 0, no
+        undefined reference, the same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change); fourmolu, 80 columns, names and
+        plan references clean.
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).

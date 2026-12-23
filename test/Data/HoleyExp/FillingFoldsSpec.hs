@@ -43,8 +43,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                RandomLawfulFold,
                                UnitTest (..),
                                delimitedFold,
-                               forbidNothing,
-                               forbidZ,
+                               eitherByText,
                                lawfulFoldOf,
                                observeFold,
                                prefixFoldOf,
@@ -95,7 +94,7 @@ spec = do
                 forAll genDelimitedFoldCase prop_delimitedFoldLaws
             prop "the tests' prefix fold" $
                 forAll genPrefixFoldCase prop_prefixFoldLaws
-            prop "validateFold over folds that can end" $
+            prop "validateFold over any lawful fold" $
                 forAll genValidateCase prop_validateFoldLaws
             prop "foldFilling over any machine" $
                 forAll genMachineCase prop_machineFoldLaws
@@ -442,90 +441,6 @@ startsAWordOf keywords = startsAKeyword (map fst keywords)
 atMost100 :: Natural -> Either Text Natural
 atMost100 value = if value > 100 then Left "above 100" else Right value
 
--- | A lawful text fold that can end, for the 'validateFold' laws.
-data EndingFold
-    = -- | 'spanFold' over a and b.
-      LettersAB
-    | -- | 'keywordFold' over a, ab and abb.
-      KeywordsAB
-    | -- | The tests' 'delimitedFold' up to an x, forbidding nothing.
-      BeforeX
-    | -- | The tests' 'delimitedFold' up to ab, forbidding z.
-      ForbidZBeforeAB
-    | -- | 'listFold' of 'LettersAB' at commas, joined back with commas.
-      ListOfLetters
-    | -- | 'orFold' of 'LettersAB' and 'KeywordsAB'.
-      LettersOrKeyword
-    | -- | The text before an x. Once the x has come, it has ended with that
-      -- text, but its whole reading adds a !: not its value.
-      MarkedBeforeX
-    deriving (Bounded, Enum, Show)
-
--- | The fold of an 'EndingFold'.
-endingFoldOf :: EndingFold -> FillingFold Text
-endingFoldOf endingFold = case endingFold of
-    LettersAB -> lettersAB
-    KeywordsAB -> keywordsAB
-    BeforeX -> delimitedFold forbidNothing "x"
-    ForbidZBeforeAB -> delimitedFold forbidZ "ab"
-    ListOfLetters -> DT.intercalate "," <$> listFold ',' lettersAB
-    LettersOrKeyword -> orFold lettersAB keywordsAB
-    MarkedBeforeX -> markedBeforeX
-  where
-    -- A run of a's and b's.
-    lettersAB :: FillingFold Text
-    lettersAB = spanFold "a or b" (`DT.elem` "ab")
-
-    -- One of the words a, ab and abb, as itself.
-    keywordsAB :: FillingFold Text
-    keywordsAB = keywordFold [(word, word) | word <- ["a", "ab", "abb"]]
-
-    -- The text before an x, its state that text and whether the x has
-    -- come.
-    markedBeforeX :: FillingFold Text
-    markedBeforeX =
-        foldFilling @(Text, Bool)
-            readCharacter
-            resultOf
-            rejectionOf
-            ("", False)
-
-    -- Keep the text up to the first x, and note the x.
-    readCharacter :: (Text, Bool) -> Char -> (Text, Bool)
-    readCharacter (textSoFar, True) _ = (textSoFar, True)
-    readCharacter (textSoFar, False) 'x' = (textSoFar, True)
-    readCharacter (textSoFar, False) character =
-        (DT.snoc textSoFar character, False)
-
-    -- The text, with a ! once the x has come.
-    resultOf :: (Text, Bool) -> Either Text Text
-    resultOf (textSoFar, seenX) =
-        Right (if seenX then textSoFar <> "!" else textSoFar)
-
-    -- A state is rejected once the x has come.
-    rejectionOf :: (Text, Bool) -> Maybe Text
-    rejectionOf (_, seenX) = if seenX then Just "an x" else Nothing
-
--- | A check for 'validateFold' that rejects some fillings.
-data FillingCheck
-    = -- | Rejects a filling of odd length.
-      EvenLength
-    | -- | Rejects a filling with a b.
-      WithoutB
-    | -- | Accepts every filling.
-      AcceptsAll
-    deriving (Bounded, Enum, Show)
-
--- | The check of a 'FillingCheck'.
-checkOf :: FillingCheck -> Text -> Either Text Text
-checkOf EvenLength filling
-    | odd (DT.length filling) = Left "odd length"
-    | otherwise = Right filling
-checkOf WithoutB filling
-    | "b" `DT.isInfixOf` filling = Left "has a b"
-    | otherwise = Right filling
-checkOf AcceptsAll filling = Right filling
-
 -- | A random machine for 'foldFilling'; @state@ is its state type. Its
 -- functions are QuickCheck's random functions, so every state it visits
 -- converges: evaluating it finishes. The tests of 'foldFilling''s laws use
@@ -794,9 +709,11 @@ expectedSpan text = do
 expectedNonEmpty :: Text -> Maybe Text
 expectedNonEmpty text = if DT.null text then Nothing else Just text
 
--- | A lawful fold to read a 'RandomLawfulFold' off: from each family the
--- tests build, so that the reading is checked on folds that weren't made
--- from one.
+-- | A lawful fold from one of the families the tests build: random folds
+-- by the text read, which reach every lawful fold
+-- (@lem:text-read-folds@ in the metatheory), and delimited folds and
+-- machines' folds beside them, which weren't made from one. The tests
+-- read a 'RandomLawfulFold' off each, and put 'validateFold' on each.
 data LawfulSource
     = -- | A random lawful fold.
       SourceRandom RandomLawfulFold
@@ -813,6 +730,23 @@ foldOfSource (SourceRandom lawfulFold) = lawfulFoldOf lawfulFold
 foldOfSource (SourceDelimited forbidden delimiterText) =
     delimitedFold forbidden delimiterText
 foldOfSource (SourceMachine machine) = DT.show <$> machineFold machine
+
+-- | The family a 'LawfulSource' is from, for the covers.
+data SourceFamily
+    = -- | Random folds by the text read.
+      RandomFamily
+    | -- | The tests' delimited folds.
+      DelimitedFamily
+    | -- | Random machines' folds.
+      MachineFamily
+    deriving (Eq)
+
+-- | The family a source is from.
+sourceFamily :: LawfulSource -> SourceFamily
+sourceFamily source = case source of
+    SourceRandom _ -> RandomFamily
+    SourceDelimited _ _ -> DelimitedFamily
+    SourceMachine _ -> MachineFamily
 
 -- | The stop @lem:text-read-folds@ in the metatheory reads off a fold at a
 -- text: its rejection's reason; or, once it has ended, the position of
@@ -918,50 +852,44 @@ genPrefixFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
 genLawfulFoldCase :: Gen (RandomLawfulFold, (Text, [Text], Text))
 genLawfulFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
 
--- | A lawful fold of each family, as often as each other, with a text
+-- | A lawful fold of each family, as often as each other, with fold input
 -- drawn as the family's own laws draw it.
-genLawfulSourceCase :: Gen (LawfulSource, Text)
+genLawfulSourceCase :: Gen (LawfulSource, (Text, [Text], Text))
 genLawfulSourceCase = oneof [randomCase, delimitedCase, machineCase]
   where
     -- A random lawful fold.
-    randomCase :: Gen (LawfulSource, Text)
+    randomCase :: Gen (LawfulSource, (Text, [Text], Text))
     randomCase =
-        (\(lawfulFold, (text, _, _)) -> (SourceRandom lawfulFold, text))
+        (\(lawfulFold, input) -> (SourceRandom lawfulFold, input))
             <$> genLawfulFoldCase
 
     -- A delimited fold.
-    delimitedCase :: Gen (LawfulSource, Text)
+    delimitedCase :: Gen (LawfulSource, (Text, [Text], Text))
     delimitedCase =
-        ( \(forbidden, delimiterText, (text, _, _)) ->
-            (SourceDelimited forbidden delimiterText, text)
+        ( \(forbidden, delimiterText, input) ->
+            (SourceDelimited forbidden delimiterText, input)
         )
             <$> genDelimitedFoldCase
 
     -- A random machine's fold.
-    machineCase :: Gen (LawfulSource, Text)
+    machineCase :: Gen (LawfulSource, (Text, [Text], Text))
     machineCase =
-        (\(machine, (text, _, _)) -> (SourceMachine machine, text))
+        (\(machine, input) -> (SourceMachine machine, input))
             <$> genMachineCase
 
--- | An ending fold, a check, and fold input of up to 9 characters over
--- @abxz,@. 'MarkedBeforeX' is drawn as often as the other folds together.
-genValidateCase :: Gen (EndingFold, FillingCheck, (Text, [Text], Text))
+-- | A lawful fold of each family, as 'genLawfulSourceCase' draws it, a
+-- random check, and fold input as the family's own laws draw it. The
+-- check is a random function of the filling, as 'eitherByText' reads it.
+genValidateCase
+    :: Gen
+        ( LawfulSource
+        , Fun String (Either String String)
+        , (Text, [Text], Text)
+        )
 genValidateCase = do
-    endingFold <-
-        frequency
-            [ (weightOf endingChoice, pure endingChoice)
-            | endingChoice <- [minBound .. maxBound]
-            ]
-    fillingCheck <- elements [minBound .. maxBound]
-    input <- genFoldInput (mconcat <$> vectorOf 3 (genShortText "abxz,"))
-    pure (endingFold, fillingCheck, input)
-  where
-    -- How often a fold is drawn. Only 'MarkedBeforeX' can end with a whole
-    -- reading the check accepts while it rejects the value, the case a
-    -- rejected 'validateFold' must not pass on.
-    weightOf :: EndingFold -> Int
-    weightOf MarkedBeforeX = 6
-    weightOf _ = 1
+    (source, input) <- genLawfulSourceCase
+    checkFunction <- arbitrary
+    pure (source, checkFunction, input)
 
 -- | A random machine over 'Int', and fold input as 'genMachineInput'
 -- draws it.
@@ -1296,31 +1224,56 @@ prop_prefixFoldLaws (prefixTest, input@(text, _, _)) =
     afterText :: FillingFold Text
     afterText = foldMore holeFold text
 
--- | The fold laws for 'validateFold' over a lawful fold that can end.
+-- | The fold laws for 'validateFold', with a random check, over a lawful
+-- fold of each family the tests build. Fillings and checked values are
+-- texts: 'validateFold' is parametric in both, and the laws only compare
+-- them for equality, so texts stand for any types
+-- (@conj:folds-lawful@ in the metatheory).
 prop_validateFoldLaws
-    :: (EndingFold, FillingCheck, (Text, [Text], Text)) -> Property
-prop_validateFoldLaws (endingFold, fillingCheck, input@(text, _, _)) =
+    :: ( LawfulSource
+       , Fun String (Either String String)
+       , (Text, [Text], Text)
+       )
+    -> Property
+prop_validateFoldLaws (source, checkFunction, input@(text, _, more)) =
     checkCoverage
-        . cover 22 (isJust (fillingEnded innerAfterText)) "ended"
-        . cover 5 checkRejectsEnd "the check rejects an ended filling"
+        . cover 15 (family == RandomFamily) "a random lawful fold"
+        . cover 16 (family == DelimitedFamily) "a delimited fold"
+        . cover 16 (family == MachineFamily) "a machine's fold"
+        . cover 21 (isJust (fillingEnded innerAfterText)) "ended"
+        . cover 11 checkRejectsEnd "the check rejects an ended filling"
         . cover
-            2
+            2.6
             checkAcceptsWhole
             "the check accepts the whole reading of a rejected end"
-        . cover 12 innerRejected "rejected by its fold"
+        . cover
+            5.4
+            readingMovesAfterEnd
+            "ended, with a whole reading that changes as more text is read"
+        . cover
+            4.2
+            checkRejectsReadingOn
+            "the check rejects the whole reading of a fold that reads on"
+        . cover 16 innerRejected "rejected by its fold"
+        . cover 34 (DT.length text > 9) "a text of more than 9 characters"
+        . cover
+            45
+            (DT.any (`notElem` ("abxz," :: String)) text)
+            "a character other than a, b, x, z and a comma"
         $ prop_foldLaws (validateFold check innerFold) input
   where
     -- The fold the check is put on.
     innerFold :: FillingFold Text
-    innerFold = endingFoldOf endingFold
+    innerFold = foldOfSource source
 
     -- The check.
     check :: Text -> Either Text Text
-    check = checkOf fillingCheck
+    check = eitherByText checkFunction
 
-    -- The inner fold, having read the text.
-    innerAfterText :: FillingFold Text
+    -- The inner fold, having read the text, and then the text after it.
+    innerAfterText, innerAfterMore :: FillingFold Text
     innerAfterText = foldMore innerFold text
+    innerAfterMore = foldMore innerAfterText more
 
     -- Whether the inner fold has rejected the text.
     innerRejected :: Bool
@@ -1336,6 +1289,29 @@ prop_validateFoldLaws (endingFold, fillingCheck, input@(text, _, _)) =
     checkAcceptsWhole :: Bool
     checkAcceptsWhole =
         checkRejectsEnd && isRight (fillingSoFar innerAfterText >>= check)
+
+    -- Whether the inner fold has ended, and its whole reading changes as
+    -- it reads the text after: there, a reading kept from the end would
+    -- depend on where the input was cut.
+    readingMovesAfterEnd :: Bool
+    readingMovesAfterEnd =
+        isJust (fillingEnded innerAfterText)
+            && fillingSoFar innerAfterText /= fillingSoFar innerAfterMore
+
+    -- Whether the inner fold has neither rejected nor ended, and its whole
+    -- reading is a filling the check rejects.
+    checkRejectsReadingOn :: Bool
+    checkRejectsReadingOn =
+        not innerRejected
+            && isNothing (fillingEnded innerAfterText)
+            && either
+                (const False)
+                (isLeft . check)
+                (fillingSoFar innerAfterText)
+
+    -- The family the fold is from.
+    family :: SourceFamily
+    family = sourceFamily source
 
 -- | The fold laws for a random lawful fold. The covers reach what a
 -- lawful fold may do beyond the other families: end with a whole reading
@@ -1418,12 +1394,12 @@ prop_lawfulFoldLaws (lawfulFold, input@(text, _, _)) =
 -- | A lawful fold shows, after a text, what the random lawful fold read off
 -- it shows: the one whose reading is the fold's reading of each text, and
 -- whose stop is 'stopOfFold' (@lem:text-read-folds@ in the metatheory).
-prop_lawfulFoldReadOff :: (LawfulSource, Text) -> Property
-prop_lawfulFoldReadOff (source, text) =
+prop_lawfulFoldReadOff :: (LawfulSource, (Text, [Text], Text)) -> Property
+prop_lawfulFoldReadOff (source, (text, _, _)) =
     checkCoverage
-        . cover 15 isRandomSource "a random lawful fold"
-        . cover 15 isDelimitedSource "a delimited fold"
-        . cover 16 isMachineSource "a machine's fold"
+        . cover 15 (family == RandomFamily) "a random lawful fold"
+        . cover 15 (family == DelimitedFamily) "a delimited fold"
+        . cover 16 (family == MachineFamily) "a machine's fold"
         . cover 21 (isJust endedNow) "ended"
         . cover 15 (isJust rejectedNow) "rejected"
         . cover 10 (isNothing endedNow && isNothing rejectedNow) "neither"
@@ -1443,12 +1419,9 @@ prop_lawfulFoldReadOff (source, text) =
     endedNow :: Maybe (Text, Text)
     (_, rejectedNow, endedNow) = outputsNow
 
-    -- Which family the fold is from.
-    isRandomSource, isDelimitedSource, isMachineSource :: Bool
-    (isRandomSource, isDelimitedSource, isMachineSource) = case source of
-        SourceRandom _ -> (True, False, False)
-        SourceDelimited _ _ -> (False, True, False)
-        SourceMachine _ -> (False, False, True)
+    -- The family the fold is from.
+    family :: SourceFamily
+    family = sourceFamily source
 
 -- | The fold laws for a random machine's fold, and that it shows the model
 -- of 'foldFilling'.

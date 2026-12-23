@@ -140,5 +140,9 @@ fold like `bangFold` and no longer asks for folds clean at their end.
 to stop at the first rejected state. Given such a step, `atMostThree`'s
 machine is lawful, and both readings of `abcde` give `Right "abcd"` (see
 `experiments/foldfilling-lawful`). On later code this script doesn't
-load, since `foldFilling`'s step type has changed.
+load, since `foldFilling`'s step type has changed. The suite's
+`EndingFold` and `endingFoldOf`, which the script also uses, were later
+removed: the property, now "validateFold over any lawful fold", draws its
+inner fold from random folds by the text read, delimited folds and
+machines, and its check as a random function.
 The results above, and `logs/run.txt`, are those of the original run.

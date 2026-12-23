@@ -33,6 +33,7 @@ module Test.Helpers (
     LawfulStop (..),
     lawfulFoldOf,
     textReadOutputs,
+    eitherByText,
 
     -- * Matcher views
     ViewKind (..),
@@ -456,13 +457,14 @@ rejectingFoldOf reason randomFold =
 
 -- | A random fold's filling so far, by the text read.
 randomSoFarOf :: RandomFold -> Text -> Either Text Text
-randomSoFarOf = readingByText . randomSoFar
+randomSoFarOf = eitherByText . randomSoFar
 
--- | A random whole reading as a function of the text read: the filling,
--- or why there is none.
-readingByText :: Fun String (Either String String) -> Text -> Either Text Text
-readingByText readingFunction =
-    bimap DT.pack DT.pack . applyFun readingFunction . DT.unpack
+-- | A random function of a text, giving a text or a reason: a whole
+-- reading by the text read (the filling, or why there is none), or a check
+-- on a filling (the checked filling, or why it fails).
+eitherByText :: Fun String (Either String String) -> Text -> Either Text Text
+eitherByText randomFunction =
+    bimap DT.pack DT.pack . applyFun randomFunction . DT.unpack
 
 -- | A random fold's end, by the text read.
 randomEndedOf :: RandomFold -> Text -> Maybe (Text, Text)
@@ -551,7 +553,7 @@ lawfulFoldOf lawfulFold =
         :: Text -> (Either Text Text, Maybe Text, Maybe (Text, Text))
     outputsAt =
         textReadOutputs
-            (readingByText (lawfulReading lawfulFold))
+            (eitherByText (lawfulReading lawfulFold))
             (applyFun (lawfulStop lawfulFold) . DT.unpack)
 
 -- | What a fold by the text read shows having read a text, given its

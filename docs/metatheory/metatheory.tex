@@ -1981,20 +1981,37 @@ def:folds,def:matcher-function}).
   \hs{keywordFold}; \hs{enumFold} at \hs{Ordering}; \hs{charFold};
   \hs{spanFold}; \hs{nonEmptyFold}; and one fold each from \hs{orFold},
   \hs{eitherFold}, \hs{validateFold}, \hs{pairFold} and \hs{listFold}.
-  ``validateFold over folds that can end'' (\hs{FillingFoldsSpec}):
-  \hs{validateFold} with a check that rejects a filling of odd length,
-  one with a b, or none, over seven lawful folds that can end
-  (\hs{spanFold} over a and b, \hs{keywordFold} over a, ab and abb, the
-  delimited folds $\delta_{\mathrm{x}}$ and
-  $\delta^{\zeta_{\{\mathrm{z}\}}}_{\mathrm{ab}}$, \hs{listFold} of the
-  \hs{spanFold}, \hs{orFold} of the \hs{spanFold} and the
-  \hs{keywordFold}, and the fold $\beta$ below, drawn half the time),
-  over texts of up to 9 characters of a, b, x, z and commas, read whole,
-  in pieces and then further; at least 22\% ended, 5\% with the check
-  rejecting the ended filling, 2\% with the check rejecting the ended
-  filling but accepting the inner whole reading, and 12\% rejected by
-  the inner fold. Gap: \hs{wholeFold}, \hs{rejectedFold} (proved in
-  Rocq), and the other folds of the combinators.}{nothing.}
+  ``validateFold over any lawful fold'' (\hs{FillingFoldsSpec}):
+  \hs{validateFold} with a random check (a QuickCheck \hs{Fun} from texts
+  to a text or a reason), over a random fold by the text read
+  (\cref{def:text-read-folds}), a delimited fold $\delta^{\zeta_Z}_d$, or
+  the fold of a random machine over \hs{Int} with its fillings shown as
+  text, at least 15\%, 16\% and 16\%; at fold input drawn as that
+  family's own laws draw it, of any characters, every length growing with
+  QuickCheck's size, read whole, in pieces and then further. By
+  \cref{lem:text-read-folds} (part~2), the folds by the text read reach
+  every lawful fold. Fillings and checked values are texts:
+  \hs{validateFold} is parametric in both, and the laws only compare
+  them for equality. Write $g\cdot\phi$ for a fold $\phi$ with $g$
+  mapped over its fillings (\hs{fmap}). For one-to-one maps
+  $g:\Phi\to\Text$ and $h:\Phi'\to\Text$, a check $k$ on $\Phi$, and
+  $k'$ any check on texts with $k'(g(v))$ equal to $k(v)$ with $h$
+  mapped over its filling, $\hs{validateFold}\;k'\;(g\cdot\phi)$ is
+  $h\cdot(\hs{validateFold}\;k\;\phi)$. Mapping a one-to-one function
+  over a fold's fillings keeps it lawful and keeps it unlawful, so texts
+  stand for any countable $\Phi$ and $\Phi'$. At least 21\% ended, 11\% with the check rejecting the ended
+  filling, 2.6\% with the check rejecting the ended filling but
+  accepting the inner whole reading (the case of $\beta$ below), 5.4\%
+  ended with a whole reading that changes as more text is read (the case
+  of $\gamma$ below), 4.2\% with the check rejecting the whole reading of
+  an inner fold that has neither rejected nor ended, 16\% rejected by
+  the inner fold, 34\% with a text of more than 9 characters, and 45\%
+  with a character other than a, b, x, z and a comma. That
+  \hs{validateFold} passes on the inner fold's rejection is not a law;
+  ``stops as soon as no text can complete it'' checks it for
+  \hs{validateFold} over \hs{naturalFold} only. Gap: \hs{wholeFold},
+  \hs{rejectedFold} (proved in Rocq), and the other folds of the
+  combinators.}{nothing.}
 
 When the check rejects the value an inner fold has ended with,
 \hs{validateFold} is rejected, and its whole reading is the check's
@@ -2007,6 +2024,16 @@ check rejects, while it accepts the inner whole reading a!. That
 reading is in $\Phi$, so a rejected fold showing it would break law~3.
 The experiment \hs{experiments/validatefold-rejection} found $\beta$
 (as \hs{bangFold}) on code that did so.
+
+When the check accepts the value $v$ an inner fold has ended with,
+\hs{validateFold} stays ended with the checked value, and its whole
+reading is the inner whole reading through the check as more text is
+read, not the one from the end. A whole reading kept from the end would
+break law~1: let $\gamma$ read all its text as its whole reading, and
+end at the first x with the text before it. It is a fold by the text read,
+so it is lawful (\cref{lem:text-read-folds}). Under the check that
+accepts every filling, reading axb whole gives the whole reading axb,
+while reading ax and then b would keep ax, the reading at the end.
 
 \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
 \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and

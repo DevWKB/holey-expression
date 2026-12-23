@@ -105,6 +105,11 @@ and this project adheres to the
   the fold's `fillingSoFar` is the check's reason:
   `runFold (validateFold percent naturalFold) "250x"` gives
   `Left "above 100"`.
+- When `validateFold`'s check accepts the filling a fold has ended with,
+  the fold's `fillingSoFar` goes on following the inner fold's
+  `fillingSoFar` through the check as more text is read. Before, it kept
+  the reading from the end, so for an inner fold whose whole reading
+  changes after its end, it depended on how the input was cut.
 - The `Int` and `Double` fillings are read by folds, with short messages
   such as `unexpected 'x', expecting a digit` instead of megaparsec's. They
   accept the same texts as before. The `Int`, `Double` and `Integer`

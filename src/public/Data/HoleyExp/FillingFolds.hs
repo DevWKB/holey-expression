@@ -767,7 +767,9 @@ eitherFold leftFold rightFold = orFold (Left <$> leftFold) (Right <$> rightFold)
 -- looked at, so a filling that fails it is not rejected early. When the fold
 -- ends, the check runs on its filling, and a filling that fails it is
 -- rejected. Then the check's reason is also what the whole text read makes
--- ('fillingSoFar'), whatever text follows the end.
+-- ('fillingSoFar'), whatever text follows the end. A filling that passes
+-- stays the fold's value as more text is read, and what the whole text read
+-- makes is the inner fold's whole reading through the check.
 --
 -- >>> let percent value = if value > 100 then Left "above 100" else Right value
 -- >>> runFold (validateFold percent naturalFold) "250"
@@ -781,12 +783,12 @@ validateFold
     -> FillingFold checked
 validateFold check holeFold =
     case fillingEnded holeFold of
-        Just (value, handedBack) -> case check value of
+        Just (value, _) -> case check value of
             -- Not the inner whole reading through the check: it may be a
             -- filling the check accepts, though the check rejected the
             -- value, and a rejected fold's whole reading must be a reason.
             Left reason -> rejectedFold reason
-            Right checked -> endedFold checked checkedSoFar [handedBack]
+            Right checked -> checkedEnd checked holeFold
         Nothing ->
             FillingFold
                 { fillingSoFar = checkedSoFar
@@ -795,8 +797,26 @@ validateFold check holeFold =
                 , foldMore = validateFold check . foldMore holeFold
                 }
   where
+    -- What the whole text read makes, through the check.
     checkedSoFar :: Either Text checked
     checkedSoFar = fillingSoFar holeFold >>= check
+
+    -- The fold once the inner fold has ended with a value the check
+    -- accepted: ended with the checked value and the text the inner fold
+    -- hands back, with the inner fold's whole reading through the check.
+    -- It keeps reading through the inner fold, since a lawful fold's whole
+    -- reading may change after its end; a reading kept from the end would
+    -- depend on where the input was cut. The check runs once on the value.
+    checkedEnd :: checked -> FillingFold filling -> FillingFold checked
+    checkedEnd checked innerFold =
+        FillingFold
+            { fillingSoFar = fillingSoFar innerFold >>= check
+            , fillingRejected = Nothing
+            , fillingEnded =
+                (\(_, handedBack) -> (checked, handedBack))
+                    <$> fillingEnded innerFold
+            , foldMore = checkedEnd checked . foldMore innerFold
+            }
 
 -- | Two parts, split at the first separator: the first fold reads the text
 -- before it, and the second fold the rest. The first part is rejected as
