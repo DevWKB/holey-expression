@@ -29,6 +29,10 @@ module Test.Helpers (
     prefixFoldOf,
     MachineReading (..),
     MachineStop (..),
+    RandomLawfulFold (..),
+    LawfulStop (..),
+    lawfulFoldOf,
+    textReadOutputs,
 
     -- * Matcher views
     ViewKind (..),
@@ -86,6 +90,9 @@ import Data.Maybe                 (fromMaybe,
 import Data.NatMap                qualified as NatMap
 import Data.NatSet                qualified as NatSet
 import Data.Text                  qualified as DT
+import Data.Tuple.Extra           (fst3,
+                                   snd3,
+                                   thd3)
 import Test.Hspec
 import Test.QuickCheck            (Arbitrary (arbitrary),
                                    Fun,
@@ -449,8 +456,13 @@ rejectingFoldOf reason randomFold =
 
 -- | A random fold's filling so far, by the text read.
 randomSoFarOf :: RandomFold -> Text -> Either Text Text
-randomSoFarOf randomFold =
-    bimap DT.pack DT.pack . applyFun (randomSoFar randomFold) . DT.unpack
+randomSoFarOf = readingByText . randomSoFar
+
+-- | A random whole reading as a function of the text read: the filling,
+-- or why there is none.
+readingByText :: Fun String (Either String String) -> Text -> Either Text Text
+readingByText readingFunction =
+    bimap DT.pack DT.pack . applyFun readingFunction . DT.unpack
 
 -- | A random fold's end, by the text read.
 randomEndedOf :: RandomFold -> Text -> Maybe (Text, Text)
@@ -480,6 +492,148 @@ foldByTextRead soFarOf rejectedOf endedOf textRead =
                 endedOf
                 (textRead <> moreText)
         }
+
+-- | A lawful fold over 'Text' fillings, as random functions of all the
+-- text it has read: its whole reading, and whether it stops there. Every
+-- lawful fold shows what one of these shows after every text
+-- (@lem:text-read-folds@ in the metatheory). The functions take a
+-- 'String', since 'Text' has no 'Test.QuickCheck.Function' instance.
+data RandomLawfulFold = RandomLawfulFold
+    { lawfulReading :: Fun String (Either String String)
+    -- ^ The whole reading, or why there is none, by the text read.
+    , lawfulStop :: Fun String LawfulStop
+    -- ^ Whether the fold stops at the text read, and how.
+    }
+    deriving (Show)
+
+-- | Random functions for both.
+instance Arbitrary RandomLawfulFold where
+    arbitrary = RandomLawfulFold <$> arbitrary <*> arbitrary
+
+-- | Whether a fold by the text read stops at a text. Only the shortest
+-- prefix at which it stops decides how; at a longer text, a rejection
+-- gives the rejected fold's reason, and nothing else counts.
+data LawfulStop
+    = -- | It reads on.
+      LawfulReadsOn
+    | -- | It rejects, for this reason.
+      LawfulRejects Text
+    | -- | It ends at one of the text's prefixes whose whole reading is a
+      -- filling, shortest first: the one at this position, counted
+      -- modulo how many there are. With no such prefix, it reads on.
+      LawfulEnds Int
+    deriving (Show)
+
+-- | Mostly reading on, so that folds read several characters before
+-- they stop; a rejection as often as an end.
+instance Arbitrary LawfulStop where
+    arbitrary =
+        frequency
+            [ (8, pure LawfulReadsOn)
+            , (1, LawfulRejects . DT.pack <$> listOf genTextCharacter)
+            , (1, LawfulEnds <$> arbitrary)
+            ]
+
+-- | The fold of a 'RandomLawfulFold': what 'textReadOutputs' gives at
+-- all the text it has read. Each output after n characters costs O(n²):
+-- a call of each random function at each prefix, each as long as its
+-- prefix.
+lawfulFoldOf :: RandomLawfulFold -> FillingFold Text
+lawfulFoldOf lawfulFold =
+    foldByTextRead
+        (fst3 . outputsAt)
+        (snd3 . outputsAt)
+        (thd3 . outputsAt)
+        ""
+  where
+    -- What the fold shows having read a text.
+    outputsAt
+        :: Text -> (Either Text Text, Maybe Text, Maybe (Text, Text))
+    outputsAt =
+        textReadOutputs
+            (readingByText (lawfulReading lawfulFold))
+            (applyFun (lawfulStop lawfulFold) . DT.unpack)
+
+-- | What a fold by the text read shows having read a text, given its
+-- whole reading and its stop at each text: as 'observeFold' gives it.
+-- Until the shortest prefix at which it stops: its whole reading,
+-- neither rejected nor ended. If that prefix rejects: rejected, with the
+-- text's own reason if its stop gives one, and otherwise the first; its
+-- whole reading is the reading's reason, or the rejection's when the
+-- reading is a filling. If that prefix ends at the prefix its stop
+-- picks: ended with that prefix's filling, handing back the rest of the
+-- text; its whole reading is the text's reading.
+textReadOutputs
+    :: (Text -> Either Text Text)
+    -> (Text -> LawfulStop)
+    -> Text
+    -> (Either Text Text, Maybe Text, Maybe (Text, Text))
+textReadOutputs readingOf stopOf textRead =
+    case firstStopOf readingOf stopOf textRead of
+        NeverStops -> (readingOf textRead, Nothing, Nothing)
+        FirstRejects firstReason ->
+            ( either Left (const (Left reasonNow)) (readingOf textRead)
+            , Just reasonNow
+            , Nothing
+            )
+          where
+            -- The text's own reason, if its stop gives one.
+            reasonNow :: Text
+            reasonNow = case stopOf textRead of
+                LawfulRejects textReason -> textReason
+                _ -> firstReason
+        FirstEnds filling lengthBeforeEnd ->
+            ( readingOf textRead
+            , Nothing
+            , Just (filling, DT.drop lengthBeforeEnd textRead)
+            )
+
+-- | Where a fold by the text read first stops on a text.
+data FirstStop
+    = -- | No prefix of the text stops it.
+      NeverStops
+    | -- | The shortest prefix that stops it rejects, for this reason.
+      FirstRejects Text
+    | -- | The shortest prefix that stops it ends, with this filling,
+      -- after this many characters of the text.
+      FirstEnds Text Int
+
+-- | Where a fold by the text read first stops on a text, walking its
+-- prefixes shortest first. O(n) calls of each function for a text of n
+-- characters.
+firstStopOf
+    :: (Text -> Either Text Text) -> (Text -> LawfulStop) -> Text -> FirstStop
+firstStopOf readingOf stopOf textRead =
+    go [] 0 (zip [0 ..] (DT.inits textRead))
+  where
+    -- The walk over the prefixes, with the fillings of the shorter ones
+    -- (longest first, each with its prefix's length) and their number.
+    go :: [(Text, Int)] -> Int -> [(Int, Text)] -> FirstStop
+    go _ _ [] = NeverStops
+    go fillingsBefore countBefore ((prefixLength, prefix) : longerPrefixes) =
+        case stopOf prefix of
+            LawfulRejects reason -> FirstRejects reason
+            LawfulEnds position
+                -- The count is checked first: 'mod' by 0 would crash.
+                | fillingCount > 0
+                , (filling, lengthBeforeEnd) : _ <- fillingsFrom position ->
+                    FirstEnds filling lengthBeforeEnd
+            _ -> go fillings fillingCount longerPrefixes
+      where
+        -- The fillings of the prefixes up to this one, longest first, and
+        -- how many there are.
+        fillings :: [(Text, Int)]
+        fillingCount :: Int
+        (fillings, fillingCount) = case readingOf prefix of
+            Right filling ->
+                ((filling, prefixLength) : fillingsBefore, countBefore + 1)
+            Left _ -> (fillingsBefore, countBefore)
+
+        -- The fillings from the one at a position, counted shortest first
+        -- and modulo their number, to the shortest. Needs a filling.
+        fillingsFrom :: Int -> [(Text, Int)]
+        fillingsFrom position =
+            drop (fillingCount - 1 - position `mod` fillingCount) fillings
 
 -- | A view of a match, with what it came from.
 data MatchedView = MatchedView

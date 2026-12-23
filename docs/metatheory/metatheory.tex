@@ -2201,6 +2201,127 @@ fold of a machine can.
   $\mathit{run}(\beta_p,v)=\mathit{soFar}(\sigma(v))=v$.
 \end{proof}
 
+Each family above reaches only some of the lawful folds: a machine's
+fold ends at its longest complete reading before its first rejected
+state, and a delimited fold's whole reading is all the text it has read.
+A fold that ends at a delimiter and also rejects at random points is in
+neither. The folds below reach every lawful fold, so the tests use them
+where a claim is over every lawful fold.
+
+\begin{definition}[Folds by the text read]\label{def:text-read-folds}
+  Let $w:C^*\to\Phi\uplus R$ be a whole reading and $\tau:C^*\to
+  \{\mathsf{go}\}\uplus R\uplus\mathbb{Z}$ a stop. For a text $y$, write
+  $E(y)$ for the list of the prefixes $c$ of $y$ with $w(c)\in\Phi$,
+  shortest first, and $E(y)_k$ for its entry at position $k$, counted
+  from 0. A prefix $p$ of a text \emph{stops} $w$ and $\tau$ when
+  $\tau(p)\in R$, or when $\tau(p)=n\in\mathbb{Z}$ and $E(p)$ is not
+  empty. The \emph{fold by the text read} $\lambda_{w,\tau}$ (the test
+  helper \hs{lawfulFoldOf} of \hs{Test.Helpers}, with
+  \hs{textReadOutputs}) shows, having read $x$:
+  \begin{itemize}
+    \item if no prefix of $x$ stops $w$ and $\tau$: the whole reading
+          $w(x)$, neither rejected nor ended;
+    \item otherwise, with $p$ the shortest prefix that does, if
+          $\tau(p)=r\in R$: rejected with $\tau(x)$ if $\tau(x)\in R$,
+          and with $r$ otherwise; its whole reading is $w(x)$ if
+          $w(x)\in R$, and that rejection's reason otherwise;
+    \item and if $\tau(p)=n\in\mathbb{Z}$: with $c=E(p)_{n\bmod|E(p)|}$
+          and $x=cb$, ended with $(w(c),b)$, not rejected, and with the
+          whole reading $w(x)$.
+  \end{itemize}
+  Reading $z$ after $x$ gives the fold having read $xz$.
+\end{definition}
+
+\begin{lemma}[Folds by the text read are every lawful fold]
+  \label{lem:text-read-folds}
+  \begin{enumerate}
+    \item For every $w$ and $\tau$, $\lambda_{w,\tau}$ is lawful.
+    \item For a lawful fold $\phi$, let $w_\phi(x)=\mathit{run}(\phi,x)$,
+          and let $\tau_\phi(x)$ be: $\mathit{rej}(\phi\langle x\rangle)$
+          if that is not $\bot$; otherwise, if
+          $\mathit{end}(\phi\langle x\rangle)=(v,b)$ and $x=cb$, the
+          position of $c$ in $E(x)$, the list built from $w_\phi$, or
+          $|E(x)|$ if $c$ is not in it; and $\mathsf{go}$ otherwise. Then
+          after every text $x$, $\lambda_{w_\phi,\tau_\phi}$ shows what
+          $\phi$ shows: $\mathit{out}(\lambda_{w_\phi,\tau_\phi}\langle
+          x\rangle)=\mathit{out}(\phi\langle x\rangle)$. By law~1 of
+          both, the same holds after any pieces.
+  \end{enumerate}
+\end{lemma}
+\record{proved on paper; the proof follows.}{none. \hs{Lawful} in
+  \hs{HoleyExp.Folds} (\cref{fact:fold-translation}) can state both
+  parts, but neither is proved there yet.}{%
+  ``a random lawful fold'' (\hs{FillingFoldsSpec}), under ``the fold
+  laws'', for part~1: $w$ and $\tau$ random functions of the text
+  (QuickCheck \hs{Fun}), $\tau$ reading on eight times in ten and
+  rejecting or ending once each, with reasons and fillings of any
+  characters and positions any \hs{Int}; over texts of any characters,
+  every length growing with QuickCheck's size, read whole, in pieces
+  (at least 45\%) and then read further; at least 18\% ended, 23\%
+  rejected, 7.5\% neither, 18\% ended with a whole reading other than
+  its value, 7.5\% ended before a longer prefix, up to the one that
+  stops the fold, whose reading is a filling, 2.2\% rejected with a
+  reason other than the first, and 0.18\% with more than 20 characters
+  read before the stop. ``a lawful fold shows what the fold read off it
+  shows'' (\hs{FillingFoldsSpec}), for part~2: $\phi$ a random fold by
+  the text read, a delimited fold $\delta^{\zeta_Z}_d$, or the fold of a
+  random machine over \hs{Int} with its fillings shown as text, each at
+  least 15\%, at a text drawn as that family's own laws draw it; at
+  least 21\% ended, 15\% rejected and 10\% neither. The fillings are
+  texts: the definition never looks inside a filling, and the laws only
+  compare fillings for equality, so one type of fillings with infinitely
+  many values stands for every $\Phi$; \hs{lawfulFoldOf} forces no
+  filling. The helper reads prefixes with \hs{DT.inits}, which
+  \cref{ax:text-sequences} doesn't list, so the code is tied to the
+  definition by the two properties only. Gap: in part~2, the folds that
+  are not folds by the text read (the delimited folds and the machines'
+  folds) never change their reason once rejected, so a lawful fold that
+  does is reached only through the random folds by the text read.}{%
+  nothing.}
+
+\begin{proof}
+  Part~1. The fold's outputs depend only on the text read, since
+  reading $z$ after $x$ gives the fold having read $xz$; so laws~1
+  and~2 hold. If $p$ is the shortest prefix of $x$ that stops $w$ and
+  $\tau$, it is also the shortest prefix of $xy$ that does, for every
+  $y$: the prefixes of $xy$ no longer than $x$ are those of $x$. So the
+  fold is in the same case after $x$ and after $xy$. Law~3: if the fold
+  is rejected after $x$, then $\tau(p)\in R$, its whole reading is in
+  $R$ by definition, and after $xy$ it is still rejected. Law~4: if it
+  has ended with $(w(c),b)$ after $x=cb$, then after $xy$ the same $p$
+  picks the same $c$, so it has ended with $(w(c),by)$, and it is not
+  rejected. Law~5: the cases exclude each other. Law~6: if the fold has
+  ended after $x=cb$, then $c\in E(p)$, so $w(c)\in\Phi$, and $c$ is a
+  prefix of $p$. If $c$ is shorter than $p$, no prefix of $c$ stops $w$
+  and $\tau$, since $p$ is the shortest; so
+  $\mathit{run}(\lambda_{w,\tau},c)=w(c)$. If $c=p$, the fold has ended
+  after $c$, with the whole reading $w(c)$. Either way the run of $c$ is
+  $w(c)$, the value the fold ended with.
+
+  Part~2. Write $\psi_x=\phi\langle x\rangle$ and
+  $\lambda=\lambda_{w_\phi,\tau_\phi}$. By law~1 of $\phi$, $\psi_x$
+  shows what $\phi$ shows after any pieces that join to $x$. First, a
+  prefix $y$ of $x$ stops $w_\phi$ and $\tau_\phi$ exactly when $\psi_y$
+  is rejected or ended. If $\psi_y$ is rejected, $\tau_\phi(y)\in R$. If
+  it has ended with $(v,b)$, $y=cb$, then $w_\phi(c)=
+  \mathit{run}(\phi,c)=v\in\Phi$ by law~6, so $c$ is in $E(y)$, which is
+  not empty, and $\tau_\phi(y)$ is $c$'s position. Otherwise
+  $\tau_\phi(y)=\mathsf{go}$.
+
+  If no prefix of $x$ stops them, $\psi_x$ is neither rejected nor
+  ended, and $\lambda$'s whole reading is $w_\phi(x)$, which is
+  $\psi_x$'s. Otherwise let $p$ be the shortest prefix that does, and
+  $x=py$. If $\psi_p$ is rejected, then $\psi_x$ is rejected by law~3,
+  and not ended by law~5. Then $\tau_\phi(x)$ is $\psi_x$'s reason, which
+  is $\lambda$'s; and $\psi_x$'s whole reading is in $R$ by law~3, so
+  $\lambda$'s is $w_\phi(x)$, the same. If $\psi_p$ has ended with
+  $(v,b)$, $p=cb$, then $\tau_\phi(p)$ is the position $n$ of $c$ in
+  $E(p)$, and $n<|E(p)|$, so $\lambda$ picks $c$. By law~4, $\psi_x$ has
+  ended with $(v,by)$ and is not rejected; $\lambda$ has ended with
+  $(w_\phi(c),by)=(v,by)$, since $x=cby$, and is not rejected. Both
+  whole readings are $w_\phi(x)$.
+\end{proof}
+
 \subsubsection{Why one state type stands for every machine}
 \label{sec:fold-filling-one-state-type}
 
@@ -5031,6 +5152,9 @@ proved lemma as closed under the global context.
       & proved on paper & none\\
     \ref{cor:fold-filling-one-state-type}
       & One state type stands for every machine & proved on paper & none\\
+    \ref{lem:text-read-folds}
+      & Folds by the text read are every lawful fold & proved on paper
+      & none\\
     \bottomrule
   \end{tabular}
 \end{center}

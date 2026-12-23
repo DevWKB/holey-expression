@@ -3554,6 +3554,12 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       this order: a1 F1; a2 F3; a3 F2 (draws its folds from a1 and a2);
       a4 F4; a5 F5; a6 F6 (last: touches every spec that uses
       `genShortText`).
+    - a3 split 2026-12-23 (your call, through the plan) into a3a and
+      a3b: a1 and a2 together don't reach every lawful fold (a machine
+      fold ends at its longest complete reading before its first
+      rejected state; a delimited fold's whole reading is all the text
+      read), so a fold that ends at a delimiter and also rejects at
+      random points is in neither.
     - [x] **P1.17a1** F1 `genDelimitedFoldCase`. Done 2026-12-23
       (reviewed).
       - `genDelimitedFoldCase`: forbidden set and delimiter of any
@@ -3687,6 +3693,76 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Open: `text` 2.1.3's rendered source didn't show whether
         `foldl'`'s loop forces each value (the proof needs it only on
         converging values).
+      - Open: in "foldFilling reads only the states it visits", a state
+        recurs before the first rejection in only about 5% of cases
+        (minimum 2.3). That is enough for the lemma. If a mutation of
+        `foldFilling` that only recurring states reach gets past it, a
+        generator branch whose step returns to visited states would
+        raise the rate (a suggestion, not decided).
+    - [x] **P1.17a3a Random lawful folds.** A lawful fold over `Text`
+      fillings as random functions of the text read (`RandomLawfulFold`,
+      `LawfulStop`, `lawfulFoldOf`, `textReadOutputs` in
+      `Test.Helpers`): a whole reading, and a stop that reads on,
+      rejects with a reason, or ends at the n-th prefix whose reading is
+      a filling. New `def:text-read-folds` and `lem:text-read-folds`
+      (every such fold is lawful; every lawful fold shows what the one
+      read off it shows), proved on paper. Properties: the fold laws
+      over random lawful folds; the read-off over random lawful,
+      delimited and machine folds. Rocq: P1.25.
+      - Done 2026-12-23 (ticked and committed at your request, without a
+        diff review in the session).
+      - Code: `Test.Helpers` gains `RandomLawfulFold`, `LawfulStop`,
+        `lawfulFoldOf`, `textReadOutputs` (internal `FirstStop`,
+        `firstStopOf`), and `readingByText`, now shared with
+        `randomSoFarOf`. `FillingFoldsSpec` gains `LawfulSource`,
+        `foldOfSource`, `stopOfFold`, `genAnyFoldInput` (now also under
+        `genPrefixFoldCase`), `genLawfulFoldCase`, `genLawfulSourceCase`,
+        and the properties "a random lawful fold" (under "the fold laws")
+        and "a lawful fold shows what the fold read off it shows".
+      - Checked: `quickcheck-instances` 0.3.33 has no `Function Text`,
+        so the functions stay over `String`.
+      - Weights 8:1:1 kept (every cover reachable). Covers (measured over
+        3 runs → minimum): laws: ended 37.5–38.2 → 18, rejected
+        46.1–46.4 → 23, neither 15.7–16.2 → 7.5, a whole reading other
+        than its value 36.9–37.6 → 18, ended before a longer filling
+        15.1–15.8 → 7.5, a changed reason 4.46–4.57 → 2.2, more than 20
+        characters before the stop 0.375–0.457 → 0.18; read-off: random
+        30.4–34.0 → 15, delimited 30.9–35.1 → 15, machine 33.0–35.1 →
+        16, ended 42.0–46.6 → 21, rejected 31.9–37.7 → 15, neither
+        20.3–22.9 → 10. The 0.18 cover makes the laws property run
+        3200–12800 tests (6.9–27.2 s for both properties). Option, not
+        taken: a branch that stops rarely would raise that rate and
+        shorten the run.
+      - Mutations of `textReadOutputs`/`firstStopOf`, 3/3 each: a
+        rejected fold keeps a `Right` reading (laws, after 7–13 tests);
+        the end always at the longest filling (read-off, after 3–9; the
+        laws' cover also fails); the reason fixed at the first (laws'
+        cover only, 0% < 2.2%); stops only in the first 20 prefixes
+        (read-off, after 25–33; the laws' cover also fails).
+      - Finding: the read-off's independent sources (delimited folds,
+        machines) never change their reason once rejected, so a lawful
+        fold that does is reached only through the random folds by the
+        text read; the third mutant is caught by a cover alone. Recorded
+        as a gap in `lem:text-read-folds`'s record.
+      - Metatheory: `def:text-read-folds`, `lem:text-read-folds` with
+        its proof on paper, a paragraph on why the families fall short,
+        a summary row. `DT.inits` is not in `ax:text-sequences`, so the
+        record ties the helper to the definition through the properties
+        only.
+      - `/verify`: stack 275/0 (75.4 s), cabal 275/0 (94.2 s, beside
+        wasm; no warnings), wasm 275/0 PASS
+        (376.4 s, beside stack and cabal; 163.3 s before the task); `make metatheory` exit 0, no
+        undefined reference, the same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change); fourmolu, 80 columns, names,
+        imports and plan references clean.
+    - [ ] **P1.17a3b** F2 `genValidateCase` over random lawful folds,
+      delimited folds and machines as biased branches, and checks as
+      random functions. Planned on its own after a3a.
+      - Decision (your call, 2026-12-23): delete `EndingFold`,
+        `endingFoldOf`, `FillingCheck` and `checkOf`; the β fold
+        (`MarkedBeforeX`) is a machine fold, so random machines reach
+        its case. Add a line to `experiments/validatefold-rejection`'s
+        README "Later" section (its script already doesn't load).
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).
@@ -3696,6 +3772,14 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - M4 (finding, P1.10e5a1) `prop_ambiguousMatcher`'s later folds come
       from the three folds of `FoldChoice`, a sub-family → any fold
       (`RandomFold`).
+    - M5 (finding, P1.17a2b; not yet raised with you) "an empty hole
+      read in pieces" (`prop_holeInPieces`) reads its hole with
+      `ScanMachine`, whose state is the text read so far (`Fun String
+      MachineReading`, `Fun String MachineStop`): a sub-family of
+      machines → any machine (`RandomMachine state`, over `Int`
+      states, as in `FillingFoldsSpec`). `RandomMachine` would then
+      serve two specs, so it moves to `Test.Helpers` with
+      `machineFold` and its generator. You decide at the proposal.
     - M2 one cut fed as one piece in `prop_prefixPartial` and
       `genMatch` → pieces fed in turn (Rocq's
       `matchIncrementalWith_views` is over every sequence).
@@ -4159,6 +4243,13 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   Stdlib 9.3.0 may lack. Then list it in `rocq/Assumptions.v`, and move
   the metatheory's entry and table row to "proved in Rocq".
   Independent of P1.17.
+- [ ] **P1.25 Folds by the text read, in Rocq.** Added 2026-12-23
+  (your call, through P1.17a3's split). `lem:text-read-folds` is proved
+  on paper only: the fold of a whole reading and a stop, both functions
+  of the text read, is lawful; and every lawful fold shows, after every
+  text, what the one read off it shows. State it with `Lawful` in
+  `HoleyExp.Folds`, list it in `rocq/Assumptions.v`, and move the
+  metatheory's entry and table row to "proved in Rocq".
 
 ## D1: the paper draft
 

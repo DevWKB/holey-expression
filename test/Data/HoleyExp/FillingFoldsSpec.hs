@@ -24,7 +24,8 @@ import Data.Either            (isLeft,
 import Data.Either.Extra      (eitherToMaybe)
 import Data.HoleyExp.Text
 import Data.Int               (Int8)
-import Data.List              (nub)
+import Data.List              (find,
+                               nub)
 import Data.Map.Strict        (Map)
 import Data.Map.Strict        qualified as Map
 import Data.Maybe             (fromMaybe,
@@ -35,17 +36,21 @@ import Data.Text              qualified as DT
 import Data.Word              (Word8)
 import Numeric.Natural        (Natural)
 import Test.Helpers           (ForbiddenCharacters (..),
+                               LawfulStop (..),
                                MachineReading (..),
                                MachineStop (..),
                                PrefixEnd,
+                               RandomLawfulFold,
                                UnitTest (..),
                                delimitedFold,
                                forbidNothing,
                                forbidZ,
+                               lawfulFoldOf,
                                observeFold,
                                prefixFoldOf,
                                rejectZFold,
-                               test_case)
+                               test_case,
+                               textReadOutputs)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Arbitrary (arbitrary),
@@ -66,6 +71,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                frequency,
                                listOf,
                                listOf1,
+                               oneof,
                                vectorOf,
                                (.&&.),
                                (===))
@@ -93,6 +99,10 @@ spec = do
                 forAll genValidateCase prop_validateFoldLaws
             prop "foldFilling over any machine" $
                 forAll genMachineCase prop_machineFoldLaws
+            prop "a random lawful fold" $
+                forAll genLawfulFoldCase prop_lawfulFoldLaws
+        prop "a lawful fold shows what the fold read off it shows" $
+            forAll genLawfulSourceCase prop_lawfulFoldReadOff
         prop "foldFilling reads only the states it visits" $
             forAll genNumberedCopyCase prop_numberedCopyFoldsAlike
         numberChecks "naturalFold" naturalFold $
@@ -784,6 +794,56 @@ expectedSpan text = do
 expectedNonEmpty :: Text -> Maybe Text
 expectedNonEmpty text = if DT.null text then Nothing else Just text
 
+-- | A lawful fold to read a 'RandomLawfulFold' off: from each family the
+-- tests build, so that the reading is checked on folds that weren't made
+-- from one.
+data LawfulSource
+    = -- | A random lawful fold.
+      SourceRandom RandomLawfulFold
+    | -- | The tests' delimited fold.
+      SourceDelimited ForbiddenCharacters Text
+    | -- | A random machine's fold, its 'Int' fillings shown as text.
+      SourceMachine (RandomMachine Int)
+    deriving (Show)
+
+-- | The fold of a source. A machine's fillings are shown with 'DT.show',
+-- which is one-to-one, so the fold behaves as the machine's does.
+foldOfSource :: LawfulSource -> FillingFold Text
+foldOfSource (SourceRandom lawfulFold) = lawfulFoldOf lawfulFold
+foldOfSource (SourceDelimited forbidden delimiterText) =
+    delimitedFold forbidden delimiterText
+foldOfSource (SourceMachine machine) = DT.show <$> machineFold machine
+
+-- | The stop @lem:text-read-folds@ in the metatheory reads off a fold at a
+-- text: its rejection's reason; or, once it has ended, the position of
+-- the text before the end among the text's prefixes whose reading is a
+-- filling, shortest first; otherwise reading on. O(n²) fold steps for a
+-- text of n characters.
+stopOfFold :: FillingFold Text -> Text -> LawfulStop
+stopOfFold holeFold text = case observeFold (foldMore holeFold text) of
+    (_, Just reason, _) -> LawfulRejects reason
+    (_, Nothing, Just (_, handedBack)) ->
+        -- A lawful fold's text before its end makes a filling, so it is
+        -- among them; an unlawful one's isn't, and the position, one past
+        -- the last, then points elsewhere.
+        LawfulEnds
+            ( length
+                ( takeWhile
+                    (/= DT.length text - DT.length handedBack)
+                    fillingLengths
+                )
+            )
+    (_, Nothing, Nothing) -> LawfulReadsOn
+  where
+    -- The lengths of the text's prefixes whose reading is a filling,
+    -- shortest first.
+    fillingLengths :: [Int]
+    fillingLengths =
+        [ prefixLength
+        | (prefixLength, prefix) <- zip [0 ..] (DT.inits text)
+        , isRight (runFold holeFold prefix)
+        ]
+
 --------------------------------------------------------------------------------
 -- Generators
 
@@ -844,11 +904,44 @@ genDelimitedText characterPool delimiterText = DT.concat <$> listOf piece
     delimiterStart =
         (`DT.take` delimiterText) <$> choose (0, DT.length delimiterText)
 
--- | A random test of prefixes, and fold input of any characters, every
--- length growing with QuickCheck's size.
+-- | Fold input of any characters, every length growing with QuickCheck's
+-- size.
+genAnyFoldInput :: Gen (Text, [Text], Text)
+genAnyFoldInput = genFoldInput (DT.pack <$> listOf genTextCharacter)
+
+-- | A random test of prefixes, and fold input as 'genAnyFoldInput' draws
+-- it.
 genPrefixFoldCase :: Gen (Fun String PrefixEnd, (Text, [Text], Text))
-genPrefixFoldCase =
-    (,) <$> arbitrary <*> genFoldInput (DT.pack <$> listOf genTextCharacter)
+genPrefixFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
+
+-- | A random lawful fold, and fold input as 'genAnyFoldInput' draws it.
+genLawfulFoldCase :: Gen (RandomLawfulFold, (Text, [Text], Text))
+genLawfulFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
+
+-- | A lawful fold of each family, as often as each other, with a text
+-- drawn as the family's own laws draw it.
+genLawfulSourceCase :: Gen (LawfulSource, Text)
+genLawfulSourceCase = oneof [randomCase, delimitedCase, machineCase]
+  where
+    -- A random lawful fold.
+    randomCase :: Gen (LawfulSource, Text)
+    randomCase =
+        (\(lawfulFold, (text, _, _)) -> (SourceRandom lawfulFold, text))
+            <$> genLawfulFoldCase
+
+    -- A delimited fold.
+    delimitedCase :: Gen (LawfulSource, Text)
+    delimitedCase =
+        ( \(forbidden, delimiterText, (text, _, _)) ->
+            (SourceDelimited forbidden delimiterText, text)
+        )
+            <$> genDelimitedFoldCase
+
+    -- A random machine's fold.
+    machineCase :: Gen (LawfulSource, Text)
+    machineCase =
+        (\(machine, (text, _, _)) -> (SourceMachine machine, text))
+            <$> genMachineCase
 
 -- | An ending fold, a check, and fold input of up to 9 characters over
 -- @abxz,@. 'MarkedBeforeX' is drawn as often as the other folds together.
@@ -1243,6 +1336,119 @@ prop_validateFoldLaws (endingFold, fillingCheck, input@(text, _, _)) =
     checkAcceptsWhole :: Bool
     checkAcceptsWhole =
         checkRejectsEnd && isRight (fillingSoFar innerAfterText >>= check)
+
+-- | The fold laws for a random lawful fold. The covers reach what a
+-- lawful fold may do beyond the other families: end with a whole reading
+-- other than its value, end before a longer prefix with a filling, change
+-- its reason once rejected, and stop late.
+prop_lawfulFoldLaws :: (RandomLawfulFold, (Text, [Text], Text)) -> Property
+prop_lawfulFoldLaws (lawfulFold, input@(text, _, _)) =
+    checkCoverage
+        . cover 18 (isJust endedNow) "ended"
+        . cover 23 (isJust rejectedNow) "rejected"
+        . cover 7.5 (isNothing endedNow && isNothing rejectedNow) "neither"
+        . cover
+            18
+            endsWithOtherReading
+            "ended with a whole reading other than its value"
+        . cover
+            7.5
+            endsBeforeLongerFilling
+            "ended before a longer prefix with a filling"
+        . cover 2.2 reasonChanges "rejected with a reason other than the first"
+        . cover 0.18 stopsLate "more than 20 characters read before the stop"
+        $ prop_foldLaws holeFold input
+  where
+    -- The fold under test.
+    holeFold :: FillingFold Text
+    holeFold = lawfulFoldOf lawfulFold
+
+    -- What the fold shows having read the text.
+    soFarNow :: Either Text Text
+    rejectedNow :: Maybe Text
+    endedNow :: Maybe (Text, Text)
+    (soFarNow, rejectedNow, endedNow) = observeFold (foldMore holeFold text)
+
+    -- What the fold shows after each prefix of the text, shortest first.
+    prefixOutputs
+        :: [(Text, (Either Text Text, Maybe Text, Maybe (Text, Text)))]
+    prefixOutputs =
+        [ (prefix, observeFold (foldMore holeFold prefix))
+        | prefix <- DT.inits text
+        ]
+
+    -- The shortest prefix after which the fold has rejected or ended, with
+    -- what it shows there.
+    firstStop
+        :: Maybe (Text, (Either Text Text, Maybe Text, Maybe (Text, Text)))
+    firstStop =
+        find
+            (\(_, (_, rejected, ended)) -> isJust rejected || isJust ended)
+            prefixOutputs
+
+    -- Whether the fold has ended, and its whole reading isn't its value.
+    endsWithOtherReading :: Bool
+    endsWithOtherReading =
+        maybe False ((soFarNow /=) . Right . fst) endedNow
+
+    -- Whether the fold ended before a longer prefix, up to the one where
+    -- it ended, whose reading is a filling.
+    endsBeforeLongerFilling :: Bool
+    endsBeforeLongerFilling = case firstStop of
+        Just (stopPrefix, (_, _, Just (_, handedBack))) ->
+            or
+                [ isRight soFar
+                | (prefix, (soFar, _, _)) <- prefixOutputs
+                , DT.length prefix > DT.length stopPrefix - DT.length handedBack
+                , DT.length prefix <= DT.length stopPrefix
+                ]
+        _ -> False
+
+    -- Whether the fold is rejected with a reason other than the one it
+    -- first rejected with.
+    reasonChanges :: Bool
+    reasonChanges = case firstStop of
+        Just (_, (_, Just firstReason, _)) -> rejectedNow /= Just firstReason
+        _ -> False
+
+    -- Whether the fold read more than 20 characters before it stopped.
+    stopsLate :: Bool
+    stopsLate = maybe False ((> 20) . DT.length . fst) firstStop
+
+-- | A lawful fold shows, after a text, what the random lawful fold read off
+-- it shows: the one whose reading is the fold's reading of each text, and
+-- whose stop is 'stopOfFold' (@lem:text-read-folds@ in the metatheory).
+prop_lawfulFoldReadOff :: (LawfulSource, Text) -> Property
+prop_lawfulFoldReadOff (source, text) =
+    checkCoverage
+        . cover 15 isRandomSource "a random lawful fold"
+        . cover 15 isDelimitedSource "a delimited fold"
+        . cover 16 isMachineSource "a machine's fold"
+        . cover 21 (isJust endedNow) "ended"
+        . cover 15 (isJust rejectedNow) "rejected"
+        . cover 10 (isNothing endedNow && isNothing rejectedNow) "neither"
+        $ textReadOutputs (runFold holeFold) (stopOfFold holeFold) text
+            === outputsNow
+  where
+    -- The fold the stop is read off.
+    holeFold :: FillingFold Text
+    holeFold = foldOfSource source
+
+    -- What the fold shows having read the text.
+    outputsNow :: (Either Text Text, Maybe Text, Maybe (Text, Text))
+    outputsNow = observeFold (foldMore holeFold text)
+
+    -- Whether the fold has rejected, and whether it has ended.
+    rejectedNow :: Maybe Text
+    endedNow :: Maybe (Text, Text)
+    (_, rejectedNow, endedNow) = outputsNow
+
+    -- Which family the fold is from.
+    isRandomSource, isDelimitedSource, isMachineSource :: Bool
+    (isRandomSource, isDelimitedSource, isMachineSource) = case source of
+        SourceRandom _ -> (True, False, False)
+        SourceDelimited _ _ -> (False, True, False)
+        SourceMachine _ -> (False, False, True)
 
 -- | The fold laws for a random machine's fold, and that it shows the model
 -- of 'foldFilling'.
