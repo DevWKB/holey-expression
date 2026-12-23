@@ -1,0 +1,13 @@
+:module Data.HoleyExp.Text
+import Control.Exception qualified as CE
+:set -XTypeApplications -XOverloadedStrings
+-- divergentFold: the fold of the machine whose step always diverges, whose
+-- result is always Left "none", and which never rejects.
+divergentFold = foldFilling @Int (\_ _ -> error "divergent step") (const (Left "none")) (const Nothing) (0 :: Int) :: FillingFold Int
+-- copyFold: the fold of the machine over Int with the same result and
+-- rejection, whose step is const 0.
+copyFold = foldFilling @Int (\_ _ -> 0) (const (Left "none")) (const Nothing) (0 :: Int) :: FillingFold Int
+-- The divergent machine's filling so far after reading "a", caught if it raises.
+CE.try (CE.evaluate (fillingSoFar (foldMore divergentFold "a"))) :: IO (Either CE.ErrorCall (Either Text Int))
+-- The copy's filling so far after reading "a".
+fillingSoFar (foldMore copyFold "a")

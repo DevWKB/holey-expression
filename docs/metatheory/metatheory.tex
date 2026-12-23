@@ -83,6 +83,8 @@
 \newcommand{\append}{\mathbin{+\!\!+}}
 \newcommand{\val}{\mathit{val}}
 \newcommand{\pred}[1]{\textup{\textsc{#1}}}
+% A divergent Haskell value; never written \bot, which means "none" here.
+\newcommand{\divergent}{\Omega}
 
 \title{The metatheory of \hs{holeyexp}}
 \author{}
@@ -135,6 +137,21 @@ A claim holds only when its own proof is done and every claim it rests
 on, transitively, is proved or is an axiom listed in
 \cref{sec:assumptions}. A conjecture may stand in for a result still to
 be proved; whatever rests on it holds only once it does.
+
+\paragraph{None and divergence.}
+Throughout, $\bot$ means ``none'': the library's \hs{Nothing}, or the
+value of a function where it has none; in $\{\top,\bot\}$ it is false. A
+partial function is \emph{undefined} where it has no value, and an
+\emph{undefined} hole is a kind of hole. Neither $\bot$ nor
+``undefined'' is about evaluation. A Haskell value is \emph{divergent},
+written $\divergent$, when evaluating it to weak head normal form does
+not finish or raises an error; otherwise it \emph{converges}. The
+Haskell Report \cite{haskell2010-seq} and the literature on
+parametricity \cite{johann-voigtlaender-seq} write $\bot$ for
+$\divergent$; this document quotes them with $\divergent$ in its place.
+The model has no divergent values: only the claims about the Haskell
+code of \cref{sec:fold-filling-one-state-type}, and the axioms they rest
+on, speak of divergence.
 
 \paragraph{Word width.}
 The library's hole indices are \hs{Word}s. \hs{Word} and \hs{Int} are 64
@@ -539,12 +556,31 @@ use the names of its definitions where they have one.
   \hs{Nothing} when $x\not\sqsubseteq y$). For a non-empty pattern $d$,
   and a text $y$ in which $d$ occurs, the first component of
   \hs{breakOn}~$d$~$y$ is the text of $y$ before the first occurrence of
-  $d$ \cite{text-docs,text-docs-sequences}.
+  $d$ \cite{text-docs,text-docs-sequences}. For $a\in C$,
+  \hs{singleton}~$a$ is $\langle a\rangle$; \hs{uncons}~$y$ is
+  \hs{Just}~$(a,z)$ when $y=az$, and \hs{Nothing} when
+  $y=\langle\rangle$. For $y=a_1\cdots a_k$, \hs{foldl'}~$f$~$z$~$y$ is
+  $f(\cdots f(f(z,a_1),a_2)\cdots,a_k)$ whenever $z$ and each of these
+  values converges \cite{text-docs-sequences,text-src}.
 \end{axiom}
 \record{axiom.}{not expressible in Rocq: it relates the Haskell code to
   the model.}{%
   covered only through the matcher's properties
-  (\cref{sec:matching}), which run on \hs{Data.Text}.}{nothing.}
+  (\cref{sec:matching}), which run on \hs{Data.Text}, and through
+  \hs{foldFilling}'s properties (\cref{sec:fold-filling-one-state-type}),
+  which read texts with \hs{foldl'}, \hs{uncons} and
+  \hs{singleton}.}{nothing.}
+
+\begin{axiom}[seq is the Report's]\label{ax:haskell-seq}
+  GHC's \hs{seq} is the one the Haskell Report defines: in this
+  document's notation, $\hs{seq}~\divergent~b=\divergent$, and
+  $\hs{seq}~a~b=b$ when $a$ converges \cite{haskell2010-seq}.
+\end{axiom}
+\record{axiom.}{not expressible in Rocq: Rocq's functions are total, so
+  it has no divergent value and no \hs{seq}.}{%
+  covered only through \hs{foldFilling}'s properties
+  (\cref{sec:fold-filling-one-state-type}), whose folds force every
+  state they reach with \hs{seq}.}{nothing.}
 
 \begin{definition}[Folds]\label{def:folds}
   Let $R$ be a set of reasons: texts that say why there is no filling. A
@@ -1987,6 +2023,10 @@ folds meet both.
   For every machine $(\sigma,\rho,\zeta,s_0)$, \hs{foldFilling} builds
   the fold of the machine (\cref{def:folds}): after any text, read in
   any pieces, it shows what that definition says. That fold is lawful.
+  A Haskell machine is such a machine when every state it reaches
+  converges. \hs{foldFilling} forces each state it reaches, so a
+  divergent state makes the fold divergent from that character on
+  (\cref{sec:fold-filling-one-state-type}).
 \end{conjecture}
 \record{conjecture.}{not modelled.}{%
   ``foldFilling over any machine'' (\hs{FillingFoldsSpec}): random
@@ -1994,14 +2034,11 @@ folds meet both.
   $\sigma$, the result $\rho$, the rejection $\zeta$ and the first state
   $s_0$ all random (QuickCheck functions), and each state that $\rho$
   accepts its own filling. At small sizes the step's values are small,
-  so states recur. One state type stands for every machine:
-  \hs{foldFilling} is polymorphic in its state and filling types, so by
-  parametricity \cite{wadler-free} the fold of any machine is that of a
-  machine over \hs{Int} whose functions agree with it along the texts
-  read, with its fillings mapped. \hs{foldFilling} forces its states
-  (\hs{seq}), which the calculus of \cite{wadler-free} lacks; the test
-  machines' states are never $\bot$, and that the forcing changes
-  nothing there is an assumption. Over texts of any characters, half of
+  so states recur. One state type stands for every machine whose states
+  converge, and one filling type for every filling type, by
+  \cref{cor:fold-filling-one-state-type}; \cref{sec:fold-filling-one-state-type}
+  says why that takes a lemma about the code rather than a free
+  theorem. Over texts of any characters, half of
   them drawn from a and b, every length growing with QuickCheck's size,
   read whole, in pieces and then further, it checks the fold laws and
   the definition; at least 28\% ended, 6\% rejected, 25\% with a first
@@ -2162,6 +2199,295 @@ fold of a machine can.
   ended with $(v,b)$ after $x$, then $x=vb$ with $v=\pi_p(x)$; and
   $\pi_p(v)=v$, since $p$ accepts $v$ and no shorter prefix of $v$, so
   $\mathit{run}(\beta_p,v)=\mathit{soFar}(\sigma(v))=v$.
+\end{proof}
+
+\subsubsection{Why one state type stands for every machine}
+\label{sec:fold-filling-one-state-type}
+
+This subsection explains why the tests of \cref{conj:fold-filling-lawful}
+may use machines over one state type, how that relates to the
+literature on parametricity, and why the results are proved on paper and
+not in Rocq. It uses the notation for divergence of the section on how
+to read this document: $\divergent$ is a divergent Haskell value, and
+$\bot$ still means ``none''.
+
+\paragraph{What is needed.}
+The property ``foldFilling over any machine'' draws machines over
+\hs{Int} only, and each accepted state is its own filling. For the
+property to speak for every machine, every machine's fold must be, up to
+a renaming of its fillings, the fold of a machine over \hs{Int}.
+
+\paragraph{Why a free theorem does not give it.}
+\hs{foldFilling} is polymorphic in its state and filling types, so the
+first idea is Wadler's free theorem for its type \cite{wadler-free}: two
+machines whose states are related by a relation that their functions
+respect have related folds. It falls short in two ways.
+\begin{itemize}
+  \item \emph{Locality.} The relation must be respected at every state
+        it relates and on every character, not only along the text
+        read. Take the machine that counts the characters it reads,
+        each count being its own filling. Its states are infinitely many
+        and tell themselves apart by their fillings, so no machine over
+        the finite \hs{Int} is related to it. What the tests need is
+        weaker and true: \hs{foldFilling} looks only at the states that
+        the text read visits. That is a fact about the code, not about
+        its type.
+  \item \emph{\hs{seq}.} Wadler's calculus has no \hs{seq}.
+        \hs{foldFilling} forces each state it reaches with \hs{seq}, and
+        the Haskell Report says that the existence of \hs{seq} weakens
+        Haskell's parametricity properties \cite{haskell2010-seq}.
+\end{itemize}
+
+\paragraph{What the literature says about \hs{seq}.}
+Johann and Voigtl\"ander \cite{johann-voigtlaender-seq} study free
+theorems with \hs{seq}; their $\bot$ is written $\divergent$ here.
+\begin{itemize}
+  \item The free theorems fail with \hs{seq}. Their example is a
+        \hs{filter} written with \hs{seq} that breaks the free theorem of
+        \hs{filter}'s type in four ways (pp.~3--6).
+  \item The folklore fix, quantifying only over strict, bottom-reflecting
+        relations (a bottom-reflecting relation relates $\divergent$ only
+        to $\divergent$), does not recover them either (pp.~6, 14).
+  \item Their Theorem~6.1 recovers parametricity for relations that are
+        left-closed, total and admissible (pp.~15--16). Most free
+        theorems then hold as inequations in the order of semantic
+        approximation, in which $\divergent$ lies below every value,
+        and an equation needs both directions, each with its own
+        preconditions (Theorem~1.1).
+  \item Their calculus is a polymorphic lambda calculus with fixpoints,
+        algebraic datatypes and \hs{seq}, and they assume, without
+        proof, that a parametric model of Haskell exists (p.~8).
+\end{itemize}
+Citing their theorem would still need locality, would need it extended
+to \hs{Text} and to the record of functions \hs{FillingFold}, and would
+rest on that assumed model.
+
+\paragraph{The route taken.}
+\Cref{lem:fold-filling-visited} is proved directly on
+\hs{foldFilling}'s code: a machine's fold depends only on the states it
+visits, and the result holds under any renaming of states and fillings
+that is respected there. It gives locality and the change of state and
+filling types together, and it needs only \cref{ax:haskell-seq} and
+\cref{ax:text-sequences}, on states that converge.
+\Cref{cor:fold-filling-one-state-type} then builds the machine over
+\hs{Int}. The cost of this route is that its proof follows the code: a
+change to \hs{readUnlessRejected}, \hs{foldChunks}, \hs{latestWithin},
+\hs{completeAt}, \hs{endedFold} or \hs{rejectedWith} means checking the
+proof again.
+
+\paragraph{Why every visited state must converge.}
+Take the machine whose step is always $\divergent$, whose result is
+always \hs{Left "none"}, and which never rejects, and the machine over
+\hs{Int} with the same result and rejection whose step is
+$\hs{const}~0$. Mapping both states the first machine visits reading a,
+its first state and $\divergent$, to $0$ respects the step, the result
+and the rejection. Yet after reading a, the first fold's filling so far
+is $\divergent$, since \hs{foldFilling} forces the state with \hs{seq}
+(\cref{ax:haskell-seq}), while the second's is \hs{Left "none"}. The
+experiment \hs{experiments/divergent-step} checks this on the code.
+
+\paragraph{Why neither result is in Rocq.}
+\Cref{lem:fold-filling-visited} is about Haskell's divergent values and
+\hs{seq}. Rocq's functions are total, and its model has no divergent
+value and no \hs{seq}, so the lemma cannot be stated there; it is a claim
+of the same kind as \cref{ax:text-sequences}, which links the code to the
+model. Proving it formally would need a semantics of Haskell with
+\hs{seq} in Rocq, which Johann and Voigtl\"ander leave as future work
+(p.~8, by extending Pitts' model of a polymorphic calculus with
+fixpoints). The model's half of \cref{cor:fold-filling-one-state-type},
+that the fold of a machine in \cref{def:folds} depends only on the
+states after the prefixes of the text read, can be stated in Rocq, but
+the Rocq development does not model machine folds yet.
+
+\paragraph{History.}
+An earlier version of the record of \cref{conj:fold-filling-lawful}
+justified one state type by the free theorem of \cite{wadler-free}, and
+recorded that the forcing of states changes nothing as an assumption,
+since the paper on \hs{seq} could not then be read. This subsection
+replaces that argument.
+
+\begin{lemma}[A machine's fold depends only on the states it visits]
+  \label{lem:fold-filling-visited}
+  Let $M=(\sigma,\rho,\zeta,s_0)$ over $S$, with fillings $\Phi$, and
+  $M'=(\sigma',\rho',\zeta',s'_0)$ over $S'$, with fillings $\Phi'$, be
+  Haskell machines, given to \hs{foldFilling} as its four arguments. Let
+  $x$ be a text, and $V=\{s_y \mid y\sqsubseteq x\}$ the states $M$
+  visits reading it (\cref{def:folds}). Let $h:V\to S'$ and
+  $g:\Phi'\to\Phi$, and write $g$ also for $g$ applied to the filling of
+  a reading in $\Phi'\uplus R$, a reason being left as it is. Suppose:
+  \begin{enumerate}
+    \item every state in $V$ converges, and so does its image under $h$;
+    \item $h(s_0)=s'_0$, and $h(\sigma(s_y,a))=\sigma'(h(s_y),a)$ for
+          every $ya\sqsubseteq x$ with $\zeta(s_y)=\bot$;
+    \item $\zeta'(h(s))=\zeta(s)$ and $\rho(s)=g(\rho'(h(s)))$ for every
+          $s\in V$.
+  \end{enumerate}
+  Then for all pieces $x_1,\dots,x_n$ with $x_1\cdots x_n\sqsubseteq x$,
+  the fold \hs{foldFilling}~$M$ having read them in turn shows the
+  outputs of \hs{foldFilling}~$M'$ having read them, with $g$ applied to
+  every filling: its filling so far is $g$ of the other's, its rejection
+  is the same, and its end is $(g(v'),b)$ where the other's is $(v',b)$.
+\end{lemma}
+\record{proved on paper; the proof follows the code, and is checked
+  again whenever \hs{foldFilling}'s code changes.}{none: not expressible
+  in Rocq, since it is about Haskell's divergent values and \hs{seq}
+  (\cref{sec:fold-filling-one-state-type}).}{%
+  ``foldFilling reads only the states it visits''
+  (\hs{FillingFoldsSpec}): a random machine over lists of numbers, whose
+  states no numbering into \hs{Int} covers, and its copy over \hs{Int}:
+  $h$ numbers the visited states in the order first visited, $g$
+  decodes the numbers, and off the visited states the copy follows a
+  second random machine. Over texts of any characters, half of them
+  drawn from a and b, every length growing with QuickCheck's size, it
+  compares the two folds after each piece and after reading further; at
+  least 48\% with a visited state stepping, on a character of the text,
+  to a state that is not visited, 47\% read in pieces, 29\% ended, 5\%
+  rejected, and 2.3\% with a state that recurs before the first
+  rejection. Its machines' states always converge, as hypothesis~1
+  asks; the experiment \hs{experiments/divergent-step} runs the
+  counterexample that shows the hypothesis is needed.}{%
+  \cref{ax:haskell-seq,ax:text-sequences}.}
+
+\begin{proof}
+  \hs{foldFilling}~$\sigma$~$\rho$~$\zeta$ is \hs{foldChunks} with the
+  step $\hs{foldl'}~\mathit{rU}$ on chunks, where $\mathit{rU}(s,a)=s$ if
+  $\zeta(s)\ne\bot$ and $\mathit{rU}(s,a)=\sigma(s,a)$ otherwise; so, by
+  \cref{def:folds}, $\mathit{rU}(s_y,a)=s_{ya}$. Write $\mathit{rU}'$ for
+  $M'$'s. A fold of \hs{foldChunks} is one of three:
+  $\mathit{reading}(s,\ell)$ at a state $s$ that is not rejected, with
+  $\ell$ the last state that made a filling and the text read since it,
+  if there is one; $\mathit{ended}(v,w,b)$ with its filling $v$, its
+  whole reading $w$ and the text $b$ read past its end; and
+  $\mathit{rejected}(r)$. Extend $h$ to the optional pairs $\ell$ by
+  applying it to the state, the text being kept. Call a fold of $M$ and
+  one of $M'$ \emph{related} when they are $\mathit{reading}(s,\ell)$
+  and $\mathit{reading}(h(s),h(\ell))$, or $\mathit{ended}(g(v'),g(w'),b)$
+  and $\mathit{ended}(v',w',b)$, or the same $\mathit{rejected}(r)$.
+  Related folds show related outputs: $\mathit{reading}(s,\ell)$ shows
+  $\rho(s)=g(\rho'(h(s)))$ by hypothesis~3, and no rejection or end; an
+  ended fold shows its whole reading and its end; a rejected fold shows
+  $r$, which $g$ leaves as it is.
+
+  It is enough to show that the folds having read the same pieces of $x$
+  are related, with each reading fold's state $s_y$ for $y$ the text read,
+  by induction on the pieces. Before any piece: $\zeta'(s'_0)=
+  \zeta'(h(s_0))=\zeta(s_0)$, so both are $\mathit{rejected}(r)$, or
+  both are reading at $s_0$ and $h(s_0)$, each with
+  $\mathit{completeAt}$ of its state. $\mathit{completeAt}$ commutes with
+  $h$: by hypothesis~3, $\rho(s)$ is a filling exactly when $\rho'(h(s))$
+  is, since $g$ maps fillings to fillings and leaves reasons as they
+  are.
+
+  Reading a piece $t$: ended and rejected folds stay related, since both
+  add $t$ to the text they hand back, or ignore it; and if $t$ is empty,
+  a reading fold stays as it is. Otherwise both are reading, at $s_y$
+  and $h(s_y)$, and $yt\sqsubseteq x$.
+  \begin{itemize}
+    \item \emph{The next state.} The fold computes
+          $\hs{foldl'}~\mathit{rU}~s_y~t$. Each step is from some
+          $s_{y'}$ with $y\sqsubseteq y'\sqsubset yt$ to $s_{y'a}$, a
+          state of $V$, which converges by hypothesis~1, so by
+          \cref{ax:text-sequences} the result is the left fold, $s_{yt}$.
+          On $M'$'s side, by induction on the characters,
+          $\mathit{rU}'(h(s_{y'}),a)=h(s_{y'a})$: $\zeta'(h(s_{y'}))=
+          \zeta(s_{y'})$ by hypothesis~3, so both stay, or both step, and
+          then hypothesis~2 applies. Its images converge by
+          hypothesis~1, so $M'$'s fold computes $h(s_{yt})$. Both then
+          force their state with \hs{seq}; both converge, so by
+          \cref{ax:haskell-seq} that changes nothing.
+    \item \emph{The last complete point within the chunk.}
+          $\mathit{latestWithin}$ takes the characters of $t$ but the last
+          in turn (\hs{uncons}), steps the state on each
+          ($\hs{foldl'}~\mathit{rU}$ on its \hs{singleton}, which is
+          $\mathit{rU}$, by \cref{ax:text-sequences}), stops at the first
+          state that is rejected, and keeps the latest state for which
+          $\mathit{completeAt}$ gives a pair. Every state it steps
+          through is some $s_{y'}$ with $y'\sqsubset yt$, and on $M'$'s
+          side it steps through their images, which are rejected and
+          complete exactly when they are, by hypothesis~3. So $M'$'s
+          result is $h$ of $M$'s, with the same texts. So is the
+          alternative that adds $t$ to the previous last complete
+          point, since $h$ acts only on the state.
+    \item \emph{The new fold.} $\zeta'(h(s_{yt}))=\zeta(s_{yt})$. If it
+          is $\bot$, both read on at $s_{yt}$ and $h(s_{yt})$, with
+          last complete points related as above. Otherwise, if the last
+          complete point is a pair $(e,b)$ whose state makes the filling
+          $v$, then $M'$'s is $(h(e),b)$, whose state makes the filling
+          $v'$ with $g(v')=v$, by hypothesis~3. Both end:
+          $\mathit{ended}(v,\rho(s_{yt}),b)$ and
+          $\mathit{ended}(v',\rho'(h(s_{yt})),b)$, and
+          $\rho(s_{yt})=g(\rho'(h(s_{yt})))$. Otherwise both are
+          $\mathit{rejected}$ with the same reason.
+  \end{itemize}
+  Each fold of $M$ in this proof computes only states of $V$, and each
+  of $M'$ only their images: that is the locality the lemma's title
+  names.
+\end{proof}
+
+\begin{corollary}[One state type stands for every machine]
+  \label{cor:fold-filling-one-state-type}
+  Let $M$ be a Haskell machine and $x$ a text with fewer than $2^{n-1}$
+  characters, $n$ being the width of \hs{Int}, such that every state $M$
+  visits reading $x$ converges. Then there are a machine $M'$ over
+  \hs{Int} whose accepted states are their own fillings, as in the
+  tests, and a decoding $g$ of its fillings, such that, after any pieces
+  of any prefix of $x$:
+  \begin{enumerate}
+    \item \hs{foldFilling}~$M$ shows the outputs of
+          \hs{foldFilling}~$M'$ with $g$ applied to every filling;
+    \item the fold of the machine $M$ (\cref{def:folds}) shows the
+          outputs of the fold of the machine $M'$ with $g$ applied to
+          every filling;
+    \item so if \hs{foldFilling}~$M'$ shows the fold of the machine
+          $M'$ and keeps the six laws there, then \hs{foldFilling}~$M$
+          shows the fold of the machine $M$ and keeps the six laws
+          there.
+  \end{enumerate}
+  So the property ``foldFilling over any machine'', which draws such
+  machines over \hs{Int}, stands for every machine whose visited states
+  converge.
+\end{corollary}
+\record{proved on paper.}{none: its first part rests on
+  \cref{lem:fold-filling-visited}, which is not expressible in Rocq;
+  its second part can be stated in Rocq, but the Rocq development does
+  not model machine folds yet
+  (\cref{sec:fold-filling-one-state-type}).}{%
+  ``foldFilling over any machine'' (\hs{FillingFoldsSpec}), over the
+  machines $M'$ that the corollary builds, as \cref{conj:fold-filling-lawful}
+  describes; and ``foldFilling reads only the states it visits'', for
+  \cref{lem:fold-filling-visited}.}{%
+  \cref{lem:fold-filling-visited}.}
+
+\begin{proof}
+  $M$ visits at most $|x|+1\le 2^{n-1}$ states reading $x$, so there is
+  a one-to-one numbering $e:V\to\hs{Int}$ of them. Let $M'$ start at
+  $e(s_0)$. At $e(s)$ for $s\in V$, let its step on $a$ be
+  $e(\sigma(s,a))$ when $\sigma(s,a)\in V$, its rejection $\zeta(s)$,
+  and its result \hs{Right}~$e(s)$ when $\rho(s)$ is a filling and
+  $\rho(s)$ when it is a reason; elsewhere, let its functions be
+  anything that converges. Let $g(e(s))$ be the filling of $\rho(s)$
+  when it has one, and anything elsewhere. Every state of $M'$ is an
+  \hs{Int} that converges, each accepted state is its own filling, and
+  $h=e$ meets the hypotheses of \cref{lem:fold-filling-visited}: a step
+  $\sigma(s_y,a)$ with $ya\sqsubseteq x$ and $\zeta(s_y)=\bot$ is
+  $s_{ya}\in V$, so $M'$ steps to $e(s_{ya})$. That gives part~1.
+
+  For part~2, the fold of a machine after a text $y\sqsubseteq x$
+  depends only on $\rho$ and $\zeta$ at the states $s_{y'}$,
+  $y'\sqsubseteq y$, and on which of those prefixes are shortest or
+  longest with a property. By the step above, $M'$'s states there are
+  $e(s_{y'})$, with the same rejections, and results that $g$ maps to
+  $M$'s, so its outputs are $M$'s with $g$ applied.
+
+  For part~3, by parts~1 and~2, \hs{foldFilling}~$M$ shows $g$ of what
+  \hs{foldFilling}~$M'$ shows, which is $g$ of the fold of the machine
+  $M'$, which is the fold of the machine $M$. Each of the six laws is an
+  equation between outputs, or says that an output is $\bot$, is not
+  $\bot$, or is a reason, or relates an end $(v,b)$ to the text read and
+  to $\mathit{run}$ at a prefix. Applying $g$ to every filling keeps each
+  of these, since $g$ leaves reasons, $\bot$ and texts as they are. The
+  laws at pieces of $x$ followed by more text $y$ are covered by taking
+  the text $xy$.
 \end{proof}
 
 \subsection{Matching}
@@ -4600,7 +4926,8 @@ behind a proved lemma.
 
 \section{Assumptions}\label{sec:assumptions}
 
-The axioms are \cref{ax:word-keyed-maps,ax:text-sequences}. Design
+The axioms are
+\cref{ax:word-keyed-maps,ax:text-sequences,ax:haskell-seq}. Design
 facts (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
 fact:map-translation,fact:structure-translation,%
 fact:hole-operation-translation,fact:rocq-invariants,%
@@ -4678,6 +5005,7 @@ proved lemma as closed under the global context.
     \midrule
     \ref{ax:text-sequences} & Text is a sequence of characters & axiom
       & none\\
+    \ref{ax:haskell-seq} & seq is the Report's & axiom & none\\
     \ref{fact:matcher-function-translation}
       & The matcher function follows the library & design fact
       & translated\\
@@ -4698,6 +5026,20 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{lem:prefix-fold-lawful} & The tests' prefix fold is lawful
       & proved in Rocq & proved\\
+    \ref{lem:fold-filling-visited}
+      & A machine's fold depends only on the states it visits
+      & proved on paper & none\\
+    \ref{cor:fold-filling-one-state-type}
+      & One state type stands for every machine & proved on paper & none\\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\begin{center}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    & Claim & Status & Rocq\\
+    \midrule
     \ref{lem:cut-before-delimiter}
       & A cut filling ends where its delimiter starts & proved on paper
       & none\\
@@ -4782,15 +5124,26 @@ backend. The Rocq proofs were checked with Rocq 9.3.0.
 
 Both builds use \hs{text} 2.1.3: stack's dependency list, and cabal's
 build plan. The sources cited have no DOI, except \cite{wadler-free};
-each was fetched on 2026-12-17, except \cite{text-docs-sequences},
-fetched on 2026-12-18, and \cite{wadler-free}, checked on 2026-12-23.
+\cite{johann-voigtlaender-seq} has none that could be found, and its
+conference version's DOI is given. Each was fetched on 2026-12-17,
+except \cite{text-docs-sequences}, fetched on 2026-12-18 (its quotes of
+\hs{foldl}, \hs{foldl'}, \hs{uncons} and \hs{singleton} on
+2026-12-23), and \cite{wadler-free}, \cite{johann-voigtlaender-seq},
+\cite{haskell2010-seq} and the \hs{foldl'} part of \cite{text-src},
+fetched or checked on 2026-12-23.
 
 \begin{thebibliography}{9}
   \raggedright
   \bibitem{text-src} The source of \hs{Data.Text}, \hs{text} 2.1.3:
     \hs{instance Semigroup Text} has \hs{(<>) = append}, and
-    \hs{instance Monoid Text} has \hs{mconcat = concat}.
-    \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/src/Data.Text.html}.
+    \hs{instance Monoid Text} has \hs{mconcat = concat}; \hs{foldl'}
+    is \hs{S.foldl'} over the stream of the text's characters, and that
+    loop (in \hs{Data.Text.Internal.Fusion.Common}) applies the function
+    to each character in turn and returns the last value. Whether the
+    loop forces each value could not be read from the rendered source;
+    the claims here need \hs{foldl'} only on values that converge.
+    \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/src/Data.Text.html},
+    \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/src/Data.Text.Internal.Fusion.Common.html}.
   \bibitem{text-docs} The documentation of \hs{Data.Text}, \hs{text}
     2.1.3: \hs{append} is ``O(n) Appends one Text to the other by
     copying both of them into a new Text'', and \hs{concat} is ``O(n)
@@ -4808,8 +5161,16 @@ fetched on 2026-12-18, and \cite{wadler-free}, checked on 2026-12-23.
     is empty or not''; \hs{breakOn}: ``Find the first instance of
     \hs{needle} (which must be non-\hs{null}) in \hs{haystack}. The
     first element of the returned tuple is the prefix of \hs{haystack}
-    before \hs{needle} is matched''. \hs{text} 2.1.4, which the wasm32
-    build uses, documents \hs{breakOn} in the same words.
+    before \hs{needle} is matched''; \hs{foldl}: ``applied to a binary
+    operator, a starting value (typically the left-identity of the
+    operator), and a Text, reduces the Text using the binary operator,
+    from left to right''; \hs{foldl'}: ``A strict version of foldl'';
+    \hs{uncons}: ``Returns the first character and rest of a Text, or
+    Nothing if empty''; \hs{singleton}: ``Convert a character into a
+    Text. Performs replacement on invalid scalar values'' (a character
+    taken from a \hs{Text} is a scalar value, so nothing is replaced).
+    \hs{text} 2.1.4, which the wasm32 build uses, documents
+    \hs{breakOn} in the same words.
     \url{https://hackage-content.haskell.org/package/text-2.1.3/docs/Data-Text.html}.
   \bibitem{containers-0.7} The documentation of \hs{Data.IntMap.Lazy},
     \hs{containers} 0.7 (the version stack uses): \hs{fromList} ``Create[s]
@@ -4852,6 +5213,33 @@ fetched on 2026-12-18, and \cite{wadler-free}, checked on 2026-12-23.
     doi:10.1145/99370.99404. Its abstract: ``From the type of a
     polymorphic function we can derive a theorem that it satisfies.
     Every function of the same type satisfies the same theorem.''
+  \bibitem{johann-voigtlaender-seq} Patricia Johann and Janis
+    Voigtl\"ander, ``The Impact of \hs{seq} on Free Theorems-Based
+    Program Transformations'', \emph{Fundamenta Informaticae}
+    69(1--2):63--102, IOS Press, 2006; the journal version of ``Free
+    theorems in the presence of \hs{seq}'', POPL 2004,
+    doi:10.1145/964001.964010. Read in the authors' version,
+    \url{https://janis-voigtlaender.eu/papers/TheImpactOfSeqOnFreeTheoremsBasedProgramTransformations.pdf},
+    pages 1--24: the failure of free theorems with \hs{seq}
+    (sections~1 and~5), the logical relation for left-closed, total and
+    admissible relations and its Theorem~6.1 (section~6), and the
+    inequational free theorems of \hs{filter} (section~7). From its
+    abstract: ``A folk theorem maintains
+    that such results hold for a subset of Haskell corresponding to a
+    Girard-Reynolds calculus with fixpoints and algebraic datatypes even
+    when \hs{seq} is present provided the relations which appear in their
+    derivations are required to be bottom-reflecting and admissible. In
+    this paper we show that this folklore is incorrect, but that
+    parametricity results can be recovered in the presence of \hs{seq} by
+    restricting attention to left-closed, total, and admissible relations
+    instead.''
+  \bibitem{haskell2010-seq} \emph{Haskell 2010 Language Report},
+    section~6.2, ``Strict Evaluation''. With its $\bot$ written
+    $\divergent$, it defines \hs{seq} by
+    ``$\hs{seq}~\divergent~b=\divergent$'' and
+    ``$\hs{seq}~a~b=b$, if $a\ne\divergent$''; and says ``the existence
+    of \hs{seq} weakens Haskell's parametricity properties''. No DOI.
+    \url{https://www.haskell.org/onlinereport/haskell2010/haskellch6.html}.
 \end{thebibliography}
 
 \paragraph{How the sources were checked.}
@@ -4926,17 +5314,35 @@ instance its own \hs{mconcat} only as an optimization
 satisfy''; \hs{Text}'s instance is taken to keep it, as
 \cref{thm:monoid-laws} takes \hs{Text}'s laws.
 
-For \cite{wadler-free}, cited for one state type standing for every
-machine (\cref{conj:fold-filling-lawful}), the DOI was resolved through
-Crossref, whose record gives the title, author, year, venue and pages
-above. The abstract was quoted from the author's parametricity page,
+For \cite{wadler-free}, cited in \cref{sec:fold-filling-one-state-type}
+for the free theorem that one state type was first argued by, the DOI
+was resolved through Crossref, whose record gives the title, author,
+year, venue and pages above. The abstract was quoted from the author's
+parametricity page,
 \url{https://homepages.inf.ed.ac.uk/wadler/topics/parametricity.html},
 fetched on 2026-12-23. The lookups were the DOI's Crossref record and
-that page, and no web search was made. A second paper, on free theorems
-in the presence of \hs{seq} (Johann and Voigtl\"ander, POPL 2004,
-doi:10.1145/964001.964010), resolved through Crossref too, but its text
-could not be fetched (the publisher refused, and Semantic Scholar has
-no abstract). It is not cited, and what \hs{seq} does to the argument is
-recorded as an assumption instead.
+that page, and no web search was made.
+
+For \cite{johann-voigtlaender-seq}, the conference version (POPL 2004,
+doi:10.1145/964001.964010) resolved through Crossref, but its text could
+not be fetched at first: the publisher refused, and Semantic Scholar had
+no abstract. A later search found the journal version. The guess written
+down before searching was that strict, bottom-reflecting relations
+recover the free theorems with \hs{seq}; the paper refutes it (pp.~6,
+14). The searches were, on 2026-12-23: the web search
+``Johann Voigtl\"ander "Free theorems in the presence of seq" pdf''; the
+web search ``free theorems seq counterexample which theorems fail Haskell
+selective strictness'', aimed at the guess; the authors' pages
+\url{https://janis-voigtlaender.eu/JV04.html} and
+\url{https://janis-voigtlaender.eu/JV06.html}, which link the authors'
+version; and the Crossref query
+``query.bibliographic=The Impact of seq on Free Theorems-Based Program
+Transformations'', which returned no record of the journal version, so
+no DOI is given for it. The authors' version was read on pages 1--24.
+For \cite{haskell2010-seq}, chapter~6 of the Report was fetched and its
+section~6.2 quoted. For \hs{foldl'}, \hs{uncons} and \hs{singleton},
+the documentation and source of \hs{text} 2.1.3 (the version both
+builds use) were fetched and asked for those functions' text, with no
+web search \cite{text-docs-sequences,text-src}.
 
 \end{document}

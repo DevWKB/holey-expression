@@ -3584,6 +3584,10 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         and GHCi; 243.4 s on the first pass, 160.0 s before the task:
         cause not checked); `make metatheory` exit 0, the same 8
         overfull boxes; `make rocq` skipped (no `rocq/` change).
+      - Blind-spot mutation: `delimitedFold`'s held-back suffix capped
+        at 2 characters (`longest = minimum [2, …]`): old generator 0/3,
+        new 3/3 (falsified after 11–24 tests, by the chunking law).
+      - `lem:delimited-fold-lawful`'s record updated.
     - [x] **P1.17a2** F3 `genMachineCase`. Done 2026-12-23
       (reviewed).
       - Correction to F3's note: `conj:fold-filling-lawful` has no
@@ -3621,10 +3625,68 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         warnings), wasm 272/0 PASS (165.9 s, run beside stack and
         cabal only); `make metatheory` exit 0, the same 8 overfull
         boxes; `make rocq` skipped (no `rocq/` change).
-      - Blind-spot mutation: `delimitedFold`'s held-back suffix capped
-        at 2 characters (`longest = minimum [2, …]`): old generator 0/3,
-        new 3/3 (falsified after 11–24 tests, by the chunking law).
-      - `lem:delimited-fold-lawful`'s record updated.
+    - [x] **P1.17a2b The forcing of states.** Done 2026-12-23
+      (reviewed). Added 2026-12-23, from the
+      assumption P1.17a2 left: one state type stood for every machine by
+      Wadler's free theorem, but `foldFilling` forces states (`seq`,
+      `foldl'`), which that theorem lacks.
+      - Findings: Johann and Voigtländer (Fundamenta Informaticae
+        69(1–2):63–102, 2006; authors' version read, pp. 1–24) recover
+        parametricity with `seq` only for left-closed, total,
+        admissible relations, mostly as inequations, and assume a
+        parametric model of Haskell. The free-theorem argument also
+        missed locality: no machine over the finite `Int` relates to a
+        machine with infinitely many distinguishable states, so
+        "agrees along the texts read" needs a fact about the code.
+        Without "every visited state converges" the claim fails (a step
+        that is always Ω).
+      - Decision (your call, through the plan): a direct lemma on
+        `foldFilling`'s code, `lem:fold-filling-visited` (a machine's
+        fold depends only on the states it visits), proved on paper from
+        the Haskell Report's `seq` and `foldl'`; corollary
+        `cor:fold-filling-one-state-type`; neither in Rocq (Haskell's
+        divergence and `seq` aren't expressible there; the model half
+        waits for machine folds in Rocq). A metatheory subsection gives
+        the reasons, the literature and why not Rocq (your call, at
+        approval).
+      - Decision (your call, at approval): notation. ⊥ keeps "none";
+        "defined/undefined" keep their partial-function and hole-kind
+        meanings; Haskell's divergent value is Ω (`\divergent`),
+        "divergent"/"converges", in the metatheory and the code's docs;
+        quotations of the Report and Johann–Voigtländer translate their
+        ⊥ to Ω.
+      - Tests: `RandomMachine` generalized over its state type; new
+        property "foldFilling reads only the states it visits" over
+        `[Int]` states and a numbered `Int` copy that follows a random
+        machine off the visited states; `genMachineInput` shared by
+        `genMachineCase` and `genNumberedCopyCase`.
+      - Beyond the plan (reported at review): new axiom
+        `ax:haskell-seq` (GHC's `seq` is the Report's), which the lemma
+        rests on; `ax:text-sequences` extended with `foldl'`, `uncons`,
+        `singleton`; divergence defined in "How to read this document"
+        (the axioms use it before the subsection); the summary's second
+        table split at Folds/Matching (3 new rows overflowed the page).
+      - Experiment `experiments/divergent-step/`: the counterexample to
+        dropping convergence, run in GHCi (`Left divergent step` vs
+        `Left "none"`).
+      - Covers (measured over 3 runs → minimum): off the visited states
+        the copy follows the random machine 97.5–97.9 → 48, read in
+        pieces 94.7–95.4 → 47, ended 59.2–62.2 → 29, rejected
+        10.3–15.2 → 5, a state recurs before the first rejection
+        4.7–5.4 → 2.3.
+      - Mutations of `foldFilling`: `readUnlessRejected` also stopping
+        when the state one step ahead on 'q' is rejected: new 3/3
+        (after 2–8 tests), old 3/3 (9–17); `completeAt` asking the
+        result of the state one step ahead: new 3/3 (5–19), old 3/3
+        (6–18).
+      - `/verify`: stack 273/0 (66.9 s), cabal 273/0 (54.5 s, no
+        warnings on GHC 9.10 or 9.14), wasm 273/0 PASS (163.3 s);
+        `make metatheory` exit 0, the same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change). One comment added after the three
+        runs; the new property rerun alone, 1/0.
+      - Open: `text` 2.1.3's rendered source didn't show whether
+        `foldl'`'s loop forces each value (the proof needs it only on
+        converging values).
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).
