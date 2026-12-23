@@ -3586,11 +3586,42 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     `KeepsReason`; the same check over the lemmas `Assumptions.v`
     lists. Types need no change: every section is over abstract types.
   - [ ] **P1.17f Test volume, with time not a budget:**
-    - T1 every property runs QuickCheck's default 100 tests → raise
+    - [x] T1 every property runs QuickCheck's default 100 tests → raise
       suite-wide (e.g. 1000) through an hspec `SpecHook` module (check
       that the installed `hspec-discover` supports it; a new test module
       touches `holeyexp.cabal`, so ask). Measure, and raise the
       contract's limit to fit.
+      - Done 2026-12-23 (reviewed). `test/SpecHook.hs`: `hook =
+        modifyMaxSuccess (max minimumTests)`, `minimumTests = 1000`;
+        listed in the test suite's `other-modules` (your OK, through
+        the plan). `CLAUDE.md` Layout and Tests say so.
+      - Decisions:
+        - A floor, not a default (you, through the plan):
+          `--qc-max-success` raises the count, never lowers it. Needs
+          only `hspec`; hspec-core's `modifyConfig` would let the
+          command line lower it and needs `hspec-core` as a direct
+          dependency.
+        - "Raise the contract's limit" dropped: the watchdog was
+          removed on 2026-12-22.
+        - Version alignment across the builds is its own task (your
+          call), under Tooling.
+      - Checked against the versions in use: `SpecHook` in
+        hspec-discover 2.11.17 and 2.11.18 (identical sources);
+        QuickCheck 2.15.0.1 and 2.18.0.0 share the stopping rule (under
+        `checkCoverage`, at least `maxSuccess` tests, coverage checked
+        at `maxSuccess` and at 100 × 2^k) and the size cycle (0..99, ten
+        times at 1000).
+      - Blind-spot mutation, before the hook: `NatSet.fromList` dropping
+        every element after the 60th (changes 6 in 1000 cases, measured
+        in ghci): `agrees with Data.Set` caught it 1/5 at 100 (that run
+        reached 194 tests through `checkCoverage`), 5/5 at 1000.
+      - Floor checks: `--qc-max-success=50` ran 1000, `=2000` ran 2000.
+      - `/verify`: stack 267/0 (42.5 s; 33.4–61.3 s at 100), cabal
+        267/0 (50.3 s, no warnings), wasm 267/0 PASS (195.0 s; 162.9 s
+        at 100); no property at 100 tests in any log. Skipped `make
+        rocq` and `make metatheory` (no `rocq/` or `docs/` change).
+        fourmolu, columns, names, module list, sdist and plan
+        references clean.
     - T2 `genFilledInput`'s `suchThatMaybe` falls back to the empty
       filling → cut before the delimiter's first occurrence; never
       fails.
@@ -3635,7 +3666,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     plan-reference hook and grep clean. Stack, cabal and wasm runs
     skipped: no `.hs` or build file changed.
     Size: `Folds.v` +364/−6, against ~150–250; TeX +22/−7.
-- [ ] **P1.19 `ambiguousHoles` skips later occurrences of a repeated empty
+- [x] **P1.19 `ambiguousHoles` skips later occurrences of a repeated empty
   index?** Added 2026-12-22, at your request, from P1.10e4a's review.
   With a repeated empty index, `ambiguousHoles` reports more than the
   matcher fails on, never less (no missed holes: `cor:delimited-matches`;
@@ -4052,3 +4083,28 @@ in its text.
     file is from this run; the sdist holds `src/public`, `src/internal`,
     `quickcheck/` and all ten test files, and unpacked in the scratchpad
     it builds with no warnings and tests at 255/0. Plan references clean.
+
+- [ ] **One set of Hackage library versions across stack, cabal and
+  wasm.** Added 2026-12-23 (your call, while planning P1.17f T1). It
+  needs its own plan, since it changes build config (`stack.yaml`
+  `extra-deps`, a new `cabal.project` with `constraints:`, which
+  `wasm32-wasi-cabal` reads too). It starts at "explain".
+  - What can't be aligned: packages that ship with GHC follow the
+    compiler. Stack uses GHC 9.10.3 (`base` 4.20.2.0) and cabal 9.14.1
+    (`base` 4.22.0.0). Even cabal and wasm differ: wasm's 9.14.1 is a
+    nightly build (9.14.1.20261206, `base` 4.22.1.0).
+  - What can: 21 Hackage packages differ between stack and cabal (from
+    `stack ls dependencies --test` and `dist-newstyle/cache/plan.json`,
+    2026-12-23). Among them are QuickCheck 2.15.0.1/2.18.0.0,
+    quickcheck-instances 0.3.33/0.4, hspec, hspec-core and
+    hspec-discover 2.11.17/2.11.18, megaparsec 9.7.0/9.8.3, random
+    1.2.1.3/1.3.1 and parser-combinators 1.3.1/1.4.0. Cabal and wasm
+    differ in parser-combinators (1.4.0/1.3.1) and unordered-containers
+    (0.2.21.1/0.2.21). `make wasm` takes stack's hspec-discover.
+  - Untested: whether the newest versions build on GHC 9.10.
+  - The trade-off to decide: today's mismatch tests both ends of the
+    `.cabal` bounds (QuickCheck 2.15 up to 2.19, megaparsec 9.7 to
+    9.8), which is the range Hackage users can get. Aligning everything
+    loses that unless one build stays on the oldest versions on purpose
+    (for example, cabal and wasm on one set, and stack on its
+    snapshot).

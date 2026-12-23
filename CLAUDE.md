@@ -76,6 +76,9 @@ stack.
   - `Test.QuickCheckHelpers`: general QuickCheck code (`Check`,
     `covering`, `nonTrivial`, `genListPair`). Put shared QuickCheck code
     here, not in a spec.
+  - `SpecHook` (`test/SpecHook.hs`): the hook hspec-discover wraps around
+    every spec. It sets a floor of 1000 tests per property, which
+    `--qc-max-success` can raise but not lower.
 - `docs/draft`: the paper (`spec.ott`, `spec-inc.tex`).
 - `docs/metatheory`: the metatheory, a LaTeX document of every claim
   about the code (needs TeX Live: `latexmk`, `pdflatex`). Its build
@@ -139,6 +142,9 @@ stack.
 - For a new property, run it first and read the coverage hspec prints,
   then set each `cover` minimum well below the measured rate (about
   half).
+- Every property runs at least 1000 tests (`SpecHook`); one with
+  `checkCoverage` runs on until its coverage is settled. Don't lower the
+  floor to speed a run up.
 - Properties use `checkCoverage`, so run the suite three times before
   calling it green. `/verify`'s stack, cabal and wasm runs are those
   three: each draws its own random cases.

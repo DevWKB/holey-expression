@@ -141,6 +141,7 @@ test-suite holey-expression-test
       Data.HoleyExp.TextSpec
       Data.NatMapSpec
       Data.NatSetSpec
+      SpecHook
       Test.Helpers
       Test.QuickCheckHelpers
       -- The library's and the generators' modules, compiled from source.
