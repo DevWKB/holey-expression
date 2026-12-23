@@ -71,10 +71,17 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                listOf,
                                listOf1,
                                oneof,
+                               shuffle,
+                               sublistOf,
+                               suchThatMaybe,
                                vectorOf,
                                (.&&.),
                                (===))
-import Test.QuickCheckHelpers (genBiasedTo,
+import Test.QuickCheckHelpers (Check,
+                               atLeast,
+                               covering,
+                               genAnyText,
+                               genBiasedTo,
                                genExponentScale,
                                genShortText,
                                genSplits,
@@ -130,42 +137,80 @@ spec = do
             clockCanComplete
         describe "keywordFold" $ do
             prop "the fold laws" $
-                forAll genKeywordInput $ \(keywords, input) ->
-                    prop_foldLaws (keywordFold keywords) input
+                forAll genKeywordInput $ \(keywords, input@(text, _, _)) ->
+                    covering keywordChecks (keywords, text) $
+                        prop_foldLaws (keywordFold keywords) input
             prop "agrees with lookup" $
                 forAll genKeywordInput $ \(keywords, (text, _, _)) ->
-                    cover 15 (repeatsAWord keywords) "a repeated word" $
-                        prop_oracle
+                    covering keywordChecks (keywords, text)
+                        . cover 15 (repeatsAWord keywords) "a repeated word"
+                        $ prop_oracle
                             (keywordFold keywords)
                             (`lookup` keywords)
                             text
             prop "stops as soon as no word can follow" $
                 forAll genKeywordInput $ \(keywords, (text, _, _)) ->
-                    prop_promptStop
-                        (keywordFold keywords)
-                        ( longestStop
-                            (`lookup` keywords)
-                            (startsAKeyword (map fst keywords))
-                        )
-                        text
+                    covering keywordChecks (keywords, text) $
+                        prop_promptStop
+                            (keywordFold keywords)
+                            ( longestStop
+                                (`lookup` keywords)
+                                (startsAKeyword (map fst keywords))
+                            )
+                            text
         foldChecks
             "enumFold @Ordering"
             (genKeywordText "LTEQG" (map fst orderings))
             (enumFold @Ordering)
             (`lookup` orderings)
             (startsAKeyword (map fst orderings))
-        foldChecks
+        foldFamilyChecks
             "charFold"
-            (genShortText "ab")
-            charFold
-            expectedChar
-            ((<= 1) . DT.length)
-        foldChecks
+            (pure ())
+            (const (genShortOrAnyText "ab"))
+            (const charFold)
+            (const expectedChar)
+            (const (longestStop expectedChar ((<= 1) . DT.length)))
+            [ atLeast
+                19
+                "a text of more than 3 characters"
+                ((> 3) . DT.length . snd)
+            , atLeast
+                22
+                "a character other than a and b"
+                (DT.any (`notElem` ("ab" :: String)) . snd)
+            ]
+        foldFamilyChecks
             "spanFold"
-            (genShortText "abx")
-            (spanFold "a or b" isAOrB)
-            expectedSpan
-            (DT.all isAOrB)
+            genSpanCase
+            genSpanText
+            spanFoldOf
+            (expectedSpan . spanAccepts)
+            ( \spanCase ->
+                longestStop
+                    (expectedSpan (spanAccepts spanCase))
+                    (DT.all (spanAccepts spanCase))
+            )
+            [ atLeast
+                4.9
+                "accepted with more than 3 characters"
+                ( \(spanCase, text) ->
+                    DT.length text > 3
+                        && isJust (expectedSpan (spanAccepts spanCase) text)
+                )
+            , atLeast
+                47
+                "a character other than a, b and x"
+                (DT.any (`notElem` ("abx" :: String)) . snd)
+            , atLeast
+                43
+                "the test rejects a or b, or accepts x"
+                ( \(spanCase, _) ->
+                    not (spanAccepts spanCase 'a')
+                        || not (spanAccepts spanCase 'b')
+                        || spanAccepts spanCase 'x'
+                )
+            ]
         foldChecks
             "orFold"
             genPartText
@@ -198,11 +243,14 @@ spec = do
             listCanComplete
         describe "nonEmptyFold" $ do
             prop "the fold laws" $
-                forAll
-                    (genFoldInput (genShortText "ab"))
-                    (prop_foldLaws nonEmptyFold)
+                forAll (genFoldInput (genShortOrAnyText "ab")) $
+                    \input@(text, _, _) ->
+                        covering nonEmptyChecks text $
+                            prop_foldLaws nonEmptyFold input
             prop "agrees with its oracle" $
-                forAll genMaybeEmpty (prop_oracle nonEmptyFold expectedNonEmpty)
+                forAll genMaybeEmpty $ \text ->
+                    covering nonEmptyChecks text $
+                        prop_oracle nonEmptyFold expectedNonEmpty text
             prop "never rejects or ends" $
                 forAll genMaybeEmpty $ \text ->
                     let afterText :: FillingFold Text
@@ -282,13 +330,86 @@ foldChecksStopping
     -> (Text -> Stop filling)
     -> Spec
 foldChecksStopping name genText holeFold expected expectedStop =
+    foldFamilyChecks
+        name
+        (pure ())
+        (const genText)
+        (const holeFold)
+        (const expected)
+        (const expectedStop)
+        []
+
+-- | The properties of a family of folds: each case draws the fold's
+-- parameters, then texts for that fold. The fold laws, its oracle, and
+-- where it stops, each with the given covers over the parameters and the
+-- text, which keep the widened domain reached.
+foldFamilyChecks
+    :: forall parameters filling
+     . (Show parameters, Eq filling, Show filling)
+    => String
+    -> Gen parameters
+    -> (parameters -> Gen Text)
+    -> (parameters -> FillingFold filling)
+    -> (parameters -> Text -> Maybe filling)
+    -> (parameters -> Text -> Stop filling)
+    -> [Check (parameters, Text)]
+    -> Spec
+foldFamilyChecks name genParameters textsFor foldOf oracleOf stopFor checks =
     describe name $ do
         prop "the fold laws" $
-            forAll (genFoldInput genText) (prop_foldLaws holeFold)
+            forAll genLawsCase $ \(parameters, input@(text, _, _)) ->
+                covering checks (parameters, text) $
+                    prop_foldLaws (foldOf parameters) input
         prop "agrees with its oracle" $
-            forAll genText (prop_oracle holeFold expected)
+            forAll genTextCase $ \(parameters, text) ->
+                covering checks (parameters, text) $
+                    prop_oracle (foldOf parameters) (oracleOf parameters) text
         prop "stops as soon as no text can complete it" $
-            forAll genText (prop_promptStop holeFold expectedStop)
+            forAll genTextCase $ \(parameters, text) ->
+                covering checks (parameters, text) $
+                    prop_promptStop
+                        (foldOf parameters)
+                        (stopFor parameters)
+                        text
+  where
+    -- The fold's parameters, and a text for that fold.
+    genTextCase :: Gen (parameters, Text)
+    genTextCase = do
+        parameters <- genParameters
+        text <- textsFor parameters
+        pure (parameters, text)
+
+    -- The fold's parameters, and fold input of texts for that fold.
+    genLawsCase :: Gen (parameters, (Text, [Text], Text))
+    genLawsCase = do
+        parameters <- genParameters
+        input <- genFoldInput (textsFor parameters)
+        pure (parameters, input)
+
+-- | The covers of 'keywordFold''s widened domain: words and texts beyond
+-- the biased branch's characters.
+keywordChecks :: [Check ([(Text, Int)], Text)]
+keywordChecks =
+    [ atLeast
+        34
+        "a word with a character other than a and b"
+        (any (DT.any (`notElem` ("ab" :: String)) . fst) . fst)
+    , atLeast
+        19
+        "a text with a character other than a, b and x"
+        (DT.any (`notElem` ("abx" :: String)) . snd)
+    ]
+
+-- | The covers of 'nonEmptyFold''s widened domain: texts beyond the biased
+-- branch's length and characters.
+nonEmptyChecks :: [Check Text]
+nonEmptyChecks =
+    [ atLeast 14 "a text of more than 3 characters" ((> 3) . DT.length)
+    , atLeast
+        16
+        "a character other than a and b"
+        (DT.any (`notElem` ("ab" :: String)))
+    ]
 
 -- | The properties of a number fold, against its oracle. When any text can
 -- complete a number, a @0@ can.
@@ -695,14 +816,30 @@ expectedChar text = case DT.unpack text of
     [only] -> Just only
     _ -> Nothing
 
--- | The characters of the tested 'spanFold'.
-isAOrB :: Char -> Bool
-isAOrB = (`elem` ("ab" :: String))
+-- | A 'spanFold''s parameters: its description and its test, a random
+-- function.
+data SpanCase = SpanCase
+    { spanDescription :: Text
+    -- ^ What the fold expects, in its messages.
+    , spanTest :: Fun Char Bool
+    -- ^ Whether a character may be in the span.
+    }
+    deriving (Show)
 
--- | What the tested 'spanFold' reads.
-expectedSpan :: Text -> Maybe Text
-expectedSpan text = do
-    guard (not (DT.null text) && DT.all isAOrB text)
+-- | The test of a span case.
+spanAccepts :: SpanCase -> Char -> Bool
+spanAccepts spanCase = applyFun (spanTest spanCase)
+
+-- | The 'spanFold' of a span case.
+spanFoldOf :: SpanCase -> FillingFold Text
+spanFoldOf spanCase =
+    spanFold (spanDescription spanCase) (spanAccepts spanCase)
+
+-- | What a 'spanFold' with the test reads: a non-empty text whose every
+-- character passes.
+expectedSpan :: (Char -> Bool) -> Text -> Maybe Text
+expectedSpan accepts text = do
+    guard (not (DT.null text) && DT.all accepts text)
     pure text
 
 -- | What 'nonEmptyFold' reads.
@@ -841,7 +978,7 @@ genDelimitedText characterPool delimiterText = DT.concat <$> listOf piece
 -- | Fold input of any characters, every length growing with QuickCheck's
 -- size.
 genAnyFoldInput :: Gen (Text, [Text], Text)
-genAnyFoldInput = genFoldInput (DT.pack <$> listOf genTextCharacter)
+genAnyFoldInput = genFoldInput genAnyText
 
 -- | A random test of prefixes, and fold input as 'genAnyFoldInput' draws
 -- it.
@@ -990,29 +1127,68 @@ genListText = do
     count <- choose (1, 4)
     DT.intercalate "," <$> vectorOf count genPartText
 
--- | Texts of which most are empty.
+-- | Texts of which a third are empty, a third short over @ab@, and a third
+-- of any characters, as long as the size allows.
 genMaybeEmpty :: Gen Text
-genMaybeEmpty = frequency [(1, pure ""), (1, genShortText "ab")]
+genMaybeEmpty = oneof [pure "", genShortText "ab", genAnyText]
 
--- | Up to 6 words over @ab@, often repeated or a prefix of another, each
--- with its position as its value; and fold input of those words, of words
--- with more text after them, and of other text.
+-- | A short text over the alphabet ('genShortText') half the time, so that
+-- the fold's own characters often meet; otherwise any text ('genAnyText'),
+-- as long as the size allows.
+genShortOrAnyText :: String -> Gen Text
+genShortOrAnyText alphabet = oneof [genShortText alphabet, genAnyText]
+
+-- | A random description of any characters, and a random test.
+genSpanCase :: Gen SpanCase
+genSpanCase = SpanCase <$> genAnyText <*> arbitrary
+
+-- | Texts for a span, as long as the size allows: characters the test
+-- accepts three times in four (any character when none is found), and
+-- otherwise any character; so long spans occur, and a span often meets a
+-- character that fails.
+genSpanText :: SpanCase -> Gen Text
+genSpanText spanCase = DT.pack <$> listOf spanCharacter
+  where
+    -- A character the test accepts three times in four, and otherwise any
+    -- character.
+    spanCharacter :: Gen Char
+    spanCharacter =
+        frequency [(3, acceptedCharacter), (1, genTextCharacter)]
+
+    -- A character the test accepts, or any character when none is found
+    -- soon: a test that accepts almost nothing must not make the
+    -- generator loop.
+    acceptedCharacter :: Gen Char
+    acceptedCharacter =
+        (genTextCharacter `suchThatMaybe` spanAccepts spanCase)
+            >>= maybe genTextCharacter pure
+
+-- | Up to 6 words, each short over @ab@ half the time, so that words are
+-- often a prefix of another, and otherwise of any characters; then a
+-- random sublist of them again, so that words of either kind repeat; all
+-- in a random order, each with its position as its value. With them, fold
+-- input of those words, of words with more text after them, and of other
+-- text. 'keywordFold' is parametric in its values, and distinct positions
+-- tell every word apart, so one type of values stands for all.
 genKeywordInput :: Gen ([(Text, Int)], (Text, [Text], Text))
 genKeywordInput = do
     count <- choose (0, 6)
-    keywordTexts <- vectorOf count (genShortText "ab")
+    firstTexts <- vectorOf count (genShortOrAnyText "ab")
+    repeatedTexts <- sublistOf firstTexts
+    keywordTexts <- shuffle (firstTexts <> repeatedTexts)
     input <- genFoldInput (genKeywordText "abx" keywordTexts)
     pure (zip keywordTexts [0 ..], input)
 
--- | The words, the words with more text after them, and short texts of the
--- alphabet.
+-- | The words, the words with more text after them, short texts of the
+-- alphabet, and texts of any characters.
 genKeywordText :: String -> [Text] -> Gen Text
-genKeywordText alphabet [] = genShortText alphabet
+genKeywordText alphabet [] = genShortOrAnyText alphabet
 genKeywordText alphabet keywordTexts =
     frequency
         [ (2, elements keywordTexts)
         , (1, (<>) <$> elements keywordTexts <*> genShortText alphabet)
         , (2, genShortText alphabet)
+        , (1, genAnyText)
         ]
 
 -- | Texts for the number folds: valid numbers, numbers at the edge of the

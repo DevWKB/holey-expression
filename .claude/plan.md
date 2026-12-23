@@ -3560,6 +3560,10 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       rejected state; a delimited fold's whole reading is all the text
       read), so a fold that ends at a delimiter and also rejects at
       random points is in neither.
+    - a4 split 2026-12-23 (your call, through the plan) into a4a, a4b and
+      a4c: the base folds are generator work, while the combinators over
+      random lawful inner folds are likely to find bugs like
+      `validateFold`'s frozen whole reading, each needing your decision.
     - [x] **P1.17a1** F1 `genDelimitedFoldCase`. Done 2026-12-23
       (reviewed).
       - `genDelimitedFoldCase`: forbidden set and delimiter of any
@@ -3800,6 +3804,69 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         undefined reference, the same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change); fourmolu, 80 columns, names and
         plan references clean.
+    - [x] **P1.17a4a** F4, the base folds: `charFold`, `spanFold`
+      (random test `Fun Char Bool` and description), `nonEmptyFold` and
+      `keywordFold` (words of any characters beside `ab`), texts of any
+      characters beside the biased branch. Shared `genAnyText` in
+      `Test.QuickCheckHelpers` (replaces 8 copies);
+      `foldChecksStopping` generalized to `foldFamilyChecks` with
+      covers; new `conj:text-folds-read` in the metatheory. Size caps
+      stay for a6.
+      - Done 2026-12-23 (ticked and committed at your request, without a
+        diff review in the session).
+      - Code: `genAnyText` (`Test.QuickCheckHelpers`), used in
+        `Test.Helpers` (3), `HExpSpec` (4, two local copies deleted)
+        and `FillingFoldsSpec`. `FillingFoldsSpec`: `foldFamilyChecks`
+        (`foldChecksStopping` is its instantiation at `()`),
+        `genShortOrAnyText`, `SpanCase`, `spanAccepts`, `spanFoldOf`,
+        `genSpanCase`, `genSpanText`, `expectedSpan` over a test,
+        `keywordChecks`, `nonEmptyChecks`; `isAOrB` deleted;
+        `genMaybeEmpty` and `genKeywordText` gain an any-text branch.
+      - Generator fix: words of any characters dropped "a repeated word"
+        to 14.2% (< 15%, failed once in 3). Fixed in the generator, not
+        the minimum: `genKeywordInput` appends a random sublist of its
+        words and shuffles (now 72%). Lists hold up to 12 words.
+      - Covers (3 runs, lowest across the properties sharing them →
+        minimum): charFold > 3 characters 39.4 → 19, other than a, b
+        45.3 → 22; spanFold accepted > 3 characters 9.8 → 4.9, other
+        than a, b, x 94.1 → 47, test rejects a or b or accepts x 86.7 →
+        43; nonEmptyFold > 3 characters 28.7 → 14, other than a, b
+        32.2 → 16; keywordFold word with other than a, b 68.8 → 34,
+        text with other than a, b, x 39.7 → 19. The four blocks run in
+        about 1.9 s.
+      - Mutations, 3/3 each: `spanFold` ignores characters above U+00FF
+        (oracle and stop, after 2–7 tests); `keywordFold` looks up
+        characters above z as z (oracle and stop, after 11–23);
+        `nonEmptyFold` rejects characters outside the BMP (oracle and
+        "never rejects or ends", after 7–9); `charFold` accepts a second
+        character (oracle, stop and the messages unit test, after 1–3).
+        The first three are outside the old domains (no character above
+        z in them), by reading the old generators; not run on the old
+        tests.
+      - Finding: no property checks the folds' messages (reasons); only
+        unit tests do, so a mutant of `expectedAfter` that lists fewer
+        characters would pass every property. Not raised as a task.
+      - `/verify`: stack 275/0 (118.2 s, beside wasm), cabal 275/0
+        (105.9 s, beside wasm; no warnings), wasm 275/0 PASS (321.1 s);
+        all three before a rewrap of three lines over 80 columns
+        (formatting and argument names only; re-checked: build without
+        warnings, the four blocks 15/0 on stack); `make metatheory` exit
+        0, no undefined reference, the same 8 overfull boxes; `make
+        rocq` skipped (no `rocq/` change); fourmolu, 80 columns, names
+        (string hits only) and plan references clean.
+    - [ ] **P1.17a4b** F4, `pairFold` and `listFold`: random separators
+      and random lawful inner folds. Findings by reading, to decide per
+      failure: `listFold` freezes its whole reading at its end (the two
+      `endedFold … soFar …` calls); both put `rejectedFold reason` on an
+      inner reason, which may freeze a reason a lawful fold changes.
+      Planned on its own.
+    - [ ] **P1.17a4c** (new, same conjecture) `orFold` and `eitherFold`
+      over random lawful folds. Finding by reading: once one side
+      rejects, `orFold` keeps that side's reason
+      (`mapReasons (bothReasons leftReason) rightFold`), so a lawful
+      fold whose reason changes after rejecting breaks law 1 under it.
+      Fix, or require a fixed reason in the laws: your call. Planned on
+      its own after a4b.
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).

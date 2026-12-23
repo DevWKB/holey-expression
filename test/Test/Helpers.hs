@@ -102,10 +102,9 @@ import Test.QuickCheck            (Arbitrary (arbitrary),
                                    choose,
                                    elements,
                                    frequency,
-                                   listOf,
                                    suchThat)
 import Test.QuickCheck.HExp       (genReachable)
-import Test.QuickCheckHelpers     (genTextCharacter)
+import Test.QuickCheckHelpers     (genAnyText)
 import Text.Megaparsec            (ParseErrorBundle,
                                    Parsec,
                                    ParsecT,
@@ -366,7 +365,7 @@ instance Arbitrary MachineReading where
     arbitrary =
         frequency
             [ (3, pure ReadingComplete)
-            , (1, ReadingIncomplete . DT.pack <$> listOf genTextCharacter)
+            , (1, ReadingIncomplete <$> genAnyText)
             ]
 
 -- | Whether a random machine stops at a state: the state is rejected,
@@ -384,7 +383,7 @@ instance Arbitrary MachineStop where
     arbitrary =
         frequency
             [ (9, pure MachineGoesOn)
-            , (1, MachineStops . DT.pack <$> listOf genTextCharacter)
+            , (1, MachineStops <$> genAnyText)
             ]
 
 -- | Which view of a match result.
@@ -532,7 +531,7 @@ instance Arbitrary LawfulStop where
     arbitrary =
         frequency
             [ (8, pure LawfulReadsOn)
-            , (1, LawfulRejects . DT.pack <$> listOf genTextCharacter)
+            , (1, LawfulRejects <$> genAnyText)
             , (1, LawfulEnds <$> arbitrary)
             ]
 

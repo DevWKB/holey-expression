@@ -1981,6 +1981,9 @@ def:folds,def:matcher-function}).
   \hs{keywordFold}; \hs{enumFold} at \hs{Ordering}; \hs{charFold};
   \hs{spanFold}; \hs{nonEmptyFold}; and one fold each from \hs{orFold},
   \hs{eitherFold}, \hs{validateFold}, \hs{pairFold} and \hs{listFold}.
+  For \hs{charFold}, \hs{spanFold}, \hs{nonEmptyFold} and
+  \hs{keywordFold}, the parameters and texts are drawn as in the record
+  of \cref{conj:text-folds-read}, with the same covers.
   ``validateFold over any lawful fold'' (\hs{FillingFoldsSpec}):
   \hs{validateFold} with a random check (a QuickCheck \hs{Fun} from texts
   to a text or a reason), over a random fold by the text read
@@ -2044,6 +2047,62 @@ takes a whole chunk. That builder is lawful only when reading two chunks
 one after the other gives a state with the same result and rejection as
 reading them joined, and a rejected state stays as it is; the three
 folds meet both.
+
+\begin{conjecture}[The text folds read what they should, and stop at
+  once]\label{conj:text-folds-read}
+  For a fold $\phi$, an \emph{oracle} $O:C^*\to\Phi\cup\{\bot\}$ and a
+  set $V\subseteq C^*$ of the texts that can still be completed, say
+  that $\phi$ \emph{reads by} $O$ and $V$ when, for every text $x$:
+  $\mathit{run}(\phi,x)\in\Phi$ exactly when $O(x)\ne\bot$, and then
+  $\mathit{run}(\phi,x)=O(x)$; and $\phi\langle x\rangle$ is neither
+  rejected nor ended if $x\in V$, and otherwise ended with $(O(c),b)$,
+  where $x=cb$ and $c$ is the longest prefix of $x$ with $O(c)\ne\bot$,
+  or rejected when there is none. Then, for every test
+  $p:C\to\mathbb{B}$, every description $d$ and every list $\mathit{ws}$
+  of words with values:
+  \begin{itemize}
+    \item \hs{charFold} reads by $O(x)=x$ when $|x|=1$ and $\bot$
+          otherwise, and $V=\{x : |x|\le1\}$;
+    \item \hs{spanFold}~$d$~$p$ reads by $O(x)=x$ when $x$ is not empty
+          and every character of $x$ passes $p$, and $\bot$ otherwise,
+          and $V$ the texts whose every character passes $p$;
+    \item \hs{nonEmptyFold} reads by $O(x)=x$ when $x$ is not empty, and
+          $\bot$ otherwise, and $V=C^*$: it never rejects or ends;
+    \item \hs{keywordFold}~$\mathit{ws}$ reads by $O(x)$ the value of
+          the first pair in $\mathit{ws}$ whose word is $x$, and $\bot$
+          when there is none, and $V$ the texts that are a prefix of a
+          word of $\mathit{ws}$.
+  \end{itemize}
+\end{conjecture}
+\record{conjecture.}{none.}{%
+  For \hs{charFold} and \hs{spanFold}, ``agrees with its oracle'' and
+  ``stops as soon as no text can complete it''; for \hs{nonEmptyFold},
+  ``agrees with its oracle'' and ``never rejects or ends''; for
+  \hs{keywordFold}, ``agrees with lookup'' and ``stops as soon as no word
+  can follow'' (all in \hs{FillingFoldsSpec}). Texts are short texts
+  (up to 3 characters) over the fold's own characters half the time, and
+  otherwise of any characters, every length growing with QuickCheck's
+  size; at least 19\% and 14\% of \hs{charFold}'s and
+  \hs{nonEmptyFold}'s texts are longer than 3 characters, and 22\% and
+  16\% hold a character other than a and b. For \hs{spanFold}, $d$ is a
+  text of any characters and $p$ a random function (QuickCheck
+  \hs{Fun}); each character of the text is one $p$ accepts three times
+  in four, and otherwise any character; at least 4.9\% accepted with
+  more than 3 characters, 47\% with a character other than a, b and x,
+  and 43\% with a $p$ that rejects a or b or accepts x. For
+  \hs{keywordFold}, up to 6 words, each short over a and b half the time
+  and otherwise of any characters, then a random sublist of them again,
+  in a random order, with their positions as values; texts are the
+  words, words with more text after them, short texts over a, b and x,
+  and texts of any characters; at least 34\% with a word holding a
+  character other than a and b, and 19\% with a text holding a
+  character other than a, b and x. \hs{keywordFold} is parametric in its
+  values, and distinct positions tell every word apart, so one type of
+  values stands for all. The value of a word in $\mathit{ws}$ twice is the
+  first: ``agrees with lookup'' covers a repeated word. Gap: more than 6
+  distinct words, and texts in the short branch longer than 3
+  characters (fixed size caps, still to be made to grow with the
+  size).}{nothing.}
 
 \begin{conjecture}[Every fold of a machine is lawful]
   \label{conj:fold-filling-lawful}
@@ -5170,6 +5229,8 @@ proved lemma as closed under the global context.
       & conjecture & in part\\
     \ref{conj:fold-filling-lawful} & Every fold of a machine is lawful
       & conjecture & none\\
+    \ref{conj:text-folds-read} & The text folds read what they should,
+      and stop at once & conjecture & none\\
     \ref{lem:delimited-fold-lawful} & The delimited fold is lawful
       & proved in Rocq & proved\\
     \ref{lem:prefix-fold-lawful} & The tests' prefix fold is lawful

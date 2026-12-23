@@ -101,6 +101,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
 import Test.QuickCheckHelpers (allNonEmptySplits,
                                atLeast,
                                covering,
+                               genAnyText,
                                genBiasedTo,
                                genNonEmptySplits,
                                genShortText,
@@ -1756,7 +1757,7 @@ data CutCase = CutCase
 genCutCase :: Gen CutCase
 genCutCase = do
     delimiterText <-
-        DT.pack <$> oneof [listOf (elements "ab"), listOf genTextCharacter]
+        oneof [DT.pack <$> listOf (elements "ab"), genAnyText]
     baseText <- DT.pack <$> listOf (genBiasedTo (DT.unpack delimiterText))
     endText <-
         frequency $
@@ -2361,7 +2362,7 @@ holdsForbiddenPast setting textRead =
 -- text does, which only the lemma at the end of input allows.
 genRejectionSetting :: Gen RejectionSetting
 genRejectionSetting = do
-    forbiddenText <- DT.pack <$> listOf genTextCharacter
+    forbiddenText <- genAnyText
     closing <-
         DT.pack
             <$> oneof
@@ -2651,10 +2652,6 @@ genScanCase =
         , ScanCase <$> genAnyText <*> (ScanPrefix <$> arbitrary)
         ]
   where
-    -- An opening text of any characters.
-    genAnyText :: Gen Text
-    genAnyText = DT.pack <$> listOf genTextCharacter
-
     -- The setting's opening text, and its delimited fold.
     fromSetting :: RejectionSetting -> ScanCase
     fromSetting setting =
@@ -2685,12 +2682,8 @@ genScanBody scanCase = case scanFold scanCase of
                   | pool <- map DT.unpack [forbidden, delimiterText]
                   , not (null pool)
                   ]
-    ScanMachine _ _ -> anyCharacters
-    ScanPrefix _ -> anyCharacters
-  where
-    -- A text of any characters.
-    anyCharacters :: Gen Text
-    anyCharacters = DT.pack <$> listOf genTextCharacter
+    ScanMachine _ _ -> genAnyText
+    ScanPrefix _ -> genAnyText
 
 -- | Where the hole's fold first rejects or ends.
 data ScanStop

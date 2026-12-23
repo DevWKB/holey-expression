@@ -24,6 +24,7 @@ module Test.QuickCheckHelpers (
     allNonEmptySplits,
     genShortText,
     genTextCharacter,
+    genAnyText,
     genBiasedTo,
 
     -- * Numbers
@@ -129,6 +130,11 @@ genTextCharacter = arbitrary `suchThat` (not . isSurrogate)
     -- Whether a character is a surrogate code point.
     isSurrogate :: Char -> Bool
     isSurrogate character = character >= '\xD800' && character <= '\xDFFF'
+
+-- | A text of any characters ('genTextCharacter'), as long as the size
+-- allows.
+genAnyText :: Gen Text
+genAnyText = DT.pack <$> listOf genTextCharacter
 
 -- | A character of the pool half the time, when there is one; otherwise
 -- any character ('genTextCharacter').
