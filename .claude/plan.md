@@ -3433,7 +3433,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       short texts (≤ 9), `genKeywordInput` (0–6), `genListText` (1–4),
       `genClockText` (0–3 later fields) → sized, short cases kept as a
       weighted branch.
-  - [ ] **P1.17b Matcher properties** (`HExpInternalSpec`):
+  - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).
       (`prop_foldPerHole` was replaced by `prop_rejectingFold`, over any
@@ -3448,7 +3448,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - M3 folds forbid nothing or z only → a random forbidden set.
     - Rename the one-letter names in `genFilledInput` and
       `prop_filledInputNonTrivial`.
-  - [ ] **P1.17c Expression properties** (`HExpInternalSpec`):
+  - [ ] **P1.17c Expression properties** (`HExpSpec`):
     - E1 `forAllPairs`, `prop_pluggedCommit`, `prop_decomposeKinds` use
       `genSomePluggedHExp`; E2 the fill/empty laws,
       `prop_matchKindsDisjoint`, `prop_repeatedOracle` use `genHExp` →
@@ -3699,7 +3699,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   change); fourmolu, 80 columns, naming check, plan-reference hook and
   grep clean; no new module. Size: `Test.Helpers` +98, the spec
   +103/−15, TeX +17/−13.
-- [ ] **P1.22 Rename `HExpInternalSpec` to `HExpSpec`** (~45 lines
+- [x] **P1.22 Rename `HExpInternalSpec` to `HExpSpec`** (~45 lines
   touched, no logic). Added 2026-12-23, at your request, from P1.21's
   finding. Since `ff92371` the spec imports only the public API, so
   "Internal" in its name is wrong, and it misled P1.21's note. Its
@@ -3710,6 +3710,21 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   metatheory's test records, 6 in `experiments/` READMEs. hspec's
   top-level group becomes `Data.HoleyExp.HExp`; `-m` filters on
   property names are unchanged. Its own plan.
+  Done 2026-12-23. Decisions:
+  - `git mv` to `test/Data/HoleyExp/HExpSpec.hs`; its header and
+    `module` line, the cabal `other-modules` entry and the 34
+    metatheory references renamed. No line needed rewrapping.
+  - Correction to the count above: the 6 `experiments/` hits are 2
+    lines, in two recorded logs of `wasm32-number-folds` (compiler
+    output), not READMEs. Left as they are: they record what ran then.
+  - The plan's done notes keep the old name; the open tasks P1.17b and
+    P1.17c now name `HExpSpec` (your call, after review).
+  Checks: `git grep HExpInternalSpec` finds only the two logs and this
+  plan. `/verify`: stack 266 examples, 0 failures, 76.6 s, group
+  `Data.HoleyExp.HExp`; cabal 266, 0, 60.1 s, no code warning; wasm 266,
+  0, PASS, 245.1 s; `make metatheory` exit 0, no warning, the same 8
+  overfull boxes; Rocq skipped (no `rocq/` change); fourmolu and 80
+  columns clean; plan-reference hook and grep clean.
 
 ## D1: the paper draft
 

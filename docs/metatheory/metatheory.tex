@@ -917,7 +917,7 @@ use the names of its definitions where they have one.
   part~1 through ``no two empty holes are adjacent in the normal form''
   and the monoid laws' tests, which run the library's $\nf$; part~2:
   ``normalize leaves no two empty holes adjacent in a run''
-  (\hs{HExpInternalSpec}), over \hs{genReachable}, with at least 14\%
+  (\hs{HExpSpec}), over \hs{genReachable}, with at least 14\%
   having two empty holes adjacent in a run.}{\cref{lem:merge}.}
 
 \begin{proof}
@@ -987,7 +987,7 @@ use the names of its definitions where they have one.
   \hs{normalize\_idempotent} (part~2), and \hs{normalize\_runsMaximal},
   \hs{normalize\_hPropsOk}, \hs{normalize\_propsAgree} and
   \hs{normalize\_wellFormed} (part~3).}{%
-  in \hs{HExpInternalSpec}, each over \hs{genReachable}, with at least
+  in \hs{HExpSpec}, each over \hs{genReachable}, with at least
   14\% having two empty holes adjacent in a run and 36\% none:
   ``normalize keeps the expression equal'' (part~1); ``normalize is
   idempotent'' (part~2, comparing chunks, hole occurrences, kinds and
@@ -1046,7 +1046,7 @@ use the names of its definitions where they have one.
   no sublist relation, so the file defines \hs{Subsequence}. The
   example above is \hs{normalize\_resolves\_an\_ambiguous\_hole}, and the
   library gives the same.}{%
-  ``normalize resolves ambiguity and adds none'' (\hs{HExpInternalSpec}),
+  ``normalize resolves ambiguity and adds none'' (\hs{HExpSpec}),
   over \hs{genReachable}, with at least 14\% where the list gets shorter
   and 36\% with no two empty holes adjacent in a run. Gap: expressions
   that only \hs{Data.HoleyExp.HExpInternal} can build.}{%
@@ -1130,7 +1130,7 @@ use the names of its definitions where they have one.
   \hs{runsMaximal\_composeStructure}: $\oplus$ keeps runs maximal;\newline
   \hs{isDefined\_union}: an index is defined in $\pi_1\sqcup\pi_2$
   exactly when it is defined in $\pi_1$ or in $\pi_2$.}{%
-  ``each index has exactly one kind'' (\hs{HExpInternalSpec}): pairs of
+  ``each index has exactly one kind'' (\hs{HExpSpec}): pairs of
   expressions from \hs{genSomePluggedHExp}, at least 10\% of them sharing
   an index, checked before and after $\compose$. Also, through
   \hs{genReachable}, which composes at most steps, the three
@@ -1353,7 +1353,7 @@ use the names of its definitions where they have one.
   \hs{commitAll\_props}. The equalities are equalities of expressions, since two
   props with the same lookups are equal in the model
   (\cref{lem:map-model}).}{%
-  In \hs{HExpInternalSpec}, over expressions from \hs{genReachable}:
+  In \hs{HExpSpec}, over expressions from \hs{genReachable}:
   \begin{itemize}
     \item ``plugSome plugs exactly the empty holes its function fills'',
           with fillings for a random sublist of all holes, so that filled
@@ -1445,7 +1445,7 @@ equality, under the monoid laws of the text type.
   \hs{holeKind\_undefined}; \hs{holeKind\_union\_assoc},
   \hs{holeKind\_union\_empty\_l} and \hs{holeKind\_union\_empty\_r}.}{%
   ``the right side decides a shared index'' and ``the left side keeps an
-  index the right lacks'' (\hs{HExpInternalSpec}), over pairs from
+  index the right lacks'' (\hs{HExpSpec}), over pairs from
   \hs{genSomePluggedHExp}, at least 10\% of them sharing an
   index.}{nothing.}
 
@@ -1558,7 +1558,7 @@ equality, under the monoid laws of the text type.
   \hs{Text} they are an assumption: \hs{base} asks them of every
   \hs{Monoid} instance \cite{base-monoid}, but the documentation of
   \hs{Data.Text} states no law for its instance \cite{text-docs}.}{%
-  in \hs{HExpInternalSpec}: ``associativity'', over three operands from
+  in \hs{HExpSpec}: ``associativity'', over three operands from
   \hs{genReachable}, which gives a bare chunk one time in eight, with at
   least 35\% sharing an index between two operands and 10\% with a
   middle operand that has no hole; ``identity'', over
@@ -1614,7 +1614,7 @@ public expression, under composition, and when a hole is committed.
   \hs{commit\_compose\_filled} (\hs{HoleyExp.HoleKindLaws}), for every
   expression, with no invariant. Part~4: \hs{toAscList\_ascend}
   (\hs{HoleyExp.NatSet}).}{%
-  in \hs{HExpInternalSpec}, under ``hole kinds'':
+  in \hs{HExpSpec}, under ``hole kinds'':
   \begin{itemize}
     \item part~1: ``each index has exactly one kind'', over pairs from
           \hs{genSomePluggedHExp}, at least 10\% of them sharing an index,
@@ -1684,7 +1684,7 @@ expression after the first run keeps.
   \hs{HoleyExp.HoleQueries}: \hs{allHoles\_structure}; for public
   expressions, \hs{reachable\_allHoles}.}{%
   ``allHoles is every index in the structure, each once''
-  (\hs{HExpInternalSpec}), over \hs{genReachable}, at least 20\% with
+  (\hs{HExpSpec}), over \hs{genReachable}, at least 20\% with
   three or more holes. Gap: well-formed expressions that only
   \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq.}{%
   \cref{lem:reachable,lem:map-model}, and \cref{ax:word-keyed-maps} for
@@ -1727,7 +1727,7 @@ expression after the first run keeps.
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.HoleQueries}: \hs{update\_fillThenEmpty}.}{%
   ``filling then emptying a hole changes nothing''
-  (\hs{HExpInternalSpec}), over \hs{genHExp}, which builds only with
+  (\hs{HExpSpec}), over \hs{genHExp}, which builds only with
   public operations, at least 10\% with an empty hole. Gap: the test
   compares with \hs{==}, while Rocq proves the two expressions equal.}{%
   \cref{lem:update-restore,lem:reachable}.}
@@ -1740,7 +1740,7 @@ expression after the first run keeps.
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.HoleQueries}: \hs{update\_emptyThenRefill}.}{%
   ``emptying then refilling a hole changes nothing''
-  (\hs{HExpInternalSpec}), over \hs{genHExp}, at least 45\% with a filled
+  (\hs{HExpSpec}), over \hs{genHExp}, at least 45\% with a filled
   hole. Gap: the test compares with \hs{==}, while Rocq proves the two
   expressions equal.}{%
   \cref{lem:update-restore,lem:reachable}.}
@@ -1784,7 +1784,7 @@ expression after the first run keeps.
   \hs{HoleyExp.HoleQueries}: \hs{decompose\_kinds}, for every expression,
   with no invariant.}{%
   ``the expression after the first run keeps its hole kinds''
-  (\hs{HExpInternalSpec}), over \hs{genSomePluggedHExp}, reading kinds
+  (\hs{HExpSpec}), over \hs{genSomePluggedHExp}, reading kinds
   through the public API. Gap: expressions that only
   \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq.}{%
   \cref{lem:map-model}, and \cref{ax:word-keyed-maps} for the step from
@@ -1818,7 +1818,7 @@ def:folds,def:matcher-function}).
   \hs{HoleyExp.RenderingAndSchemas}: \hs{render\_defined}; for public
   expressions, \hs{reachable\_render\_defined}.}{%
   ``FilledAsHole: Just iff no empty or filled holes'' and
-  ``FilledAsPlugged: Just iff no empty holes'' (\hs{HExpInternalSpec}),
+  ``FilledAsPlugged: Just iff no empty holes'' (\hs{HExpSpec}),
   over \hs{genSomePluggedHExp}, each with at least 20\% that render and
   20\% that don't.}{\cref{lem:reachable}.}
 
@@ -1843,7 +1843,7 @@ def:folds,def:matcher-function}).
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.RenderingAndSchemas}: \hs{renderWith\_render}.}{%
   ``renderWith agrees with render (FilledAsHole)'' and ``renderWith
-  agrees with render (FilledAsPlugged)'' (\hs{HExpInternalSpec}), over
+  agrees with render (FilledAsPlugged)'' (\hs{HExpSpec}), over
   \hs{genSomePluggedHExp}, with a placeholder that names the index, at
   least 20\% that render.}{nothing.}
 
@@ -1864,7 +1864,7 @@ def:folds,def:matcher-function}).
   \cref{lem:render-defined}.}{none: the model has no \hs{show} and no
   parser.}{%
   ``show parses back to it when every hole is plugged''
-  (\hs{HExpInternalSpec}), over \hs{genPluggedHExp}.}{%
+  (\hs{HExpSpec}), over \hs{genPluggedHExp}.}{%
   \cref{lem:render-defined}.}
 
 \subsection{Schema analysis}
@@ -1880,7 +1880,7 @@ def:folds,def:matcher-function}).
   \hs{repeatedHoles\_spec}, the translation lists, strictly ascending,
   exactly the indices that occur at least twice in $\idx(s)$.}{%
   ``repeatedHoles agrees with the hole occurrences''
-  (\hs{HExpInternalSpec}), over \hs{genHExp}, at least 10\% with a
+  (\hs{HExpSpec}), over \hs{genHExp}, at least 10\% with a
   repeat, against the hole occurrences the test reads through the public
   API.}{nothing.}
 
@@ -1893,7 +1893,7 @@ def:folds,def:matcher-function}).
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.RenderingAndSchemas}: \hs{repeatedHoles\_compose}; for
   public expressions, \hs{reachable\_repeatedHoles\_compose}.}{%
-  ``repeated holes of a composition'' (\hs{HExpInternalSpec}): pairs
+  ``repeated holes of a composition'' (\hs{HExpSpec}): pairs
   of expressions, each from \hs{genSomePluggedHExp}, at least 10\% of
   them sharing an index.}{\cref{thm:hole-listing}, \cref{lem:reachable} and
   \cref{lem:composition}.}
@@ -2248,7 +2248,7 @@ $\mathsf{partial}$ until the input ends.
   (\hs{round\_trip\_in\_pieces}); the library gives the same
   result.}{%
   ``the matcher recovers fillings, however input is split''
-  (\hs{HExpInternalSpec}), over \hs{genDelimitedInput}: half its
+  (\hs{HExpSpec}), over \hs{genDelimitedInput}: half its
   schemas from \hs{genFilledInput}, half the same with later empty holes
   renamed to earlier empty indices (\hs{genRepeatedEmpty}). The split is
   random (\hs{genNonEmptySplits}, its length growing with QuickCheck's
@@ -2377,7 +2377,7 @@ input. Each hypothesis is needed:
   \mathrm{,}\compose\hs{empty}\;1$, in the pieces x- and y,: partial;
   the library gives the same outcome.}{%
   ``every proper prefix of an input is partial''
-  (\hs{HExpInternalSpec}), over \hs{genDelimitedInput}, as for
+  (\hs{HExpSpec}), over \hs{genDelimitedInput}, as for
   \cref{thm:round-trip}: repeated indices, the fillings, and the input
   $x$. The prefix $y$ is drawn over every length below $|x|$, cut at
   random points into non-empty pieces (\hs{genNonEmptySplits}), and
@@ -2462,7 +2462,7 @@ where any delimiter starts.
   the same domain; that $\langle\rangle$ ends where any delimiter starts
   is \hs{delimiterSplit\_self} of \hs{HoleyExp.Folds}.}{%
   ``a delimited schema matches with no ambiguous hole''
-  (\hs{HExpInternalSpec}), over \hs{genDelimitedSchema}: half from
+  (\hs{HExpSpec}), over \hs{genDelimitedSchema}: half from
   \hs{genLinearDelimited}, half the same with later empty holes renamed
   to earlier empty indices; the input cut at random points
   (\hs{genNonEmptySplits}), the folds forbidding random characters,
@@ -2550,7 +2550,7 @@ $i$, as in \cref{thm:round-trip}.
   \hs{empty}\;2\compose\hs{empty}\;3$, in the pieces a, x-z and z:
   failed with $\mu_{\mathrm{amb}}(2)$ and z unread, before and after
   the finish; the library gives the same.}{%
-  ``ambiguousHoles agrees with the matcher'' (\hs{HExpInternalSpec}),
+  ``ambiguousHoles agrees with the matcher'' (\hs{HExpSpec}),
   over \hs{genLinear} kept to schemas with an ambiguous hole, half of
   them with later filled and plugged holes renamed to earlier indices
   of the same kind (\hs{genRepeatedLiteral}). The input is $x_{<i}$,
@@ -2644,7 +2644,7 @@ $i$, as in \cref{thm:round-trip}.
   least 35\% with a hole the match filled, 15\% partial and 30\%
   failed; and ``the schema view agrees with the prefix view'' (part~2),
   at least 40\% whose prefix view fills a hole; both in
-  \hs{HExpInternalSpec}, over the generator \hs{genMatch}.}{%
+  \hs{HExpSpec}, over the generator \hs{genMatch}.}{%
   \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 \begin{theorem}[A rejecting fold fails the match at its hole]
@@ -2749,7 +2749,7 @@ characters.
   with $\mu_{\mathrm{hole}}(2,\mathrm{no})$ and zz unread, before and
   after the finish; the library gives the same.}{%
   ``a rejecting fold fails the match at its hole''
-  (\hs{HExpInternalSpec}), over two kinds of schema, half each: those of
+  (\hs{HExpSpec}), over two kinds of schema, half each: those of
   \hs{genDelimitedInput}, delimited and with empty indices repeated or
   not, and those of \hs{genAmbiguousInput}, with ambiguous holes after
   $i$. The index $i$ is any empty index that may stand there, $z$ is any
@@ -2866,7 +2866,7 @@ nothing fails).
   results. The proof's scan steps are the step lemmas behind
   \cref{lem:scan-pieces}: \hs{scanFrom\_rejected\_same},
   \hs{scanFrom\_ended\_same} and \hs{scanFrom\_reading}.}{%
-  ``a rejection fails the match on its step'' (\hs{HExpInternalSpec}),
+  ``a rejection fails the match on its step'' (\hs{HExpSpec}),
   over the lemma's whole domain: $o$, $c$ and $Z$ of any Unicode scalar
   values, each of any length growing with QuickCheck's size; a filling
   drawn from $Z$, $c$, $o$ and any character, cut before the first
@@ -2962,7 +2962,7 @@ though $g$ holds a b. The pieces must be non-empty and make $ogc$, as in
   \hs{filling\_past\_closing\_at\_end}); the library gives the same
   results. Its scan steps, like those of \hs{rejects\_on\_step}, are the
   step lemmas behind \cref{lem:scan-pieces}.}{%
-  ``a rejection fails the match on its step'' (\hs{HExpInternalSpec}),
+  ``a rejection fails the match on its step'' (\hs{HExpSpec}),
   which checks the result at the end of input in every setting it draws,
   over the domain of \cref{lem:rejects-on-step} without hypothesis~1:
   at least 22\% with a forbidden character in $c$, beside the coverage
@@ -3087,7 +3087,7 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
   \hs{guard\_allowing\_nothing} computes the first counterexample above.
   The library gives the same results.}{%
   ``every text fed to a fold is a suffix of a piece''
-  (\hs{HExpInternalSpec}), over three
+  (\hs{HExpSpec}), over three
   kinds of schema, a third each: those of \hs{genDelimitedInput},
   delimited and with empty indices repeated or not, rendered with their
   fillings; those of \hs{genAmbiguousInput}, with an ambiguous hole,
@@ -3167,7 +3167,7 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
 \end{conjecture}
 \record{conjecture.}{none.}{%
   ``early failure agrees with a whole-text parse''
-  (\hs{HExpInternalSpec}), at least 35\% with a filling that holds a
+  (\hs{HExpSpec}), at least 35\% with a filling that holds a
   z.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 The next three claims are about renaming indices, and hold outside the
@@ -3237,7 +3237,7 @@ The model gives each result here (the examples of
   the props, the delimiter search and the views. Its examples are those
   above: a renamed done match, a renamed rejection, and the map that is
   not one-to-one.}{%
-  ``matching commutes with renaming'' (\hs{HExpInternalSpec}), over three
+  ``matching commutes with renaming'' (\hs{HExpSpec}), over three
   kinds of schema, a third each: those of \hs{genDelimitedInput},
   delimited and with empty indices repeated or not; those of
   \hs{genAmbiguousInput}, with an ambiguous hole, rendered up to it; and
@@ -3357,7 +3357,7 @@ is not equal to it, as the library gives, since sharing an index
 matters.
 \record{conjecture.}{none.}{%
   ``without ambiguous holes, == is a renaming and matches alike''
-  (\hs{HExpInternalSpec}) checks \hs{==} on every pair it draws that
+  (\hs{HExpSpec}) checks \hs{==} on every pair it draws that
   \hs{renamingBetween} finds to be a renaming: a schema of the three
   kinds above with a one-to-one renaming onto its own indices and fresh
   ones; a near miss, with some indices merged first, or with one filled
@@ -3392,7 +3392,7 @@ input xa, finished, the first fails with $\mu_{\mathrm{amb}}(1)$, and the
 second is $\mathsf{done}$ with 1 filled with x, as the library gives.
 \record{conjecture.}{none.}{%
   ``without ambiguous holes, == is a renaming and matches alike''
-  (\hs{HExpInternalSpec}), over pairs of five kinds, at least 9\% each:
+  (\hs{HExpSpec}), over pairs of five kinds, at least 9\% each:
   renamings and the two kinds of near miss as for
   \cref{conj:renaming-equal}, small schemas of \hs{genReachable}, equal
   by chance or not, and a schema and its \hs{normalize}, renamed. It checks that two equal schemas with no
@@ -3450,7 +3450,7 @@ continuation.
   and \hs{lit\_pieces\_failed} (part~3), with $\approx$ as \hs{SameResult}
   (\cref{fact:matcher-function-rocq}); part~4 is not stated in
   Rocq.}{%
-  ``a literal read in pieces'' (\hs{HExpInternalSpec}), on the schema
+  ``a literal read in pieces'' (\hs{HExpSpec}), on the schema
   $\hs{chunk}\;l$, so with $\omega$ its \hs{chunkView} and $\kappa$ its
   $\mathsf{done}$: a literal of up to 6 characters of a and b, and input
   that reads all of it followed by up to 3 more characters, stops inside
@@ -3588,7 +3588,7 @@ Each hypothesis is needed:
   (\hs{hole\_rejects\_in\_a\_later\_piece}) and reading on to the end of
   input (\hs{hole\_reading\_at\_the\_end}); the library gives the same
   results.}{%
-  ``an empty hole read in pieces'' (\hs{HExpInternalSpec}), on the
+  ``an empty hole read in pieces'' (\hs{HExpSpec}), on the
   schema $\hs{chunk}\;o\compose\hs{empty}\;1$, so with $\tau$ its views,
   $y_0$ what $o$ leaves over, and $\kappa(v,b)$ the $\mathsf{done}$
   result that fills the hole with $v$ and leaves $b$ over. One such
@@ -3695,7 +3695,7 @@ width \hs{Word} has. These claims say that nothing depends on that width.
   the ``boundedFold @Word'' checks, which compare the fold with its
   oracle on generated number texts, and ``an instance reads back what it
   prints'' at \hs{Word} (\hs{FillingFoldsSpec}); and the unit test ``an
-  index up to maxBound'' (\hs{HExpInternalSpec}), which parses a hole at
+  index up to maxBound'' (\hs{HExpSpec}), which parses a hole at
   index $2^n-1$ and rejects one at $2^n$. Natively at $n=64$, and at
   $n=32$ on wasm32.}{\cref{lem:digit-block}.}
 
@@ -3739,7 +3739,7 @@ step.
   doubles. The
   output itself is covered by the unit tests ``a run with every kind of
   hole'' (\hs{TextSpec}) and ``holes across runs, in order''
-  (\hs{HExpInternalSpec}), and by the round trips of \hs{show} through
+  (\hs{HExpSpec}), and by the round trips of \hs{show} through
   \hs{parseHExp} in \hs{TextSpec}.}{nothing.}
 
 \begin{designfact}[Showing an undefined index]\label{fact:show-undefined}

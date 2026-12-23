@@ -1,7 +1,7 @@
 {-# LANGUAGE TypeApplications #-}
 
 {- |
-Module      : HExpInternalSpec
+Module      : HExpSpec
 Description : Testing spec for the holey expressions API
 Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
@@ -9,7 +9,7 @@ Maintainer  : harley@harleyeades.com
 
 Various properties of the holey-expressions API.
 -}
-module Data.HoleyExp.HExpInternalSpec (spec) where
+module Data.HoleyExp.HExpSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
 import Control.Monad          (foldM)
