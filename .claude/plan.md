@@ -3584,6 +3584,43 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         and GHCi; 243.4 s on the first pass, 160.0 s before the task:
         cause not checked); `make metatheory` exit 0, the same 8
         overfull boxes; `make rocq` skipped (no `rocq/` change).
+    - [x] **P1.17a2** F3 `genMachineCase`. Done 2026-12-23
+      (reviewed).
+      - Correction to F3's note: `conj:fold-filling-lawful` has no
+        lawfulness condition; it is over every machine.
+      - Decision (your call, through the plan): random machines over
+        `Int` states with a random step (`Fun (Int, Char) Int`), result
+        (`Fun Int MachineReading`, the state as its filling), rejection
+        (`Fun Int MachineStop`) and first state, not machines whose
+        state is the text read. One state type stands for all by
+        parametricity in the state and filling types (Wadler,
+        "Theorems for free!", doi:10.1145/99370.99404, in the
+        metatheory as `wadler-free`); `foldFilling`'s `seq` on states
+        is recorded as an assumption (Johann and Voigtländer, POPL
+        2004, resolved but unread: not cited).
+      - `RejectionKind` and `CharMachine` deleted; `RandomMachine`,
+        `machineStepOn`, `machineReadUnlessRejected` (the model's step,
+        written apart from `foldFilling`'s), `machinePrefixStates`;
+        texts any characters, half from a and b (`genBiasedTo "ab"`),
+        sized.
+      - `MachineReading` and `MachineStop` moved from `HExpSpec` to
+        `Test.Helpers` (both specs use them).
+      - Covers (measured over 3 runs → minimum): ended 56.5–60.1 → 28,
+        rejected 11.8–14.5 → 6, the first rejected state makes a
+        filling 51.4–57.5 → 25, stepping past the rejection would leave
+        it 60.0–62.8 → 30, a state recurs 25.3–29.2 → 12, the first
+        state rejected 9.4–11.7 → 4.5, more than 20 characters read
+        with no rejection 1.7–3.1 → 0.8, a character other than a and
+        b 90.7–91.6 → 45. "The reason echoes the text" dropped: a
+        reason is a random text per state.
+      - Blind-spot mutation: `foldChunks` scanning only the first 9
+        characters of a rejecting chunk (`latestWithin state (DT.take
+        9 newText)`): old generator 0/3, new 3/3 (falsified after
+        12–22 tests).
+      - `/verify`: stack 272/0 (49.8 s), cabal 272/0 (59.2 s, no
+        warnings), wasm 272/0 PASS (165.9 s, run beside stack and
+        cabal only); `make metatheory` exit 0, the same 8 overfull
+        boxes; `make rocq` skipped (no `rocq/` change).
       - Blind-spot mutation: `delimitedFold`'s held-back suffix capped
         at 2 characters (`longest = minimum [2, …]`): old generator 0/3,
         new 3/3 (falsified after 11–24 tests, by the chunking law).

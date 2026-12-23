@@ -45,6 +45,8 @@ import Test.QuickCheck.HExp   (genHExp,
 import Test.Helpers           (FoldChoice,
                                ForbiddenCharacters (..),
                                KindChange (..),
+                               MachineReading (..),
+                               MachineStop (..),
                                PrefixEnd,
                                RandomFold,
                                UnitTest (..),
@@ -2593,41 +2595,6 @@ data ScanFold
       -- handing back nothing.
       ScanPrefix (Fun String PrefixEnd)
     deriving (Show)
-
--- | What a random machine's text read makes: a filling, the text itself,
--- or a reason it makes none yet.
-data MachineReading
-    = -- | The text read is a filling.
-      ReadingComplete
-    | -- | The text read is no filling yet, for this reason.
-      ReadingIncomplete Text
-    deriving (Show)
-
--- | Mostly complete readings, so that machines that stop can end.
-instance Arbitrary MachineReading where
-    arbitrary =
-        frequency
-            [ (3, pure ReadingComplete)
-            , (1, ReadingIncomplete . DT.pack <$> listOf genTextCharacter)
-            ]
-
--- | Whether a random machine stops at a text read: its state is rejected,
--- for a reason, and the fold ends at its longest complete reading or
--- rejects.
-data MachineStop
-    = -- | The machine reads on.
-      MachineGoesOn
-    | -- | The machine stops, for this reason.
-      MachineStops Text
-    deriving (Show)
-
--- | Rare stops, so that machines read texts of several characters.
-instance Arbitrary MachineStop where
-    arbitrary =
-        frequency
-            [ (9, pure MachineGoesOn)
-            , (1, MachineStops . DT.pack <$> listOf genTextCharacter)
-            ]
 
 -- | The fold a 'ScanFold' stands for. A machine's fold steps by appending
 -- the character, so its state is the text read; each step costs O(n) in

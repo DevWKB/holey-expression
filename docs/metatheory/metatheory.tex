@@ -1989,17 +1989,27 @@ folds meet both.
   any pieces, it shows what that definition says. That fold is lawful.
 \end{conjecture}
 \record{conjecture.}{not modelled.}{%
-  ``foldFilling over any machine'' (\hs{FillingFoldsSpec}): machines
-  whose state is the text read, rejecting a text longer than a limit or
-  holding a z (the rejection stays), of exactly the limit's length (it
-  goes away), or of odd length past the limit (it comes and goes), for
-  limits from $-1$ to 5; with a fixed reason or the text as the reason;
-  and a result that is the text at chosen lengths, rejected or not. Over
-  texts of up to 9 characters of a, b and z, read whole, in pieces and
-  then further, it checks the fold laws and the definition; at least
-  23\% ended, 13\% rejected, 15\% with a rejection that went away, 18\%
-  with a first rejected state that makes a filling, and 18\% with a
-  reason that echoes the text.}{nothing.}
+  ``foldFilling over any machine'' (\hs{FillingFoldsSpec}): random
+  machines over $S=\mathbb{Z}$ (Haskell's \hs{Int}), with the step
+  $\sigma$, the result $\rho$, the rejection $\zeta$ and the first state
+  $s_0$ all random (QuickCheck functions), and each state that $\rho$
+  accepts its own filling. At small sizes the step's values are small,
+  so states recur. One state type stands for every machine:
+  \hs{foldFilling} is polymorphic in its state and filling types, so by
+  parametricity \cite{wadler-free} the fold of any machine is that of a
+  machine over \hs{Int} whose functions agree with it along the texts
+  read, with its fillings mapped. \hs{foldFilling} forces its states
+  (\hs{seq}), which the calculus of \cite{wadler-free} lacks; the test
+  machines' states are never $\bot$, and that the forcing changes
+  nothing there is an assumption. Over texts of any characters, half of
+  them drawn from a and b, every length growing with QuickCheck's size,
+  read whole, in pieces and then further, it checks the fold laws and
+  the definition; at least 28\% ended, 6\% rejected, 25\% with a first
+  rejected state that makes a filling, 30\% where stepping past the
+  first rejection would have left it, 12\% with a state that recurs
+  before the first rejection, 4.5\% with the first state rejected,
+  0.8\% with more than 20 characters read and no rejection, and 45\%
+  with a character other than a and b.}{nothing.}
 
 A step on whole chunks could not give this. On the same machines, the
 earlier \hs{foldFilling}, whose step took whole chunks, built folds that
@@ -4771,8 +4781,9 @@ The claims were checked against the library's source, built with GHC
 backend. The Rocq proofs were checked with Rocq 9.3.0.
 
 Both builds use \hs{text} 2.1.3: stack's dependency list, and cabal's
-build plan. The sources cited have no DOI; each was fetched on
-2026-12-17, except \cite{text-docs-sequences}, fetched on 2026-12-18.
+build plan. The sources cited have no DOI, except \cite{wadler-free};
+each was fetched on 2026-12-17, except \cite{text-docs-sequences},
+fetched on 2026-12-18, and \cite{wadler-free}, checked on 2026-12-23.
 
 \begin{thebibliography}{9}
   \raggedright
@@ -4834,6 +4845,13 @@ build plan. The sources cited have no DOI; each was fetched on
     GHC uses): \hs{instance Monoid [a]} has
     \hs{mconcat xss = [x | xs <- xss, x <- xs]}.
     \url{https://hackage-content.haskell.org/package/ghc-internal-9.1003.0/docs/src/GHC.Internal.Base.html}.
+  \bibitem{wadler-free} Philip Wadler, ``Theorems for free!'', in
+    \emph{Proceedings of the Fourth International Conference on
+    Functional Programming Languages and Computer Architecture}
+    (FPCA '89), ACM Press, 1989, pages 347--359,
+    doi:10.1145/99370.99404. Its abstract: ``From the type of a
+    polymorphic function we can derive a theorem that it satisfies.
+    Every function of the same type satisfies the same theorem.''
 \end{thebibliography}
 
 \paragraph{How the sources were checked.}
@@ -4907,5 +4925,18 @@ instance its own \hs{mconcat} only as an optimization
 \cite{base-monoid}. Like the other laws, it is one instances ``should
 satisfy''; \hs{Text}'s instance is taken to keep it, as
 \cref{thm:monoid-laws} takes \hs{Text}'s laws.
+
+For \cite{wadler-free}, cited for one state type standing for every
+machine (\cref{conj:fold-filling-lawful}), the DOI was resolved through
+Crossref, whose record gives the title, author, year, venue and pages
+above. The abstract was quoted from the author's parametricity page,
+\url{https://homepages.inf.ed.ac.uk/wadler/topics/parametricity.html},
+fetched on 2026-12-23. The lookups were the DOI's Crossref record and
+that page, and no web search was made. A second paper, on free theorems
+in the presence of \hs{seq} (Johann and Voigtl\"ander, POPL 2004,
+doi:10.1145/964001.964010), resolved through Crossref too, but its text
+could not be fetched (the publisher refused, and Semantic Scholar has
+no abstract). It is not cited, and what \hs{seq} does to the argument is
+recorded as an assumption instead.
 
 \end{document}

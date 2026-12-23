@@ -27,6 +27,8 @@ module Test.Helpers (
     firstPrefixFold,
     PrefixEnd (..),
     prefixFoldOf,
+    MachineReading (..),
+    MachineStop (..),
 
     -- * Matcher views
     ViewKind (..),
@@ -92,8 +94,10 @@ import Test.QuickCheck            (Arbitrary (arbitrary),
                                    choose,
                                    elements,
                                    frequency,
+                                   listOf,
                                    suchThat)
 import Test.QuickCheck.HExp       (genReachable)
+import Test.QuickCheckHelpers     (genTextCharacter)
 import Text.Megaparsec            (ParseErrorBundle,
                                    Parsec,
                                    ParsecT,
@@ -339,6 +343,41 @@ prefixFoldOf :: Fun String PrefixEnd -> FillingFold Text
 prefixFoldOf prefixTest =
     firstPrefixFold $ \prefix ->
         applyFun prefixTest (DT.unpack prefix) == PrefixEnds
+
+-- | What a random machine's state makes: a filling (the state itself, or
+-- the text read when that is the state), or a reason it makes none yet.
+data MachineReading
+    = -- | The state makes a filling.
+      ReadingComplete
+    | -- | The state makes no filling yet, for this reason.
+      ReadingIncomplete Text
+    deriving (Show)
+
+-- | Mostly complete readings, so that machines that stop can end.
+instance Arbitrary MachineReading where
+    arbitrary =
+        frequency
+            [ (3, pure ReadingComplete)
+            , (1, ReadingIncomplete . DT.pack <$> listOf genTextCharacter)
+            ]
+
+-- | Whether a random machine stops at a state: the state is rejected,
+-- for a reason, and the fold ends at its longest complete reading or
+-- rejects.
+data MachineStop
+    = -- | The machine reads on.
+      MachineGoesOn
+    | -- | The machine stops, for this reason.
+      MachineStops Text
+    deriving (Show)
+
+-- | Rare stops, so that machines read texts of several characters.
+instance Arbitrary MachineStop where
+    arbitrary =
+        frequency
+            [ (9, pure MachineGoesOn)
+            , (1, MachineStops . DT.pack <$> listOf genTextCharacter)
+            ]
 
 -- | Which view of a match result.
 data ViewKind
