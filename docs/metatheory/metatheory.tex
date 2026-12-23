@@ -3345,17 +3345,30 @@ The model gives each result here (the examples of
   fold.
 \end{proof}
 
-\begin{conjecture}[A renaming is equal]\label{conj:renaming-equal}
+\begin{theorem}[A renaming is equal]\label{thm:renaming-equal}
   Every renaming $e'$ of a schema $e$ is equal to it: $e'\;\hs{==}\;e$,
   that is, $\nf(e')=\nf(e)$ (\cref{fact:equality}).
-\end{conjecture}
+\end{theorem}
 $\nf$ relabels indices by first occurrence and reads only the structure
 and the kinds of its indices, so a one-to-one renaming leaves it as it
-is. The map must be one-to-one: sending both indices of
-$\hs{empty}\;1\compose{-}\compose\hs{empty}\;2$ to 1 gives a schema that
-is not equal to it, as the library gives, since sharing an index
-matters.
-\record{conjecture.}{none.}{%
+is. It holds on every schema: ambiguous holes, which $\nf$ merges, and
+repeated indices included. The map must be one-to-one: sending both
+indices of $\hs{empty}\;1\compose{-}\compose\hs{empty}\;2$ to 1 gives a
+schema that is not equal to it, as the library and the model give, since
+sharing an index matters.
+\record{proved in Rocq; the proof on paper follows.}{proved:
+  \hs{normalForm\_renamed} of \hs{HoleyExp.NormalFormRenaming}, over any
+  text and filling types, any schema and props (no well-formedness), and
+  any map one-to-one on $\idx(s)$. It goes through the inline normal
+  form, by \hs{merge\_renamed} (merging commutes with renaming) and
+  \hs{labelTable\_renamed} and \hs{labelTable\_defined} (the labels by
+  first occurrence, as \hs{labelTable} computes them for both
+  \hs{normalForm} and \hs{normalFormInline}). Its examples:
+  $\hs{empty}\;1\compose{-}\compose\hs{empty}\;2$ and its renaming
+  $\hs{empty}\;5\compose{-}\compose\hs{empty}\;3$, an instance of the
+  theorem; $\hs{empty}\;7\compose\hs{empty}\;4\compose\mathrm{a}$ and
+  $\hs{empty}\;1\compose\hs{empty}\;2\compose\mathrm{a}$, where the run
+  merges; and the map that is not one-to-one.}{%
   ``without ambiguous holes, == is a renaming and matches alike''
   (\hs{HExpSpec}) checks \hs{==} on every pair it draws that
   \hs{renamingBetween} finds to be a renaming: a schema of the three
@@ -3364,8 +3377,50 @@ matters.
   hole plugged by \hs{commit}; or a schema and its \hs{normalize}. At
   least 9\% of each kind of pair. Gap: the text type is only
   \hs{Data.Text}.}{%
-  nothing in the model. Carried over to the library, it rests on
+  \cref{lem:merge}, and \cref{lem:normalize-inline} for the library's
+  normal form. Carried over to the library, it rests on
   \cref{fact:equality}.}
+
+\begin{proof}
+  Let $e=(s,\pi)$, and $e'=(s',\pi')$ with $s'$ the structure $s$ with
+  each index $i$ replaced by $\theta(i)$. By \cref{lem:normalize-inline},
+  $\nf=\nfin$, so it is enough that $\nu_{\mathrm{in}}(s')$, under
+  $\pi'$, is $\nu_{\mathrm{in}}(s)$, under $\pi$.
+
+  (1) A run $\vec h$ of $s$ is a run $\theta(\vec h)$ of $s'$ in the
+  same place, and $\mathrm{map}\;\kind_{\pi'}\;\theta(\vec h)$ is
+  $\mathrm{map}\;(\theta\cdot)\;(\mathrm{map}\;\kind_\pi\;\vec h)$,
+  since each index of $\vec h$ is in $\idx(s)$.
+
+  (2) $\merge$ reads only whether a hole is empty, which $\theta\cdot$
+  keeps, so $\merge(\mathrm{map}\;(\theta\cdot)\;xs)$ is
+  $\mathrm{map}\;(\theta\cdot)\;(\merge(xs))$. So each merged run of
+  $s'$ is $\theta\cdot$ the merged run of $s$.
+
+  (3) Let $m$ be the list of the indices of the merged runs of $s$, in
+  reading order. Then the list for $s'$ is $\theta(m)$. Each element of
+  $m$ is in $\idx(s)$, since $\merge$ adds no element
+  (\cref{lem:merge}, part~3), so $\theta$ is one-to-one on $m$.
+
+  (4) $\relabel$ numbers an index by the count of distinct indices
+  before its first occurrence. Since $\theta$ is one-to-one on $m$, the
+  first occurrence of $\theta(i)$ in $\theta(m)$ is at the place of the
+  first occurrence of $i$ in $m$, and the distinct indices before it are
+  the images of those before $i$, as many of them. So the label of
+  $\theta(i)$ for $s'$ is the label of $i$ for $s$, for each $i$ in $m$.
+  Each such $i$ has a label, so the relabelling never falls back to the
+  index itself.
+
+  (5) Relabelling $\theta\cdot x$ for $s'$ is therefore relabelling $x$
+  for $s$, for each hole $x$ of a merged run of $s$: $\theta\cdot$ and
+  $\relabel$ change only the index, and the labels agree. Run by run,
+  with the same chunks, $\nu_{\mathrm{in}}(s')=\nu_{\mathrm{in}}(s)$.
+
+  Injectivity is used in (3) and (4) only. In the Rocq proof, (4) is a
+  fold invariant: both label tables give a renamed index and its
+  original the same label, have the same size, and hold only indices
+  seen so far.
+\end{proof}
 
 \begin{conjecture}[Matching respects equality on schemas with no
   ambiguous hole]\label{conj:respects-eq}
@@ -3394,7 +3449,7 @@ second is $\mathsf{done}$ with 1 filled with x, as the library gives.
   ``without ambiguous holes, == is a renaming and matches alike''
   (\hs{HExpSpec}), over pairs of five kinds, at least 9\% each:
   renamings and the two kinds of near miss as for
-  \cref{conj:renaming-equal}, small schemas of \hs{genReachable}, equal
+  \cref{thm:renaming-equal}, small schemas of \hs{genReachable}, equal
   by chance or not, and a schema and its \hs{normalize}, renamed. It checks that two equal schemas with no
   ambiguous hole are a renaming (\hs{renamingBetween}), and then that
   matching the first schema's rendering, then any text, cut by
@@ -3406,7 +3461,7 @@ second is $\mathsf{done}$ with 1 filled with x, as the library gives.
   and ambiguous but not a renaming, the region the hypothesis rules out.
   Gap: the text type is only \hs{Data.Text}, and the folds forbid
   nothing.}{%
-  \cref{thm:match-renamed,conj:renaming-equal}.}
+  \cref{thm:match-renamed,thm:renaming-equal}.}
 
 The next claim is outside the delimited setting: it is about $\mathit{lit}$
 alone (\cref{def:matcher-function}), for any literal, views and
@@ -4428,7 +4483,8 @@ proved lemma as closed under the global context.
       & conjecture & none\\
     \ref{thm:match-renamed} & Matching commutes with renaming
       & proved in Rocq & proved\\
-    \ref{conj:renaming-equal} & A renaming is equal & conjecture & none\\
+    \ref{thm:renaming-equal} & A renaming is equal & proved in Rocq
+      & proved\\
     \ref{conj:respects-eq}
       & Matching respects equality on schemas with no ambiguous hole
       & conjecture & none\\

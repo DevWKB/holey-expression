@@ -174,8 +174,7 @@ Proof.
   rewrite sameIndices.
   (* The table is now one closed term on both sides. *)
   match goal with
-  | |- context [fold_left ?add ?indices NatMap.empty] =>
-      generalize (fold_left add indices NatMap.empty)
+  | |- context [labelTable ?indices] => generalize (labelTable indices)
   end.
   intros table.
   match goal with

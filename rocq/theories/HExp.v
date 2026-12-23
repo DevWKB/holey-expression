@@ -628,6 +628,19 @@ Definition normalize (expression : HExp Text Filling) : HExp Text Filling :=
     (MkHProps (NatSet.filter stillOccurs (emptyHolesHP hprops))
        (filledHolesHP hprops) (pluggedHolesHP hprops)).
 
+(** [labels] with [holeIndex] given the next label, its rank among the
+    indices labelled so far, unless it has one already. *)
+Definition addLabel (labels : NatMap.NatMap HoleIndex)
+    (holeIndex : HoleIndex) : NatMap.NatMap HoleIndex :=
+  if NatMap.member holeIndex labels then labels
+  else NatMap.insert holeIndex (N.of_nat (NatMap.size labels)) labels.
+
+(** Each index of [indices] labelled by its rank in order of first
+    occurrence: the normal form's renumbering. *)
+Definition labelTable (indices : list HoleIndex)
+  : NatMap.NatMap HoleIndex :=
+  fold_left addLabel indices NatMap.empty.
+
 (** The inline normal form: each run's holes merged inside the view, and
     indices renumbered by first occurrence in the merged runs. The library
     has no such function: it is what [normalForm] computed before
@@ -640,17 +653,11 @@ Definition normalFormInline (expression : HExp Text Filling)
   (* A run's holes, with their kinds, merged. *)
   let run (holeRun : NonEmpty HoleIndex) : list (NHole Filling) :=
     merge (List.map (holeKind hprops) (nonEmptyToList holeRun)) in
-  (* Gives an index the next label, unless it has one already. *)
-  let add (labels : NatMap.NatMap HoleIndex) (holeIndex : HoleIndex)
-    : NatMap.NatMap HoleIndex :=
-    if NatMap.member holeIndex labels then labels
-    else NatMap.insert holeIndex (N.of_nat (NatMap.size labels)) labels in
   (* Each index's new label: its rank in order of first occurrence. *)
   let table : NatMap.NatMap HoleIndex :=
-    fold_left add
+    labelTable
       (flat_map (fun holeRun => List.map holeIndexOf (run holeRun))
-         (holeRuns (structure expression)))
-      NatMap.empty in
+         (holeRuns (structure expression))) in
   (* The new label of an index. *)
   let new (holeIndex : HoleIndex) : HoleIndex :=
     match NatMap.lookup holeIndex table with
@@ -674,14 +681,9 @@ Definition normalForm (expression : HExp Text Filling) : NExp Text Filling :=
   let expNormalized : HExp Text Filling := normalize expression in
   (* The normalized expression's props. *)
   let hprops : HoleProps Filling := props expNormalized in
-  (* Gives an index the next label, unless it has one already. *)
-  let add (labels : NatMap.NatMap HoleIndex) (holeIndex : HoleIndex)
-    : NatMap.NatMap HoleIndex :=
-    if NatMap.member holeIndex labels then labels
-    else NatMap.insert holeIndex (N.of_nat (NatMap.size labels)) labels in
   (* Each index's new label: its rank in order of first occurrence. *)
   let table : NatMap.NatMap HoleIndex :=
-    fold_left add (holeIndices (structure expNormalized)) NatMap.empty in
+    labelTable (holeIndices (structure expNormalized)) in
   (* The new label of an index. *)
   let new (holeIndex : HoleIndex) : HoleIndex :=
     match NatMap.lookup holeIndex table with

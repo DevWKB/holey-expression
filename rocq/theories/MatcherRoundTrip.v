@@ -24,8 +24,8 @@
     hole read by the delimited fold, the failure at the first ambiguous
     hole and the match at a stop hole keep, and, when no hole is
     ambiguous and no stop hole occurs, an empty hole read to the end of
-    input and the done match. The stop holes are given empty holes where the walk
-    stops, whatever follows; the rejection proof gives the rejected
+    input and the done match. The stop holes are given empty holes where the
+    walk stops, whatever follows; the rejection proof gives the rejected
     index, the other three none. The walk carries, from position to
     position, whether a stop comes before any ambiguous hole: from where
     it stands, just as from the start. So it meets an ambiguous hole only

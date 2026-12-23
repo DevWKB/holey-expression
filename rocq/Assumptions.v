@@ -5,7 +5,8 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherInvariants PublicExpressions Normalize Soundness NormalizeLaws
   MonoidLaws HoleKindLaws HoleQueries RenderingAndSchemas Folds
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
-  NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming.
+  NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
+  NormalFormRenaming.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -17,6 +18,7 @@ Print Assumptions NatMap.keys_member.
 Print Assumptions NatMap.keys_ascend.
 Print Assumptions NatMap.keys_noDup.
 Print Assumptions NatMap.size_keys.
+Print Assumptions NatMap.size_insert_new.
 Print Assumptions NatMap.null_empty.
 Print Assumptions NatMap.extensionality.
 Print Assumptions NatMap.insert_delete.
@@ -197,3 +199,7 @@ Print Assumptions Renaming.runView_renamed.
 Print Assumptions Renaming.tentativeViews_renamed.
 Print Assumptions MatcherRenaming.node_renamed.
 Print Assumptions MatcherRenaming.matchIncrementalWith_renamed.
+Print Assumptions NormalFormRenaming.labelTable_renamed.
+Print Assumptions NormalFormRenaming.labelTable_defined.
+Print Assumptions NormalFormRenaming.merge_renamed.
+Print Assumptions NormalFormRenaming.normalForm_renamed.

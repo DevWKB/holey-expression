@@ -2978,7 +2978,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       (no `.v` changed).
       Size: Haskell +454/−63, TeX +132/−15, over the ~200/~100 estimate
       (hoisting, the `RenamedCase` record, five pair sources).
-    - [ ] **P1.10f2 Matching commutes with renaming, in Rocq** (~500 at
+    - [x] **P1.10f2 Matching commutes with renaming, in Rocq** (~500 at
       first; split into f2a and f2b): a renaming relation on structures,
       props, views and outcomes; `lit`, `scanFrom`, the walk; the
       theorem; an example.
@@ -3102,9 +3102,71 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           clean. No `.hs` file changed, so no Haskell suite ran.
           Size: `MatcherRenaming.v` 389 lines; `metatheory.tex`
           +124/−21.
-    - [ ] **P1.10f3 Renaming and `==`, in Rocq** (~400): a renaming keeps
-      `normalForm`; without ambiguous holes equal normal forms give a
-      renaming; matching respects `==`; CLAUDE.md corrected. Its own plan.
+    - [ ] **P1.10f3 Renaming and `==`, in Rocq** (~400 at first; split
+      into f3a and f3b): a renaming keeps `normalForm`; without ambiguous
+      holes equal normal forms give a renaming; matching respects `==`;
+      CLAUDE.md corrected.
+      Split 2026-12-23, before it started (approved plan
+      `~/.claude/plans/fancy-juggling-neumann.md`): counted again it came
+      to ~650–750 Rocq and ~100 TeX. The model had no lemma on the
+      first-occurrence labels; the converse must build the renaming from
+      two label tables; and `firstDelimiter` must commute with renaming
+      before the first-delimiter folds correspond.
+      - [x] **P1.10f3a A renaming is equal** (~300 Rocq, ~50 TeX):
+        `normalForm_renamed`; `conj:renaming-equal` becomes
+        `thm:renaming-equal`. Done 2026-12-23. Decisions:
+        - `addLabel` and `labelTable` hoisted to `HExp.v`;
+          `normalForm` and `normalFormInline` use them in place of their
+          two local copies. `normalForm_inline` and `normalForm_ext`
+          match `labelTable ?indices` instead of the `fold_left` term.
+        - `NatMap.size_insert_new` (through `rawInsert_length_new`).
+        - New `rocq/theories/NormalFormRenaming.v`: `RenamedLabels`
+          (the fold invariant), `renamedLabels_addLabel`,
+          `renamedLabels_fold`, `labelTable_renamed`,
+          `addLabel_fold_member`, `labelTable_defined`,
+          `holeIndexOf_renameHole`, `mergeAfter_renamed`,
+          `merge_renamed`, `holeRuns_renameStructure`,
+          `mergedRun_renamed`, `normalForm_renamed`. Width: any text and
+          filling types, any props (no `HPropsOk`), any schema.
+        - Changed from the plan, for a reason: the `_RocqProject` line
+          sits after `NormalizeLaws.v`, not `Normalize.v`, since the
+          proof reuses `mergeFrom_incl`; and `labelTable_defined` came
+          forward from f3b, since the relabel falls back to the index
+          itself on a missing label, so the proof needs every merged
+          index labelled.
+        - Choice (a): the labels are stated by a fold invariant, not by
+          positions in a deduplicated list.
+        - Examples (`NormalFormRenamingExamples`): `dashed_isRenaming`
+          and `dashed_equal` (an instance of the theorem),
+          `merged_run_equal`, `collapsed_not_equal`.
+        - Metatheory: theorem, record (Rocq status, rests on
+          `lem:merge` and `lem:normalize-inline`), a proof on paper in
+          five steps, the summary row; the references renamed. The test
+          record and its gap are unchanged.
+        - Rolled in after review, at your request: `MatcherRoundTrip.v`
+          line 27 (a comment, 81 columns, from before) rewrapped; every
+          `.v` file under `rocq/` is now within 80 columns.
+        Checks: `make rocq` exit 0, 195 closed (190 + 5: `size_insert_new`,
+        `labelTable_renamed`, `labelTable_defined`, `merge_renamed`,
+        `normalForm_renamed`); the 190 earlier statements identical
+        before and after (`Check` of each); `NormalFormRenaming.v`
+        compiles in about 0.2 s; `make metatheory` exit 0, no warning or
+        undefined reference, the same 8 overfull boxes as HEAD (built in
+        the scratchpad, same widths); 80 columns on every added line;
+        plan-reference hook and grep clean. `/verify`: steps 1–3, 6, 7
+        skipped (no `src/`, `quickcheck/`, `test/` or build file
+        changed); 4, 5 and 8 pass.
+        Size: `NormalFormRenaming.v` 454 lines (docs and examples
+        included), `HExp.v` +16/−14, `NatMap.v` +28, TeX +67/−11.
+      - [ ] **P1.10f3b Equal is a renaming; matching respects `==`**
+        (~400 Rocq, ~50 TeX): no ambiguous hole means `normalize` keeps
+        the structure; the renaming built from two equal normal forms
+        (`labelTable_injective` beside `labelTable_defined`);
+        `firstDelimiter` renamed; matching respects `==`, views equal
+        under `==` by `normalForm_renamed`; the counterexample
+        `empty 1 +> empty 2 +> "a"`; `conj:respects-eq` becomes a
+        theorem; CLAUDE.md's "Matching is structural" corrected. Its own
+        plan.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
   the ready-made folds of `FillingFolds` meet the fold laws, on which the
   matcher claims rest. Not in this milestone. Needs P1.10c (done).

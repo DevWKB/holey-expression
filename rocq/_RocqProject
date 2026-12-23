@@ -11,6 +11,7 @@ theories/PublicExpressions.v
 theories/Normalize.v
 theories/Soundness.v
 theories/NormalizeLaws.v
+theories/NormalFormRenaming.v
 theories/MonoidLaws.v
 theories/HoleKindLaws.v
 theories/HoleQueries.v

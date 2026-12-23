@@ -120,8 +120,7 @@ Proof.
              (fun holeRun => f_equal (List.map holeIndexOf)
                                (sameRuns holeRun))).
   match goal with
-  | |- context [fold_left ?add ?indices NatMap.empty] =>
-      generalize (fold_left add indices NatMap.empty)
+  | |- context [labelTable ?indices] => generalize (labelTable indices)
   end.
   intros table.
   (* The run is kept folded, so that the run equation still matches. *)

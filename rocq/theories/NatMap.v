@@ -176,6 +176,23 @@ Proof.
           [left; exact isKey | right; right; exact inRest].
 Qed.
 
+(** Inserting a key that is not in the list adds one entry. *)
+Lemma rawInsert_length_new (key : N) (value : Value)
+    (entryList : list (N * Value)) :
+  rawLookup key entryList = None ->
+  length (rawInsert key value entryList) = S (length entryList).
+Proof.
+  induction entryList as [| [entryKey entryValue] laterEntries laterLength];
+    simpl; [reflexivity |].
+  destruct (N.eqb_spec key entryKey) as [sameKey | otherKey];
+    [discriminate |].
+  intros laterNone.
+  destruct (N.compare key entryKey) eqn:keyOrder; simpl.
+  - apply N.compare_eq_iff in keyOrder. contradiction.
+  - reflexivity.
+  - rewrite (laterLength laterNone). reflexivity.
+Qed.
+
 Lemma rawInsert_ascends (key : N) (value : Value)
     (entryList : list (N * Value)) :
   StronglySorted N.lt (List.map fst entryList) ->
@@ -519,6 +536,17 @@ Qed.
 Lemma size_keys (natMap : NatMap Value) :
   size natMap = length (keys natMap).
 Proof. unfold size, keys. rewrite length_map. reflexivity. Qed.
+
+(** Inserting a key that is not there adds one entry. *)
+Lemma size_insert_new (key : N) (value : Value) (natMap : NatMap Value) :
+  member key natMap = false ->
+  size (insert key value natMap) = S (size natMap).
+Proof.
+  rewrite member_lookup. unfold size, lookup. cbn [entries insert].
+  destruct (rawLookup key (entries natMap)) eqn:lookedUp;
+    [discriminate |].
+  intros _. exact (rawInsert_length_new key value _ lookedUp).
+Qed.
 
 Lemma null_empty (natMap : NatMap Value) :
   null natMap = true <-> natMap = empty.
