@@ -1047,8 +1047,17 @@ use the names of its definitions where they have one.
   example above is \hs{normalize\_resolves\_an\_ambiguous\_hole}, and the
   library gives the same.}{%
   ``normalize resolves ambiguity and adds none'' (\hs{HExpSpec}),
-  over \hs{genReachable}, with at least 14\% where the list gets shorter
-  and 36\% with no two empty holes adjacent in a run. Gap: expressions
+  over \hs{genReachable}, and one time in four
+  \hs{genDroppedFirstRepeat}: reachable parts around an empty index
+  whose first occurrence $\normalize$ drops, and whose later occurrence
+  is followed by a hole whose text is $\unit$ and then an empty hole, a
+  case \hs{genReachable} gives about once in two thousand
+  (\texttt{experiments/normalize-ambiguity-coverage}). At least 14\%
+  where the list gets shorter, 36\% with no two empty holes adjacent in
+  a run, and 6\% where an index whose first occurrence $\normalize$
+  drops is ambiguous after it (12\% measured). A list that skipped later
+  occurrences of an index, which breaks the claim on the counterexample
+  of \cref{fact:ambiguous-lists}, is caught. Gap: expressions
   that only \hs{Data.HoleyExp.HExpInternal} can build.}{%
   \cref{lem:normalize-inline,def:schema-analysis}.}
 

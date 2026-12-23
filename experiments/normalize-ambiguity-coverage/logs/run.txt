@@ -1,0 +1,8 @@
+-- The mutant breaks the counterexample of the normalize claim.
+True
+-- genReachable alone.
+(11,1294,21,5844,14156)
+-- With genRepeatedEmpty half the time.
+(8,1094,15,5627,14373)
+-- With the gadget one time in four.
+(2019,5164,2659,9050,10950)

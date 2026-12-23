@@ -87,6 +87,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                oneof,
                                property,
                                resize,
+                               scale,
                                shuffle,
                                sublistOf,
                                suchThat,
@@ -154,7 +155,7 @@ spec = do
             prop "normalize is idempotent" $
                 forAll genReachable prop_normalizeIdempotent
             prop "normalize resolves ambiguity and adds none" $
-                forAll genReachable prop_normalizeAmbiguity
+                forAll genNormalizeAmbiguityInput prop_normalizeAmbiguity
         describe "decompose" $ do
             prop "the expression after the first run keeps its hole kinds" $
                 forAll genSomePluggedHExp prop_decomposeKinds
@@ -841,8 +842,46 @@ prop_normalizeIdempotent expression =
     expNormalized :: HExp Text Text
     expNormalized = normalize expression
 
+-- | Expressions for 'prop_normalizeAmbiguity': 'genReachable', and one
+-- time in four 'genDroppedFirstRepeat', which 'genReachable' almost never
+-- gives (about one sample in two thousand).
+genNormalizeAmbiguityInput :: Gen (HExp Text Text)
+genNormalizeAmbiguityInput =
+    frequency [(3, genReachable), (1, genDroppedFirstRepeat)]
+
+-- | Reachable parts around an empty index whose first occurrence comes
+-- right after an empty hole in its run, so that 'normalize' drops it, and
+-- whose later occurrence is followed by a hole whose text is the unit,
+-- then an empty hole. After 'normalize' the later occurrence is the first,
+-- with no delimiter. The parts and the indices are random, so the parts
+-- can change the gadget's kinds, and indices can coincide.
+genDroppedFirstRepeat :: Gen (HExp Text Text)
+genDroppedFirstRepeat = do
+    expBefore <- scale (`div` 3) genReachable
+    expBetween <- scale (`div` 3) genReachable
+    expAfter <- scale (`div` 3) genReachable
+    leadIndex <- arbitrary
+    repeatedIndex <- arbitrary
+    unitIndex <- arbitrary
+    lastIndex <- arbitrary
+    unitHole <- elements [filled unitIndex "", plugged unitIndex ""]
+    pure
+        ( expBefore
+            +> empty leadIndex
+            +> empty repeatedIndex
+            +> expBetween
+            +> empty repeatedIndex
+            +> unitHole
+            +> empty lastIndex
+            +> expAfter
+        )
+
 -- | 'normalize' adds no ambiguous hole, and may remove some: the ambiguous
--- holes of its result are a subsequence of the expression's.
+-- holes of its result are a subsequence of the expression's. Over
+-- 'genNormalizeAmbiguityInput': 'genReachable' almost never gives an empty
+-- index whose first occurrence 'normalize' drops and whose later one is
+-- ambiguous after it, where a list that skipped later occurrences of an
+-- index would break the claim.
 prop_normalizeAmbiguity :: HExp Text Text -> Property
 prop_normalizeAmbiguity expression =
     coverNormalize expression
@@ -850,6 +889,10 @@ prop_normalizeAmbiguity expression =
             14
             (length ambiguousNormalized < length ambiguousBefore)
             "fewer ambiguous holes"
+        . cover
+            6
+            (any (`elem` ambiguousNormalized) droppedFirstIndices)
+            "a dropped first occurrence is ambiguous after normalize"
         . counterexample (show (ambiguousBefore, ambiguousNormalized))
         $ ambiguousNormalized `isSubsequenceOf` ambiguousBefore
   where
@@ -860,6 +903,21 @@ prop_normalizeAmbiguity expression =
     -- The ambiguous holes of the normalized expression.
     ambiguousNormalized :: [HoleIndex]
     ambiguousNormalized = ambiguousHoles (normalize expression)
+
+    -- The indices whose first occurrence 'normalize' drops, and that occur
+    -- again later.
+    droppedFirstIndices :: [HoleIndex]
+    droppedFirstIndices =
+        [ holeIndex
+        | (position, (holeIndex, isDropped)) <- zip [0 :: Int ..] marked
+        , isDropped
+        , holeIndex `notElem` map fst (take position marked)
+        , holeIndex `elem` map fst (drop (position + 1) marked)
+        ]
+
+    -- The occurrences, each marked with whether 'normalize' drops it.
+    marked :: [(HoleIndex, Bool)]
+    marked = markedOccurrences expression
 
 -- | Each hole of the expression after the first run has the kind it has in
 -- the whole expression.

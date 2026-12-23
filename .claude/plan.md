@@ -3900,7 +3900,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   0, PASS, 245.1 s; `make metatheory` exit 0, no warning, the same 8
   overfull boxes; Rocq skipped (no `rocq/` change); fourmolu and 80
   columns clean; plan-reference hook and grep clean.
-- [ ] **P1.23 "normalize resolves ambiguity and adds none" misses a
+- [x] **P1.23 "normalize resolves ambiguity and adds none" misses a
   repeated empty index.** Added 2026-12-23, at your request, from
   P1.19's mutation check. Making `ambiguousHoles` skip later
   occurrences of a repeated empty index breaks `lem:normalize-ambiguity`
@@ -3910,6 +3910,30 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   later occurrence of that index with no delimiter. Widen the
   property's domain so that it reaches the case, with a cover, and show
   the mutation is caught.
+  - Done 2026-12-23 (reviewed). Decisions:
+    - Measured first (`experiments/normalize-ambiguity-coverage`, 20,000
+      samples at sizes 0–99): `genReachable` catches the mutant in 11
+      (0.06%). Dropped first occurrences are common (6.5%); the rare
+      part is the later occurrence being ambiguous after `normalize`,
+      which needs a unit-text hole between it and the next empty hole.
+      The guess that `genRepeatedEmpty` would help was wrong (8 caught),
+      recorded in the README.
+    - A biased branch, local to HExpSpec (one user):
+      `genNormalizeAmbiguityInput = frequency [(3, genReachable), (1,
+      genDroppedFirstRepeat)]`; the gadget sits between three reachable
+      parts at a third of the size, indices from `arbitrary`, the unit
+      hole filled or plugged `""`. 2,019 of 20,000 catch the mutant.
+    - New cover "a dropped first occurrence is ambiguous after
+      normalize": minimum 6, measured 12.4%. The existing "no two empty
+      holes adjacent" now measures 55.8% against its minimum 36 (was
+      ~71%): kept, as the plan judged; flagged to you as under 2×.
+    - Mutation: caught 3/3 (before 0/3), the first after 21 tests.
+    - Metatheory: `lem:normalize-ambiguity`'s test record names the
+      branch, the new cover and the caught mutant.
+    Checks: stack 267/0 (76.4 s, run beside wasm), cabal 267/0 (66.9 s),
+    wasm 267/0 PASS (162.9 s); `make metatheory` exit 0, 8 overfull
+    boxes; fourmolu, naming, plan-reference hook and grep clean; Rocq
+    and `make d` skipped (no `rocq/` or library change).
 
 ## D1: the paper draft
 

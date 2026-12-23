@@ -1,0 +1,122 @@
+:module *Data.HoleyExp.HExpSpec Test.Helpers Test.QuickCheck.HExp Test.QuickCheck
+import qualified Data.HoleyExp.HExpInternal as I
+import qualified Data.List.NonEmpty as NL
+import qualified Data.Maybe as DM
+import Data.List (isSubsequenceOf)
+import Data.Text (Text)
+:{
+-- | ambiguousHoles with later occurrences of an empty index skipped: a
+-- change that breaks "normalize adds no ambiguous hole", as a mutant to
+-- measure which generator catches it.
+mutantAmbiguous :: HExp Text Text -> [HoleIndex]
+mutantAmbiguous (I.HExp structure holeProps) = fromNode [] structure
+  where
+    -- The listed holes of a sub-structure, after the indices seen so far.
+    fromNode :: [HoleIndex] -> I.IHExp Text -> [HoleIndex]
+    fromNode _ (I.IChunk _) = []
+    fromNode seenHoles (I.ICompose _ runHoles afterNode) =
+        inRun seenHoles (NL.toList runHoles) afterNode
+    -- The listed holes of the rest of a run, then of what follows it.
+    inRun :: [HoleIndex] -> [HoleIndex] -> I.IHExp Text -> [HoleIndex]
+    inRun seenHoles [] afterNode = fromNode seenHoles afterNode
+    inRun seenHoles (hole : laterHoles) afterNode
+        | isEmptyHole hole && hole `notElem` seenHoles
+            && DM.isNothing (I.delimiter holeProps laterHoles afterNode) =
+            hole : inRun (hole : seenHoles) laterHoles afterNode
+        | otherwise = inRun (hole : seenHoles) laterHoles afterNode
+    -- Whether the hole is empty.
+    isEmptyHole :: HoleIndex -> Bool
+    isEmptyHole hole =
+        I.caseHole (hole, holeProps) False True (const False) (const False)
+:}
+:{
+-- | Whether the mutant breaks the normalize property on the expression.
+mutantCaught :: HExp Text Text -> Bool
+mutantCaught expression =
+    not (mutantAmbiguous (normalize expression)
+           `isSubsequenceOf` mutantAmbiguous expression)
+:}
+:{
+-- | The indices whose first occurrence normalize drops, and that occur
+-- again later.
+droppedFirstIndices :: HExp Text Text -> [HoleIndex]
+droppedFirstIndices expression =
+    [ holeIndex
+    | (position, (holeIndex, isDropped)) <- zip [0 :: Int ..] marked
+    , isDropped
+    , holeIndex `notElem` map fst (take position marked)
+    , holeIndex `elem` map fst (drop (position + 1) marked)
+    ]
+  where
+    -- The occurrences, each marked with whether normalize drops it.
+    marked :: [(HoleIndex, Bool)]
+    marked = markedOccurrences expression
+:}
+:{
+-- | Whether an empty index repeats and normalize drops its first
+-- occurrence.
+hasDroppedFirstOccurrence :: HExp Text Text -> Bool
+hasDroppedFirstOccurrence expression =
+    not (null (droppedFirstIndices expression))
+:}
+:{
+-- | Whether such an index is ambiguous after normalize.
+droppedFirstAmbiguous :: HExp Text Text -> Bool
+droppedFirstAmbiguous expression =
+    any (`elem` ambiguousHoles (normalize expression))
+        (droppedFirstIndices expression)
+:}
+:{
+-- | genReachable, or half the time with empty indices repeated by the
+-- suite's genRepeatedEmpty.
+genRepeatedEmptyBranch :: Gen (HExp Text Text)
+genRepeatedEmptyBranch =
+    frequency [(1, genReachable), (1, genReachable >>= genRepeatedEmpty)]
+:}
+:{
+-- | genReachable, or one time in four reachable parts around an empty
+-- index whose first occurrence follows an empty hole, and whose later one
+-- a unit-text hole then an empty hole.
+genGadgetBranch :: Gen (HExp Text Text)
+genGadgetBranch = frequency [(3, genReachable), (1, genGadget)]
+  where
+    -- The gadget between three reachable parts.
+    genGadget :: Gen (HExp Text Text)
+    genGadget = do
+        expBefore <- scale (`div` 3) genReachable
+        expBetween <- scale (`div` 3) genReachable
+        expAfter <- scale (`div` 3) genReachable
+        leadIndex <- arbitrary
+        repeatedIndex <- arbitrary
+        unitIndex <- arbitrary
+        lastIndex <- arbitrary
+        unitHole <- elements [filled unitIndex "", plugged unitIndex ""]
+        pure (expBefore +> empty leadIndex +> empty repeatedIndex
+              +> expBetween +> empty repeatedIndex +> unitHole
+              +> empty lastIndex +> expAfter)
+:}
+:{
+-- | Over 200 samples at each size from 0 to 99, as hspec draws them: how
+-- many catch the mutant, have a dropped first occurrence, have one that
+-- is ambiguous after normalize, have two empty holes adjacent in a run,
+-- and have none.
+measure :: Gen (HExp Text Text) -> IO (Int, Int, Int, Int, Int)
+measure generator = do
+    expressions <-
+        generate
+            (mapM (\sizeValue -> resize sizeValue generator)
+                  (concat (replicate 200 [0 .. 99])))
+    pure ( length (filter mutantCaught expressions)
+         , length (filter hasDroppedFirstOccurrence expressions)
+         , length (filter droppedFirstAmbiguous expressions)
+         , length (filter hasEmptyRun expressions)
+         , length (filter (not . hasEmptyRun) expressions) )
+:}
+-- The mutant breaks the counterexample of the normalize claim.
+mutantCaught (empty 2 +> empty 1 +> "a" +> empty 1 +> filled 5 "" +> empty 3 :: HExp Text Text)
+-- genReachable alone.
+measure genReachable
+-- With genRepeatedEmpty half the time.
+measure genRepeatedEmptyBranch
+-- With the gadget one time in four.
+measure genGadgetBranch
