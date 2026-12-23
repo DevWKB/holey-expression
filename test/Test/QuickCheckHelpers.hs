@@ -24,6 +24,7 @@ module Test.QuickCheckHelpers (
     allNonEmptySplits,
     genShortText,
     genTextCharacter,
+    genBiasedTo,
 
     -- * Numbers
     genExponentScale,
@@ -128,6 +129,13 @@ genTextCharacter = arbitrary `suchThat` (not . isSurrogate)
     -- Whether a character is a surrogate code point.
     isSurrogate :: Char -> Bool
     isSurrogate character = character >= '\xD800' && character <= '\xDFFF'
+
+-- | A character of the pool half the time, when there is one; otherwise
+-- any character ('genTextCharacter').
+genBiasedTo :: String -> Gen Char
+genBiasedTo pool
+    | null pool = genTextCharacter
+    | otherwise = frequency [(1, elements pool), (1, genTextCharacter)]
 
 -- | A factor for floating-point numbers, so that 'show' prints them with no
 -- exponent, a negative exponent or a positive one.

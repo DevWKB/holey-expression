@@ -2026,12 +2026,19 @@ abcd.
   \hs{forbiddenRejection\_keepsReason} and
   \hs{forbiddenDelimitedFold\_lawful}.}{%
   ``the tests' delimited fold'' (\hs{FillingFoldsSpec}), under ``the
-  fold laws'': $\delta^{\zeta_Z}_d$ for $Z$ among $\emptyset$,
-  $\{\mathrm{z}\}$ and $\{\mathrm{b},\mathrm{z}\}$, and $d$ among
-  $\langle\rangle$, a, ab and aab, over texts of up to 9 characters of
-  a, b and z, read whole, in pieces (at least 45\%) and then read
-  further; at least 12\% ended, 12\% rejected, and 7\% rejected with
-  b.}{\cref{ax:text-sequences}.}
+  fold laws'': $\delta^{\zeta_Z}_d$ for any $Z$ and any $d$, over
+  texts of any characters, every length growing with QuickCheck's
+  size, read whole, in pieces (at least 45\%) and then read further.
+  $Z$, $d$ and the text draw on one pool of characters, a, b and z half
+  the time and any characters otherwise, so that they often share
+  characters. The text is made of single characters, copies of $d$ and
+  starts of $d$. At least 17\% ended, 21\% rejected, 10\% rejected with
+  a character of $d$, 14\% with $Z$ empty, 11\% with $d$ empty, 30\%
+  with $d$ of more than 3 characters, 35\% with a text of more than 9,
+  45\% with a character other than a, b and z, 12\% with $d$'s first
+  character recurring in it, 3\% not ended and ending in a proper start
+  of $d$, 2\% the same with at least 3 characters held back, and
+  0.7\% with more than 20.}{\cref{ax:text-sequences}.}
 
 \begin{proof}
   Write $c(y)$ for the text known to be filling after reading $y$, as in

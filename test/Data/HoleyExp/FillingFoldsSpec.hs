@@ -58,11 +58,13 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                forAll,
                                frequency,
                                listOf,
+                               listOf1,
                                sublistOf,
                                vectorOf,
                                (.&&.),
                                (===))
-import Test.QuickCheckHelpers (genExponentScale,
+import Test.QuickCheckHelpers (genBiasedTo,
+                               genExponentScale,
                                genShortText,
                                genSplits,
                                genTextCharacter)
@@ -685,17 +687,54 @@ genFoldInput genText = do
     more <- genText
     pure (text, pieces, more)
 
--- | The characters to forbid (none, @z@, or @b@ and @z@, where the first
--- one in the text decides the reason, and @b@ may belong to the
--- delimiter), a delimiter that the text often holds or starts, and fold
--- input of up to 9 characters over @abz@.
+-- | Forbidden characters, a delimiter and fold input, every length growing
+-- with QuickCheck's size: the fold is lawful for every forbidden set and
+-- every delimiter, so the generator reaches each. The three draw on one
+-- pool of characters: @abz@ half the time, so that the forbidden
+-- characters, the delimiter and the text often share characters (a
+-- delimiter whose first character recurs, a forbidden character inside
+-- the delimiter), and otherwise a pool of any characters. Each character
+-- is drawn from the pool or from any character ('genBiasedTo'). The
+-- forbidden set and the delimiter are each sometimes empty.
 genDelimitedFoldCase
     :: Gen (ForbiddenCharacters, Text, (Text, [Text], Text))
 genDelimitedFoldCase = do
-    forbidden <- ForbiddenCharacters <$> elements ["", "z", "bz"]
-    delimiterText <- elements ["", "a", "ab", "aab"]
-    input <- genFoldInput (mconcat <$> vectorOf 3 (genShortText "abz"))
-    pure (forbidden, delimiterText, input)
+    characterPool <-
+        frequency [(1, pure "abz"), (1, listOf1 genTextCharacter)]
+    forbiddenText <- frequency [(1, pure ""), (3, textOver characterPool)]
+    delimiterText <-
+        frequency [(1, pure ""), (3, nonEmptyTextOver characterPool)]
+    input <- genFoldInput (genDelimitedText characterPool delimiterText)
+    pure (ForbiddenCharacters forbiddenText, delimiterText, input)
+  where
+    -- A text of characters drawn by 'genBiasedTo', as long as the size.
+    textOver :: String -> Gen Text
+    textOver pool = DT.pack <$> listOf (genBiasedTo pool)
+
+    -- A text of characters drawn by 'genBiasedTo', with at least one.
+    nonEmptyTextOver :: String -> Gen Text
+    nonEmptyTextOver pool = DT.pack <$> listOf1 (genBiasedTo pool)
+
+-- | A text for the delimited fold: pieces joined together, as many as the
+-- size allows. Each piece is a character ('genBiasedTo' over the pool), the
+-- whole delimiter (where the fold ends) or a start of it (which the fold
+-- must hold back until it knows whether the delimiter follows).
+genDelimitedText :: String -> Text -> Gen Text
+genDelimitedText characterPool delimiterText = DT.concat <$> listOf piece
+  where
+    -- One piece of the text.
+    piece :: Gen Text
+    piece =
+        frequency
+            [ (4, DT.singleton <$> genBiasedTo characterPool)
+            , (1, pure delimiterText)
+            , (1, delimiterStart)
+            ]
+
+    -- The delimiter's first characters, any number of them.
+    delimiterStart :: Gen Text
+    delimiterStart =
+        (`DT.take` delimiterText) <$> choose (0, DT.length delimiterText)
 
 -- | A random test of prefixes, and fold input of any characters, every
 -- length growing with QuickCheck's size.
@@ -954,14 +993,74 @@ prop_delimitedFoldLaws
     :: (ForbiddenCharacters, Text, (Text, [Text], Text)) -> Property
 prop_delimitedFoldLaws (forbidden, delimiterText, input@(text, _, _)) =
     checkCoverage
-        . cover 12 (isJust (fillingEnded afterText)) "ended"
-        . cover 12 (isJust (fillingRejected afterText)) "rejected"
-        . cover 7 (fillingRejected afterText == Just "b") "rejected with b"
+        . cover 17 (isJust (fillingEnded afterText)) "ended"
+        . cover 21 (isJust (fillingRejected afterText)) "rejected"
+        . cover
+            10
+            (maybe False (`DT.isInfixOf` delimiterText) rejection)
+            "rejected with a character of the delimiter"
+        . cover 14 (DT.null forbiddenText) "nothing forbidden"
+        . cover 11 (DT.null delimiterText) "no delimiter"
+        . cover
+            30
+            (DT.length delimiterText > 3)
+            "a delimiter of more than 3 characters"
+        . cover 35 (DT.length text > 9) "a text of more than 9 characters"
+        . cover
+            45
+            (DT.any (`notElem` ("abz" :: String)) text)
+            "a character other than a, b and z"
+        . cover
+            3
+            (endsInDelimiterStart 1)
+            "the text ends in a start of the delimiter"
+        . cover
+            2
+            (endsInDelimiterStart 3)
+            "the text ends in 3 or more characters that start the delimiter"
+        . cover
+            0.7
+            (endsInDelimiterStart 21)
+            "the text ends in more than 20 characters that start the delimiter"
+        . cover
+            12
+            firstCharacterRecurs
+            "the delimiter's first character recurs in it"
         $ prop_foldLaws holeFold input
   where
     -- The fold under test.
     holeFold :: FillingFold Text
     holeFold = delimitedFold forbidden delimiterText
+
+    -- The forbidden characters, as a text.
+    forbiddenText :: Text
+    forbiddenText = case forbidden of
+        ForbiddenCharacters forbiddenCharacters -> forbiddenCharacters
+
+    -- Why the fold rejects the text, if it does.
+    rejection :: Maybe Text
+    rejection = fillingRejected afterText
+
+    -- Whether the fold hasn't ended, and the text ends in at least the
+    -- given number of characters that are a proper start of the
+    -- delimiter, which the fold holds back.
+    endsInDelimiterStart :: Int -> Bool
+    endsInDelimiterStart fewest =
+        isNothing (fillingEnded afterText)
+            && any
+                ( \suffixLength ->
+                    DT.takeEnd suffixLength text `DT.isPrefixOf` delimiterText
+                )
+                [ fewest
+                .. min (DT.length delimiterText - 1) (DT.length text)
+                ]
+
+    -- Whether the delimiter's first character occurs again in it.
+    firstCharacterRecurs :: Bool
+    firstCharacterRecurs = case DT.uncons delimiterText of
+        Just (firstCharacter, laterCharacters) ->
+            DT.elem firstCharacter laterCharacters
+        Nothing -> False
 
     -- The fold, having read the text.
     afterText :: FillingFold Text

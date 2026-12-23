@@ -1,0 +1,63 @@
+:module *Data.HoleyExp.FillingFoldsSpec
+import qualified Data.Text as ScratchText
+import qualified Data.Map.Strict as ScratchMap
+import Test.QuickCheck (generate, resize, vectorOf)
+:{
+-- | The length of the longest suffix of the text that is a proper start
+-- of the delimiter, the part the fold holds back; 'Nothing' when the fold
+-- has ended on the text.
+heldBackLength
+    :: (ForbiddenCharacters, Text, (Text, [Text], Text)) -> Maybe Int
+heldBackLength (forbidden, delimiterText, (inputText, _, _))
+    | isJust
+        ( fillingEnded
+            (foldMore (delimitedFold forbidden delimiterText) inputText)
+        ) =
+        Nothing
+    | otherwise =
+        Just
+            ( maximum
+                ( 0
+                    : [ suffixLength
+                      | suffixLength <-
+                            [ 1
+                            .. min
+                                (ScratchText.length delimiterText - 1)
+                                (ScratchText.length inputText)
+                            ]
+                      , ScratchText.takeEnd suffixLength inputText
+                            `ScratchText.isPrefixOf` delimiterText
+                      ]
+                )
+            )
+:}
+:{
+-- | Ten cases at each of QuickCheck's sizes 0 to 99, as a run of 1000
+-- tests draws them.
+sampledCases :: IO [(ForbiddenCharacters, Text, (Text, [Text], Text))]
+sampledCases =
+    concat
+        <$> mapM
+            ( \sizeValue ->
+                generate (resize sizeValue (vectorOf 10 genDelimitedFoldCase))
+            )
+            [0 .. 99]
+:}
+:{
+-- | The bucket of a held-back length, or "ended" when the fold ended.
+bucketOf :: Maybe Int -> String
+bucketOf Nothing = "ended"
+bucketOf (Just lengthValue)
+    | lengthValue == 0 = "0"
+    | lengthValue <= 2 = "1-2"
+    | lengthValue <= 5 = "3-5"
+    | lengthValue <= 10 = "6-10"
+    | lengthValue <= 20 = "11-20"
+    | otherwise = "21+"
+:}
+-- The cases of five runs of 1000 tests: 5000 cases.
+caseList <- concat <$> mapM (const sampledCases) [1 .. 5 :: Int]
+-- How many cases fall in each bucket.
+print (ScratchMap.toList (ScratchMap.fromListWith (+) [(bucketOf (heldBackLength caseValue), 1 :: Int) | caseValue <- caseList]))
+-- The longest held-back length among the cases.
+print (maximum [lengthValue | Just lengthValue <- map heldBackLength caseList])

@@ -99,6 +99,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
 import Test.QuickCheckHelpers (allNonEmptySplits,
                                atLeast,
                                covering,
+                               genBiasedTo,
                                genNonEmptySplits,
                                genShortText,
                                genSplits,
@@ -1710,13 +1711,6 @@ genForbiddenOutside schema fillingTexts =
     -- Whether no filling holds the character.
     outsideFillings :: Char -> Bool
     outsideFillings character = not (any (DT.elem character) fillingTexts)
-
--- | A character of the pool half the time, when there is one; otherwise
--- any character.
-genBiasedTo :: String -> Gen Char
-genBiasedTo pool
-    | null pool = genTextCharacter
-    | otherwise = frequency [(1, elements pool), (1, genTextCharacter)]
 
 prop_filledInputNonTrivial :: Property
 prop_filledInputNonTrivial = forAll genFilledInput $ \(e, fs, _) ->

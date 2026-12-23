@@ -3550,6 +3550,44 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       short texts (≤ 9), `genKeywordInput` (0–6), `genListText` (1–4),
       `genClockText` (0–3 later fields) → sized, short cases kept as a
       weighted branch.
+    - Split 2026-12-23 (your call, through the plan), one task each, in
+      this order: a1 F1; a2 F3; a3 F2 (draws its folds from a1 and a2);
+      a4 F4; a5 F5; a6 F6 (last: touches every spec that uses
+      `genShortText`).
+    - [x] **P1.17a1** F1 `genDelimitedFoldCase`. Done 2026-12-23
+      (reviewed).
+      - `genDelimitedFoldCase`: forbidden set and delimiter of any
+        characters, each sometimes empty, drawn with `genBiasedTo` from
+        one pool (`"abz"` half the time, otherwise `listOf1
+        genTextCharacter`); new `genDelimitedText`: sized text of single
+        characters, copies of the delimiter and starts of it.
+      - `genBiasedTo` moved from `HExpSpec` to `Test.QuickCheckHelpers`.
+      - Covers (measured over 3 runs → minimum): ended 34–37 → 17,
+        rejected 43–45 → 21, rejected with a delimiter character 21–23
+        → 10, nothing forbidden 29 → 14, no delimiter 22–26 → 11,
+        delimiter > 3 characters 63–65 → 30, text > 9 characters 73–75
+        → 35, a character outside abz 91–92 → 45, delimiter's first
+        character recurs 25–28 → 12, ends in a delimiter start 6.4–8.1
+        → 3, ends in ≥ 3 held-back characters 4.0–5.3 → 2, ends in
+        > 20 held-back characters 1.25–1.59 → 0.7. The last two covers
+        were added beyond the plan's list: ≥ 3 guards the region the
+        blind-spot mutation needs; > 20 (your call, after review) keeps
+        the generator from drifting to short held-back starts. You
+        approved 1% for it on a GHCi estimate of 2%; measured 1.4%, so
+        0.7 (half, the project rule).
+      - Held-back lengths reached: `experiments/held-back-lengths/`
+        (5000 cases at sizes 0–99: 1.4% hold back more than 20
+        characters, the longest 73); the mutant capped at 20 is caught
+        3/3 (after 35–65 tests).
+      - `/verify`: stack 272/0 (44.7 s), cabal 272/0 (65.4 s, no
+        warnings), wasm 272/0 PASS (307.8 s, run beside stack, cabal
+        and GHCi; 243.4 s on the first pass, 160.0 s before the task:
+        cause not checked); `make metatheory` exit 0, the same 8
+        overfull boxes; `make rocq` skipped (no `rocq/` change).
+      - Blind-spot mutation: `delimitedFold`'s held-back suffix capped
+        at 2 characters (`longest = minimum [2, …]`): old generator 0/3,
+        new 3/3 (falsified after 11–24 tests, by the chunking law).
+      - `lem:delimited-fold-lawful`'s record updated.
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).
