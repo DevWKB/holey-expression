@@ -3422,30 +3422,66 @@ sharing an index matters.
   seen so far.
 \end{proof}
 
-\begin{conjecture}[Matching respects equality on schemas with no
-  ambiguous hole]\label{conj:respects-eq}
-  Let $e=(s,\pi)$ and $e'$ be schemas with $\mathit{ambiguous}(e)$ and
-  $\mathit{ambiguous}(e')$ empty, and $e\;\hs{==}\;e'$. Then $e'$ is a
-  renaming of $e$, by the map $\theta$ that pairs their hole occurrences
-  in reading order. So, with each empty index $i$ of $e$ read by
-  $\delta^{\zeta_i}_{d_i}$ of its first delimiter, and $\theta(i)$ of
-  $e'$ by $\delta^{\zeta_i}_{d'_{\theta(i)}}$ of its own, for any pieces
-  the results on $e$ and $e'$ have pairwise the outcomes of
-  \cref{thm:match-renamed}, the same up to the message's hole, and views
-  equal under \hs{==}.
-\end{conjecture}
+\begin{theorem}[Matching respects equality on schemas with no ambiguous
+  hole]\label{thm:respects-eq}
+  Let $e=(s,\pi)$ and $e'=(s',\pi')$ be schemas with
+  $\mathit{ambiguous}(e)$ and $\mathit{ambiguous}(e')$ empty, and
+  $e\;\hs{==}\;e'$. Let $\theta(i)$ be the index of $e'$ whose label in
+  $\nf(e')$ is the label of $i$ in $\nf(e)$ (\cref{def:normal-form}).
+  \begin{enumerate}
+    \item $e'$ is a renaming of $e$ by $\theta$ (\cref{def:renaming}),
+          and $\mathrm{map}\;\theta\;\idx(s)=\idx(s')$: $\theta$ pairs
+          the hole occurrences of $e$ and $e'$ in reading order.
+    \item For any folds $\Phi$, and $\Phi'$ with
+          $\Phi'_{\theta(i)}=\Phi_i$ for each $i\in\idx(s)$, and any
+          pieces, the results of $\mathit{match}_\Phi(e)$ and
+          $\mathit{match}_{\Phi'}(e')$ have pairwise the outcomes of
+          \cref{thm:match-renamed}, the same up to the message's hole,
+          and views that are renamings by $\theta$, so equal under
+          \hs{==}.
+    \item In particular, read each index $i$ of $e$ by
+          $\delta^{\zeta_i}_{d_i}$ of its first delimiter $d_i$ in $e$,
+          and $\theta(i)$ of $e'$ by $\delta^{\zeta_i}_{d'_{\theta(i)}}$
+          of its own first delimiter in $e'$. Then
+          $d'_{\theta(i)}=d_i$, so the folds correspond, and part~2
+          holds.
+  \end{enumerate}
+\end{theorem}
 $\nf$ merges only consecutive empty holes in a run, and the first of two
 such holes has no delimiter, so it is ambiguous. Without ambiguous holes
 $\nf$ only relabels, and equal normal forms pair the occurrences
 one-to-one, with the same chunks, runs, kinds and fillings. A delimiter
 reads only literals and kinds, so the first delimiter of $\theta(i)$ in
 $e'$ is that of $i$ in $e$, and the folds correspond. Repeated indices
-are allowed. The hypothesis is needed on both sides: $\hs{empty}\;1
+are allowed: $\hs{empty}\;1\compose{-}\compose\hs{empty}\;1\compose.$,
+which is not linear, and the same schema with 4 for 1 match alike on
+x${-}$x. The hypothesis is needed on both sides: $\hs{empty}\;1
 \compose\hs{empty}\;2\compose\mathrm{a}$ is equal to
 $\hs{empty}\;1\compose\mathrm{a}$, but is not a renaming of it; on the
 input xa, finished, the first fails with $\mu_{\mathrm{amb}}(1)$, and the
-second is $\mathsf{done}$ with 1 filled with x, as the library gives.
-\record{conjecture.}{none.}{%
+second is $\mathsf{done}$ with 1 filled with x, as the library gives. In
+the other order, the ambiguous schema is the second. Equality is needed:
+$\hs{empty}\;1\compose{-}\compose\mathrm{a}$ has one hole fewer than
+$\hs{empty}\;1\compose{-}\compose\hs{empty}\;2$, so it is no renaming of
+it. So are folds that correspond, by the second example of
+\cref{thm:match-renamed}. The model gives each of these results (the
+examples of \hs{HoleyExp.MatcherRespectsEquality}).
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.MatcherRespectsEquality}: part~1 as
+  \hs{equal\_isRenaming}, with $\theta$ as \hs{partnerIndex}, over any
+  text and filling types, any schemas and props (no well-formedness),
+  repeated indices included; part~2 as
+  \hs{matchIncrementalWith\_respectsEq}, over any folds that correspond,
+  any first input and any further pieces; part~3 as
+  \hs{matchIncrementalWith\_respectsEq\_firstDelimited}, through
+  \hs{firstDelimiter\_renamed}, for any reasons and rejections the
+  partners share. The labels are one-to-one by
+  \hs{labelTable\_injective} of \hs{HoleyExp.NormalFormRenaming}, and the
+  equal views are found by \hs{views\_equal\_renamed}. Its examples: the
+  pairing of $\hs{empty}\;1\compose{-}\compose\hs{empty}\;2$ with
+  $\hs{empty}\;5\compose{-}\compose\hs{empty}\;3$, an instance of
+  part~1; the repeated index above; and the ambiguous pair above, with
+  its two outcomes.}{%
   ``without ambiguous holes, == is a renaming and matches alike''
   (\hs{HExpSpec}), over pairs of five kinds, at least 9\% each:
   renamings and the two kinds of near miss as for
@@ -3461,7 +3497,53 @@ second is $\mathsf{done}$ with 1 filled with x, as the library gives.
   and ambiguous but not a renaming, the region the hypothesis rules out.
   Gap: the text type is only \hs{Data.Text}, and the folds forbid
   nothing.}{%
-  \cref{thm:match-renamed,thm:renaming-equal}.}
+  \cref{thm:match-renamed,thm:renaming-equal}. Carried over to the
+  library, it rests on what those two rest on.}
+
+\begin{proof}
+  (1) \emph{$\normalize$ keeps the structures.} Take a run $\vec h$ of
+  $s$ with two consecutive empty holes $i$ and $j$, $i$ at a position
+  $i:L$ with $L=j:L'$. The delimiter search from $L$ stops at the empty
+  $j$ with $\bot$, so $i\in\mathit{ambiguous}(e)$. So no run of $s$, nor
+  of $s'$, has two consecutive empty holes, $\merge$ keeps each run, and
+  $\mu(s)=s$ and $\mu(s')=s'$. $\normalize$ drops only empty indices
+  that no longer occur, so the kinds on $\idx(s)$ are those of $\pi$.
+  Hence $\nf(e)=\nu(s)$, with the kinds of $\pi$ and the labels of
+  $\relabel_s$, and likewise for $e'$.
+
+  (2) \emph{Equal views pair the positions.} By induction on $s$, with
+  $\nu(s)=\nu(s')$: both are chunks with the same text, or compositions
+  with the same prefix, runs of the same length and equal rests. At a
+  position where $s$ has $i$ and $s'$ has $j$, $\relabel_s(\kind_\pi(i))
+  =\relabel_{s'}(\kind_{\pi'}(j))$. A kind carries its index, and
+  relabelling changes only the index, so the label of $i$ in $s$ is that
+  of $j$ in $s'$, and the two kinds have the same constructor and
+  filling.
+
+  (3) \emph{$\theta$ is the pairing, and one-to-one.} Labels are
+  one-to-one: a new index gets the count of indices labelled before it,
+  above every label so far. So $j$ is the only index of $s'$ with its
+  label, and $\theta(i)=j$. Thus $s'$ is $s$ with each $i$ replaced by
+  $\theta(i)$, and $\kind_{\pi'}(\theta(i))=\theta\cdot\kind_\pi(i)$ by
+  (2). If $\theta(i)=\theta(i')$ for $i,i'\in\idx(s)$, then $i$ and $i'$
+  have the label of $\theta(i)$, so $i=i'$. This is part~1.
+
+  (4) \emph{The first delimiter is renamed.} The occurrences of empty
+  holes in $e'$, with their delimiters, are those of $e$ with each index
+  renamed by $\theta$: emptiness is read from the kinds, which
+  correspond, and each delimiter is the same, by the delimiter search's
+  renaming (in the proof of \cref{thm:match-renamed}). The first
+  occurrence of $\theta(i)$ among them is that of $i$, since $\theta$ is
+  one-to-one on the indices of the occurrences, all in $\idx(s)$. So
+  $d'_{\theta(i)}=d_i$, and $\delta^{\zeta_i}_{d'_{\theta(i)}}$ is
+  $\delta^{\zeta_i}_{d_i}$: the folds of part~3 correspond.
+
+  (5) \emph{Matching.} By part~1 and \cref{thm:match-renamed}, the
+  outcomes are renamed, and each view of the second result is a renaming
+  by $\theta$ of the same view of the first, so equal to it under
+  \hs{==} by \cref{thm:renaming-equal}. This is part~2, and with (4)
+  part~3.
+\end{proof}
 
 The next claim is outside the delimited setting: it is about $\mathit{lit}$
 alone (\cref{def:matcher-function}), for any literal, views and
@@ -4485,9 +4567,9 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{thm:renaming-equal} & A renaming is equal & proved in Rocq
       & proved\\
-    \ref{conj:respects-eq}
+    \ref{thm:respects-eq}
       & Matching respects equality on schemas with no ambiguous hole
-      & conjecture & none\\
+      & proved in Rocq & proved\\
     \ref{lem:lit-pieces} & A literal read in pieces & proved in Rocq
       & proved\\
     \ref{lem:scan-pieces} & An empty hole read in pieces & proved in Rocq

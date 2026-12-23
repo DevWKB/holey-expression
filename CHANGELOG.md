@@ -158,6 +158,9 @@ and this project adheres to the
 - `show` takes time linear in its output. It was quadratic in the
   length of a run of holes. `render` and `renderWith` on `Text` are
   linear too; they were quadratic in the number of runs.
+- The documentation said matching respects `==` only on schemas where
+  `isLinearDelimited` holds. It does on every schema with no ambiguous
+  hole, repeated indices included.
 
 ## [0.4.0.0] - 2026-12-07
 

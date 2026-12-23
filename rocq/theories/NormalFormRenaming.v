@@ -25,7 +25,7 @@
     Type parameters: [Text] is the type of the text between holes, and
     [Filling] the type of the fillings. *)
 
-From Stdlib Require Import NArith List Bool.
+From Stdlib Require Import NArith List Bool Lia.
 From HoleyExp Require NatMap NatSet.
 From HoleyExp Require Import HExp Normalize NormalizeLaws Renaming.
 Import ListNotations.
@@ -228,6 +228,71 @@ Lemma labelTable_defined (indices : list HoleIndex) (holeIndex : HoleIndex) :
   NatMap.member holeIndex (labelTable indices) = true.
 Proof.
   intros holeIn. apply addLabel_fold_member. left. exact holeIn.
+Qed.
+
+(** Every label of [labels] is below its size, and no two keys share a
+    label. The invariant of [labelTable_injective]'s fold. *)
+Definition DistinctLabels (labels : NatMap.NatMap HoleIndex) : Prop :=
+  (forall holeIndex label : HoleIndex,
+     NatMap.lookup holeIndex labels = Some label ->
+     (label < N.of_nat (NatMap.size labels))%N)
+  /\ (forall first second label : HoleIndex,
+        NatMap.lookup first labels = Some label ->
+        NatMap.lookup second labels = Some label -> first = second).
+
+(** One step of the fold keeps the invariant: a new index gets the
+    label [size], above every label so far. *)
+Lemma distinctLabels_addLabel (labels : NatMap.NatMap HoleIndex)
+    (holeIndex : HoleIndex) :
+  DistinctLabels labels -> DistinctLabels (addLabel labels holeIndex).
+Proof.
+  intros [labelsBelow labelsDistinct]. unfold DistinctLabels, addLabel.
+  destruct (NatMap.member holeIndex labels) eqn:holeLabelled;
+    [split; assumption |].
+  rewrite (NatMap.size_insert_new _ _ _ holeLabelled).
+  split.
+  - intros someIndex label lookedUp.
+    rewrite NatMap.lookup_insert in lookedUp.
+    destruct (N.eqb someIndex holeIndex).
+    + injection lookedUp as <-. lia.
+    + pose proof (labelsBelow _ _ lookedUp). lia.
+  - intros first second label firstLooked secondLooked.
+    rewrite NatMap.lookup_insert in firstLooked, secondLooked.
+    destruct (N.eqb first holeIndex) eqn:firstIs,
+      (N.eqb second holeIndex) eqn:secondIs.
+    + apply N.eqb_eq in firstIs, secondIs. congruence.
+    + injection firstLooked as <-.
+      pose proof (labelsBelow _ _ secondLooked). lia.
+    + injection secondLooked as <-.
+      pose proof (labelsBelow _ _ firstLooked). lia.
+    + exact (labelsDistinct _ _ _ firstLooked secondLooked).
+Qed.
+
+(** The fold keeps the invariant, from any table that has it. *)
+Lemma distinctLabels_fold :
+  forall (indices : list HoleIndex) (labels : NatMap.NatMap HoleIndex),
+  DistinctLabels labels -> DistinctLabels (fold_left addLabel indices labels).
+Proof.
+  induction indices as [| holeIndex laterIndices laterDistinct];
+    intros labels distinct; [exact distinct |].
+  cbn [fold_left]. apply laterDistinct, distinctLabels_addLabel, distinct.
+Qed.
+
+(** No two indices get the same label. *)
+Lemma labelTable_injective (indices : list HoleIndex)
+    (first second label : HoleIndex) :
+  NatMap.lookup first (labelTable indices) = Some label ->
+  NatMap.lookup second (labelTable indices) = Some label ->
+  first = second.
+Proof.
+  intros firstLooked secondLooked.
+  (* The empty table has no label at all. *)
+  assert (startDistinct : DistinctLabels (@NatMap.empty HoleIndex)).
+  { split; intros * lookedUp; rewrite NatMap.lookup_empty in lookedUp;
+      discriminate. }
+  destruct (distinctLabels_fold indices NatMap.empty startDistinct)
+    as [_ distinct].
+  exact (distinct _ _ _ firstLooked secondLooked).
 Qed.
 
 End Labels.

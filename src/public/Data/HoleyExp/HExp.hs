@@ -141,11 +141,15 @@ that follows it. A t'FillingFold' reads a filling a chunk at a time, so each
 step of a match costs only the new input, and a filling that can never be
 valid fails the match as soon as it is read.
 
-Matching is structural, so it respects '==' exactly on schemas where
-'isLinearDelimited' holds: no index is repeated, and a non-empty literal
-comes between any two empty holes. 'repeatedHoles' and 'ambiguousHoles' name
-the holes that break this. Match @'normalize' schema@ to read a stretch of
-empty holes in a run as one hole.
+Matching is structural. It respects '==' on every schema with no ambiguous
+hole, repeated indices included. Two such schemas that are '==' differ only
+by a one-to-one renaming of their indices, and they match alike, up to the
+hole a failure names, when each hole is read by the fold of the hole it pairs
+with: 'matchIncremental' reads them all by the same fold. 'ambiguousHoles'
+names the holes that break this: @$1()$2()a@ is ambiguous, though '==' to
+@$1()a@. Match @'normalize' schema@ to read a stretch of empty holes in a run
+as one hole. 'isLinearDelimited' checks a stricter condition: no ambiguous
+hole, and no index repeated ('repeatedHoles').
 
 Concrete examples are more interesting when we actually instantiate @text@ and
 @filling@. For several using t`Data.Text.Text` as the @text@, see

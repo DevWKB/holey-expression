@@ -24,3 +24,4 @@ theories/MatcherRoundTrip.v
 theories/MatcherRenaming.v
 theories/MatcherFedSuffixes.v
 theories/NormalizeAmbiguity.v
+theories/MatcherRespectsEquality.v

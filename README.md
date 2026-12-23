@@ -161,9 +161,14 @@ argument:
 foldFilling @IntReading readCharacter result rejection IntStart
 ```
 
-Matching is structural. It respects `==` exactly when `isLinearDelimited`
-holds: no hole index is repeated, and some text comes between any two empty
-holes. `repeatedHoles` and `ambiguousHoles` name the holes that break this.
+Matching is structural. It respects `==` on every schema with no ambiguous
+hole, repeated indices included. Two such schemas that are `==` differ only by
+a one-to-one renaming of their indices, and they match alike when each hole
+is read by the fold of the hole it pairs with, up to the hole a failure
+names. `ambiguousHoles` names the holes that break this: `$1()$2()a` is
+ambiguous, though `==` to `$1()a`. Match `normalize schema` to read such a
+stretch of empty holes as one hole. `isLinearDelimited` checks a stricter
+condition: no ambiguous hole, and no hole index repeated (`repeatedHoles`).
 
 ```
 ghci> isLinearDelimited schema

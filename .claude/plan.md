@@ -2924,7 +2924,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
                 (1750 lines); `make metatheory` exit 0, no warnings or
                 undefined references; plan references clean; stack,
                 cabal and wasm skipped (no `.hs` changed).
-  - [ ] **P1.10f Matching, renaming and `==`** (~300 at first; split
+  - [x] **P1.10f Matching, renaming and `==`** (~300 at first; split
     into f1–f3): matching a renamed schema gives the renamed results,
     and matching respects `==` on schemas with no ambiguous hole (first
     stated "on linear, delimited schemas"). Needs d, e.
@@ -3102,7 +3102,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           clean. No `.hs` file changed, so no Haskell suite ran.
           Size: `MatcherRenaming.v` 389 lines; `metatheory.tex`
           +124/−21.
-    - [ ] **P1.10f3 Renaming and `==`, in Rocq** (~400 at first; split
+    - [x] **P1.10f3 Renaming and `==`, in Rocq** (~400 at first; split
       into f3a and f3b): a renaming keeps `normalForm`; without ambiguous
       holes equal normal forms give a renaming; matching respects `==`;
       CLAUDE.md corrected.
@@ -3158,7 +3158,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         changed); 4, 5 and 8 pass.
         Size: `NormalFormRenaming.v` 454 lines (docs and examples
         included), `HExp.v` +16/−14, `NatMap.v` +28, TeX +67/−11.
-      - [ ] **P1.10f3b Equal is a renaming; matching respects `==`**
+      - [x] **P1.10f3b Equal is a renaming; matching respects `==`**
         (~400 Rocq, ~50 TeX): no ambiguous hole means `normalize` keeps
         the structure; the renaming built from two equal normal forms
         (`labelTable_injective` beside `labelTable_defined`);
@@ -3167,6 +3167,58 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `empty 1 +> empty 2 +> "a"`; `conj:respects-eq` becomes a
         theorem; CLAUDE.md's "Matching is structural" corrected. Its own
         plan.
+        Done 2026-12-23. Approved plan
+        `~/.claude/plans/recursive-snacking-pinwheel.md`. Decisions:
+        - `labelTable_injective` (fold invariant `DistinctLabels`,
+          `distinctLabels_addLabel`, `distinctLabels_fold`) beside
+          `labelTable_defined` in `NormalFormRenaming.v`.
+        - New `rocq/theories/MatcherRespectsEquality.v`, last in
+          `_RocqProject` (it reuses `delimiter_at_empty`):
+          `noAmbiguousInRun_noAdjacentEmpty`, `noAmbiguous_noAdjacentEmpty`,
+          `normalize_unambiguous`; `labelOf`, `partnerIndex`,
+          `partnerIndex_label`; `renameHole_sameKind`; section
+          `EqualViews` (the pattern of `normalized_sound`: the normal
+          form's local view function as a variable with its two
+          equations, taken from the goal; `normalForm` not refactored)
+          with `runs_equal_renamed` and `views_equal_renamed`;
+          `equal_isRenaming`; `renameOccurrence`, `isEmptyHole_renamed`,
+          `delimitersFrom_renamed`, `delimitersFrom_indices`,
+          `firstDelimiter_renamed`; `EqualViews`, `RenamedEqualViews`,
+          `matchIncrementalWith_respectsEq` (any folds that correspond),
+          `matchIncrementalWith_respectsEq_firstDelimited`.
+        - Choice (a): the partner is found by label, not by position.
+        - Changed from the plan, for a reason: `RenamedEqualViews` names
+          the views relation, which both theorems use, instead of one
+          lambda written twice.
+        - Examples (`MatcherRespectsEqualityExamples`): `dashed_partners`,
+          `dashed_renamed_by_partners` (an instance), `repeated_matches_alike`
+          (`isLinearDelimited` false, same outcome), `ambiguous_equal` and
+          `ambiguous_matches_differently` (the counterexample).
+        - Metatheory: `conj:respects-eq` is now `thm:respects-eq`, in three
+          parts (renaming; any corresponding folds; the first-delimiter
+          folds), with its hypotheses' counterexamples, the Rocq record, a
+          proof on paper in five steps and the summary row. The test record
+          and its gap are unchanged.
+        - Docs, at your request in this task: the claim "respects `==`
+          exactly when `isLinearDelimited` holds" corrected in README.md,
+          the module header of `HExp.hs`, the Haddock of
+          `matchIncrementalWith` and CLAUDE.md; a CHANGELOG "Fixed" entry.
+          Also, at your request, the pre-existing Haddock warning
+          `'normalize'' is out of scope` (the `normalForm` Haddock in
+          `HExpInternal.hs`) fixed by rewording.
+        Checks: `make rocq` exit 0, 200 closed (195 + 5:
+        `labelTable_injective`, `equal_isRenaming`, `firstDelimiter_renamed`,
+        `matchIncrementalWith_respectsEq`, the corollary); the 195 earlier
+        statements identical (`Check` of each); `make metatheory` exit 0,
+        no warning or undefined reference, the same 8 overfull boxes as
+        HEAD; the `.hs` changes are comments only (comments stripped,
+        diffed against HEAD, blank lines ignored); fourmolu, 80 columns,
+        `make d` exit 0 with no Haddock warning; plan-reference hook and
+        grep clean. Stack, cabal and wasm runs skipped, by your decision
+        for this task only.
+        Size: `MatcherRespectsEquality.v` 805 lines (docs and examples
+        included), against ~500 planned; `NormalFormRenaming.v` +66/−1;
+        TeX +100/−18.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
   the ready-made folds of `FillingFolds` meet the fold laws, on which the
   matcher claims rest. Not in this milestone. Needs P1.10c (done).

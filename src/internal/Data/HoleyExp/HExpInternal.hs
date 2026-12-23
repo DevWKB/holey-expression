@@ -480,8 +480,8 @@ normalize (HExp structure hprops) =
     stillOccurs holeIndex = S.member holeIndex indicesMerged
 
 -- | The normal form of an expression: 'normalize', with each hole's kind
--- and its index renumbered by first occurrence. The merge of empty holes
--- is 'normalize''s alone.
+-- and its index renumbered by first occurrence. Only 'normalize' merges
+-- empty holes.
 normalForm
     :: forall text filling
      . HExp text filling
@@ -1183,10 +1183,12 @@ matchIncremental schema input =
 -- is the fold's reason prefixed with @hole n: @. A filling the fold doesn't
 -- accept at the end of input fails the same way.
 --
--- Matching is structural. Schemas equal under '==' match alike when
--- 'isLinearDelimited' holds, but not always otherwise: @$1()$2()a@ is
--- ambiguous here, though '==' to @$1()a@. Match @'normalize' schema@ to
--- read such a stretch of empty holes as one hole.
+-- Matching is structural. Schemas equal under '==' with no ambiguous hole,
+-- repeated indices included, differ only by a one-to-one renaming of their
+-- indices, and match alike, up to the hole a failure names, when each hole
+-- is read by the fold of the hole it pairs with. With an ambiguous hole they
+-- may not: @$1()$2()a@ is ambiguous here, though '==' to @$1()a@. Match
+-- @'normalize' schema@ to read such a stretch of empty holes as one hole.
 matchIncrementalWith
     :: forall text filling
      . (TextLike text, IsString text, HoleFilling text filling)

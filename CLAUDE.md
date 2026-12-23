@@ -115,8 +115,11 @@ stack.
     another (no `delimiter`) is ambiguous and fails.
   - The results are `IncPartial` (needs more input; `finishIncremental`
     ends it), `IncDone` and `IncFail`. Failure messages name the hole.
-- **Matching is structural.** It respects `==` exactly on schemas where
-  `isLinearDelimited` holds. Elsewhere, two equal schemas can match
+- **Matching is structural.** It respects `==` on every schema with no
+  ambiguous hole, repeated indices included: two such equal schemas differ
+  only by a one-to-one renaming of their indices, and match alike, up to the
+  hole a failure names, when each hole is read by the fold of the hole it
+  pairs with. With an ambiguous hole, two equal schemas can match
   differently. `repeatedHoles` and `ambiguousHoles` report why a schema is
   not linear or not delimited.
 
