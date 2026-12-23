@@ -58,7 +58,11 @@ and this project adheres to the
 
 ### Changed
 - `ambiguousHoles`' documentation: it is exact whenever no empty index
-  repeats, not only when no index repeats.
+  repeats, not only when no index repeats. With a repeated empty index it
+  can list a later occurrence that the matcher reads as a literal; such a
+  hole stays listed, since matching respects `==` only on schemas with none
+  listed: `$1()-$1()$3()` is `==` to `$1()-$1()`, and the two match
+  differently.
 - `genReachable` (`Test.QuickCheck.HExp`) gives a bare chunk one time in
   eight, at any size, so that a law over several expressions sees the
   chunks of its operands join. Its type is unchanged.

@@ -232,6 +232,8 @@ spec = do
             test_case "repeats across kinds" test_schemaRepeats
             test_case "an empty run is one hole for ==, not the matcher" $
                 test_eqMatchBoundary
+            test_case "a later empty index is ambiguous for ==" $
+                test_eqMatchLaterRepeat
         describe "Plugged holes:" $ do
             test_case "plugged gives one plugged hole" test_pluggedHole
             test_case "a plugged hole renders" test_pluggedRender
@@ -3914,6 +3916,33 @@ test_eqMatchBoundary =
     twoEmpty, oneEmpty :: HExp Text Text
     twoEmpty = empty 1 +> empty 2 +> "a"
     oneEmpty = empty 1 +> "a"
+
+-- | A later occurrence of a repeated empty index, followed by an empty
+-- hole, is listed as ambiguous, though the matcher reads it as a literal:
+-- the schema is '==' to the one without the last hole, and the two match
+-- differently.
+test_eqMatchLaterRepeat
+    :: UnitTest ([HoleIndex], [HoleIndex], Bool, Maybe [Text], Outcome)
+test_eqMatchLaterRepeat =
+    UnitTest
+        { test_output =
+            ( ambiguousHoles expLaterRepeat
+            , ambiguousHoles expMerged
+            , expLaterRepeat == expMerged
+            , fillingsOf [1, 3] . finishIncremental $
+                matchDelimited expLaterRepeat "x-xyz"
+            , outcome . finishIncremental $ matchDelimited expMerged "x-xyz"
+            )
+        , test_result = ([1], [], True, Just ["x", "yz"], ODone "yz")
+        }
+  where
+    -- Hole 1, -, hole 1 again and hole 3.
+    expLaterRepeat :: HExp Text Text
+    expLaterRepeat = empty 1 +> "-" +> empty 1 +> empty 3
+
+    -- Hole 1, - and hole 1 again: what 'normalize' makes of the first.
+    expMerged :: HExp Text Text
+    expMerged = empty 1 +> "-" +> empty 1
 
 testParseUnitHExp :: Parser (HExp Text ())
 testParseUnitHExp = hExpParser

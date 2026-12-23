@@ -2628,6 +2628,62 @@ $i$, as in \cref{thm:round-trip}.
   reached: both come only where no hole ahead is ambiguous.
 \end{proof}
 
+\begin{designfact}[What ambiguousHoles lists]\label{fact:ambiguous-lists}
+  $\mathit{ambiguous}(e)$ (\cref{def:schema-analysis}) depends on the
+  schema alone: the empty holes with no delimiter in $e$ as written.
+  When no empty index repeats, the match fails at its first hole
+  (\cref{thm:ambiguous-matcher}), and with none listed the rendering
+  matches (\cref{cor:delimited-matches}). With a repeated empty index it
+  can list holes the matcher reads. The match fills every occurrence of
+  an index when it fills the first, so it reads a later occurrence as a
+  literal, and this happens in two ways:
+  \begin{itemize}
+    \item a later occurrence followed by an empty hole is listed, though
+          the match never fails there: in
+          $\hs{empty}\;1\compose{-}\compose\hs{empty}\;2\compose{-}
+          \compose\hs{empty}\;1\compose\hs{empty}\;3$,
+          $\mathit{ambiguous}(e)=[1]$, for the second 1, and on
+          a${-}$b${-}$azz, finished, the match is $\mathsf{done}$ with 1
+          filled with a, 2 with b and 3 with zz;
+    \item a hole that only a later occurrence leaves without a delimiter
+          is listed, though that occurrence's literal can delimit it:
+          in $\hs{empty}\;1\compose\mathrm{a}\compose\hs{empty}\;2
+          \compose\hs{empty}\;1$, $\mathit{ambiguous}(e)=[2]$, and
+          whether the match can read 2 depends on the filling of 1,
+          which the schema doesn't give.
+  \end{itemize}
+  The first way is kept, for two reasons. \cref{thm:respects-eq} needs
+  it: $\hs{empty}\;1\compose{-}\compose\hs{empty}\;1\compose
+  \hs{empty}\;3$, whose second 1 is listed, is equal to
+  $\hs{empty}\;1\compose{-}\compose\hs{empty}\;1$, and the two match
+  differently. A list that skipped later occurrences would leave it
+  with none listed, and the theorem would be false. And
+  \cref{lem:normalize-ambiguity} would fail: for
+  $e=\hs{empty}\;2\compose\hs{empty}\;1\compose\mathrm{a}\compose
+  \hs{empty}\;1\compose\hs{filled}\;5\;\langle\rangle\compose
+  \hs{empty}\;3$, $\mathit{ambiguous}(e)=[2,1]$ and
+  $\mathit{ambiguous}(\normalize(e))=[1]$. A list that skipped later
+  occurrences would give $[2]$ for $e$, since $\normalize$ merges the
+  first 1 into 2, so that the second 1 is a first occurrence in
+  $\normalize(e)$, and $[1]$ is no subsequence of $[2]$. The second way
+  can't be told from the schema; listing the hole is the safe answer.
+\end{designfact}
+\record{design fact.}{none. Two examples of
+  \hs{HoleyExp.MatcherRespectsEquality} compute the pair, and the
+  library gives the same: \hs{later\_repeat\_equal}, for the lists,
+  and \hs{later\_repeat\_matches\_differently}, for the matches.}{%
+  ``a later empty index is ambiguous for =='' (\hs{HExpSpec}): the pair,
+  its lists, and both matches on x${-}$xyz; ``an empty run is one hole
+  for ==, not the matcher'' for the first of two empty holes in a run;
+  ``a repeated index, same text'' and ``a repeated index as delimiter''
+  for the literal reading of a later occurrence, the second with the
+  listed hole 2 of $\mathrm{a}\compose\hs{empty}\;1\compose\mathrm{b}
+  \compose\hs{empty}\;2\compose\hs{empty}\;1\compose\mathrm{c}$ read.
+  A list that skipped later occurrences fails the first and the
+  property ``without ambiguous holes, == is a renaming and matches
+  alike''.}{\cref{thm:ambiguous-matcher,cor:delimited-matches,%
+  thm:respects-eq,lem:normalize-ambiguity}.}
+
 \begin{conjecture}[The views of a match]\label{conj:match-views}
   In the delimited setting, with each empty hole $i$ read by
   $\delta_{d_i}$, by $\delta_{d_i}$ under \hs{validateFold} with a check
@@ -3451,7 +3507,14 @@ sharing an index matters.
   \end{enumerate}
 \end{theorem}
 $\nf$ merges only consecutive empty holes in a run, and the first of two
-such holes has no delimiter, so it is ambiguous. Without ambiguous holes
+such holes has no delimiter, so it is ambiguous. So is a later
+occurrence of a repeated empty index followed by an empty hole, though
+the matcher reads it as a literal (\cref{fact:ambiguous-lists}):
+$\hs{empty}\;1\compose{-}\compose\hs{empty}\;1\compose\hs{empty}\;3$ is
+equal to $\hs{empty}\;1\compose{-}\compose\hs{empty}\;1$, and its second
+1 is ambiguous; on x${-}$xyz, finished, the first is $\mathsf{done}$
+with 3 filled with yz and nothing left over, and the second is
+$\mathsf{done}$ with yz left over. Without ambiguous holes
 $\nf$ only relabels, and equal normal forms pair the occurrences
 one-to-one, with the same chunks, runs, kinds and fillings. A delimiter
 reads only literals and kinds, so the first delimiter of $\theta(i)$ in
@@ -4566,6 +4629,8 @@ proved lemma as closed under the global context.
     \ref{thm:ambiguous-matcher}
       & ambiguousHoles agrees with the matcher & proved in Rocq
       & proved\\
+    \ref{fact:ambiguous-lists} & What ambiguousHoles lists
+      & design fact & none\\
     \ref{conj:match-views} & The views of a match & conjecture & none\\
     \ref{thm:own-fold} & A rejecting fold fails the match at its hole
       & proved in Rocq & proved\\

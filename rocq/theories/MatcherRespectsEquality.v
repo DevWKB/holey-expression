@@ -802,4 +802,30 @@ Example ambiguous_matches_differently :
   = (Failed (textOf "xa") (AmbiguousHole 1), Done []).
 Proof. reflexivity. Qed.
 
+(** Hole 1, [-], hole 1 again and hole 3: the second 1 is followed by
+    an empty hole. *)
+Definition expLaterRepeat : StringExp :=
+  empty 1 +> chunk "-" +> empty 1 +> empty 3.
+
+(** Hole 1, [-] and hole 1 again. *)
+Definition expLaterRepeatMerged : StringExp :=
+  empty 1 +> chunk "-" +> empty 1.
+
+(** The hypothesis is needed at a later occurrence of a repeated empty
+    index too, though the matcher reads it as a literal: the two are
+    equal, and the second 1 of [expLaterRepeat] is ambiguous. *)
+Example later_repeat_equal :
+  normalForm expLaterRepeat = normalForm expLaterRepeatMerged
+  /\ (ambiguousHoles expLaterRepeat, ambiguousHoles expLaterRepeatMerged)
+     = ([1], []).
+Proof. split; reflexivity. Qed.
+
+(** And the two match differently: on [x-xyz], finished, the first is
+    done with nothing left over, and the second with [yz] left over. *)
+Example later_repeat_matches_differently :
+  (finishedOn (fmap list_ascii_of_string expLaterRepeat) "x-xyz",
+   finishedOn (fmap list_ascii_of_string expLaterRepeatMerged) "x-xyz")
+  = (Done [], Done (textOf "yz")).
+Proof. reflexivity. Qed.
+
 End MatcherRespectsEqualityExamples.

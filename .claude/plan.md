@@ -3653,6 +3653,36 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   PVP bump and a property. Decide after P1.10e4, which proves only the
   case with no repeated empty index and doesn't depend on it. P1.10e4 is
   done, so this can be decided now.
+  - Done 2026-12-23 (reviewed). Decision: **keep `ambiguousHoles` as it
+    is, and document why**, at your choice (option 1 of 3; you confirmed
+    the examples are expected, since `==` works on normal forms and the
+    matcher on the schema as written). Findings that decided it, both
+    measured in GHCi:
+    - the later-occurrence report keeps `thm:respects-eq` true:
+      `$1()-$1()$3()` lists `[1]`, is `==` to `$1()-$1()`, and on
+      `x-xyz` the first is done with `3=yz`, the second with `yz` left
+      over; skipping later occurrences would make the theorem false;
+    - skipping would break `lem:normalize-ambiguity`:
+      `empty 2 +> empty 1 +> "a" +> empty 1 +> filled 5 "" +> empty 3`
+      lists `[2,1]`, `normalize` of it `[1]`; skipping gives `[2]` and
+      `[1]`.
+    Changes: the Haddock of `ambiguousHoles` and its Rocq mirror say
+    what the list is; Rocq examples `later_repeat_equal` and
+    `later_repeat_matches_differently`; unit test "a later empty index
+    is ambiguous for =="; metatheory design fact `fact:ambiguous-lists`,
+    an example in `thm:respects-eq`'s note, a summary row; the
+    Unreleased CHANGELOG entry extended. No behaviour change, no PVP
+    bump. "Never fewer holes than the matcher fails at" is not claimed:
+    unproved.
+    Mutation (the rejected fix): the new unit test caught it 3/3 and
+    `prop_equalIsRenaming` 3/3; "normalize resolves ambiguity and adds
+    none" missed it 3/3: `genReachable` rarely makes a first occurrence
+    that `normalize` merges away followed by a later one without a
+    delimiter. Follow-up: P1.23.
+    Checks: stack 267/0 (61.3 s), cabal 267/0 (67.3 s), wasm 267/0 PASS
+    (234.4 s); `make rocq` exit 0, 201 closed; `make metatheory` exit 0,
+    the same 8 overfull boxes; `make d` no warning; fourmolu, 80
+    columns, naming check, plan-reference hook and grep clean.
 - [x] **P1.20 A public `normalize`.** Done 2026-12-22: every part
   below is done and reviewed. Added 2026-12-22, your decision on
   P1.10e4c2b's review (option C). `normalize :: HExp text filling ->
@@ -3870,6 +3900,16 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   0, PASS, 245.1 s; `make metatheory` exit 0, no warning, the same 8
   overfull boxes; Rocq skipped (no `rocq/` change); fourmolu and 80
   columns clean; plan-reference hook and grep clean.
+- [ ] **P1.23 "normalize resolves ambiguity and adds none" misses a
+  repeated empty index.** Added 2026-12-23, at your request, from
+  P1.19's mutation check. Making `ambiguousHoles` skip later
+  occurrences of a repeated empty index breaks `lem:normalize-ambiguity`
+  (`empty 2 +> empty 1 +> "a" +> empty 1 +> filled 5 "" +> empty 3`),
+  but the property over `genReachable` passed 3/3: the generator rarely
+  makes a first occurrence that `normalize` merges away, followed by a
+  later occurrence of that index with no delimiter. Widen the
+  property's domain so that it reaches the case, with a cover, and show
+  the mutation is caught.
 
 ## D1: the paper draft
 

@@ -924,10 +924,16 @@ Lemma delimiter_nil_compose (hprops : HoleProps Filling) (prefix : Text)
 Proof. reflexivity. Qed.
 
 (** The empty holes of [expression], in reading order, that have no
-    delimiter: those [matchIncremental] reports as ambiguous. Exact when
-    no empty index repeats: then the matcher fails at the first of them
-    as soon as it reaches it. A repeated filled or plugged index changes
-    nothing. *)
+    delimiter: no non-empty literal comes before the next empty hole.
+    Exact when no empty index repeats: then [matchIncremental] fails at
+    the first of them as soon as it reaches it. With a repeated empty
+    index it can list holes the matcher reads: the match fills every
+    occurrence of an index when it fills the first, so it reads a later
+    occurrence as a literal, which can also delimit the hole before it.
+    Such a later occurrence is listed all the same, since matching
+    respects equality only on schemas with none listed: [$1()-$1()$3()],
+    whose second 1 is listed, is equal to [$1()-$1()], and the two match
+    differently. A repeated filled or plugged index changes nothing. *)
 Definition ambiguousHoles (expression : HExp Text Filling) : list HoleIndex :=
   let hprops : HoleProps Filling := props expression in
   (* Whether the hole at [holeIndex] is empty. *)

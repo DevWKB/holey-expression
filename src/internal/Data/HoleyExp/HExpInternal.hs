@@ -1478,12 +1478,18 @@ repeatedHoles :: HExp text filling -> [HoleIndex]
 repeatedHoles (HExp e _) =
     [i | (i : _ : _) <- L.group (L.sort (holeIndices e))]
 
--- | Empty holes, in order, that 'matchIncremental' reports as ambiguous:
--- no non-empty literal comes before the next empty hole. Exact when no
--- empty index repeats: then the matcher fails at the first of them as soon
--- as it reaches it. A repeated filled or plugged index changes nothing.
--- 'normalize' removes the holes that are ambiguous because an empty hole
--- comes right after them in their run.
+-- | Empty holes, in reading order, with no delimiter: no non-empty literal
+-- comes before the next empty hole. Exact when no empty index repeats: then
+-- 'matchIncremental' fails at the first of them as soon as it reaches it.
+-- With a repeated empty index it can list holes the matcher reads: the match
+-- fills every occurrence of an index when it fills the first, so it reads a
+-- later occurrence as a literal, which can also delimit the hole before it.
+-- Such a later occurrence is listed all the same, since matching respects
+-- '==' only on schemas with none listed: @$1()-$1()$3()@, whose second 1 is
+-- listed, is '==' to @$1()-$1()@, and the two match differently. A repeated
+-- filled or plugged index changes nothing. 'normalize' removes the holes
+-- that are ambiguous because an empty hole comes right after them in their
+-- run.
 ambiguousHoles
     :: forall text filling
      . (HoleFilling text filling)
