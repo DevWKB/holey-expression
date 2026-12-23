@@ -1443,29 +1443,56 @@ Context {Text : Type} `{TextMonoid Text} {Filling : Type}
 (** The schema the match reads. *)
 Context (expSchema : HExp Text Filling).
 
+(** The occurrences [seenEntries] of empty holes behind the match, each
+    with its delimiter, in reading order, all among the holes [seenHoles]
+    behind it; the match stands before the holes [laterHoles] of a run,
+    then [rest]. Any hole may be behind, ambiguous ones included. *)
+Definition OccurrencesBehind (seenHoles : list HoleIndex)
+    (seenEntries : list (HoleIndex * option Text))
+    (laterHoles : list HoleIndex) (rest : IHExp Text) : Prop :=
+  delimitersFrom (props expSchema) [] (structure expSchema)
+    = seenEntries ++ delimitersFrom (props expSchema) laterHoles rest
+  /\ Forall (fun occurrence => In (fst occurrence) seenHoles) seenEntries.
+
 (** Where the match stands in [expSchema]: past the holes [seenHoles], in
-    reading order, and the occurrences [seenEntries] of empty holes among
-    them, each with its delimiter; before the holes [laterHoles] of the
-    run, then [rest]. No ambiguous hole is behind it: the ambiguous holes
-    ahead are all of the schema's. *)
+    reading order, with the occurrences [seenEntries] behind it; before
+    the holes [laterHoles] of the run, then [rest]. No ambiguous hole is
+    behind it: the ambiguous holes ahead are all of the schema's. *)
 Definition SchemaAt (seenHoles : list HoleIndex)
     (seenEntries : list (HoleIndex * option Text))
     (laterHoles : list HoleIndex) (rest : IHExp Text) : Prop :=
   seenHoles ++ laterHoles ++ holeIndices rest
     = holeIndices (structure expSchema)
-  /\ delimitersFrom (props expSchema) [] (structure expSchema)
-     = seenEntries ++ delimitersFrom (props expSchema) laterHoles rest
-  /\ Forall (fun occurrence => In (fst occurrence) seenHoles) seenEntries
+  /\ OccurrencesBehind seenHoles seenEntries laterHoles rest
   /\ ambiguousInRun (props expSchema) laterHoles rest
      ++ ambiguousFrom (props expSchema) rest
      = ambiguousHoles expSchema.
 
+(** At the start, no occurrence is behind. *)
+Lemma occurrencesBehind_start :
+  OccurrencesBehind [] [] [] (structure expSchema).
+Proof. split; [reflexivity | constructor]. Qed.
+
 (** The match starts before the whole structure. *)
 Lemma schemaAt_start : SchemaAt [] [] [] (structure expSchema).
 Proof.
-  unfold SchemaAt.
-  split; [reflexivity |]. split; [reflexivity |].
-  split; [constructor |]. rewrite ambiguousHoles_from. reflexivity.
+  split; [reflexivity |]. split; [exact occurrencesBehind_start |].
+  rewrite ambiguousHoles_from. reflexivity.
+Qed.
+
+(** At the end of a run before a node, the occurrences behind are those
+    before the node's run. *)
+Lemma occurrencesBehind_enter_run (seenHoles : list HoleIndex)
+    (seenEntries : list (HoleIndex * option Text)) (prefix : Text)
+    (holeRun : NonEmpty HoleIndex) (afterNode : IHExp Text) :
+  OccurrencesBehind seenHoles seenEntries []
+    (ICompose prefix holeRun afterNode) ->
+  OccurrencesBehind seenHoles seenEntries (nonEmptyToList holeRun)
+    afterNode.
+Proof.
+  intros [entriesAre entriesSeen].
+  rewrite delimitersFrom_nil_compose in entriesAre.
+  split; [exact entriesAre | exact entriesSeen].
 Qed.
 
 (** At the end of a run before a node, the match goes on before the
@@ -1476,12 +1503,35 @@ Lemma schemaAt_enter_run (seenHoles : list HoleIndex)
   SchemaAt seenHoles seenEntries [] (ICompose prefix holeRun afterNode) ->
   SchemaAt seenHoles seenEntries (nonEmptyToList holeRun) afterNode.
 Proof.
-  intros [indicesAre [entriesAre [entriesSeen ambiguousAre]]].
+  intros [indicesAre [behind ambiguousAre]].
   rewrite holeIndices_ICompose in indicesAre.
-  rewrite delimitersFrom_nil_compose in entriesAre.
-  unfold SchemaAt. split; [exact indicesAre |].
-  split; [exact entriesAre |]. split; [exact entriesSeen |].
-  exact ambiguousAre.
+  split; [exact indicesAre |].
+  split; [exact (occurrencesBehind_enter_run _ _ _ _ _ behind)
+         | exact ambiguousAre].
+Qed.
+
+(** Past the hole [hole], ambiguous or not, it is among the holes behind,
+    and so is its occurrence, if it is empty. *)
+Lemma occurrencesBehind_hole (seenHoles : list HoleIndex)
+    (seenEntries : list (HoleIndex * option Text)) (hole : HoleIndex)
+    (afterHole : list HoleIndex) (rest : IHExp Text) :
+  OccurrencesBehind seenHoles seenEntries (hole :: afterHole) rest ->
+  OccurrencesBehind (seenHoles ++ [hole])
+    (seenEntries
+     ++ (if NatSet.member hole (emptyHolesHP (props expSchema))
+         then [(hole, delimiter (props expSchema) afterHole rest)]
+         else []))
+    afterHole rest.
+Proof.
+  intros [entriesAre entriesSeen].
+  split; [rewrite <- app_assoc, <- delimitersFrom_cons; exact entriesAre |].
+  apply Forall_app. split.
+  - apply (Forall_impl _ (fun occurrence seen => in_or_app _ _ _
+                            (or_introl seen))).
+    exact entriesSeen.
+  - destruct (NatSet.member hole (emptyHolesHP (props expSchema)));
+      constructor; [| constructor].
+    apply in_or_app. right. left. reflexivity.
 Qed.
 
 (** Past the hole [hole], if it is not ambiguous, it is among the holes
@@ -1498,19 +1548,11 @@ Lemma schemaAt_hole (seenHoles : list HoleIndex)
          else []))
     afterHole rest.
 Proof.
-  intros notAmbiguous [indicesAre [entriesAre [entriesSeen ambiguousAre]]].
-  unfold SchemaAt. split; [rewrite <- app_assoc; exact indicesAre |].
-  split; [rewrite <- app_assoc, <- delimitersFrom_cons; exact entriesAre |].
-  split.
-  - apply Forall_app. split.
-    + apply (Forall_impl _ (fun occurrence seen => in_or_app _ _ _
-                              (or_introl seen))).
-      exact entriesSeen.
-    + destruct (NatSet.member hole (emptyHolesHP (props expSchema)));
-        constructor; [| constructor].
-      apply in_or_app. right. left. reflexivity.
-  - cbn [ambiguousInRun] in ambiguousAre.
-    rewrite notAmbiguous in ambiguousAre. exact ambiguousAre.
+  intros notAmbiguous [indicesAre [behind ambiguousAre]].
+  split; [rewrite <- app_assoc; exact indicesAre |].
+  split; [exact (occurrencesBehind_hole _ _ _ _ _ behind) |].
+  cbn [ambiguousInRun] in ambiguousAre.
+  rewrite notAmbiguous in ambiguousAre. exact ambiguousAre.
 Qed.
 
 (** At an ambiguous hole, the match stands at the schema's first
@@ -1523,7 +1565,7 @@ Lemma schemaAt_ambiguous (seenHoles : list HoleIndex)
   exists laterAmbiguous : list HoleIndex,
     ambiguousHoles expSchema = hole :: laterAmbiguous.
 Proof.
-  intros ambiguousHere [_ [_ [_ ambiguousAre]]].
+  intros ambiguousHere [_ [_ ambiguousAre]].
   cbn [ambiguousInRun] in ambiguousAre. rewrite ambiguousHere in ambiguousAre.
   eexists. rewrite <- ambiguousAre. reflexivity.
 Qed.
@@ -1653,6 +1695,46 @@ Proof.
     exact (notSeen inSeen).
 Qed.
 
+(** A hole empty in [hprops] once the holes [seenHoles] are filled is
+    empty in [hprops] and not among them. *)
+Lemma fillEmptyHoles_empty_unseen (hprops : HoleProps Filling)
+    (seenHoles : list HoleIndex) (hole : HoleIndex) :
+  holeKind (fillEmptyHoles fillingOf seenHoles hprops) hole = NEmpty hole ->
+  NatSet.member hole (emptyHolesHP hprops) = true /\ ~ In hole seenHoles.
+Proof.
+  intros kindIs. rewrite fillEmptyHoles_kind in kindIs.
+  destruct (NatSet.member hole (emptyHolesHP hprops)
+            && existsb (N.eqb hole) seenHoles) eqn:filledBehind;
+    [discriminate |].
+  apply holeKind_empty in kindIs. rewrite kindIs in filledBehind.
+  cbn [andb] in filledBehind.
+  split; [exact kindIs |].
+  intros seen. apply Bool.not_true_iff_false in filledBehind.
+  apply filledBehind, existsb_exists. exists hole.
+  split; [exact seen | apply N.eqb_refl].
+Qed.
+
+(** At a hole empty in the schema and not behind the match, the delimiter
+    of its first occurrence is the schema's delimiter there, whether there
+    is one or not: no occurrence of it is behind. *)
+Lemma occurrencesBehind_first_delimiter (seenHoles : list HoleIndex)
+    (seenEntries : list (HoleIndex * option Text)) (hole : HoleIndex)
+    (afterHole : list HoleIndex) (rest : IHExp Text) :
+  OccurrencesBehind seenHoles seenEntries (hole :: afterHole) rest ->
+  NatSet.member hole (emptyHolesHP (props expSchema)) = true ->
+  ~ In hole seenHoles ->
+  firstDelimiter expSchema hole = delimiter (props expSchema) afterHole rest.
+Proof.
+  intros [entriesAre entriesSeen] emptyInSchema notSeen.
+  unfold firstDelimiter.
+  rewrite entriesAre, delimitersFrom_cons, emptyInSchema.
+  rewrite find_app_none.
+  - cbn [app find fst]. rewrite N.eqb_refl. reflexivity.
+  - intros occurrence inSeen. apply N.eqb_neq. intros sameHole.
+    apply notSeen. rewrite <- sameHole.
+    rewrite Forall_forall in entriesSeen. exact (entriesSeen _ inSeen).
+Qed.
+
 (** A hole the match finds empty, with the holes behind it filled, is
     empty in the schema and not among the holes behind; it has a
     delimiter there, if it is not ambiguous, and that is the delimiter of
@@ -1670,32 +1752,20 @@ Lemma schemaAt_empty (seenHoles : list HoleIndex)
        delimiter (props expSchema) afterHole rest = Some delimiterFound
        /\ firstDelimiter expSchema hole = Some delimiterFound.
 Proof.
-  intros notAmbiguous here kindIs.
-  destruct here as [_ [entriesAre [entriesSeen _]]].
-  rewrite fillEmptyHoles_kind in kindIs.
-  destruct (NatSet.member hole (emptyHolesHP (props expSchema))
-            && existsb (N.eqb hole) seenHoles) eqn:filledBehind;
-    [discriminate |].
-  apply holeKind_empty in kindIs. rewrite kindIs in filledBehind.
-  cbn [andb] in filledBehind.
-  assert (notSeen : ~ In hole seenHoles).
-  { intros seen. apply Bool.not_true_iff_false in filledBehind.
-    apply filledBehind, existsb_exists. exists hole.
-    split; [exact seen | apply N.eqb_refl]. }
-  split; [exact kindIs |]. split; [exact notSeen |].
+  intros notAmbiguous [_ [behind _]] kindIs.
+  destruct (fillEmptyHoles_empty_unseen (props expSchema) seenHoles hole
+              kindIs) as [emptyInSchema notSeen].
+  split; [exact emptyInSchema |]. split; [exact notSeen |].
   unfold isAmbiguousAt in notAmbiguous.
   replace (caseHole hole (props expSchema) false true (fun _ => false)
              (fun _ => false)) with true in notAmbiguous
-    by (unfold caseHole; rewrite kindIs; reflexivity).
+    by (unfold caseHole; rewrite emptyInSchema; reflexivity).
   destruct (delimiter (props expSchema) afterHole rest)
     as [delimiterFound |] eqn:delimiterIs; [| discriminate].
   exists delimiterFound. split; [reflexivity |].
-  unfold firstDelimiter. rewrite entriesAre, delimitersFrom_cons, kindIs.
-  rewrite find_app_none.
-  - cbn [app find fst]. rewrite N.eqb_refl, delimiterIs. reflexivity.
-  - intros occurrence inSeen. apply N.eqb_neq. intros sameHole.
-    apply notSeen. rewrite <- sameHole.
-    rewrite Forall_forall in entriesSeen. exact (entriesSeen _ inSeen).
+  rewrite (occurrencesBehind_first_delimiter _ _ _ _ _ behind emptyInSchema
+             notSeen).
+  exact delimiterIs.
 Qed.
 
 End SchemaState.
@@ -2586,7 +2656,7 @@ Proof.
     rewrite <- (app_nil_r (toCharacters chunkText)) at 2.
     apply literalKeeps.
     rewrite allSeen. apply doneKeeps; [| exact stopsAbsent].
-    destruct schemaAt as [_ [_ [_ ambiguousAre]]].
+    destruct schemaAt as [_ [_ ambiguousAre]].
     rewrite <- ambiguousAre. reflexivity.
   - (* A node: its prefix, then its run. *)
     rewrite charactersBeforeStop_nil_compose.
@@ -2716,7 +2786,7 @@ Proof.
       (* What is ambiguous past the hole: all of the schema's. *)
       destruct (schemaAt_hole expSchema seenNow entriesNow hole holesAfter
                   afterNode ambiguousHere schemaNow)
-        as [_ [_ [_ aheadIs]]].
+        as [_ [_ aheadIs]].
       assert (occursHere : In hole (holeIndices (structure expSchema)))
         by exact (schemaAt_occurs expSchema seenNow entriesNow hole
                     holesAfter afterNode schemaNow).
@@ -3062,7 +3132,7 @@ Lemma reached_before (stopHoles : list HoleIndex) (hole : HoleIndex) :
   ReachedHole expSchema stopHoles hole -> In hole holesBefore.
 Proof.
   intros [seenHoles [seenEntries [afterHole [rest [here [notAmbiguous _]]]]]].
-  destruct here as [indicesAre [_ [_ ambiguousAhead]]].
+  destruct here as [indicesAre [_ ambiguousAhead]].
   cbn [ambiguousInRun] in ambiguousAhead.
   rewrite notAmbiguous, ambiguousAre in ambiguousAhead.
   destruct (ambiguous_ahead (props expSchema) rest afterHole firstAmbiguous)

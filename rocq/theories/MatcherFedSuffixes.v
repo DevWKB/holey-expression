@@ -11,9 +11,9 @@
     This file proves the steps the walk over a schema is made of:
     - the delimited fold, once it ends, hands back its delimiter, then a
       suffix of the chunk that completed it ([delimitedFold_hands_back]);
-    - a literal, given an input that starts with the delimiter still to
-      be read, hands its continuation an input that is a suffix of a piece
-      after what is still pending ([lit_agrees]);
+    - a literal, on an input that is a suffix of a piece or the delimiter
+      still pending followed by one, hands its continuation such an input,
+      with what is left of the delimiter pending ([lit_agrees]);
     - a hole whose fold hands back as the delimited fold does gives the
       same results guarded and plain, when it starts on a suffix of a
       piece and its continuations agree ([scanFrom_agrees]).
@@ -210,20 +210,24 @@ Proof.
 Qed.
 
 (** The input [inputText], given while [pendingDelimiter] is still to be
-    read: if it starts with that delimiter, what follows it is empty or a
-    suffix of a piece. With no pending delimiter, the input itself is. *)
+    read: empty or a suffix of a piece, or the delimiter followed by one.
+    A hole's fold hands on the second, and the empty text at the end of
+    input. *)
 Definition PendingInput (pendingDelimiter inputText : list Character)
   : Prop :=
-  forall restInput : list Character,
-    inputText = pendingDelimiter ++ restInput -> IsPieceSuffix restInput.
+  IsPieceSuffix inputText
+  \/ exists afterDelimiter : list Character,
+       inputText = pendingDelimiter ++ afterDelimiter
+       /\ IsPieceSuffix afterDelimiter.
 
 (** With no pending delimiter, an input is pending when it is empty or a
     suffix of a piece. *)
 Lemma pendingInput_nil (inputText : list Character) :
   PendingInput [] inputText <-> IsPieceSuffix inputText.
 Proof.
-  split; [intros pending; exact (pending inputText eq_refl) |].
-  intros isSuffix restInput inputIs. subst inputText. exact isSuffix.
+  split; [| intros isSuffix; left; exact isSuffix].
+  intros [isSuffix | [afterDelimiter [inputIs afterSuffix]]];
+    [exact isSuffix | subst inputText; exact afterSuffix].
 Qed.
 
 (** An input that is empty or a suffix of a piece is pending after any
@@ -231,19 +235,12 @@ Qed.
 Lemma pendingInput_of_pieceSuffix (pendingDelimiter inputText
                                    : list Character) :
   IsPieceSuffix inputText -> PendingInput pendingDelimiter inputText.
-Proof.
-  intros isSuffix restInput inputIs.
-  apply (isPieceSuffix_suffix restInput inputText);
-    [exists pendingDelimiter; exact inputIs | exact isSuffix].
-Qed.
+Proof. intros isSuffix. left. exact isSuffix. Qed.
 
 (** The end of input is pending after any delimiter. *)
 Lemma pendingInput_no_input (pendingDelimiter : list Character) :
   PendingInput pendingDelimiter [].
-Proof.
-  intros restInput nilIs. symmetry in nilIs.
-  apply app_eq_nil in nilIs as [_ restNil]. left. exact restNil.
-Qed.
+Proof. left. left. reflexivity. Qed.
 
 (** The results [resultGuarded] and [resultPlain] agree after any further
     pieces that are each empty or a suffix of a piece: the same views and
@@ -361,18 +358,15 @@ Qed.
 
 (** A literal [literal], on an input pending [pendingDelimiter], before
     two continuations that agree on every input pending what is left of
-    the delimiter after the literal. The literal and the delimiter must
-    be comparable: one starts the other. A unit literal before the
-    delimiter leaves it pending; the delimiter itself leaves nothing; and
-    with nothing pending any literal leaves nothing. Then the two literals
-    agree. Without comparability nothing is known of the input after the
-    literal: pending [a], the literal [b] on the input [bzz] hands on
-    [zz], which may be a suffix of no piece. *)
+    the delimiter once the literal is read. Then the two literals agree,
+    whatever the literal: on the delimiter followed by a suffix of a
+    piece, a literal that starts the delimiter leaves the rest of it
+    pending, one that the delimiter starts leaves nothing pending, and
+    any other fails at once. *)
 Lemma lit_agrees (literal pendingDelimiter : list Character)
     (view : list Character -> HExp Text Filling * HExp Text Filling)
     (onRestGuarded onRestPlain
      : list Character -> IncResult Text Filling Character) :
-  IsPrefix literal pendingDelimiter \/ IsPrefix pendingDelimiter literal ->
   (forall restInput : list Character,
      PendingInput (skipn (length literal) pendingDelimiter) restInput ->
      AgreeOnPieces (onRestGuarded restInput) (onRestPlain restInput)) ->
@@ -381,24 +375,43 @@ Lemma lit_agrees (literal pendingDelimiter : list Character)
   AgreeOnPieces (lit literal view onRestGuarded inputText)
     (lit literal view onRestPlain inputText).
 Proof.
-  intros comparable restsAgree inputText pending.
+  intros restsAgree inputText pending.
   apply (literalFrom_agrees
            (PendingInput (skipn (length literal) pendingDelimiter)));
     [intros text; apply pendingInput_of_pieceSuffix | exact restsAgree |].
   cbn [literalWanted]. intros restInput inputIs.
-  destruct comparable as [[pendingAfter pendingIs] | [literalAfter literalIs]].
-  - (* What follows the literal in the delimiter stays pending. *)
-    subst pendingDelimiter.
-    rewrite skipn_app, skipn_all, Nat.sub_diag. cbn [app skipn].
-    intros laterInput restIs. apply pending.
-    rewrite inputIs, restIs, app_assoc. reflexivity.
-  - (* The literal reads the delimiter whole: nothing stays pending. *)
-    subst literal.
-    rewrite skipn_all2 by (rewrite length_app; lia).
-    apply pendingInput_nil.
-    apply (isPieceSuffix_suffix restInput (literalAfter ++ restInput));
-      [exists literalAfter; reflexivity |].
-    apply pending. rewrite inputIs, app_assoc. reflexivity.
+  destruct pending
+    as [inputSuffix | [afterDelimiter [inputDelimited afterSuffix]]].
+  - (* What follows the literal in a piece's suffix is one too. *)
+    apply pendingInput_of_pieceSuffix.
+    apply (isPieceSuffix_suffix restInput inputText);
+      [exists literal; exact inputIs | exact inputSuffix].
+  - destruct (Nat.le_gt_cases (length literal) (length pendingDelimiter))
+      as [literalShorter | literalLonger].
+    + (* The literal starts the delimiter: the rest of it stays
+         pending. *)
+      destruct (isPrefix_by_length literal pendingDelimiter inputText
+                  (ex_intro _ restInput inputIs)
+                  (ex_intro _ afterDelimiter inputDelimited) literalShorter)
+        as [pendingAfter pendingIs].
+      subst pendingDelimiter.
+      rewrite skipn_app, skipn_all, Nat.sub_diag. cbn [app skipn].
+      right. exists afterDelimiter. split; [| exact afterSuffix].
+      rewrite inputIs, <- app_assoc in inputDelimited.
+      exact (app_inv_head _ _ _ inputDelimited).
+    + (* The delimiter starts the literal: what follows the literal
+         follows the delimiter. *)
+      destruct (isPrefix_by_length pendingDelimiter literal inputText
+                  (ex_intro _ afterDelimiter inputDelimited)
+                  (ex_intro _ restInput inputIs) ltac:(lia))
+        as [literalAfter literalIs].
+      rewrite skipn_all2 by lia.
+      apply (proj2 (pendingInput_nil restInput)).
+      apply (isPieceSuffix_suffix restInput afterDelimiter);
+        [| exact afterSuffix].
+      exists literalAfter. subst literal.
+      rewrite inputDelimited, <- app_assoc in inputIs.
+      exact (app_inv_head _ _ _ inputIs).
 Qed.
 
 (** ** A hole *)
@@ -477,9 +490,8 @@ Proof.
                  textRead inputText filling handedBack rejected ended)
               _ _ fedSuffixes);
     [rewrite guardedIs; exact rejected | rewrite guardedIs; exact ended |];
-    apply fillingsAgree; intros restInput backIs;
-    rewrite handedIs in backIs; apply app_inv_head in backIs;
-    subst restInput;
+    apply fillingsAgree; right; exists afterDelimiter;
+    split; [exact handedIs |];
     exact (isPieceSuffix_suffix afterDelimiter inputText afterSuffix
              inputSuffix).
   all:

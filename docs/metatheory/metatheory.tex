@@ -3064,9 +3064,9 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
   proves the steps of a match, with agreement after further pieces that
   are each empty or a suffix of a piece (\hs{AgreeOnPieces}): the
   delimited fold, once it ends, hands back $d_i$, then a suffix of the
-  chunk that completed it (\hs{delimitedFold\_hands\_back}); a literal
-  agrees on an input that starts with the delimiter still pending
-  (\hs{lit\_agrees}); and a hole agrees, guarded by \hs{guardedFold} and
+  chunk that completed it (\hs{delimitedFold\_hands\_back}); any
+  literal agrees on an input that is a suffix of a piece, or the
+  delimiter still pending followed by one (\hs{lit\_agrees}); and a hole agrees, guarded by \hs{guardedFold} and
   plain, when its fold hands back so (\hs{scanFrom\_agrees}). The walk
   over the schema, and so the claim, is not proved yet.}{%
   ``every text fed to a fold is a suffix of a piece''

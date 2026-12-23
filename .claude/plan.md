@@ -2844,10 +2844,45 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
               undefined references; stack 265/0 (38.8 s), cabal 265/0
               (25.1 s, no warnings), wasm 265/0 PASS (218.4 s);
               fourmolu, columns, names, plan references clean.
-          - [ ] **P1.10e5b2b The walk and the theorem**: the walk over
-            the schema with a pending delimiter, the theorem, an
-            example, `Assumptions.v`, the metatheory moved to proved
-            with a proof on paper. Its own plan.
+          - [ ] **P1.10e5b2b The walk and the theorem**. Split
+            2026-12-22 (approved plan
+            `~/.claude/plans/functional-percolating-hanrahan.md`), ~450
+            Rocq in all. Findings: `SchemaAt`'s "no ambiguous hole
+            behind" is false on this walk (a filled repeated index
+            delimits a schema-ambiguous hole, as on `empty 1 +> "a" +>
+            empty 2 +> empty 1`); and with the pending input stated as
+            "a piece suffix, or the delimiter followed by one" the walk
+            needs no text law and `lit_agrees` no comparability.
+            - [x] **P1.10e5b2b1 The two refactors** (~120): done (reviewed)
+              2026-12-22. Notes and decisions:
+              - `MatcherRoundTrip.v`: `OccurrencesBehind` (the
+                occurrences behind and their holes) out of `SchemaAt`,
+                which is restated with it; `occurrencesBehind_start`,
+                `_enter_run`, `_hole`, `fillEmptyHoles_empty_unseen`
+                (over any props) and `occurrencesBehind_first_delimiter`
+                (with or without a delimiter), each used at once by the
+                `schemaAt_*` lemma it came from. Four destructuring
+                patterns changed, not the 15 the plan counted: the rest
+                take only the first part.
+              - `MatcherFedSuffixes.v`: `PendingInput` restated as a
+                disjunction; its three lemmas keep their statements;
+                `lit_agrees` loses its comparability hypothesis;
+                `scanFrom_agrees` hands on the delimiter disjunct.
+              - Metatheory: the record's wording for `lit_agrees`.
+              - Size: +180/−98 lines of diff.
+              - Checks: `make rocq` exit 0, 171 closed; the `Check` of
+                every theorem in `Assumptions.v` identical to a `HEAD`
+                build (1750 lines); the four `MatcherFedSuffixes`
+                lemmas closed; `make metatheory` exit 0; plan
+                references clean; stack, cabal and wasm skipped (no
+                `.hs` changed). Finding: line 27 of
+                `MatcherRoundTrip.v` is 81 columns, from before.
+            - [ ] **P1.10e5b2b2 The walk and the theorem**:
+              `PendingAhead`, `fillEmptyHoles_update`, the walk
+              `node_agrees`, `Agree`, the theorem
+              `matchIncrementalWith_fed_suffixes` (any text type, no
+              text law), an example, `Assumptions.v`, the metatheory
+              moved to proved with a proof on paper. Its own plan.
   - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
     matching a renamed schema gives the renamed results. Needs d, e.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
