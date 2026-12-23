@@ -11,6 +11,12 @@
     view of [ViewPair] at the state it stands for, or passes on to a
     state that a step of [MatcherStep] reaches.
 
+    How each builder of results ([failedResult], [doneResult],
+    [literalFrom], [scanFrom]) behaves under further pieces is proved
+    once, for any two results compared by their views and their outcomes
+    ([ResultsRelate]). [EveryView] is one instance; other properties of
+    the matcher are others.
+
     Type parameters: [Text] is the type of the text between holes,
     [Filling] the type of the fillings, and [Character] the type of the
     characters of the input. *)
@@ -20,6 +26,160 @@ From HoleyExp Require NatMap NatSet.
 From HoleyExp Require Import HExp Matcher PublicExpressions Folds
   MatcherFunction.
 Import ListNotations.
+
+(** ** Related results *)
+
+Section RelatedResults.
+Context {Text Filling Character : Type} `{CharacterEq Character}.
+
+(** How the views of two results are compared. *)
+Variable viewsRelate : HExp Text Filling * HExp Text Filling
+                       -> HExp Text Filling * HExp Text Filling -> Prop.
+(** How the outcomes of two results are compared. *)
+Variable outcomesRelate : Outcome Character -> Outcome Character -> Prop.
+
+(** After any further pieces, [viewsRelate] holds between the views of
+    [resultFirst] and [resultSecond], and [outcomesRelate] between their
+    outcomes. Like [SameResult], a plain [forall] over the further
+    pieces, so proofs go by induction. Each property of two results that
+    compares their views and their outcomes is an instance. *)
+Definition ResultsRelate
+    (resultFirst resultSecond : IncResult Text Filling Character) : Prop :=
+  forall further : list (list Character),
+    viewsRelate (resultViews (feedPieces resultFirst further))
+      (resultViews (feedPieces resultSecond further))
+    /\ outcomesRelate (resultOutcome (feedPieces resultFirst further))
+         (resultOutcome (feedPieces resultSecond further)).
+
+(** Failed results relate when their views and their outcomes do: more
+    input changes neither. *)
+Lemma resultsRelate_failed
+    (viewsFirst viewsSecond : HExp Text Filling * HExp Text Filling)
+    (unreadFirst unreadSecond : list Character)
+    (messageFirst messageSecond : FailureMessage Character) :
+  viewsRelate viewsFirst viewsSecond ->
+  outcomesRelate (Failed unreadFirst messageFirst)
+    (Failed unreadSecond messageSecond) ->
+  ResultsRelate (failedResult viewsFirst unreadFirst messageFirst)
+    (failedResult viewsSecond unreadSecond messageSecond).
+Proof.
+  intros viewsRelated outcomesRelated further.
+  rewrite !feedPieces_failed. split; assumption.
+Qed.
+
+(** Done results relate when the views of their matched schemas do, and
+    done outcomes with the same leftover do: more input only adds to the
+    leftover, the same on both sides. *)
+Lemma resultsRelate_done (expFirst expSecond : HExp Text Filling)
+    (leftover : list Character) :
+  viewsRelate (expFirst, expFirst) (expSecond, expSecond) ->
+  (forall leftoverNow : list Character,
+     outcomesRelate (Done leftoverNow) (Done leftoverNow)) ->
+  ResultsRelate
+    (doneResult (Text := Text) (Filling := Filling) expFirst leftover)
+    (doneResult expSecond leftover).
+Proof.
+  intros viewsRelated doneRelated further. revert leftover.
+  induction further as [| piece laterPieces laterRelated];
+    intros leftover; [split; [exact viewsRelated | exact (doneRelated _)] |].
+  exact (laterRelated (leftover ++ piece)).
+Qed.
+
+(** Two literals read from the same progress on the same input relate,
+    when their views relate for every text read, their continuations
+    relate on every input, and the outcomes a literal shows relate to
+    themselves: partial, and its two failures. *)
+Lemma resultsRelate_literalFrom
+    (view viewSecond : list Character
+                       -> HExp Text Filling * HExp Text Filling)
+    (onRest onRestSecond : list Character
+                           -> IncResult Text Filling Character) :
+  (forall seen : list Character, viewsRelate (view seen) (viewSecond seen))
+  -> outcomesRelate Partial Partial
+  -> (forall unread wanted : list Character,
+        outcomesRelate (Failed unread (ExpectedLiteral wanted))
+          (Failed unread (ExpectedLiteral wanted)))
+  -> (forall wanted : list Character,
+        outcomesRelate (Failed [] (EndBeforeLiteral wanted))
+          (Failed [] (EndBeforeLiteral wanted)))
+  -> (forall restInput : list Character,
+        ResultsRelate (onRest restInput) (onRestSecond restInput))
+  -> forall (progress : LiteralProgress Character)
+            (inputText : list Character),
+     ResultsRelate (literalFrom view onRest progress inputText)
+       (literalFrom viewSecond onRestSecond progress inputText).
+Proof.
+  intros viewsRelated partialRelated expectedRelated endRelated
+    restRelated progress inputText further.
+  revert progress inputText.
+  induction further as [| piece laterPieces laterRelated];
+    intros progress inputText; unfold feedPieces; simpl;
+    destruct (stripPrefix (literalWanted progress) inputText)
+      as [restInput |].
+  - exact (restRelated restInput []).
+  - destruct (isPrefixOf inputText (literalWanted progress)); simpl;
+      split; auto.
+  - exact (restRelated restInput (piece :: laterPieces)).
+  - destruct (isPrefixOf inputText (literalWanted progress)); simpl.
+    + destruct piece as [| pieceHead pieceRest].
+      * exact (resultsRelate_failed _ _ _ _ _ _ (viewsRelated _)
+                 (endRelated _) laterPieces).
+      * exact (laterRelated _ _).
+    + exact (resultsRelate_failed _ _ _ _ _ _ (viewsRelated _)
+               (expectedRelated _ _) laterPieces).
+Qed.
+
+(** Two scans from the same progress on the same input, of the holes
+    [holeFirst] and [holeSecond], relate, when their views relate for
+    every reading, their continuations relate on every filling and text
+    handed back, partial relates to partial, and a rejection of one hole
+    relates to the same rejection of the other. The holes may differ:
+    only the messages name them. *)
+Lemma resultsRelate_scanFrom (holeFirst holeSecond : HoleIndex)
+    (viewsOf viewsOfSecond : list Character + Filling
+                             -> HExp Text Filling * HExp Text Filling)
+    (onFilling onFillingSecond : Filling -> list Character
+                                 -> IncResult Text Filling Character) :
+  (forall reading : list Character + Filling,
+     viewsRelate (viewsOf reading) (viewsOfSecond reading))
+  -> outcomesRelate Partial Partial
+  -> (forall unread reason : list Character,
+        outcomesRelate (Failed unread (HoleRejected holeFirst reason))
+          (Failed unread (HoleRejected holeSecond reason)))
+  -> (forall (filling : Filling) (handedBack : list Character),
+        ResultsRelate (onFilling filling handedBack)
+          (onFillingSecond filling handedBack))
+  -> forall (progress : HoleProgress Character Filling)
+            (inputText : list Character),
+     ResultsRelate (scanFrom holeFirst viewsOf onFilling progress inputText)
+       (scanFrom holeSecond viewsOfSecond onFillingSecond progress
+          inputText).
+Proof.
+  intros viewsRelated partialRelated rejectedRelated fillingRelated
+    progress inputText further.
+  revert progress inputText.
+  induction further as [| piece laterPieces laterRelated];
+    intros progress inputText; unfold feedPieces, holeFailure; simpl;
+    destruct (fillingRejected (foldMore (holeFoldNow progress) inputText));
+    [simpl; split; auto |
+    | simpl;
+      exact (resultsRelate_failed _ _ _ _ _ _ (viewsRelated _)
+               (rejectedRelated _ _) laterPieces) |];
+    destruct (fillingEnded (foldMore (holeFoldNow progress) inputText))
+      as [[parsed handedBack] |].
+  - exact (fillingRelated parsed handedBack []).
+  - simpl. split; auto.
+  - exact (fillingRelated parsed handedBack (piece :: laterPieces)).
+  - simpl. destruct piece as [| pieceHead pieceRest].
+    + destruct (fillingSoFar (foldMore (holeFoldNow progress) inputText))
+        as [reason | parsed]; simpl.
+      * exact (resultsRelate_failed _ _ _ _ _ _ (viewsRelated _)
+                 (rejectedRelated _ _) laterPieces).
+      * exact (fillingRelated parsed [] ([] :: laterPieces)).
+    + exact (laterRelated _ _).
+Qed.
+
+End RelatedResults.
 
 (** ** Every view of a result *)
 
@@ -35,19 +195,17 @@ Definition EveryView
   forall further : list (list Character),
     holds (resultViews (feedPieces incResult further)).
 
-(** A result whose views satisfy [holds], and whose results after more
-    input do so always, does so always. *)
-Lemma everyView_intro
+(** Every view satisfying [holds] is [incResult] related to itself, with
+    [holds] on the first views and no check on the outcomes. *)
+Lemma everyView_resultsRelate
     (holds : HExp Text Filling * HExp Text Filling -> Prop)
     (incResult : IncResult Text Filling Character) :
-  holds (resultViews incResult) ->
-  (forall moreInput : list Character,
-     EveryView holds (resultMore incResult moreInput)) ->
-  EveryView holds incResult.
+  EveryView holds incResult
+  <-> ResultsRelate (fun views _ => holds views) (fun _ _ => True)
+        incResult incResult.
 Proof.
-  intros viewsHold moreHold [| firstPiece laterPieces].
-  - exact viewsHold.
-  - exact (moreHold firstPiece laterPieces).
+  split; intros viewsHold further;
+    [split; [apply viewsHold | exact I] | apply (viewsHold further)].
 Qed.
 
 (** A failed result shows only its views. *)
@@ -57,7 +215,8 @@ Lemma everyView_failed
     (unread : list Character) (message : FailureMessage Character) :
   holds views -> EveryView holds (failedResult views unread message).
 Proof.
-  intros viewsHold further. rewrite feedPieces_failed. exact viewsHold.
+  intros viewsHold. apply everyView_resultsRelate.
+  apply resultsRelate_failed; [exact viewsHold | exact I].
 Qed.
 
 (** A done result shows only its matched schema, twice. *)
@@ -68,10 +227,8 @@ Lemma everyView_done
   EveryView holds
     (doneResult (Text := Text) (Filling := Filling) expMatched leftover).
 Proof.
-  intros viewsHold further. revert leftover.
-  induction further as [| piece laterPieces laterHold];
-    intros leftover; [exact viewsHold |].
-  exact (laterHold (leftover ++ piece)).
+  intros viewsHold. apply everyView_resultsRelate.
+  apply resultsRelate_done; [exact viewsHold | intros; exact I].
 Qed.
 
 End EveryView.
@@ -95,21 +252,10 @@ Lemma everyView_literalFrom
             (inputText : list Character),
      EveryView holds (literalFrom view onRest progress inputText).
 Proof.
-  intros viewsHold restHold progress inputText further.
-  revert progress inputText.
-  induction further as [| piece laterPieces laterHold];
-    intros progress inputText; unfold feedPieces; simpl;
-    destruct (stripPrefix (literalWanted progress) inputText)
-      as [restInput |].
-  - exact (restHold restInput []).
-  - destruct (isPrefixOf inputText (literalWanted progress)); simpl;
-      apply viewsHold.
-  - exact (restHold restInput (piece :: laterPieces)).
-  - destruct (isPrefixOf inputText (literalWanted progress)); simpl.
-    + destruct piece as [| pieceHead pieceRest].
-      * exact (everyView_failed holds _ _ _ (viewsHold _) laterPieces).
-      * exact (laterHold _ _).
-    + exact (everyView_failed holds _ _ _ (viewsHold _) laterPieces).
+  intros viewsHold restHold progress inputText.
+  apply everyView_resultsRelate.
+  apply resultsRelate_literalFrom; try (intros; exact I); [exact viewsHold |].
+  intros restInput. apply everyView_resultsRelate, restHold.
 Qed.
 
 (** [scanFrom] shows only the views [viewsOf] gives, and those of the
@@ -126,25 +272,10 @@ Lemma everyView_scanFrom (hole : HoleIndex)
             (inputText : list Character),
      EveryView holds (scanFrom hole viewsOf onFilling progress inputText).
 Proof.
-  intros viewsHold fillingHold progress inputText further.
-  revert progress inputText.
-  induction further as [| piece laterPieces laterHold];
-    intros progress inputText; unfold feedPieces, holeFailure; simpl;
-    destruct (fillingRejected (foldMore (holeFoldNow progress) inputText));
-    [simpl; apply viewsHold |
-    | simpl;
-      exact (everyView_failed holds _ _ _ (viewsHold _) laterPieces) |];
-    destruct (fillingEnded (foldMore (holeFoldNow progress) inputText))
-      as [[parsed handedBack] |].
-  - exact (fillingHold parsed handedBack []).
-  - simpl. apply viewsHold.
-  - exact (fillingHold parsed handedBack (piece :: laterPieces)).
-  - simpl. destruct piece as [| pieceHead pieceRest].
-    + destruct (fillingSoFar (foldMore (holeFoldNow progress) inputText))
-        as [reason | parsed]; simpl.
-      * exact (everyView_failed holds _ _ _ (viewsHold _) laterPieces).
-      * exact (fillingHold parsed [] ([] :: laterPieces)).
-    + exact (laterHold _ _).
+  intros viewsHold fillingHold progress inputText.
+  apply everyView_resultsRelate.
+  apply resultsRelate_scanFrom; try (intros; exact I); [exact viewsHold |].
+  intros filling handedBack. apply everyView_resultsRelate, fillingHold.
 Qed.
 
 End Builders.

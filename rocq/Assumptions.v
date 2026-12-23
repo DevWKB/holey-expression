@@ -168,6 +168,10 @@ Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.
 Print Assumptions MatcherFunctionViews.matchIncrementalWith_views.
 Print Assumptions MatcherFunctionViews.matchIncrementalWith_reachable.
+Print Assumptions MatcherFunctionViews.resultsRelate_failed.
+Print Assumptions MatcherFunctionViews.resultsRelate_done.
+Print Assumptions MatcherFunctionViews.resultsRelate_literalFrom.
+Print Assumptions MatcherFunctionViews.resultsRelate_scanFrom.
 Print Assumptions MatcherRejection.rejects_on_step.
 Print Assumptions MatcherRejection.rejects_at_end.
 Print Assumptions MatcherFunction.scan_pieces_ended.

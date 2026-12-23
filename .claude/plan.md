@@ -3014,6 +3014,45 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         done, `literalFrom` and `scanFrom` keep it; the walk `node`;
         `matchIncrementalWith_renamed`; an example; `conj:match-renamed`
         moved to proved. Its own plan.
+        Split 2026-12-22, before it started: counted again it came to
+        ~550–650, and its builders would have copied `EveryView`'s.
+        Choice (your call, B): the four builder lemmas are proved once,
+        for a general relation between two results, and `EveryView` and
+        renaming are instances. Findings: `everyView_intro` was dead code
+        (deleted in f2b1); `prop_matchRenamed` never draws an undefined
+        index, though the tests could build one (follow-up proposed: a
+        biased branch, and the undefined form in the tests'
+        `renameMessage`).
+        - [x] **P1.10f2b1 Related results** (~200): `ResultsRelate` in
+          `MatcherFunctionViews.v`. Done 2026-12-22. Decisions:
+          - `ResultsRelate viewsRelate outcomesRelate` with
+            `resultsRelate_failed`, `_done`, `_literalFrom`, `_scanFrom`;
+            the last takes two hole indices, since only the messages name
+            the hole.
+          - `resultsRelate_failed` allows different unread inputs on the
+            two sides (the outcome relation decides); `_done` keeps one
+            leftover, since more input adds the same to both.
+          - `everyView_resultsRelate` turns `EveryView` into the instance
+            (a result with itself, `holds` on the first views, no outcome
+            check); the four `everyView_` lemmas keep their statements and
+            sections, reproved in a few lines each. `everyView_intro`
+            deleted.
+          - `AgreeOnPieces` is not an instance (it restricts the further
+            pieces and threads allowed inputs) and stays.
+          Checks: `make rocq` exit 0, 188 closed (184 + 4); the 184 listed
+          statements and the `everyView_` lemmas and `node_views` are
+          identical before and after (`Check`; only `About`'s line numbers
+          moved); rebuild of the file 9.1 s; 80 columns, plan-reference
+          hook and grep clean. `/verify`: steps 1–4, 6, 7 skipped (no
+          `src/`, `quickcheck/`, `test/`, build or `docs/metatheory/`
+          file changed); 5 and 8 pass.
+          Size: `MatcherFunctionViews.v` +180/−49.
+        - [ ] **P1.10f2b2 The walk and the theorem** (~400 Rocq, ~40 TeX):
+          `renameMessage`, `renameOutcome`, `RenamedResult` as an
+          instance of `ResultsRelate`; `node_renamed`;
+          `matchIncrementalWith_renamed`; worked examples;
+          `conj:match-renamed` moved to proved with a proof on paper; a
+          line in `_RocqProject`, asked for in its plan. Its own plan.
     - [ ] **P1.10f3 Renaming and `==`, in Rocq** (~400): a renaming keeps
       `normalForm`; without ambiguous holes equal normal forms give a
       renaming; matching respects `==`; CLAUDE.md corrected. Its own plan.
@@ -3550,6 +3589,27 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Size: 290 Rocq lines, over the 150–220 guess, under 350.
       - `make rocq` exit 0, 170 closed; `make metatheory` exit 0; stack,
         cabal and wasm skipped (no `.hs` file changed).
+- [ ] **P1.21 `prop_matchRenamed` draws undefined indices** (~60
+  Haskell, ~10 TeX). Added 2026-12-22, at your request, from P1.10f2b's
+  replan. `prop_matchRenamed` never draws a schema with an index that the
+  structure has and the props don't define, so its matches never fail
+  with "undefined hole index". The Rocq theorem that matching commutes
+  with renaming (P1.10f2b2) covers that case (`UndefinedHole`, renamed),
+  so the test's domain is narrower than its lemma's. The public API can't
+  build such a schema, but `HExpInternalSpec` imports the internals and
+  can (the `HExp` constructor with props missing an index), so
+  `general-claims.md`'s "the generator can't reach it" doesn't apply.
+  - A biased branch of `genSchemaRendering` (or of the property's own
+    generator) that drops one index's kind from the props, beside the
+    three sources; a cover for it, measured first and set at about half.
+  - `renameMessage` in the tests gains the undefined-index form, with its
+    documentation updated (it now says the public API builds none).
+  - `/mutation-check`: the matcher names the wrong index in the undefined
+    message, 3 runs.
+  - The metatheory record of the renaming claim lists the new branch and
+    cover, and drops the gap if it names one.
+  Needs its own plan; independent of P1.10f2b2, but its test record
+  changes there too, so do it after.
 
 ## D1: the paper draft
 
