@@ -1238,7 +1238,7 @@ scratchpad.
   and every step is `pure`), so `Maybe` is a trap. Breaking; your call to
   fix it before P1.3b. Its approved plan was in
   `~/.claude/plans/vast-nibbling-flask.md`, since overwritten by R2.15's.
-  - Implemented 2026-12-17, awaiting review. `plugSome` folds with
+  - Implemented 2026-12-17. `plugSome` folds with
     `L.foldl'` over the ascending empty indices; generators drop
     `fromMaybe`/`keep` around it (locals renamed). Spec `HExpInternalSpec`
     "plugging": two properties over `genReachable` plus the unit test
@@ -1399,7 +1399,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
 - 2026-12-19 (your call): a Rocq proof of `lem:prefix-fold-lawful` is
   taken, as P1.18.
 
-### Findings (2026-12-16; from reading the code, not yet run)
+### Findings (2026-12-16; from reading the code)
 
 1. **Index keys wrap.** `naturalToInt = fromInteger . toInteger`
    (`NatMap.hs:75`) is modulo 2^64, so two indices can share a key.
@@ -1410,13 +1410,17 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
      `filledHoles (filled (2^63) x)` crashes.
    - `normalForm`'s relabelling table collides the same way; a `NatSet`
      over `IntSet` (R2.2) would inherit it.
+   - Fixed by R2.10 (indices are `Word`, with a bijective key).
 2. `genReachable`'s indices are ≤ `size`, so tests never reach 2^63.
+   R2.10 added `genLargeIndex` (2^63 + k, maxBound − k); the range
+   between is P1.17f's T3.
 3. `>+>`'s `HoleProps` argument was unused; removed in R2.10.
 4. `HExpInternal` is exposed (hidden from Haddock only); the theorem covers
    users of `HExp`/`Text` only. Since P1.16 it is hidden, so users can't
    import it.
-5. Guess, untested: soundness needs no monoid law, only the boolean
-   `(== mempty)`; the laws are needed from P1.7.
+5. Guess: soundness needs no monoid law, only the boolean
+   `(== mempty)`; the laws are needed from P1.7. Confirmed: `Soundness.v`
+   proves it with no law of the text type.
 
 ### Approach
 
@@ -2920,8 +2924,10 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
                 (1750 lines); `make metatheory` exit 0, no warnings or
                 undefined references; plan references clean; stack,
                 cabal and wasm skipped (no `.hs` changed).
-  - [ ] **P1.10f Respecting `==` on linear, delimited schemas** (~300):
-    matching a renamed schema gives the renamed results. Needs d, e.
+  - [ ] **P1.10f Matching, renaming and `==`** (~300 at first; split
+    into f1–f3): matching a renamed schema gives the renamed results,
+    and matching respects `==` on schemas with no ambiguous hole (first
+    stated "on linear, delimited schemas"). Needs d, e.
     Split 2026-12-22, before it started (approved plan
     `~/.claude/plans/functional-percolating-hanrahan.md`, choice "wide").
     Findings: renaming commutes with matching on every schema, with any
@@ -2972,9 +2978,10 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       (no `.v` changed).
       Size: Haskell +454/−63, TeX +132/−15, over the ~200/~100 estimate
       (hoisting, the `RenamedCase` record, five pair sources).
-    - [ ] **P1.10f2 Matching commutes with renaming, in Rocq** (~500): a
-      renaming relation on structures, props, views and outcomes; `lit`,
-      `scanFrom`, the walk; the theorem; an example. Its own plan.
+    - [ ] **P1.10f2 Matching commutes with renaming, in Rocq** (~500 at
+      first; split into f2a and f2b): a renaming relation on structures,
+      props, views and outcomes; `lit`, `scanFrom`, the walk; the
+      theorem; an example.
       Split 2026-12-22, before it started (approved plan
       `~/.claude/plans/functional-percolating-hanrahan.md`): the model had
       no renaming, the matcher reads an index in five places (`caseHole`,
@@ -3009,20 +3016,19 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         included), `HExp.v` +57/−18, `MatcherRoundTrip.v` +8/−72; over
         the ~350 estimate.
         Finding: `MatcherRoundTrip.v` line 27 is 81 columns, from before.
-      - [ ] **P1.10f2b The walk and the theorem** (~400 Rocq, ~30 TeX):
+      - [ ] **P1.10f2b The result builders, the walk and the theorem**
+        (~400 Rocq and ~30 TeX at first; split into f2b1 and f2b2):
         `renameMessage`, `renameOutcome`, the result relation; failed,
         done, `literalFrom` and `scanFrom` keep it; the walk `node`;
         `matchIncrementalWith_renamed`; an example; `conj:match-renamed`
-        moved to proved. Its own plan.
+        moved to proved.
         Split 2026-12-22, before it started: counted again it came to
         ~550–650, and its builders would have copied `EveryView`'s.
         Choice (your call, B): the four builder lemmas are proved once,
         for a general relation between two results, and `EveryView` and
         renaming are instances. Findings: `everyView_intro` was dead code
         (deleted in f2b1); `prop_matchRenamed` never draws an undefined
-        index, though the tests could build one (follow-up proposed: a
-        biased branch, and the undefined form in the tests'
-        `renameMessage`).
+        index, though the tests could build one (follow-up: P1.21).
         - [x] **P1.10f2b1 Related results** (~200): `ResultsRelate` in
           `MatcherFunctionViews.v`. Done 2026-12-22. Decisions:
           - `ResultsRelate viewsRelate outcomesRelate` with
@@ -3058,7 +3064,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       renaming; matching respects `==`; CLAUDE.md corrected. Its own plan.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
   the ready-made folds of `FillingFolds` meet the fold laws, on which the
-  matcher claims rest. Not in this milestone. Needs P1.10c.
+  matcher claims rest. Not in this milestone. Needs P1.10c (done).
 - [x] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
   2026-12-18, from P1.10c's findings. When the inner fold has ended and
   the check rejects its value, `validateFold` becomes
@@ -3457,7 +3463,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
 
   Changing the result of a public function needs a CHANGELOG entry, a
   PVP bump and a property. Decide after P1.10e4, which proves only the
-  case with no repeated empty index and doesn't depend on it.
+  case with no repeated empty index and doesn't depend on it. P1.10e4 is
+  done, so this can be decided now.
 - [x] **P1.20 A public `normalize`.** Done 2026-12-22: every part
   below is done and reviewed. Added 2026-12-22, your decision on
   P1.10e4c2b's review (option C). `normalize :: HExp text filling ->
@@ -3637,10 +3644,10 @@ in its text.
   - `normalize`, which merges the stretch so that the match reads `zz`
     into hole 2.
 
-  Needs P1.20 (`normalize` must exist, with its name and behaviour
-  settled). Its own plan decides the section, and whether the example
-  goes into the Ott spec or the prose only. Check: the draft builds with
-  its `Makefile`.
+  Needed P1.20 (`normalize` must exist, with its name and behaviour
+  settled); P1.20 is done, so this can start. Its own plan decides the
+  section, and whether the example goes into the Ott spec or the prose
+  only. Check: the draft builds with its `Makefile`.
 
 ## Tooling
 
