@@ -1905,7 +1905,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Checks: stack 252/0 ×3, cabal 252/0, wasm 252/0 (3.7 s), rocq (137
     closed), metatheory clean, fourmolu, 80 columns, naming, plan
     references clean.
-- [ ] **P1.10 The matcher's behaviour and rendering.** Split 2026-12-18
+- [x] **P1.10 The matcher's behaviour and rendering.** Split 2026-12-18
   (approved plan `~/.claude/plans/smooth-doodling-octopus.md`). Findings:
   `Matcher.v` is a relational superset (enough for well-formed views, not
   for which result or fillings); behaviour needs a text model, a fold
@@ -3219,6 +3219,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         Size: `MatcherRespectsEquality.v` 805 lines (docs and examples
         included), against ~500 planned; `NormalFormRenaming.v` +66/−1;
         TeX +100/−18.
+  - Done 2026-12-23: every sub-task closed (a, b, c and f ticked; d and
+    e have no box of their own, and all their parts are ticked). Ticked
+    at your request.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
   the ready-made folds of `FillingFolds` meet the fold laws, on which the
   matcher claims rest. Not in this milestone. Needs P1.10c (done).
@@ -3596,7 +3599,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - T4 the "however the input is split" claims → also every split of
       short inputs (applied in d3 to `prop_rejectsOnItsStep`).
     - T5 `/mutation-check`'s 3 runs: noted, unchanged.
-- [ ] **P1.18 The tests' prefix fold is lawful, in Rocq** (~150–250, a
+- [x] **P1.18 The tests' prefix fold is lawful, in Rocq** (~150–250, a
   guess). Added 2026-12-19, at your request, from P1.10e1's notes.
   `lem:prefix-fold-lawful` is proved on paper only; model
   `firstPrefixFold` (`Test.Helpers`: ends at the shortest prefix a test
@@ -3604,6 +3607,34 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   `delimitedFold`, and prove it lawful beside `delimitedFold_lawful`,
   for any test. Then list it in `rocq/Assumptions.v` and move the
   metatheory's entry to "proved in Rocq". Independent of P1.10e.
+  - Done 2026-12-23 (reviewed). Decisions:
+    - A faithful translation, not a state model: `prefixReadOn` is the
+      tests' `readOn` with `readMore` inline as its `foldMore`, and
+      `find … (seq 1 (length moreText))` for the Haskell search, so the
+      proof covers the code the tests run, each new prefix tested once.
+    - `firstPrefixFold_lawful` has no hypotheses: any `Character` type,
+      any test. Specification: `shortestAccepted` (the length of π_p)
+      and `prefixOutputs`; lemmas `shortestAccepted_found`, `_split`,
+      `_extends`, `_after_none`, `_self`, `prefixReadOn_reached`,
+      `firstPrefixFold_reached`.
+    - Stdlib 9.3.0 has no `find_map` and no `find_ext_in`: added the
+      generic `find_ext_in` and `find_seq_shift` beside
+      `find_app_found`. The proof section sits after
+      `End ForbiddenRejection.`, since it uses `find_app_found` and
+      `find_app_none`.
+    - Three worked examples in `FoldExamples` (accept-every-text,
+      two-character prefix, ending at a piece's end), each evaluated in
+      GHCi against `firstPrefixFold` with the same value.
+    - Metatheory: the record is now "proved in Rocq"; the fold
+      translation table gains `firstPrefixFold` and `shortestAccepted`
+      rows; the examples record and summary row are updated.
+    Checks: `make rocq` exit 0, 201 closed (200 + 1); the 200 earlier
+    statements identical (`Check` of each, diffed); `make metatheory`
+    exit 0, no warning or undefined reference, the same 8 overfull boxes
+    (also a forced `latexmk -g` rebuild); no new line over 80 columns;
+    plan-reference hook and grep clean. Stack, cabal and wasm runs
+    skipped: no `.hs` or build file changed.
+    Size: `Folds.v` +364/−6, against ~150–250; TeX +22/−7.
 - [ ] **P1.19 `ambiguousHoles` skips later occurrences of a repeated empty
   index?** Added 2026-12-22, at your request, from P1.10e4a's review.
   With a repeated empty index, `ambiguousHoles` reports more than the

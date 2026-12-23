@@ -3,10 +3,11 @@
     The text the matcher reads, and the folds that read a hole's filling
     from it: a translation of the library's [FillingFold], [runFold] and
     the builders [rejectedWith], [rejectedFold] and [endedFold], of
-    [Data.HoleyExp.HExpInternal], and of the tests' [guardedFold] and
-    [delimitedFold] ([Test.Helpers]), with the fold laws of the
-    library's documentation as a predicate. The delimited fold keeps the
-    laws when its rejection keeps its reason as the text grows.
+    [Data.HoleyExp.HExpInternal], and of the tests' [guardedFold],
+    [delimitedFold] and [firstPrefixFold] ([Test.Helpers]), with the fold
+    laws of the library's documentation as a predicate. The delimited
+    fold keeps the laws when its rejection keeps its reason as the text
+    grows; the prefix fold keeps them for every test.
 
     The input text is a list of characters, by the axiom that the
     library's [Data.Text] is a sequence of characters. The shapes differ
@@ -19,7 +20,9 @@
     - the delimited fold's local definitions ([readFrom], the split at
       the delimiter, [certain] and [heldBack]) are at the top level, for
       proofs to use, and [heldBack]'s search over the candidate lengths
-      is a recursion from the longest down.
+      is a recursion from the longest down. The prefix fold's [readOn]
+      is at the top level too, as [prefixReadOn], with its [readMore]
+      written inline.
 
     Type parameters: [Character] is the type of the characters, and
     [Filling] the type of the fillings. *)
@@ -299,6 +302,45 @@ Definition delimitedFold : FillingFold Character (list Character) :=
   readFrom [].
 
 End DelimitedFold.
+
+(** ** The tests' prefix fold
+
+    A fold that ends at the shortest prefix of the text read that a test
+    accepts, the empty prefix included, with that prefix as its filling,
+    handing back the rest. Until then it reads on, its filling the text
+    read so far; it never rejects. It can end at a piece's end too, so
+    with nothing handed back. *)
+
+Section PrefixFold.
+Context {Character : Type}.
+
+(** The test: whether the fold ends at a prefix of the text read. *)
+Context (endsHere : list Character -> bool).
+
+(** The fold having read [textSoFar], no prefix of which the test
+    accepts: its filling so far is the text read, and it has neither
+    rejected nor ended. Fed [moreText], it tests each new prefix once,
+    the shortest first, and ends at the first one accepted, handing back
+    the rest of [moreText]; or it reads on. The tests' [readOn], with
+    [readMore] as its [foldMore]. *)
+CoFixpoint prefixReadOn (textSoFar : list Character)
+  : FillingFold Character (list Character) :=
+  MkFillingFold (inr textSoFar) None None
+    (fun moreText =>
+       match find (fun count => endsHere (textSoFar ++ firstn count moreText))
+                  (seq 1 (length moreText)) with
+       | Some count =>
+           endedFold (textSoFar ++ firstn count moreText)
+             (inr (textSoFar ++ firstn count moreText))
+             [skipn count moreText]
+       | None => prefixReadOn (textSoFar ++ moreText)
+       end).
+
+(** The prefix fold: the tests' [firstPrefixFold]. *)
+Definition firstPrefixFold : FillingFold Character (list Character) :=
+  if endsHere [] then endedFold [] (inr []) [] else prefixReadOn [].
+
+End PrefixFold.
 
 (** ** Lemmas on input text *)
 
@@ -1084,6 +1126,34 @@ Proof.
   apply tailSkips. intros item inTail. apply noneFound. right. exact inTail.
 Qed.
 
+(** Two tests that agree on every item of [items] find the same item in
+    it. *)
+Lemma find_ext_in {Item : Type} (test sameTest : Item -> bool)
+    (items : list Item) :
+  (forall item : Item, In item items -> test item = sameTest item) ->
+  find test items = find sameTest items.
+Proof.
+  induction items as [| head tail tailSame]; intros agree; [reflexivity |].
+  simpl. rewrite (agree head (or_introl eq_refl)).
+  rewrite tailSame; [reflexivity |].
+  intros item inTail. apply agree. right. exact inTail.
+Qed.
+
+(** Searching the numbers from [offset + start] on is searching those
+    from [start] on with the test shifted by [offset], then shifting what
+    is found. *)
+Lemma find_seq_shift (test : nat -> bool) (offset start count : nat) :
+  find test (seq (offset + start) count)
+  = option_map (Nat.add offset)
+      (find (fun number => test (offset + number)) (seq start count)).
+Proof.
+  revert start.
+  induction count as [| shorter shorterShift]; intros start;
+    [reflexivity |].
+  simpl. destruct (test (offset + start)); [reflexivity |].
+  rewrite <- shorterShift. rewrite Nat.add_succ_r. reflexivity.
+Qed.
+
 Section ForbiddenRejection.
 Context {Character : Type} `{CharacterEq Character}.
 
@@ -1121,10 +1191,266 @@ Qed.
 
 End ForbiddenRejection.
 
+(** ** The prefix fold is lawful *)
+
+Section PrefixFoldLaws.
+Context {Character : Type}.
+
+(** The test of the prefix fold. *)
+Context (endsHere : list Character -> bool).
+
+(** The length of the shortest prefix of [text] that the test accepts,
+    the empty one included, if there is one. *)
+Definition shortestAccepted (text : list Character) : option nat :=
+  find (fun count => endsHere (firstn count text)) (seq 0 (S (length text))).
+
+(** The outputs of the prefix fold, having read [text]: ended at the
+    shortest prefix the test accepts, with that prefix as its filling so
+    far, handing back the rest; or reading on, its filling the text. *)
+Definition prefixOutputs (text : list Character)
+  : (list Character + list Character) * option (list Character)
+    * option (list Character * list Character) :=
+  match shortestAccepted text with
+  | Some count =>
+      (inr (firstn count text), None,
+       Some (firstn count text, skipn count text))
+  | None => (inr text, None, None)
+  end.
+
+(** The shortest prefix accepted is a prefix of the text, and accepted. *)
+Lemma shortestAccepted_found (text : list Character) (count : nat) :
+  shortestAccepted text = Some count ->
+  count <= length text /\ endsHere (firstn count text) = true.
+Proof.
+  unfold shortestAccepted. intros foundIs.
+  destruct (find_some _ _ foundIs) as [inSeq accepted].
+  apply in_seq in inSeq. split; [lia | exact accepted].
+Qed.
+
+(** The numbers up to the length of [text ++ more] are those up to the
+    length of [text], then the rest; on the first ones, the prefixes of
+    [text ++ more] are those of [text]. *)
+Lemma shortestAccepted_split (text more : list Character) :
+  shortestAccepted (text ++ more)
+  = find (fun count => endsHere (firstn count (text ++ more)))
+      (seq 0 (S (length text))
+       ++ seq (S (length text)) (length more))
+  /\ find (fun count => endsHere (firstn count (text ++ more)))
+       (seq 0 (S (length text)))
+     = shortestAccepted text.
+Proof.
+  split.
+  - unfold shortestAccepted. rewrite length_app.
+    rewrite <- (seq_app (S (length text))). reflexivity.
+  - apply find_ext_in. intros count inSeq. apply in_seq in inSeq.
+    rewrite firstn_app.
+    replace (count - length text) with 0 by lia.
+    rewrite app_nil_r. reflexivity.
+Qed.
+
+(** Once a prefix is accepted, it stays the shortest accepted as more
+    text is read. *)
+Lemma shortestAccepted_extends (text more : list Character) (count : nat) :
+  shortestAccepted text = Some count ->
+  shortestAccepted (text ++ more) = Some count.
+Proof.
+  intros foundIs.
+  destruct (shortestAccepted_split text more) as [wholeIs firstIs].
+  rewrite wholeIs. apply find_app_found. rewrite firstIs. exact foundIs.
+Qed.
+
+(** With no prefix of [text] accepted, the shortest accepted prefix of
+    [text ++ more] is the first new one, [text] then the first
+    characters of [more], the shortest first. *)
+Lemma shortestAccepted_after_none (text more : list Character) :
+  shortestAccepted text = None ->
+  shortestAccepted (text ++ more)
+  = option_map (Nat.add (length text))
+      (find (fun count => endsHere (text ++ firstn count more))
+         (seq 1 (length more))).
+Proof.
+  intros noneIs.
+  destruct (shortestAccepted_split text more) as [wholeIs firstIs].
+  rewrite wholeIs, find_app_none.
+  - replace (S (length text)) with (length text + 1) by lia.
+    rewrite find_seq_shift. f_equal.
+    apply find_ext_in. intros count inSeq. apply in_seq in inSeq.
+    rewrite firstn_app, firstn_all2 by lia.
+    replace (length text + count - length text) with count by lia.
+    reflexivity.
+  - apply find_none. rewrite firstIs. exact noneIs.
+Qed.
+
+(** The shortest accepted prefix of a text is its own shortest accepted
+    prefix. *)
+Lemma shortestAccepted_self (text : list Character) (count : nat) :
+  shortestAccepted text = Some count ->
+  shortestAccepted (firstn count text) = Some count.
+Proof.
+  intros foundIs.
+  destruct (shortestAccepted_found text count foundIs) as [countBound _].
+  (* On the prefixes of [firstn count text], the test is the test on
+     the prefixes of [text]. *)
+  assert (sameTest :
+    shortestAccepted (firstn count text)
+    = find (fun shorter => endsHere (firstn shorter text))
+        (seq 0 (S count))).
+  { unfold shortestAccepted. rewrite firstn_length_le by exact countBound.
+    apply find_ext_in. intros shorter inSeq. apply in_seq in inSeq.
+    rewrite firstn_firstn. replace (Nat.min shorter count) with shorter
+      by lia.
+    reflexivity. }
+  rewrite sameTest.
+  unfold shortestAccepted in foundIs.
+  replace (S (length text)) with (S count + (length text - count))
+    in foundIs by lia.
+  rewrite seq_app in foundIs.
+  destruct (find (fun shorter => endsHere (firstn shorter text))
+              (seq 0 (S count))) as [earlier |] eqn:earlierIs.
+  - rewrite (find_app_found _ _ _ _ earlierIs) in foundIs. exact foundIs.
+  - (* None up to [count] would put [count] past itself. *)
+    rewrite find_app_none in foundIs by (apply find_none; exact earlierIs).
+    destruct (find_some _ _ foundIs) as [inLater _].
+    apply in_seq in inLater. lia.
+Qed.
+
+(** The prefix fold, having read [textSoFar], no prefix of which the
+    test accepts, then [pieces], has the outputs of having read their
+    text at once. *)
+Lemma prefixReadOn_reached (pieces : list (list Character))
+    (textSoFar : list Character) :
+  shortestAccepted textSoFar = None ->
+  foldOutputs (fold_left foldMore pieces (prefixReadOn endsHere textSoFar))
+  = prefixOutputs (textSoFar ++ concat pieces).
+Proof.
+  revert textSoFar.
+  induction pieces as [| piece later laterReached];
+    intros textSoFar noneIs.
+  - unfold prefixOutputs. rewrite app_nil_r, noneIs. reflexivity.
+  - cbn [fold_left concat].
+    pose proof (shortestAccepted_after_none textSoFar piece noneIs)
+      as afterIs.
+    change (foldMore (prefixReadOn endsHere textSoFar) piece)
+      with (match find (fun count =>
+                          endsHere (textSoFar ++ firstn count piece))
+                    (seq 1 (length piece)) with
+            | Some count =>
+                endedFold (textSoFar ++ firstn count piece)
+                  (inr (textSoFar ++ firstn count piece))
+                  [skipn count piece]
+            | None => prefixReadOn endsHere (textSoFar ++ piece)
+            end).
+    destruct (find (fun count => endsHere (textSoFar ++ firstn count piece))
+                (seq 1 (length piece))) as [count |] eqn:foundIs.
+    + (* Ended in this piece: the rest of it and the later pieces are
+         handed back. *)
+      destruct (find_some _ _ foundIs) as [inSeq _].
+      apply in_seq in inSeq.
+      pose proof (shortestAccepted_extends _ (concat later) _ afterIs)
+        as laterIs.
+      rewrite <- app_assoc in laterIs.
+      rewrite endedFold_reached. unfold prefixOutputs. rewrite laterIs.
+      unfold foldOutputs. cbn [fillingSoFar fillingRejected fillingEnded
+        endedFold].
+      unfold concatReversed. rewrite rev_app_distr, rev_involutive.
+      cbn [rev app concat].
+      rewrite firstn_app, skipn_app.
+      rewrite (firstn_all2 (n := length textSoFar + count) textSoFar),
+        (skipn_all2 (n := length textSoFar + count) textSoFar) by lia.
+      replace (length textSoFar + count - length textSoFar) with count
+        by lia.
+      rewrite firstn_app, skipn_app.
+      replace (count - length piece) with 0 by lia.
+      rewrite app_nil_r. reflexivity.
+    + (* Reading on, with still no prefix accepted. *)
+      rewrite laterReached by exact afterIs.
+      rewrite app_assoc. reflexivity.
+Qed.
+
+(** The prefix fold, having read [pieces], has the outputs of having
+    read their text at once. *)
+Lemma firstPrefixFold_reached (pieces : list (list Character)) :
+  foldOutputs (fold_left foldMore pieces (firstPrefixFold endsHere))
+  = prefixOutputs (concat pieces).
+Proof.
+  unfold firstPrefixFold.
+  destruct (endsHere []) eqn:acceptsEmpty.
+  - (* Ended before reading: everything read is handed back. *)
+    rewrite endedFold_reached. unfold prefixOutputs, shortestAccepted.
+    cbn [seq find firstn]. rewrite acceptsEmpty.
+    unfold foldOutputs. cbn [fillingSoFar fillingRejected fillingEnded
+      endedFold skipn].
+    unfold concatReversed. rewrite app_nil_r, rev_involutive. reflexivity.
+  - apply prefixReadOn_reached. unfold shortestAccepted.
+    cbn [seq find firstn length]. rewrite acceptsEmpty. reflexivity.
+Qed.
+
+(** The tests' prefix fold is lawful, for every test. *)
+Theorem firstPrefixFold_lawful : Lawful (firstPrefixFold endsHere).
+Proof.
+  unfold Lawful. intros pieces more. cbv zeta.
+  pose proof (firstPrefixFold_reached pieces) as reachedIs.
+  assert (wholeOf : forall text : list Character,
+    foldOutputs (foldMore (firstPrefixFold endsHere) text)
+    = prefixOutputs text).
+  { intros text. pose proof (firstPrefixFold_reached [text]) as textIs.
+    cbn [fold_left concat] in textIs. rewrite app_nil_r in textIs.
+    exact textIs. }
+  assert (moreOf : forall extra : list Character,
+    foldOutputs
+      (foldMore (fold_left foldMore pieces (firstPrefixFold endsHere))
+         extra)
+    = prefixOutputs (concat pieces ++ extra)).
+  { intros extra.
+    pose proof (firstPrefixFold_reached (pieces ++ [extra])) as extraIs.
+    rewrite fold_left_app, concat_app in extraIs.
+    cbn [fold_left concat] in extraIs. rewrite app_nil_r in extraIs.
+    exact extraIs. }
+  split; [rewrite moreOf, wholeOf; reflexivity |].
+  split; [rewrite moreOf, app_nil_r; symmetry; exact reachedIs |].
+  pose proof (moreOf more) as moreIs.
+  unfold prefixOutputs, foldOutputs in reachedIs, moreIs.
+  destruct (shortestAccepted (concat pieces)) as [count |] eqn:acceptedIs.
+  - (* Ended: more text is handed back, and the filling is the shortest
+       accepted prefix. *)
+    destruct (shortestAccepted_found _ _ acceptedIs) as [countBound _].
+    rewrite (shortestAccepted_extends _ more _ acceptedIs) in moreIs.
+    injection reachedIs as soFarIs rejectedIs endedIs.
+    injection moreIs as moreSoFar moreRejected moreEnded.
+    rewrite rejectedIs, endedIs, moreRejected, moreEnded.
+    split; [intros notRejected; contradiction notRejected; reflexivity |].
+    split.
+    { intros value back isEnded. injection isEnded as valueIs backIs.
+      subst value back. split; [| reflexivity].
+      rewrite firstn_app, skipn_app.
+      replace (count - length (concat pieces)) with 0 by lia.
+      rewrite app_nil_r. reflexivity. }
+    split; [left; reflexivity |].
+    intros value back isEnded. injection isEnded as valueIs backIs.
+    subst value back.
+    exists (firstn count (concat pieces)).
+    split; [symmetry; apply firstn_skipn |].
+    pose proof (wholeOf (firstn count (concat pieces))) as beforeIs.
+    unfold prefixOutputs in beforeIs.
+    rewrite (shortestAccepted_self _ _ acceptedIs), firstn_firstn,
+      Nat.min_id in beforeIs.
+    unfold foldOutputs in beforeIs. injection beforeIs as beforeSoFar _ _.
+    exact beforeSoFar.
+  - (* Reading on: neither rejected nor ended. *)
+    injection reachedIs as soFarIs rejectedIs endedIs.
+    rewrite rejectedIs, endedIs.
+    split; [intros notRejected; contradiction notRejected; reflexivity |].
+    split; [intros value back isEnded; discriminate |].
+    split; [left; reflexivity |].
+    intros value back isEnded. discriminate.
+Qed.
+
+End PrefixFoldLaws.
+
 (** ** Worked examples
 
     Over [ascii] characters. Each is also evaluated against the tests'
-    [delimitedFold], with the same expected value. *)
+    [delimitedFold] or [firstPrefixFold], with the same expected value. *)
 
 Module FoldExamples.
 Import Ascii String.
@@ -1178,6 +1504,38 @@ Example empty_delimiter_never_ends :
   (fillingEnded (foldMore anyFold (textOf "abab")),
    fillingSoFar (foldMore anyFold (textOf "abab")))
   = (None, inr (textOf "abab")).
+Proof. reflexivity. Qed.
+
+(** A test that accepts every text ends the prefix fold at the empty
+    prefix, before it reads anything; what it reads is handed back. *)
+Example empty_prefix_ends_at_once :
+  let everyFold := firstPrefixFold (fun _ : list ascii => true) in
+  (fillingEnded everyFold, fillingEnded (foldMore everyFold (textOf "ab")))
+  = (Some ([], []), Some ([], textOf "ab")).
+Proof. reflexivity. Qed.
+
+(** A test that accepts the texts of two characters: after a, the prefix
+    fold reads on, its filling a; reading bc, it ends at ab and hands
+    back c. *)
+Example two_character_prefix :
+  let twoFold :=
+    firstPrefixFold (fun prefix : list ascii => Nat.eqb (List.length prefix) 2)
+  in
+  (fillingSoFar (foldMore twoFold (textOf "a")),
+   fillingEnded (foldMore twoFold (textOf "a")),
+   fillingEnded (foldMore (foldMore twoFold (textOf "a")) (textOf "bc")))
+  = (inr (textOf "a"), None, Some (textOf "ab", textOf "c")).
+Proof. reflexivity. Qed.
+
+(** A test that accepts only ab, fed a and then b: the prefix fold ends
+    at the end of a piece, handing back nothing. *)
+Example prefix_ends_at_piece_end :
+  let abFold :=
+    firstPrefixFold (fun prefix : list ascii =>
+      if list_eq_dec ascii_dec prefix (textOf "ab") then true else false) in
+  (fillingEnded (foldMore abFold (textOf "a")),
+   fillingEnded (foldMore (foldMore abFold (textOf "a")) (textOf "b")))
+  = (None, Some (textOf "ab", [])).
 Proof. reflexivity. Qed.
 
 End FoldExamples.

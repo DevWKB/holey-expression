@@ -165,6 +165,7 @@ Print Assumptions Folds.rejectedFold_lawful.
 Print Assumptions Folds.delimitedFold_lawful.
 Print Assumptions Folds.forbiddenRejection_keepsReason.
 Print Assumptions Folds.forbiddenDelimitedFold_lawful.
+Print Assumptions Folds.firstPrefixFold_lawful.
 Print Assumptions MatcherFunction.lit_pieces_read.
 Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.

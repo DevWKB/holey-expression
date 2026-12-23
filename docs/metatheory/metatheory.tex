@@ -2099,7 +2099,10 @@ fold of a machine can.
   $x$, and that has neither rejected nor ended. It never rejects. For
   every test $p$, $\beta_p$ is lawful.
 \end{lemma}
-\record{proved on paper; the proof follows.}{not modelled.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.Folds}: \hs{firstPrefixFold\_lawful}, for every type of
+  characters, with $\pi_p$ given by the length of the prefix,
+  \hs{shortestAccepted} (\cref{fact:fold-translation}).}{%
   ``the tests' prefix fold'' (\hs{FillingFoldsSpec}), under ``the fold
   laws'': $p$ a random function of the text (QuickCheck \hs{Fun}),
   accepting a prefix one time in ten, over texts of any characters,
@@ -4181,9 +4184,10 @@ behind a proved lemma.
 
 \begin{designfact}[Translation of the folds]\label{fact:fold-translation}
   \hs{HoleyExp.Folds} translates the folds of
-  \hs{Data.HoleyExp.HExpInternal}, and the tests' delimited and guarded
-  folds of \hs{Test.Helpers}, under the same names. Each Rocq definition
-  implements part of \cref{def:folds} or \cref{def:guarded-fold}:
+  \hs{Data.HoleyExp.HExpInternal}, and the tests' delimited, guarded and
+  prefix folds of \hs{Test.Helpers}, under the same names. Each Rocq
+  definition implements part of \cref{def:folds},
+  \cref{def:guarded-fold} or \cref{lem:prefix-fold-lawful}:
   \begin{center}
     \begin{tabular}{@{}lll@{}}
       \toprule
@@ -4193,9 +4197,11 @@ behind a proved lemma.
       \hs{runFold} & same name & $\mathit{run}$\\
       \hs{delimitedFold} & same name & $\delta^\zeta_d$\\
       \hs{guardedFold} & same name & $\gamma^r_P$\\
+      \hs{firstPrefixFold} & same name & $\beta_p$\\
       \hs{ForbiddenCharacters} & \hs{forbiddenRejection} & $\zeta_Z$\\
       the laws of \hs{FillingFold} & \hs{Lawful} & lawful\\
       --- & \hs{KeepsReason} & keeps its reason\\
+      --- & \hs{shortestAccepted} & $|\pi_p(x)|$\\
       \bottomrule
     \end{tabular}
   \end{center}
@@ -4219,7 +4225,9 @@ behind a proved lemma.
           \hs{forbiddenRejection};
     \item the delimited fold's local definitions are at the top level,
           for proofs to use, and the search for the held-back suffix
-          goes from the longest candidate down.
+          goes from the longest candidate down. The prefix fold's local
+          \hs{readOn} is at the top level too, as \hs{prefixReadOn},
+          with its \hs{readMore} written inline.
   \end{itemize}
   \hs{endedFold} and \hs{rejectedWith} are states that other folds
   reach, not lawful folds on their own. Started with text already handed
@@ -4239,7 +4247,14 @@ behind a proved lemma.
   $\zeta_{\{\mathrm{b},\mathrm{z}\}}$ and the delimiter ab, xab ends with
   (x, ab), since the b of the delimiter is never filling, and xbz
   rejects with b, its first forbidden character; and the empty delimiter
-  never ends.}{nothing.}
+  never ends. Three more, evaluated against the tests'
+  \hs{firstPrefixFold} in the same way: a test that accepts every text
+  ends the prefix fold before it reads anything, with
+  $(\langle\rangle,\langle\rangle)$, and reading ab then hands back ab; a
+  test that accepts the texts of two characters reads on after a, its
+  filling a, and reading bc then ends with (ab, c); and a test that
+  accepts only ab, fed a and then b, ends at the end of a piece with
+  (ab, $\langle\rangle$), handing back nothing.}{nothing.}
 
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
@@ -4540,7 +4555,7 @@ proved lemma as closed under the global context.
     \ref{lem:delimited-fold-lawful} & The delimited fold is lawful
       & proved in Rocq & proved\\
     \ref{lem:prefix-fold-lawful} & The tests' prefix fold is lawful
-      & proved on paper & none\\
+      & proved in Rocq & proved\\
     \ref{thm:round-trip} & The matcher recovers the fillings
       & proved in Rocq & proved\\
     \ref{thm:prefix-partial}
