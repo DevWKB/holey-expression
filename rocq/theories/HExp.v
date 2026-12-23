@@ -21,6 +21,8 @@
       Monoid class's Concatenation law makes it;
     - the local [piecesFrom] of [expressionPieces] is at the top level,
       for proofs to induct over;
+    - [normalForm]'s local relabelling of a hole is [renameHole], at the
+      top level, so that a renaming of an expression shares it;
     - [group] is [groupEqual], written structurally, and [sort] is the
       Stdlib's merge sort;
     - [delimiter] is a nested fixpoint: over the rest of the run, then
@@ -474,6 +476,17 @@ Arguments NFilled {Filling}.
 Arguments NPlugged {Filling}.
 Arguments NUndef {Filling}.
 
+(** A hole with its index renamed by [renameIndex], and its kind and
+    filling kept. *)
+Definition renameHole {Filling : Type} (renameIndex : HoleIndex -> HoleIndex)
+    (hole : NHole Filling) : NHole Filling :=
+  match hole with
+  | NEmpty holeIndex => NEmpty (renameIndex holeIndex)
+  | NFilled holeIndex filling => NFilled (renameIndex holeIndex) filling
+  | NPlugged holeIndex filling => NPlugged (renameIndex holeIndex) filling
+  | NUndef holeIndex => NUndef (renameIndex holeIndex)
+  end.
+
 (** An expression as equality sees it. *)
 Inductive NExp (Text Filling : Type) : Type :=
 | NChunk (chunk : Text)
@@ -542,6 +555,25 @@ Definition holeKind (hprops : HoleProps Filling) (holeIndex : HoleIndex)
   : NHole Filling :=
   caseHole holeIndex hprops (NUndef holeIndex) (NEmpty holeIndex)
     (NFilled holeIndex) (NPlugged holeIndex).
+
+(** A case split over a hole is one over its kind. [Result] is the type
+    of the result. *)
+Lemma caseHole_kind {Result : Type} (hole : HoleIndex)
+    (hprops : HoleProps Filling) (onUndef onEmpty : Result)
+    (onFilled onPlugged : Filling -> Result) :
+  caseHole hole hprops onUndef onEmpty onFilled onPlugged
+  = match holeKind hprops hole with
+    | NUndef _ => onUndef
+    | NEmpty _ => onEmpty
+    | NFilled _ filling => onFilled filling
+    | NPlugged _ filling => onPlugged filling
+    end.
+Proof.
+  unfold holeKind, caseHole.
+  destruct (NatSet.member hole (emptyHolesHP hprops)); [reflexivity |].
+  destruct (NatMap.lookup hole (filledHolesHP hprops)); [reflexivity |].
+  destruct (NatMap.lookup hole (pluggedHolesHP hprops)); reflexivity.
+Qed.
 
 (** Whether an index is an empty hole in [hprops], as [holeKind] decides
     it: the library's [isEmptyHole]. *)
@@ -625,20 +657,12 @@ Definition normalFormInline (expression : HExp Text Filling)
     | Some label => label
     | None => holeIndex
     end in
-  (* A hole with its index relabelled. *)
-  let relabel (hole : NHole Filling) : NHole Filling :=
-    match hole with
-    | NEmpty holeIndex => NEmpty (new holeIndex)
-    | NFilled holeIndex filling => NFilled (new holeIndex) filling
-    | NPlugged holeIndex filling => NPlugged (new holeIndex) filling
-    | NUndef holeIndex => NUndef (new holeIndex)
-    end in
   (* The structure, run by run, each run merged and relabelled. *)
   let fix go (subStructure : IHExp Text) : NExp Text Filling :=
     match subStructure with
     | IChunk chunkText => NChunk chunkText
     | ICompose prefix holeRun rest =>
-        NCompose prefix (List.map relabel (run holeRun)) (go rest)
+        NCompose prefix (List.map (renameHole new) (run holeRun)) (go rest)
     end in
   go (structure expression).
 
@@ -664,21 +688,13 @@ Definition normalForm (expression : HExp Text Filling) : NExp Text Filling :=
     | Some label => label
     | None => holeIndex
     end in
-  (* A hole with its index relabelled. *)
-  let relabel (hole : NHole Filling) : NHole Filling :=
-    match hole with
-    | NEmpty holeIndex => NEmpty (new holeIndex)
-    | NFilled holeIndex filling => NFilled (new holeIndex) filling
-    | NPlugged holeIndex filling => NPlugged (new holeIndex) filling
-    | NUndef holeIndex => NUndef (new holeIndex)
-    end in
   (* The structure, run by run, each hole with its kind and relabelled. *)
   let fix viewFrom (subStructure : IHExp Text) : NExp Text Filling :=
     match subStructure with
     | IChunk chunkText => NChunk chunkText
     | ICompose prefix holeRun structureAfterRun =>
         NCompose prefix
-          (List.map relabel
+          (List.map (renameHole new)
              (List.map (holeKind hprops) (nonEmptyToList holeRun)))
           (viewFrom structureAfterRun)
     end in
@@ -881,6 +897,29 @@ Fixpoint delimiter (hprops : HoleProps Filling)
         end
     end in
   inRun laterHoles.
+
+(** The search for a delimiter after the hole [hole], at the holes of
+    its run still to come. *)
+Lemma delimiter_cons (hprops : HoleProps Filling) (hole : HoleIndex)
+    (afterHole : list HoleIndex) (rest : IHExp Text) :
+  delimiter hprops (hole :: afterHole) rest
+  = caseHole hole hprops None None
+      (fun filling => if isUnit (fillingToText filling)
+                      then delimiter hprops afterHole rest
+                      else Some (fillingToText filling))
+      (fun filling => if isUnit (fillingToText filling)
+                      then delimiter hprops afterHole rest
+                      else Some (fillingToText filling)).
+Proof. destruct rest; reflexivity. Qed.
+
+(** The search for a delimiter at the end of a run, before a node. *)
+Lemma delimiter_nil_compose (hprops : HoleProps Filling) (prefix : Text)
+    (holeRun : NonEmpty HoleIndex) (afterNode : IHExp Text) :
+  delimiter hprops [] (ICompose prefix holeRun afterNode)
+  = if isUnit prefix
+    then delimiter hprops (nonEmptyToList holeRun) afterNode
+    else Some prefix.
+Proof. reflexivity. Qed.
 
 (** The empty holes of [expression], in reading order, that have no
     delimiter: those [matchIncremental] reports as ambiguous. Exact when

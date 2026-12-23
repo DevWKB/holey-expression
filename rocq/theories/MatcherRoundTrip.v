@@ -187,7 +187,7 @@ From Stdlib Require Import NArith List Bool Arith Lia.
 From Stdlib Require String.
 From HoleyExp Require NatMap NatSet.
 From HoleyExp Require Import HExp Reachable RenderingAndSchemas Folds
-  Matcher MatcherFunction MatcherRejection.
+  Matcher MatcherFunction MatcherRejection Renaming.
 Import ListNotations.
 
 (** ** The delimited fold on a filling and its delimiter *)
@@ -445,25 +445,6 @@ Section FilledHoles.
 Context {Text : Type} `{TextMonoid Text} {Filling : Type}
   `{HoleFilling Text Filling}.
 
-(** A case split over a hole is one over its kind. [Result] is the type
-    of the result. *)
-Lemma caseHole_kind {Result : Type} (hole : HoleIndex)
-    (hprops : HoleProps Filling) (onUndef onEmpty : Result)
-    (onFilled onPlugged : Filling -> Result) :
-  caseHole hole hprops onUndef onEmpty onFilled onPlugged
-  = match holeKind hprops hole with
-    | NUndef _ => onUndef
-    | NEmpty _ => onEmpty
-    | NFilled _ filling => onFilled filling
-    | NPlugged _ filling => onPlugged filling
-    end.
-Proof.
-  unfold holeKind, caseHole.
-  destruct (NatSet.member hole (emptyHolesHP hprops)); [reflexivity |].
-  destruct (NatMap.lookup hole (filledHolesHP hprops)); [reflexivity |].
-  destruct (NatMap.lookup hole (pluggedHolesHP hprops)); reflexivity.
-Qed.
-
 (** [hprops] with each of [holes], in order, filled with [fillingOf]
     where it is still empty: as the matcher fills an index at its first
     empty occurrence and reads its later occurrences as filled. *)
@@ -566,29 +547,6 @@ Proof.
       [subst seenHole; contradiction | reflexivity].
 Qed.
 
-(** The search for a delimiter after the hole [hole], at the holes of
-    its run still to come. *)
-Lemma delimiter_cons (hprops : HoleProps Filling) (hole : HoleIndex)
-    (afterHole : list HoleIndex) (rest : IHExp Text) :
-  delimiter hprops (hole :: afterHole) rest
-  = caseHole hole hprops None None
-      (fun filling => if isUnit (fillingToText filling)
-                      then delimiter hprops afterHole rest
-                      else Some (fillingToText filling))
-      (fun filling => if isUnit (fillingToText filling)
-                      then delimiter hprops afterHole rest
-                      else Some (fillingToText filling)).
-Proof. destruct rest; reflexivity. Qed.
-
-(** The search for a delimiter at the end of a run, before a node. *)
-Lemma delimiter_nil_compose (hprops : HoleProps Filling) (prefix : Text)
-    (holeRun : NonEmpty HoleIndex) (afterNode : IHExp Text) :
-  delimiter hprops [] (ICompose prefix holeRun afterNode)
-  = if isUnit prefix
-    then delimiter hprops (nonEmptyToList holeRun) afterNode
-    else Some prefix.
-Proof. reflexivity. Qed.
-
 (** A delimiter found in [hprops] is found in [propsNow] too, when the
     two agree on the kind of every index that is not empty in [hprops]:
     the search stops at an empty hole, so it reads no other kind. *)
@@ -648,7 +606,8 @@ Qed.
 
 (** The search for a delimiter reads only the kinds of the holes ahead:
     props that agree on the kind of every hole among [laterHoles] and in
-    [rest] give the same delimiter. *)
+    [rest] give the same delimiter. The identity renaming of
+    [delimiter_renamed]. *)
 Lemma delimiter_region_kinds (hprops propsNow : HoleProps Filling) :
   forall (rest : IHExp Text) (laterHoles : list HoleIndex),
   (forall hole : HoleIndex,
@@ -656,34 +615,11 @@ Lemma delimiter_region_kinds (hprops propsNow : HoleProps Filling) :
      holeKind propsNow hole = holeKind hprops hole) ->
   delimiter propsNow laterHoles rest = delimiter hprops laterHoles rest.
 Proof.
-  (* The step at a hole of the run, for any rest of the search. *)
-  assert (atHole : forall (rest : IHExp Text) (hole : HoleIndex)
-                          (afterHole : list HoleIndex),
-            ((forall someHole : HoleIndex,
-                In someHole (afterHole ++ holeIndices rest) ->
-                holeKind propsNow someHole = holeKind hprops someHole) ->
-             delimiter propsNow afterHole rest
-             = delimiter hprops afterHole rest) ->
-            (forall someHole : HoleIndex,
-               In someHole ((hole :: afterHole) ++ holeIndices rest) ->
-               holeKind propsNow someHole = holeKind hprops someHole) ->
-            delimiter propsNow (hole :: afterHole) rest
-            = delimiter hprops (hole :: afterHole) rest).
-  { intros rest hole afterHole laterSame sameKinds.
-    rewrite !delimiter_cons, !caseHole_kind.
-    rewrite (sameKinds hole (or_introl eq_refl)).
-    rewrite laterSame; [reflexivity |].
-    intros someHole inAfter. apply sameKinds. right. exact inAfter. }
-  intros rest.
-  induction rest as [chunkText | prefix holeRun afterNode afterSame];
-    intros laterHoles;
-    induction laterHoles as [| hole afterHole laterSame];
-    try (apply atHole; exact laterSame).
-  - intros _. reflexivity.
-  - intros sameKinds. rewrite !delimiter_nil_compose.
-    rewrite afterSame; [reflexivity |].
-    intros someHole inNode. apply sameKinds.
-    rewrite app_nil_l, holeIndices_ICompose. exact inNode.
+  intros rest laterHoles sameKinds.
+  rewrite <- (map_id laterHoles) at 1.
+  rewrite <- (renameStructure_id rest) at 1.
+  apply delimiter_renamed. intros hole inRegion.
+  rewrite renameHole_id. exact (sameKinds hole inRegion).
 Qed.
 
 (** Where no hole ahead, among [laterHoles] and in [rest], is both empty

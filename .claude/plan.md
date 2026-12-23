@@ -2975,6 +2975,45 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - [ ] **P1.10f2 Matching commutes with renaming, in Rocq** (~500): a
       renaming relation on structures, props, views and outcomes; `lit`,
       `scanFrom`, the walk; the theorem; an example. Its own plan.
+      Split 2026-12-22, before it started (approved plan
+      `~/.claude/plans/functional-percolating-hanrahan.md`): the model had
+      no renaming, the matcher reads an index in five places (`caseHole`,
+      `delimiter`, the props updates, the views, the messages), and the
+      whole came to ~750. Decision: props are related by kind
+      (`holeKind`), as `def:renaming` says; on props with `HPropsOk` that
+      is the same as field by field, and no proof needs `HPropsOk`, so no
+      lemma assumes it.
+      - [x] **P1.10f2a Renaming in the model** (~350): `Renaming.v`.
+        Done 2026-12-22. Decisions:
+        - `renameHole` is in `HExp.v`; `normalForm` and `normalFormInline`
+          use it in place of their two local `relabel`s.
+        - `caseHole_kind`, `delimiter_cons` and `delimiter_nil_compose`
+          moved from `MatcherRoundTrip.v` to `HExp.v`, so that
+          `Renaming.v` can come before `MatcherRoundTrip.v`.
+        - `delimiter_region_kinds` is now the identity case of
+          `delimiter_renamed` (statement unchanged).
+        - `Renaming.v` sits after `MatcherInvariants.v`, not `HExp.v`: it
+          reuses `matchedIndices` and `holeIndices_inContext`, and the
+          views come from `Matcher.v`.
+        - One lemma, `renamedProps_changedAt`, carries the injectivity
+          argument; each update lemma is its instance. No `filledWith`
+          wrapper: its two components have their own lemmas.
+        - `RenamedViews` and `IsRenaming` are in f2a; `renameMessage` and
+          `renameOutcome` wait for f2b, which imports the matcher.
+        Checks: `make rocq` exit 0, 184 closed (172 + 12); the 172 earlier
+        statements are identical to a build before the change (`Check` of
+        each); no proof outside the moved lemma needed a change;
+        plan-reference hook and grep clean; no `.hs` or `.tex` change, so
+        no Haskell suite and no `make metatheory`.
+        Size: `Renaming.v` 628 lines (docs and three worked examples
+        included), `HExp.v` +57/−18, `MatcherRoundTrip.v` +8/−72; over
+        the ~350 estimate.
+        Finding: `MatcherRoundTrip.v` line 27 is 81 columns, from before.
+      - [ ] **P1.10f2b The walk and the theorem** (~400 Rocq, ~30 TeX):
+        `renameMessage`, `renameOutcome`, the result relation; failed,
+        done, `literalFrom` and `scanFrom` keep it; the walk `node`;
+        `matchIncrementalWith_renamed`; an example; `conj:match-renamed`
+        moved to proved. Its own plan.
     - [ ] **P1.10f3 Renaming and `==`, in Rocq** (~400): a renaming keeps
       `normalForm`; without ambiguous holes equal normal forms give a
       renaming; matching respects `==`; CLAUDE.md corrected. Its own plan.

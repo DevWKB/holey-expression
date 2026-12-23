@@ -6,6 +6,7 @@ theories/HExp.v
 theories/Reachable.v
 theories/Matcher.v
 theories/MatcherInvariants.v
+theories/Renaming.v
 theories/PublicExpressions.v
 theories/Normalize.v
 theories/Soundness.v
