@@ -922,6 +922,15 @@ Proof.
   intros value back isEnded. discriminate.
 Qed.
 
+(** The public [rejectedFold] keeps its fillings: it never shows one. *)
+Lemma rejectedFold_keepsFillings {Filling : Type} (reason : list Character) :
+  KeepsFillings (rejectedFold (Filling := Filling) reason).
+Proof.
+  unfold KeepsFillings, runFold, rejectedFold.
+  intros text more [value runIs].
+  cbn in runIs. discriminate runIs.
+Qed.
+
 (** ** Mapping over a fold's fillings *)
 
 (** Reading a chunk commutes with mapping over the fillings. *)

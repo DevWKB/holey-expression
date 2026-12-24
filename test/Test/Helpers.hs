@@ -55,6 +55,7 @@ module Test.Helpers (
     randomFoldOf,
     randomFoldTables,
     rejectingFoldOf,
+    keepingRandomFoldOf,
     MatchedView (..),
     ViewOrigin (..),
     genWithViews,
@@ -71,6 +72,7 @@ module Test.Helpers (
 
 {- FOURMOLU_DISABLE -}
 import Data.Bifunctor             (bimap)
+import Data.Either                (isRight)
 import Data.Either.Extra          (eitherToMaybe)
 import Data.Foldable              (toList)
 import Data.HoleyExp.HExpInternal (FillingFold (..),
@@ -103,7 +105,8 @@ import Data.List                  (find,
                                    sort)
 import Data.List.NonEmpty         qualified as NE
 import Data.Maybe                 (fromMaybe,
-                                   isJust)
+                                   isJust,
+                                   listToMaybe)
 import Data.NatMap                qualified as NatMap
 import Data.NatSet                qualified as NatSet
 import Data.Text                  qualified as DT
@@ -570,6 +573,47 @@ rejectingFoldOf reason randomFold =
         (const (Just reason))
         (randomEndedOf randomFold)
         ""
+
+-- | The fold of 'randomFoldOf', made to keep its fillings
+-- (@def:keeps-fillings@ in the metatheory): once a prefix of the text read
+-- shows a filling, it doesn't reject, and it shows its end only when the
+-- text it hands back is a suffix of the text after the longest such
+-- prefix. It need not be lawful. The change leaves a fold that keeps its
+-- fillings as it is, so every such fold shows what one of these shows
+-- after each text read whole. Each output after n characters costs O(n²):
+-- a call of the filling function at each prefix.
+keepingRandomFoldOf :: RandomFold -> FillingFold Text
+keepingRandomFoldOf randomFold =
+    foldByTextRead (randomSoFarOf randomFold) rejectedAt endedAt ""
+  where
+    -- The text after the longest prefix of the text read that shows a
+    -- filling, if a prefix does.
+    afterLastFilling :: Text -> Maybe Text
+    afterLastFilling textRead =
+        listToMaybe
+            [ afterPrefix
+            | (prefix, afterPrefix) <-
+                reverse (zip (DT.inits textRead) (DT.tails textRead))
+            , isRight (randomSoFarOf randomFold prefix)
+            ]
+
+    -- The drawn rejection, unless a prefix shows a filling.
+    rejectedAt :: Text -> Maybe Text
+    rejectedAt textRead = case afterLastFilling textRead of
+        Just _ -> Nothing
+        Nothing ->
+            DT.pack
+                <$> applyRandom (randomRejected randomFold) (DT.unpack textRead)
+
+    -- The drawn end, unless it hands back more than the text after the
+    -- longest prefix that shows a filling.
+    endedAt :: Text -> Maybe (Text, Text)
+    endedAt textRead = do
+        end@(_, handedBack) <- randomEndedOf randomFold textRead
+        case afterLastFilling textRead of
+            Just afterFilling
+                | not (handedBack `DT.isSuffixOf` afterFilling) -> Nothing
+            _ -> Just end
 
 -- | A random fold's filling so far, by the text read.
 randomSoFarOf :: RandomFold -> Text -> Either Text Text

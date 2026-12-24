@@ -52,6 +52,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                eitherByText,
                                growingReasons,
                                keepingFoldOf,
+                               keepingRandomFoldOf,
                                lawfulFoldOf,
                                lawfulFoldTables,
                                observeFold,
@@ -174,6 +175,17 @@ spec = do
                 genKeepingSourceCase
                 (showWithTables keepingSourceCaseTables)
                 prop_keepingFoldReadOff
+        prop "pairFold keeps its fillings when its second fold does" $
+            forAllShow
+                genKeepingPairCase
+                (showWithTables keepingPairCaseTables)
+                prop_pairKeepsFillings
+        describe "wholeFold" $ do
+            prop "keeps its fillings, for any parser" $
+                forAllShow
+                    genWholeFoldCase
+                    (showWithTables wholeFoldCaseTables)
+                    prop_wholeFoldKeepsFillings
         prop "foldFilling reads only the states it visits" $
             forAllShow
                 genNumberedCopyCase
@@ -239,12 +251,14 @@ spec = do
             expectedFloat
         foldChecks
             "decimalFold"
+            PromisesKeeping
             (frequency [(2, genNumberText), (1, genDecimalText)])
             decimalFold
             expectedDecimal
             (completesWithZero expectedDecimal)
         foldChecks
             "clockFold"
+            PromisesKeeping
             genClockText
             clockFold
             expectedClock
@@ -254,6 +268,13 @@ spec = do
                 forAll genKeywordInput $ \(keywords, input@(text, _, _)) ->
                     covering keywordChecks (keywords, text) $
                         prop_foldLaws (keywordFold keywords) input
+            prop "keeps its fillings" $
+                forAll genKeywordInput $ \(keywords, input@(text, _, _)) ->
+                    let wordsFold :: FillingFold Int
+                        wordsFold = keywordFold keywords
+                     in covering keywordChecks (keywords, text)
+                            . stoppedAfterFillingCover 13 wordsFold input
+                            $ prop_keepsFillingsCovered 17 wordsFold input
             prop "agrees with lookup" $
                 forAll genKeywordInput $ \(keywords, (text, _, _)) ->
                     covering keywordChecks (keywords, text)
@@ -274,12 +295,14 @@ spec = do
                             text
         foldChecks
             "enumFold @Ordering"
+            PromisesKeeping
             (genKeywordText "LTEQG" (map fst orderings))
             (enumFold @Ordering)
             (`lookup` orderings)
             (startsAKeyword (map fst orderings))
         foldFamilyChecks
             "charFold"
+            PromisesKeeping
             (pure ())
             (const (genShortOrAnyText "ab"))
             noTables
@@ -297,6 +320,7 @@ spec = do
             ]
         foldFamilyChecks
             "spanFold"
+            PromisesKeeping
             genSpanCase
             genSpanText
             spanTables
@@ -329,24 +353,28 @@ spec = do
             ]
         foldChecks
             "orFold"
+            PromisesKeeping
             genPartText
             (orFold naturalFold (keywordFold numberWords))
             (\text -> expectedNatural text <|> lookup text numberWords)
             (\text -> completesNatural text || startsAWordOf numberWords text)
         foldChecks
             "eitherFold"
+            PromisesKeeping
             genPartText
             (eitherFold naturalFold (keywordFold units))
             expectedNumberOrUnit
             (\text -> completesNatural text || startsAWordOf units text)
         foldChecksStopping
             "validateFold"
+            PromisesNothing
             genPartText
             (validateFold atMost100 naturalFold)
             (\text -> expectedNatural text >>= eitherToMaybe . atMost100)
             validatedStop
         foldFamilyChecks
             "pairFold"
+            PromisesKeeping
             genPartSeparator
             genPairText
             noTables
@@ -359,6 +387,7 @@ spec = do
             separatorChecks
         foldFamilyChecks
             "listFold"
+            PromisesNothing
             genPartSeparator
             genListText
             noTables
@@ -375,6 +404,11 @@ spec = do
                     \input@(text, _, _) ->
                         covering nonEmptyChecks text $
                             prop_foldLaws nonEmptyFold input
+            prop "keeps its fillings" $
+                forAll (genFoldInput (genShortOrAnyText "ab")) $
+                    \input@(text, _, _) ->
+                        covering nonEmptyChecks text $
+                            prop_keepsFillingsCovered 42 nonEmptyFold input
             prop "agrees with its oracle" $
                 forAll genMaybeEmpty $ \text ->
                     covering nonEmptyChecks text $
@@ -428,24 +462,36 @@ spec = do
             test_case "orFold: both reasons" test_bothReasons
             test_case "pairFold" test_pairMessages
             test_case "listFold" test_listMessages
+            test_case
+                "validateFold: a filling, then a rejection"
+                test_validateDropsFilling
+            test_case
+                "pairFold: a second fold that drops a filling"
+                test_pairDropsFilling
+            test_case
+                "listFold: an item that is no filling at a separator"
+                test_listDropsFilling
         describe "Long numbers:" $ do
             test_case "Integer, across blocks" test_integerBlocks
             test_case "Word8, after leading zeros" test_leadingZeros
 
--- | The properties of a fold over the generator's texts: the fold laws, its
--- oracle, and that it stops as soon as the last argument says no text can
--- complete it, at the longest text the oracle reads ('longestStop').
+-- | The properties of a fold over the generator's texts: the fold laws,
+-- what it promises about its fillings, its oracle, and that it stops as
+-- soon as the last argument says no text can complete it, at the longest
+-- text the oracle reads ('longestStop').
 foldChecks
     :: (Eq filling, Show filling)
     => String
+    -> FillingPromise
     -> Gen Text
     -> FillingFold filling
     -> (Text -> Maybe filling)
     -> (Text -> Bool)
     -> Spec
-foldChecks name genText holeFold expected isViable =
+foldChecks name promise genText holeFold expected isViable =
     foldChecksStopping
         name
+        promise
         genText
         holeFold
         expected
@@ -455,14 +501,16 @@ foldChecks name genText holeFold expected isViable =
 foldChecksStopping
     :: (Eq filling, Show filling)
     => String
+    -> FillingPromise
     -> Gen Text
     -> FillingFold filling
     -> (Text -> Maybe filling)
     -> (Text -> Stop filling)
     -> Spec
-foldChecksStopping name genText holeFold expected expectedStop =
+foldChecksStopping name promise genText holeFold expected expectedStop =
     foldFamilyChecks
         name
+        promise
         (pure ())
         (const genText)
         noTables
@@ -471,15 +519,25 @@ foldChecksStopping name genText holeFold expected expectedStop =
         (const expectedStop)
         []
 
+-- | What the tests check about the fillings a ready-made fold shows.
+data FillingPromise
+    = -- | Nothing: it may reject after showing a filling, or end before
+      -- its text ('validateFold').
+      PromisesNothing
+    | -- | It keeps its fillings (@def:keeps-fillings@ in the metatheory).
+      PromisesKeeping
+
 -- | The properties of a family of folds: each case draws the fold's
--- parameters, then texts for that fold. The fold laws, its oracle, and
--- where it stops, each with the given covers over the parameters and the
--- text, which keep the widened domain reached. A failing case shows the
--- tables of its parameters' random functions at all the text read.
+-- parameters, then texts for that fold. The fold laws, what it promises
+-- about its fillings, its oracle, and where it stops, each with the given
+-- covers over the parameters and the text, which keep the widened domain
+-- reached. A failing case shows the tables of its parameters' random
+-- functions at all the text read.
 foldFamilyChecks
     :: forall parameters filling
      . (Show parameters, Eq filling, Show filling)
     => String
+    -> FillingPromise
     -> Gen parameters
     -> (parameters -> Gen Text)
     -> (parameters -> Text -> [String])
@@ -490,6 +548,7 @@ foldFamilyChecks
     -> Spec
 foldFamilyChecks
     name
+    promise
     genParameters
     textsFor
     tablesFor
@@ -503,6 +562,23 @@ foldFamilyChecks
                     \(parameters, input@(text, _, _)) ->
                         covering checks (parameters, text) $
                             prop_foldLaws (foldOf parameters) input
+            case promise of
+                PromisesNothing -> pure ()
+                PromisesKeeping ->
+                    prop "keeps its fillings"
+                        $ forAllShow
+                            genLawsCase
+                            (showWithTables lawsCaseTables)
+                        $ \(parameters, input@(text, _, _)) ->
+                            covering checks (parameters, text)
+                                . stoppedAfterFillingCover
+                                    6
+                                    (foldOf parameters)
+                                    input
+                                $ prop_keepsFillingsCovered
+                                    6.5
+                                    (foldOf parameters)
+                                    input
             prop "agrees with its oracle" $
                 forAllShow genTextCase (showWithTables textCaseTables) $
                     \(parameters, text) ->
@@ -588,7 +664,8 @@ nonEmptyChecks =
     ]
 
 -- | The properties of a number fold, against its oracle. When any text can
--- complete a number, a @0@ can.
+-- complete a number, a @0@ can. Every number fold keeps its fillings
+-- (@lem:library-folds-keep@ in the metatheory).
 numberChecks
     :: (Eq number, Show number)
     => String
@@ -598,6 +675,7 @@ numberChecks
 numberChecks name numberFold expected =
     foldChecks
         name
+        PromisesKeeping
         genNumberText
         numberFold
         expected
@@ -1156,6 +1234,24 @@ foldOfAny (AnyLawful source) = foldOfSource source
 foldOfAny (AnyByTextRead randomFold) = randomFoldOf randomFold
 foldOfAny (AnyByChunksRead randomFold) = randomChunksFoldOf randomFold
 
+-- | A fold that keeps its fillings: a lawful one of the families
+-- 'genKeepingSource' draws, or a random fold by the text read made to keep
+-- them, which need not be lawful. The second family reaches every fold
+-- that keeps its fillings, as far as what it shows after each text read
+-- whole ('keepingRandomFoldOf').
+data AnyKeepingSource
+    = -- | A lawful fold that keeps its fillings.
+      AnyKeepingLawful KeepingSource
+    | -- | A random fold by the text read, made to keep its fillings.
+      AnyKeepingByTextRead RandomFold
+    deriving (Show)
+
+-- | The fold of a source that keeps its fillings.
+foldOfAnyKeeping :: AnyKeepingSource -> FillingFold Text
+foldOfAnyKeeping (AnyKeepingLawful source) = foldOfKeeping source
+foldOfAnyKeeping (AnyKeepingByTextRead randomFold) =
+    keepingRandomFoldOf randomFold
+
 -- | Covers for the family of a source, for the fold on the named side.
 anyFamilyCovers :: String -> AnyFoldSource -> Property -> Property
 anyFamilyCovers side source =
@@ -1536,6 +1632,50 @@ genAnyFoldSource = oneof [lawfulSource, textReadSource, chunksReadSource]
     chunksReadSource =
         (\randomFold -> (AnyByChunksRead randomFold, genAnyText))
             <$> arbitrary
+
+-- | A fold that keeps its fillings, of each family as often as each other,
+-- with a generator of texts: a lawful fold's own, as 'genKeepingSource'
+-- draws them, and any characters for the random fold by the text read.
+genAnyKeepingSource :: Gen (AnyKeepingSource, Gen Text)
+genAnyKeepingSource = oneof [lawfulSource, textReadSource]
+  where
+    -- A lawful fold that keeps its fillings, with its texts.
+    lawfulSource :: Gen (AnyKeepingSource, Gen Text)
+    lawfulSource = first AnyKeepingLawful <$> genKeepingSource
+
+    -- A random fold by the text read made to keep its fillings, with texts
+    -- of any characters.
+    textReadSource :: Gen (AnyKeepingSource, Gen Text)
+    textReadSource =
+        (\randomFold -> (AnyKeepingByTextRead randomFold, genAnyText))
+            <$> arbitrary
+
+-- | A separator, any fold as the first part, a fold that keeps its
+-- fillings as the second, and fold input: a text as 'genPairOver' draws it
+-- from the two folds' own texts, cut into pieces, and more text. Half the
+-- time the more text is another such text; otherwise it is the second
+-- fold's own texts joined by the separator ('genSeparated'), so that the
+-- second part, once it shows a filling, often reads on in its own texts
+-- and stops there.
+genKeepingPairCase
+    :: Gen ((Char, AnyFoldSource, AnyKeepingSource), (Text, [Text], Text))
+genKeepingPairCase = do
+    separator <- genSeparator
+    (firstSource, genFirstText) <- genAnyFoldSource
+    (secondSource, genSecondText) <- genAnyKeepingSource
+    -- A text for the pair.
+    let genText :: Gen Text
+        genText = genPairOver separator genFirstText genSecondText
+    text <- genText
+    pieces <- genSplits text
+    more <- oneof [genText, genSeparated separator genSecondText]
+    pure ((separator, firstSource, secondSource), (text, pieces, more))
+
+-- | A random parser, as 'eitherByText' reads it, and fold input of any
+-- characters.
+genWholeFoldCase
+    :: Gen (RandomFunction String (Either String String), (Text, [Text], Text))
+genWholeFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
 
 -- | A random map over the fillings, each of three kinds as often: any
 -- function; one whose results are at most one character long; and one with
@@ -2469,9 +2609,12 @@ prop_lawfulFoldReadOff (source, (text, _, _)) =
 
 -- | Keeping its fillings (@def:keeps-fillings@ in the metatheory), at the
 -- text and the more text after it: if the fold's whole reading of the
--- text is a filling, then having read the more text too, it hasn't
--- rejected, and if it has ended, it hands back only some of the more
--- text, so it ends at the text or later.
+-- text is a filling, then having read the text and the more text whole,
+-- it hasn't rejected, and if it has ended, it hands back only some of the
+-- more text, so it ends at the text or later. Both are read whole, as the
+-- definition reads them, so that the property says the same of a fold
+-- whose outputs depend on how its text was cut; for a lawful fold, the
+-- first fold law makes the cut make no difference.
 prop_keepsFillings
     :: forall filling. FillingFold filling -> (Text, [Text], Text) -> Property
 prop_keepsFillings holeFold (text, _, more) =
@@ -2482,10 +2625,11 @@ prop_keepsFillings holeFold (text, _, more) =
             "ended before a filling's text"
             (not showsFilling || endsAfterText)
   where
-    -- The fold, having read the text, and then the more text.
+    -- The fold, having read the text whole, and the text and the more text
+    -- whole.
     afterText, afterMore :: FillingFold filling
     afterText = foldMore holeFold text
-    afterMore = foldMore afterText more
+    afterMore = foldMore holeFold (text <> more)
 
     -- Whether the whole reading of the text is a filling.
     showsFilling :: Bool
@@ -2499,6 +2643,49 @@ prop_keepsFillings holeFold (text, _, more) =
             True
             ((`DT.isSuffixOf` more) . snd)
             (fillingEnded afterMore)
+
+-- | 'prop_keepsFillings', with a cover of the case where it says
+-- something: a filling at the text, in at least the given percentage of
+-- tests.
+prop_keepsFillingsCovered
+    :: Double -> FillingFold filling -> (Text, [Text], Text) -> Property
+prop_keepsFillingsCovered minimumPercent holeFold input@(text, _, _) =
+    cover
+        minimumPercent
+        (isRight (runFold holeFold text))
+        "the whole reading of the text is a filling"
+        $ prop_keepsFillings holeFold input
+
+-- | A cover of the case where keeping its fillings constrains a fold that
+-- can stop, in at least the given percentage of tests: a filling at the
+-- text, and the fold stopped after the more text, where it must not have
+-- rejected or ended before the text.
+stoppedAfterFillingCover
+    :: forall filling
+     . Double
+    -> FillingFold filling
+    -> (Text, [Text], Text)
+    -> Property
+    -> Property
+stoppedAfterFillingCover minimumPercent holeFold (text, _, more) =
+    cover
+        minimumPercent
+        (showsFilling && stoppedAfterMore)
+        "a filling, then stopped after the more text"
+  where
+    -- Whether the whole reading of the text is a filling.
+    showsFilling :: Bool
+    showsFilling = isRight (runFold holeFold text)
+
+    -- Whether the fold has rejected or ended, having read the text and the
+    -- more text.
+    stoppedAfterMore :: Bool
+    stoppedAfterMore =
+        isJust (fillingRejected afterMore) || isJust (fillingEnded afterMore)
+
+    -- The fold, having read the text and the more text.
+    afterMore :: FillingFold filling
+    afterMore = foldMore holeFold (text <> more)
 
 -- | The covers of the keeping families, as 'genKeepingSource' draws them.
 keepingFamilyCovers :: KeepingSource -> Property -> Property
@@ -2514,6 +2701,19 @@ keepingFamilyCovers source =
     -- The family the fold is from.
     family :: KeepingFamily
     family = keepingFamily source
+
+-- | Covers for the family of a source that keeps its fillings, for the
+-- fold on the named side.
+anyKeepingFamilyCovers :: String -> AnyKeepingSource -> Property -> Property
+anyKeepingFamilyCovers side source =
+    cover 25 isLawful (side <> ": a lawful fold")
+        . cover 25 (not isLawful) (side <> ": a fold by the text read")
+  where
+    -- Whether the source is a lawful one.
+    isLawful :: Bool
+    isLawful = case source of
+        AnyKeepingLawful _ -> True
+        AnyKeepingByTextRead _ -> False
 
 -- | Whether a fold has rejected after the text with a reason other than
 -- the one it first rejected with, at the shortest prefix of the text after
@@ -2627,6 +2827,40 @@ prop_keepingFoldReadOff (source, (text, _, _)) =
     rejectedNow :: Maybe Text
     endedNow :: Maybe (Text, Text)
     (_, rejectedNow, endedNow) = outputsNow
+
+-- | 'pairFold' keeps its fillings when its second fold does, whatever its
+-- first fold (@lem:library-folds-keep@ in the metatheory).
+prop_pairKeepsFillings
+    :: ((Char, AnyFoldSource, AnyKeepingSource), (Text, [Text], Text))
+    -> Property
+prop_pairKeepsFillings
+    ((separator, firstSource, secondSource), input@(text, _, _)) =
+        checkCoverage
+            . anyFamilyCovers "first" firstSource
+            . anyKeepingFamilyCovers "second" secondSource
+            . cover 38 (DT.elem separator text) "a separator in the text"
+            . stoppedAfterFillingCover 0.42 pairOfSources input
+            $ prop_keepsFillingsCovered 2.3 pairOfSources input
+      where
+        -- The pair of the two parts' folds.
+        pairOfSources :: FillingFold (Text, Text)
+        pairOfSources =
+            pairFold
+                separator
+                (foldOfAny firstSource)
+                (foldOfAnyKeeping secondSource)
+
+-- | 'wholeFold' keeps its fillings, for any parser
+-- (@lem:library-folds-keep@ in the metatheory).
+prop_wholeFoldKeepsFillings
+    :: (RandomFunction String (Either String String), (Text, [Text], Text))
+    -> Property
+prop_wholeFoldKeepsFillings (parserFunction, input) =
+    checkCoverage (prop_keepsFillingsCovered 25 parserFold input)
+  where
+    -- The fold of the random parser.
+    parserFold :: FillingFold Text
+    parserFold = wholeFold (eitherByText parserFunction)
 
 -- | The fold laws for 'orFold' and 'eitherFold' over any lawful folds
 -- (@lem:or-fold-lawful@ in the metatheory). Random folds by the text read
@@ -2980,20 +3214,33 @@ lawfulSourceTables maybeSeparator pieces source = case source of
     textsRead :: [Text]
     textsRead = textsMayRead maybeSeparator pieces
 
--- | The tables of a keeping source's random functions, where its fold
--- reads the pieces from the start.
-keepingSourceTables :: [Text] -> KeepingSource -> [String]
-keepingSourceTables pieces source = case source of
+-- | The tables of a keeping source's random functions, where its fold may
+-- read the pieces: the texts of 'textsMayRead'.
+keepingSourceTables :: Maybe Char -> [Text] -> KeepingSource -> [String]
+keepingSourceTables maybeSeparator pieces source = case source of
     KeepingRandom lawfulFold -> lawfulFoldTables textsRead lawfulFold
     KeepingMachine machine -> machineTables textsRead machine
     KeepingGrowingReason machine -> machineTables textsRead machine
     KeepingAlternative _ leftSource rightSource ->
-        labelTables "left" (keepingSourceTables pieces leftSource)
-            <> labelTables "right" (keepingSourceTables pieces rightSource)
+        labelTables "left" (sideTables leftSource)
+            <> labelTables "right" (sideTables rightSource)
   where
-    -- The texts the fold reads.
+    -- The texts the fold may read.
     textsRead :: [Text]
-    textsRead = textsMayRead Nothing pieces
+    textsRead = textsMayRead maybeSeparator pieces
+
+    -- A side's tables, where it may read.
+    sideTables :: KeepingSource -> [String]
+    sideTables = keepingSourceTables maybeSeparator pieces
+
+-- | The tables of the random functions of a source that keeps its
+-- fillings, where its fold may read the pieces.
+anyKeepingSourceTables :: Maybe Char -> [Text] -> AnyKeepingSource -> [String]
+anyKeepingSourceTables maybeSeparator pieces source = case source of
+    AnyKeepingLawful keepingSource ->
+        keepingSourceTables maybeSeparator pieces keepingSource
+    AnyKeepingByTextRead randomFold ->
+        randomFoldTables (textsMayRead maybeSeparator pieces) randomFold
 
 -- | The tables of any source's random functions, where its fold may read
 -- the pieces: the texts of 'textsMayRead', or for a fold by the chunks
@@ -3040,6 +3287,35 @@ pairCaseTables ((separator, firstSource, secondSource), input) =
     partTables :: LawfulSource -> [String]
     partTables = lawfulSourceTables (Just separator) (inputPieces input)
 
+-- | The tables of a case of 'prop_pairKeepsFillings': each part's, where it
+-- may read.
+keepingPairCaseTables
+    :: ((Char, AnyFoldSource, AnyKeepingSource), (Text, [Text], Text))
+    -> [String]
+keepingPairCaseTables ((separator, firstSource, secondSource), input) =
+    labelTables
+        "first"
+        (anySourceTables (Just separator) (inputPieces input) firstSource)
+        <> labelTables
+            "second"
+            ( anyKeepingSourceTables
+                (Just separator)
+                (inputPieces input)
+                secondSource
+            )
+
+-- | The tables of a case of 'prop_wholeFoldKeepsFillings': the parser's,
+-- at each text the fold may read.
+wholeFoldCaseTables
+    :: (RandomFunction String (Either String String), (Text, [Text], Text))
+    -> [String]
+wholeFoldCaseTables (parserFunction, input) =
+    [ "the parser, by the text read: "
+        <> randomTableOn
+            parserFunction
+            (map DT.unpack (textsMayRead Nothing (inputPieces input)))
+    ]
+
 -- | The tables of a case of 'prop_listFoldLaws': the item fold's, where it
 -- may read.
 listCaseTables :: ((Char, LawfulSource), (Text, [Text], Text)) -> [String]
@@ -3076,7 +3352,7 @@ lawfulSourceCaseTables (source, input) =
 -- | The tables of a case of a keeping source and fold input.
 keepingSourceCaseTables :: (KeepingSource, (Text, [Text], Text)) -> [String]
 keepingSourceCaseTables (source, input) =
-    keepingSourceTables (inputPieces input) source
+    keepingSourceTables Nothing (inputPieces input) source
 
 -- | The tables of a case of 'prop_numberedCopyFoldsAlike': both machines',
 -- where each reads the text from its first state. The copy reads the
@@ -3125,7 +3401,7 @@ mappedKeepingCaseTables
     :: ((KeepingSource, RandomFunction String String), (Text, [Text], Text))
     -> [String]
 mappedKeepingCaseTables ((source, mappingFunction), input) =
-    keepingSourceTables (inputPieces input) source
+    keepingSourceTables Nothing (inputPieces input) source
         <> fillingTables
             "the map"
             mappingFunction
@@ -4079,6 +4355,61 @@ test_validatedLeftCounts =
                 )
         , test_result = Just (Left 100, "0,")
         }
+
+-- | 'validateFold' doesn't keep its fillings (@lem:library-folds-keep@ in
+-- the metatheory): it shows the filling 10 at @10@, but rejects at
+-- @1000,@, where the inner fold ends with 1000, which the check rejects.
+test_validateDropsFilling :: UnitTest (Either Text Natural, Maybe Text)
+test_validateDropsFilling =
+    UnitTest
+        { test_output =
+            ( runFold validated "10"
+            , fillingRejected (foldMore validated "1000,")
+            )
+        , test_result = (Right 10, Just "above 100")
+        }
+  where
+    -- The check that accepts at most 100, over 'naturalFold'.
+    validated :: FillingFold Natural
+    validated = validateFold atMost100 naturalFold
+
+-- | 'pairFold' needs its second fold to keep its fillings
+-- (@lem:library-folds-keep@ in the metatheory): with the second fold of
+-- 'test_validateDropsFilling', the pair shows @(1,10)@ at @1;10@, but
+-- rejects at @1;1000,@.
+test_pairDropsFilling
+    :: UnitTest (Either Text (Natural, Natural), Maybe Text)
+test_pairDropsFilling =
+    UnitTest
+        { test_output =
+            ( runFold pairOfParts "1;10"
+            , fillingRejected (foldMore pairOfParts "1;1000,")
+            )
+        , test_result = (Right (1, 10), Just "above 100")
+        }
+  where
+    -- A natural number, then a natural number of at most 100.
+    pairOfParts :: FillingFold (Natural, Natural)
+    pairOfParts =
+        pairFold ';' naturalFold (validateFold atMost100 naturalFold)
+
+-- | 'listFold' need not keep its fillings, even when its item fold does
+-- (@lem:library-folds-keep@ in the metatheory): over 'decimalFold', it
+-- shows @[5]@ at @5@, but rejects at @5.,@, where the item @5.@ is neither
+-- a filling nor ended when the separator comes.
+test_listDropsFilling :: UnitTest (Either Text [Rational], Maybe Text)
+test_listDropsFilling =
+    UnitTest
+        { test_output =
+            ( runFold decimalList "5"
+            , fillingRejected (foldMore decimalList "5.,")
+            )
+        , test_result = (Right [5], Just "expecting a digit")
+        }
+  where
+    -- Decimals, separated by commas.
+    decimalList :: FillingFold [Rational]
+    decimalList = listFold ',' decimalFold
 
 test_bothReasons :: UnitTest (Either Text Natural)
 test_bothReasons =

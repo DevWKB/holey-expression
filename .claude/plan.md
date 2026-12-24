@@ -4123,7 +4123,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Follow-up, your call: P1.17a4f, a claim for which ready-made
         folds keep their fillings, with properties (nothing rests on it
         now).
-    - [ ] **P1.17a4f** (new, agreed 2026-12-24, not yet planned) a
+    - [x] **P1.17a4f** (new, agreed 2026-12-24, planned 2026-12-24) a
       metatheory claim, with properties, for which ready-made folds keep
       their fillings (`def:keeps-fillings`). Nothing rests on it since
       a4e; it documents what users get from the library. Starting
@@ -4137,6 +4137,113 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       naturalFold` shows 10 at `10`, rejects at `1000,`). Properties
       over the keeping families of `genKeepingSource`, and the base
       folds over their own texts. Starts at explain, in plan mode.
+      - Planned (2026-12-24, approved): full plan in
+        `~/.claude/plans/peaceful-jumping-sedgewick.md`. Finding: the
+        `listFold` guess is false (`listFold ',' decimalFold` shows `[5]`
+        at `5`, rejects at `5.,`); split off as P1.17a4h, your call. In
+        short:
+        - `lem:library-folds-keep` (proved on paper): part 1, every base
+          fold keeps; part 2, `pairFold` keeps when its second fold does,
+          for any first fold. Counterexamples (unit tests): `validateFold`,
+          `pairFold` with a non-keeping second, `listFold` over
+          `decimalFold`. Rests on `conj:fold-filling-lawful`.
+        - Rocq: `rejectedFold_keepsFillings`.
+        - Tests: `FillingPromise` (`PromisesNothing`, `PromisesKeeping`)
+          on `foldFamilyChecks`, adding "keeps its fillings" per family;
+          the same for `keywordFold`, `nonEmptyFold` and `wholeFold` over
+          random parsers; "pairFold keeps its fillings when its second
+          fold does" over any first fold and `AnyKeepingSource` (with
+          `keepingRandomFoldOf`, a fold by the text read made to keep its
+          fillings, not necessarily lawful).
+      - Done (2026-12-24, reviewed):
+        - Counterexamples confirmed in ghci before writing them: all four
+          as predicted, with the reasons the unit tests now check
+          ("above 100", "expecting a digit"). Every base fold's rejected
+          state makes a `Left`, read off the code.
+        - Metatheory: `lem:library-folds-keep` as planned (parts 1 and 2,
+          the `fmap`/`orFold` sentence, the counterexample remarks, the
+          proof, record, claims-table row proved on paper / in part).
+        - Rocq: `rejectedFold_keepsFillings` (`cbn` unfolds the
+          cofixpoint); `Assumptions.v` 208 lines, all closed.
+        - Tests: as planned, plus, beyond the sketch:
+          `stoppedAfterFillingCover` (the stop cover apart from the
+          filling cover, since `wholeFold` and `nonEmptyFold` never stop),
+          a `Double` minimum argument on both cover helpers (one minimum
+          can't fit both 13% and 4.7%), `genWholeFoldCase`,
+          `wholeFoldCaseTables`, `prop_wholeFoldKeepsFillings`, and a
+          more-text bias in `genKeepingPairCase` (half the time the
+          second fold's own texts joined by the separator; it barely
+          moved the rates).
+        - Decision (finding from `/mutation-check`): `prop_keepsFillings`
+          now reads the text and the more text whole, as
+          `def:keeps-fillings` does, instead of the more text as a
+          second chunk; the two agree only for lawful folds, and part 2
+          is about any fold. A `foldChunks` ending at the earliest
+          complete prefix passed 3/3 before, caught 3/3 after. Its other
+          users also check the laws, so nothing is lost.
+        - Covers (measured, set at half): family checks 6.5% filling / 6%
+          stopped (lowest measured 13.3% `boundedFold @Word8`, 12.0%
+          `charFold`); `keywordFold` 17 / 13; `nonEmptyFold` 42;
+          `wholeFold` 25; pair 2.3 / 0.42, separator 38, second families
+          25 each.
+        - `/mutation-check`, 3 runs each: `spanFold`'s rejected result a
+          `Right` caught 3/3; `foldChunks` earliest complete prefix
+          caught 3/3 (after the fix); `pairFold` at the last separator
+          caught 3/3; `keepingRandomFoldOf`'s end bound dropped (probe)
+          caught 3/3.
+        - `/verify`: stack 313/0 (51.1 s), cabal 313/0 (45.4 s, no
+          warnings), wasm 313/0 PASS (154.2 s), beside each other;
+          `make metatheory` exit 0, no undefined reference, the same 8
+          overfull boxes; `make rocq` exit 0, 208 closed; fourmolu, 80
+          columns, imports, names and plan references clean.
+        - Follow-ups (your call, added as tasks): P1.17a4i (the pair
+          property's low rates), P1.17a4j (a property for
+          `rejectedFold`).
+    - [ ] **P1.17a4h** (new, split from P1.17a4f 2026-12-24, not yet
+      planned) folds that hold their fillings, and `listFold`.
+      `def:holds-fillings`: a fold holds its fillings when it keeps them
+      and, once it shows a filling, shows one until it ends. Starting
+      points: `naturalFold`, `integerFold`, `boundedFold`, `charFold`,
+      `spanFold`, `nonEmptyFold`, `textFold` and `rejectedFold` hold;
+      `decimalFold` (`5`, then `5.`), `realFloatFold`, `clockFold`,
+      `keywordFold [("a", …), ("abc", …)]` (at `ab`) and `wholeFold` need
+      not. `listFold` keeps its fillings when its item fold holds them,
+      for any item fold, lawful or not (from the code: an item that is
+      neither a filling nor ended at a separator makes the list reject,
+      or end before the item). Tests: a holding family of folds by the
+      text read (`FillingsHeld` in `TextReadFamily`: after the first
+      filling and before the stop, a reason is shown as a filling); a
+      `PromisesHolding` constructor for `FillingPromise`; `listFold ','
+      naturalFold` switched to `PromisesKeeping`. Starts at explain, in
+      plan mode.
+    - [ ] **P1.17a4i** (new, from P1.17a4f's open questions, 2026-12-24,
+      not yet planned) strengthen "pairFold keeps its fillings when its
+      second fold does". Measured in P1.17a4f: only 5.2% of cases show a
+      filling at the text, and 0.95% a filling then a stop after the more
+      text (covers 2.3% and 0.42%). Cause, measured in ghci over 3000
+      cases: the first part makes a filling at the separator in 36% of
+      lawful first folds but only 15% of folds by the text read and 14% of
+      folds by the chunks read (random unlawful folds mostly end before
+      the separator, handing back text); given that, the second part
+      shows a filling about a third of the time. Options to weigh: weight
+      the first-fold families toward the lawful ones, or bias the random
+      folds' ends toward handing back nothing, as a branch beside the
+      general case (bias, not narrowing, per `general-claims.md`); and
+      raise the stop rate. Fix the generator, not the minimums; then
+      re-measure, reset the covers at half, and update the record of
+      `lem:library-folds-keep`. Starts at explain, in plan mode.
+    - [ ] **P1.17a4j** (new, from P1.17a4f's open questions, 2026-12-24,
+      not yet planned) a property for `rejectedFold` keeping its fillings.
+      It is covered only by the Rocq proof `rejectedFold_keepsFillings`,
+      as its laws are by `rejectedFold_lawful` (`conj:folds-lawful`'s
+      record lists it as a gap). The property is vacuous on its own (the
+      fold never shows a filling), so the task is to decide whether a
+      property adds anything: e.g. "never shows a filling, for any reason
+      and any text" (which is what makes keeping hold), over random
+      reasons and fold input, beside the laws; and whether
+      `conj:folds-lawful`'s gap for `wholeFold` and `rejectedFold` gets
+      the same treatment. Update the record of `lem:library-folds-keep`.
+      Starts at explain, in plan mode.
     - [x] **P1.17a4d** (new, agreed 2026-12-24; done 2026-12-24) give the
       fmap argument its own metatheory claim. `conj:folds-lawful`'s
       record says, in prose only, that texts stand for any countable
