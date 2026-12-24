@@ -1979,8 +1979,13 @@ def:folds,def:matcher-function}).
   \hs{Int8}, \hs{Word8} and \hs{Word}; \hs{realFloatFold} at
   \hs{Double} and \hs{Float}; \hs{decimalFold}; \hs{clockFold};
   \hs{keywordFold}; \hs{enumFold} at \hs{Ordering}; \hs{charFold};
-  \hs{spanFold}; \hs{nonEmptyFold}; and one fold each from \hs{orFold},
-  \hs{eitherFold}, \hs{validateFold}, \hs{pairFold} and \hs{listFold}.
+  \hs{spanFold}; \hs{nonEmptyFold}; one fold each from \hs{orFold},
+  \hs{eitherFold} and \hs{validateFold}; and \hs{pairFold} over
+  \hs{naturalFold} and the \hs{keywordFold} of units, and \hs{listFold}
+  over \hs{naturalFold}, each with a separator of any character, half the
+  time one of the characters their parts use, a space or a comma, at
+  least 46\% with a separator other than a space and a comma and 20\%
+  with one that a part also uses.
   For \hs{charFold}, \hs{spanFold}, \hs{nonEmptyFold} and
   \hs{keywordFold}, the parameters and texts are drawn as in the record
   of \cref{conj:text-folds-read}, with the same covers.
@@ -2012,9 +2017,37 @@ def:folds,def:matcher-function}).
   with a character other than a, b, x, z and a comma. That
   \hs{validateFold} passes on the inner fold's rejection is not a law;
   ``stops as soon as no text can complete it'' checks it for
-  \hs{validateFold} over \hs{naturalFold} only. Gap: \hs{wholeFold},
-  \hs{rejectedFold} (proved in Rocq), and the other folds of the
-  combinators.}{nothing.}
+  \hs{validateFold} over \hs{naturalFold} only.
+  ``pairFold over any lawful folds'' and ``listFold over any lawful
+  fold'' (\hs{FillingFoldsSpec}): \hs{pairFold} over two lawful folds,
+  and \hs{listFold} over one, each drawn as for \hs{validateFold}, with a
+  separator of any character, half the time a, b or z, the characters
+  the families' biased texts use. The texts are the inner folds' own
+  texts joined by the separator, as many parts as the size allows,
+  sharing the size; for \hs{listFold}, half the time every part but the
+  last is a copy of the first, and the last takes half the size, so that
+  the list often reaches its last item with text left after the item
+  stops. Fillings are texts, and pairs and lists of texts, by the
+  argument above: mapping one-to-one functions over the inner folds'
+  fillings maps the pair's or the list's fillings by them. For
+  \hs{pairFold}: at least 16\%, 17\% and 14\% with a first part of each
+  family, and 16\%, 16\% and 15\% with a second part of each; 4\%
+  ended, 37\% rejected and 7\% reading on; 39\% with a separator in the
+  text; 5.3\% with the first part ended before the separator with a
+  whole reading that is a filling (the case of the second counterexample
+  below); 14\% with the first part ended early with a whole reading
+  other than its value; 38\% with a text of more than 9 characters; and
+  46\% with a character other than the separator, a, b and z. For
+  \hs{listFold}: at least 16\%, 17\% and 14\% of each family; 23\%
+  ended, 16\% rejected and 8\% reading on; 47\% with more than one item;
+  12\% with the item where the list stops ended early with a whole
+  reading other than its value; 1.5\% with the first item rejected and
+  0.85\% with a later item rejected, each showing something else at the
+  end of its text than when it first rejected; 43\% with a text of more
+  than 9 characters; and 46\% with a character other than the separator,
+  a, b and z. Gap: \hs{wholeFold}, \hs{rejectedFold} (proved in Rocq),
+  and \hs{orFold} and \hs{eitherFold} over folds other than the tested
+  ones.}{nothing.}
 
 When the check rejects the value an inner fold has ended with,
 \hs{validateFold} is rejected, and its whole reading is the check's
@@ -2037,6 +2070,34 @@ end at the first x with the text before it. It is a fold by the text read,
 so it is lawful (\cref{lem:text-read-folds}). Under the check that
 accepts every filling, reading axb whole gives the whole reading axb,
 while reading ax and then b would keep ax, the reading at the end.
+
+When the first part of \hs{pairFold} ends before the separator, the pair
+is rejected, and its reason is the first part's whole reading if that is
+a reason, or else that the separator is missing, as the first part's
+fold reads every later text. Two other ways would break law~1. A reason
+kept from the end: let $\epsilon$ read all its text $c$, with the whole
+reading a filling when $c$ has an even number of characters and
+otherwise the reason $c$, and end at the first x with the text before
+it. It is a fold by the text read, so it is lawful. With the separator
+\hs{;}, reading xa whole gives the reason that \hs{;} is missing, while
+reading x and then a would keep the reason x. And an early end missed
+when the separator comes in the same chunk: with $\gamma$ as the first
+part and the separator \hs{;}, reading ax;b whole would go on with the
+first part ax, since $\gamma$'s whole reading of ax is a filling,
+while reading ax and then ;b rejects. ``pairFold over any lawful folds''
+falsified code that did either.
+
+When an item of \hs{listFold} ends before its text's end, or is
+rejected, the list stops, and its whole reading is the item's whole
+reading after the items before it, as the item's fold reads every later
+text; when the first item is rejected, the list's reason is the item's
+reason, read on in the same way. A reading kept from the stop would
+break law~1: with $\gamma$ as the item fold, reading axb whole gives the
+whole reading of the one item axb, while reading ax and then b would
+keep ax. Let $\rho$ reject at the first x, with the text read as its
+reason; it is a fold by the text read. Reading xa whole gives the reason
+xa, while reading x and then a would keep x. ``listFold over any lawful
+fold'' falsified code that did either.
 
 \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
 \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and

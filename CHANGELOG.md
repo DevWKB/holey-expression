@@ -110,6 +110,18 @@ and this project adheres to the
   `fillingSoFar` through the check as more text is read. Before, it kept
   the reading from the end, so for an inner fold whose whole reading
   changes after its end, it depended on how the input was cut.
+- `pairFold` rejects a first part that has ended before the separator
+  also when the separator comes in the same chunk. Before, reading
+  `ax;b` in one chunk, with a first part whose fold ends at the `x` and
+  whose whole reading of `ax` is a filling, went on with that reading as
+  the first value, while reading `ax` and then `;b` rejected.
+- Once `pairFold`'s first part has ended before the separator, the pair's
+  reason goes on following the first part's fold as more text is read.
+  Once `listFold` has stopped at an item that ended or was rejected, its
+  `fillingSoFar` (and, for a rejected first item, its reason) goes on
+  following the item's fold. Before, both kept what they showed at the
+  chunk where they stopped, so for an inner fold whose whole reading or
+  reason changes after it stops, they depended on how the input was cut.
 - The `Int` and `Double` fillings are read by folds, with short messages
   such as `unexpected 'x', expecting a digit` instead of megaparsec's. They
   accept the same texts as before. The `Int`, `Double` and `Integer`

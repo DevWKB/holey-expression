@@ -3854,12 +3854,71 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         0, no undefined reference, the same 8 overfull boxes; `make
         rocq` skipped (no `rocq/` change); fourmolu, 80 columns, names
         (string hits only) and plan references clean.
-    - [ ] **P1.17a4b** F4, `pairFold` and `listFold`: random separators
+    - [x] **P1.17a4b** F4, `pairFold` and `listFold`: random separators
       and random lawful inner folds. Findings by reading, to decide per
       failure: `listFold` freezes its whole reading at its end (the two
       `endedFold … soFar …` calls); both put `rejectedFold reason` on an
       inner reason, which may freeze a reason a lawful fold changes.
       Planned on its own.
+      - Done 2026-12-24 (ticked and committed at your request, after
+        the formalization question; no line-by-line diff review in the
+        session).
+      - Decision: fix the combinators, keep the laws (as for
+        `validateFold`). After a stop each combinator reads on through
+        the inner fold: O(1) more space, one inner step per later chunk;
+        the matcher stops feeding an ended fold, so matching pays
+        nothing.
+      - Bugs, each falsified on the old code before the fix (logs in the
+        session scratchpad only): `pairFold` missed an early end when
+        the separator came in the same chunk (after 10 tests, run 3);
+        `pairFold` froze the first part's reason at an early end (after
+        20); `listFold` froze its whole reading and reason when an item
+        ended past its text or was rejected (after 43–78). The
+        `rejectedFold reason` calls left sit at a separator, which the
+        text places, so they keep law 1 (the properties pass).
+      - Code: `pairFold` gains `endedEarly` and the early-end check in
+        the separator branch; `listFold` gains `endedAtItems` and
+        `withItems <$> currentFold`; `rejectedWith` dropped from
+        `FillingFolds`' import (`HExpInternal` has no export list, so
+        nothing there). Spec: `prop_pairFoldLaws`, `prop_listFoldLaws`,
+        `genPairCase`, `genListCase`, `genLawfulSource`,
+        `genDelimitedSource`, `genMachineText`, `genSeparator`,
+        `genSeparated`, `genPairOver`; the oracle checks become
+        `foldFamilyChecks` with a separator (`genPartSeparator`,
+        `separatorChecks`), oracles `expectedPair`, `expectedList`,
+        `pairCanComplete`, `listCanComplete` take it.
+      - Generator fix: the later-item rejection cover sat at 0.45%
+        (`checkCoverage` ran 819,200 tests). Short parts and copies of
+        the first part did not lift it; the last part taking half the
+        size did (1.6–2.1%). The two specs run in 3.3–3.6 s.
+      - Covers (3 runs, about half → minimum): pair families 16/17/14
+        and 16/16/15, ended 4, rejected 37, reading on 7, separator in
+        the text 39, ended before the separator with a filling 5.3,
+        ended early with another reading 14, > 9 characters 38, a
+        character outside 46; list families 16/17/14, ended 23, rejected
+        16, reading on 8, > 1 item 47, item ended early with another
+        reading 12, later rejection changes 0.85, first rejection
+        changes 1.5, > 9 characters 43, a character outside 46;
+        separator checks 46 and 20.
+      - Mutations, 3/3 each: `endedEarly` frozen (9–53 tests); early-end
+        check removed (7–32); ended item frozen (47–60); rejected first
+        item frozen (8–32); `endedAtItems` frozen (74–200); early end
+        drops the rest of the chunk (16–25); `endedAtItems` hands back
+        nothing (6–23). Blind spot, separator only below U+0100: oracle
+        3/3, laws 0/3 (still lawful, as expected).
+      - Deviations: the oracle checks use `genPartSeparator`, not
+        `genSeparator`; the CHANGELOG examples are prose.
+      - Formalization: no `rocq/` change and nothing breaks (`Lawful` is
+        unchanged; `rejectedWith`, `endedFold` still translated).
+        `pairFold` and `listFold` aren't modelled; a proof would need
+        `fmap`, `endedEarly`, `endedAtItems` and the separator found at
+        one place whatever the cuts (`breakOn_first`, `breakOn_extend`).
+      - `/verify`: stack 277/0 (81.1 s), cabal 277/0 (151.9 s, no
+        warnings), wasm 277/0 PASS (486.9 s, beside the others; was
+        321 s, cause not checked); `make metatheory` exit 0, no
+        undefined reference, the same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change); fourmolu, 80 columns, names and
+        plan references clean.
     - [ ] **P1.17a4c** (new, same conjecture) `orFold` and `eitherFold`
       over random lawful folds. Finding by reading: once one side
       rejects, `orFold` keeps that side's reason
@@ -3867,6 +3926,27 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       fold whose reason changes after rejecting breaks law 1 under it.
       Fix, or require a fixed reason in the laws: your call. Planned on
       its own after a4b.
+    - [ ] **P1.17a4d** (new, agreed 2026-12-24, not yet planned) give the
+      fmap argument its own metatheory claim. `conj:folds-lawful`'s
+      record says, in prose only, that texts stand for any countable
+      filling type: mapping a one-to-one function over a fold's
+      fillings keeps and reflects lawfulness, and `validateFold`,
+      `pairFold` and `listFold` commute with such maps. No entry, no
+      property, no Rocq status. Sketch, to propose in plan mode:
+      - a claim with three parts: `observeFold` of `fmap g` is the
+        observation mapped by `g`, for any `g` and any cuts; a
+        one-to-one `g` keeps and reflects the laws (on paper, from the
+        first part, since the laws compare only for equality and
+        shape); the combinators commute with `fmap`, for any functions
+        (they never look inside a filling);
+      - properties with random `Fun`s over `LawfulSource` folds, not
+        only one-to-one ones (the commutation holds for every function).
+        `validateFold`'s free theorem splits into two testable
+        instances that compose to the general one: `g` any with `h =
+        id` and `k = k' . g`; `g = id` with `k' = fmap h . k`;
+      - the record's prose points to the new claim; P1.17a4c adds
+        `orFold` and `eitherFold` parts to it;
+      - Rocq: none yet (`fmap` on folds isn't modelled).
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).

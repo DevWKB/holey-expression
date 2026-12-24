@@ -76,8 +76,7 @@ import Data.HoleyExp.HExpInternal (FillingFold (..),
                                    endedFold,
                                    foldChunks,
                                    foldFilling,
-                                   rejectedFold,
-                                   rejectedWith)
+                                   rejectedFold)
 import Data.Map.Strict            (Map)
 import Data.Map.Strict            qualified as Map
 import Data.Maybe                 (fromMaybe,
@@ -822,7 +821,9 @@ validateFold check holeFold =
 -- before it, and the second fold the rest. The first part is rejected as
 -- soon as the separator arrives if it isn't a filling by then, or as soon as
 -- it ends before the separator. The first part can't hold the separator;
--- the second can. The pair ends when the second part ends.
+-- the second can. The pair ends when the second part ends. Once the first
+-- part has ended before the separator, the first part's fold reads every
+-- later text, and the pair's reason is its reason as it reads on.
 --
 -- >>> runFold (pairFold ' ' naturalFold naturalFold) "4"
 -- Left "expecting ' '"
@@ -833,7 +834,7 @@ pairFold
     -> FillingFold secondPart
     -> FillingFold (firstPart, secondPart)
 pairFold separator firstFold secondFold
-    | endsEarly firstFold = rejectedFold (either id (const expecting) soFar)
+    | endsEarly firstFold = endedEarly firstFold
     | otherwise =
         FillingFold
             { fillingSoFar = soFar
@@ -846,29 +847,56 @@ pairFold separator firstFold secondFold
     soFar :: Either Text (firstPart, secondPart)
     soFar = fillingSoFar firstFold >> Left expecting
 
+    -- The reason when the separator is missing.
     expecting :: Text
     expecting = "expecting " <> DT.show separator
 
+    -- The pair after reading a chunk.
     more :: Text -> FillingFold (firstPart, secondPart)
     more chunk = case DT.break (== separator) chunk of
         (beforeSeparator, rest)
-            | DT.null rest ->
-                pairFold
-                    separator
-                    (foldMore firstFold beforeSeparator)
-                    secondFold
+            | DT.null rest -> pairFold separator firstBefore secondFold
+            -- An early end inside the chunk reads on as one seen at a
+            -- chunk's end does, so that where the input was cut doesn't
+            -- matter.
+            | endsEarly firstBefore -> foldMore (endedEarly firstBefore) rest
             | otherwise ->
-                case readingAt (foldMore firstFold beforeSeparator) of
+                case readingAt firstBefore of
                     Left reason -> rejectedFold reason
                     Right firstValue ->
                         (,) firstValue
                             <$> foldMore secondFold (DT.drop 1 rest)
+          where
+            -- The first part, having read the chunk up to the separator.
+            firstBefore :: FillingFold firstPart
+            firstBefore = foldMore firstFold beforeSeparator
+
+    -- The pair once its first part has ended before the separator:
+    -- rejected, with the first part's reason, or else that the separator
+    -- is missing. It keeps reading every later text, separators included,
+    -- through the first part's fold, since a lawful fold's whole reading
+    -- may change after its end; a reason kept from the end would depend on
+    -- where the input was cut.
+    endedEarly :: FillingFold firstPart -> FillingFold (firstPart, secondPart)
+    endedEarly firstPartFold =
+        FillingFold
+            { fillingSoFar = Left reason
+            , fillingRejected = Just reason
+            , fillingEnded = Nothing
+            , foldMore = endedEarly . foldMore firstPartFold
+            }
+      where
+        -- The first part's reason, or else that the separator is missing.
+        reason :: Text
+        reason = either id (const expecting) (fillingSoFar firstPartFold)
 
 -- | One or more items, separated by the separator, each read by the fold.
 -- An item is rejected as soon as the separator after it arrives if it
 -- isn't a filling by then. Items can't hold the separator. The list ends
 -- when an item ends, or at the items before a separator when the item
--- after it is rejected.
+-- after it is rejected. Once the list has stopped, the current item's fold
+-- reads every later text, and what the whole text read makes is its whole
+-- reading as it reads on, after the items before it.
 --
 -- >>> runFold (listFold ',' naturalFold) "1,2,3"
 -- Right [1,2,3]
@@ -881,13 +909,21 @@ listFold separator itemFold = afterItems [] [] itemFold
     -- separator (included) in reverse, and the fold of the current item.
     afterItems :: [item] -> [Text] -> FillingFold item -> FillingFold [item]
     afterItems itemsSoFar sinceSeparator currentFold
-        | Just (lastItem, handedBack) <- fillingEnded currentFold
+        -- Once stopped, the list keeps reading through the item's fold,
+        -- since a lawful fold's whole reading may change after its end,
+        -- and its reason after it rejects; a reading kept from the stop
+        -- would depend on where the input was cut.
+        | Just (_, handedBack) <- fillingEnded currentFold
         , not (DT.null handedBack) =
-            endedFold (withItems lastItem) soFar [handedBack]
-        | Just reason <- fillingRejected currentFold =
+            withItems <$> currentFold
+        | isJust (fillingRejected currentFold) =
             if null itemsSoFar
-                then rejectedWith soFar reason
-                else endedFold (reverse itemsSoFar) soFar sinceSeparator
+                then withItems <$> currentFold
+                else
+                    endedAtItems
+                        (reverse itemsSoFar)
+                        sinceSeparator
+                        currentFold
         | otherwise =
             FillingFold
                 { fillingSoFar = soFar
@@ -896,12 +932,37 @@ listFold separator itemFold = afterItems [] [] itemFold
                 , foldMore = more itemsSoFar sinceSeparator currentFold
                 }
       where
+        -- What the whole text read makes.
         soFar :: Either Text [item]
         soFar = withItems <$> fillingSoFar currentFold
 
+        -- The items read so far, followed by the current one.
         withItems :: item -> [item]
         withItems lastItem = reverse (lastItem : itemsSoFar)
 
+    -- The list once the item after a separator is rejected: ended at the
+    -- items before it, handing back the text since that separator, in
+    -- reverse. It keeps reading through the rejected item's fold.
+    endedAtItems :: [item] -> [Text] -> FillingFold item -> FillingFold [item]
+    endedAtItems items handedBack rejectedItemFold =
+        FillingFold
+            { -- A rejected fold's whole reading is a reason, so the append
+              -- never runs.
+              fillingSoFar =
+                (\lastItem -> items <> [lastItem])
+                    <$> fillingSoFar rejectedItemFold
+            , fillingRejected = Nothing
+            , fillingEnded = Just (items, concatReversed handedBack)
+            , foldMore = \newText ->
+                endedAtItems
+                    items
+                    (newText : handedBack)
+                    (foldMore rejectedItemFold newText)
+            }
+
+    -- The list after reading a chunk, with the items read so far in
+    -- reverse, the text read since the last separator in reverse, and the
+    -- fold of the current item.
     more :: [item] -> [Text] -> FillingFold item -> Text -> FillingFold [item]
     more itemsSoFar sinceSeparator currentFold chunk =
         case DT.break (== separator) chunk of
@@ -933,6 +994,7 @@ listFold separator itemFold = afterItems [] [] itemFold
                         (beforeSeparator : sinceSeparator)
                         (foldMore currentFold beforeSeparator)
 
+    -- Whether the list has rejected or ended.
     isStopped :: FillingFold [item] -> Bool
     isStopped listSoFar =
         isJust (fillingRejected listSoFar) || isJust (fillingEnded listSoFar)

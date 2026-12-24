@@ -71,7 +71,10 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                listOf,
                                listOf1,
                                oneof,
+                               resize,
+                               scale,
                                shuffle,
+                               sized,
                                sublistOf,
                                suchThatMaybe,
                                vectorOf,
@@ -103,6 +106,10 @@ spec = do
                 forAll genPrefixFoldCase prop_prefixFoldLaws
             prop "validateFold over any lawful fold" $
                 forAll genValidateCase prop_validateFoldLaws
+            prop "pairFold over any lawful folds" $
+                forAll genPairCase prop_pairFoldLaws
+            prop "listFold over any lawful fold" $
+                forAll genListCase prop_listFoldLaws
             prop "foldFilling over any machine" $
                 forAll genMachineCase prop_machineFoldLaws
             prop "a random lawful fold" $
@@ -229,18 +236,28 @@ spec = do
             (validateFold atMost100 naturalFold)
             (\text -> expectedNatural text >>= eitherToMaybe . atMost100)
             validatedStop
-        foldChecks
+        foldFamilyChecks
             "pairFold"
+            genPartSeparator
             genPairText
-            (pairFold ' ' naturalFold (keywordFold units))
+            (\separator -> pairFold separator naturalFold (keywordFold units))
             expectedPair
-            pairCanComplete
-        foldChecks
+            ( \separator ->
+                longestStop (expectedPair separator) $
+                    pairCanComplete separator
+            )
+            separatorChecks
+        foldFamilyChecks
             "listFold"
+            genPartSeparator
             genListText
-            (listFold ',' naturalFold)
-            (traverse expectedNatural . DT.splitOn ",")
-            listCanComplete
+            (`listFold` naturalFold)
+            expectedList
+            ( \separator ->
+                longestStop (expectedList separator) $
+                    listCanComplete separator
+            )
+            separatorChecks
         describe "nonEmptyFold" $ do
             prop "the fold laws" $
                 forAll (genFoldInput (genShortOrAnyText "ab")) $
@@ -385,6 +402,21 @@ foldFamilyChecks name genParameters textsFor foldOf oracleOf stopFor checks =
         parameters <- genParameters
         input <- genFoldInput (textsFor parameters)
         pure (parameters, input)
+
+-- | The covers of a widened separator for the tested 'pairFold' and
+-- 'listFold': one other than a space and a comma, and one their parts
+-- also use, a digit or a letter of a unit or number word.
+separatorChecks :: [Check (Char, Text)]
+separatorChecks =
+    [ atLeast
+        46
+        "a separator other than a space and a comma"
+        ((`notElem` (" ," :: String)) . fst)
+    , atLeast
+        20
+        "a separator a part also uses"
+        ((`elem` ("0129adewkyont" :: String)) . fst)
+    ]
 
 -- | The covers of 'keywordFold''s widened domain: words and texts beyond
 -- the biased branch's characters.
@@ -758,37 +790,50 @@ machineExpected machine text = case machineFirstRejection machine text of
         , Right value <- [machineResult machine state]
         ]
 
--- | What the tested 'pairFold' reads: a number, a space and a unit.
-expectedPair :: Text -> Maybe (Natural, Natural)
-expectedPair text = do
+-- | What the tested 'pairFold' reads with the separator: a number, the
+-- separator and a unit.
+expectedPair :: Char -> Text -> Maybe (Natural, Natural)
+expectedPair separator text = do
     let firstPart, rest :: Text
-        (firstPart, rest) = DT.breakOn " " text
-    secondPart <- DT.stripPrefix " " rest
+        (firstPart, rest) = DT.break (== separator) text
+    secondPart <- DT.stripPrefix (DT.singleton separator) rest
     (,) <$> expectedNatural firstPart <*> lookup secondPart units
+
+-- | What the tested 'listFold' reads with the separator: numbers between
+-- separators.
+expectedList :: Char -> Text -> Maybe [Natural]
+expectedList separator =
+    traverse expectedNatural . DT.splitOn (DT.singleton separator)
 
 -- | What the tested 'eitherFold' reads: a number or a unit.
 expectedNumberOrUnit :: Text -> Maybe (Either Natural Natural)
 expectedNumberOrUnit text =
     (Left <$> expectedNatural text) <|> (Right <$> lookup text units)
 
--- | Whether the tested 'pairFold' can still read a text: before the space, a
--- number can be completed; after it, the number is whole and a unit can be.
-pairCanComplete :: Text -> Bool
-pairCanComplete text = case DT.stripPrefix " " rest of
-    Nothing -> completesNatural firstPart
-    Just secondPart ->
-        isJust (expectedNatural firstPart) && startsAWordOf units secondPart
+-- | Whether the tested 'pairFold' can still read a text with the
+-- separator: before the separator, a number can be completed; after it,
+-- the number is whole and a unit can be.
+pairCanComplete :: Char -> Text -> Bool
+pairCanComplete separator text =
+    case DT.stripPrefix (DT.singleton separator) rest of
+        Nothing -> completesNatural firstPart
+        Just secondPart ->
+            isJust (expectedNatural firstPart)
+                && startsAWordOf units secondPart
   where
+    -- The text before the first separator, and the rest from it.
     firstPart, rest :: Text
-    (firstPart, rest) = DT.breakOn " " text
+    (firstPart, rest) = DT.break (== separator) text
 
--- | Whether the tested 'listFold' can still read a text: every item but the
--- last is a number, and the last can be completed.
-listCanComplete :: Text -> Bool
-listCanComplete text = case reverse (DT.splitOn "," text) of
-    [] -> False
-    lastItem : earlier ->
-        all (isJust . expectedNatural) earlier && completesNatural lastItem
+-- | Whether the tested 'listFold' can still read a text with the
+-- separator: every item but the last is a number, and the last can be
+-- completed.
+listCanComplete :: Char -> Text -> Bool
+listCanComplete separator text =
+    case reverse (DT.splitOn (DT.singleton separator) text) of
+        [] -> False
+        lastItem : earlier ->
+            all (isJust . expectedNatural) earlier && completesNatural lastItem
 
 -- | Where the tested 'validateFold' stops: where 'naturalFold' stops, and
 -- rejected there when its number fails the check.
@@ -926,25 +971,37 @@ genFoldInput genText = do
     more <- genText
     pure (text, pieces, more)
 
--- | Forbidden characters, a delimiter and fold input, every length growing
--- with QuickCheck's size: the fold is lawful for every forbidden set and
--- every delimiter, so the generator reaches each. The three draw on one
--- pool of characters: @abz@ half the time, so that the forbidden
--- characters, the delimiter and the text often share characters (a
--- delimiter whose first character recurs, a forbidden character inside
--- the delimiter), and otherwise a pool of any characters. Each character
--- is drawn from the pool or from any character ('genBiasedTo'). The
--- forbidden set and the delimiter are each sometimes empty.
+-- | Forbidden characters, a delimiter and fold input for the delimited
+-- fold, drawn as 'genDelimitedSource' draws them.
 genDelimitedFoldCase
     :: Gen (ForbiddenCharacters, Text, (Text, [Text], Text))
 genDelimitedFoldCase = do
+    (forbidden, delimiterText, genText) <- genDelimitedSource
+    input <- genFoldInput genText
+    pure (forbidden, delimiterText, input)
+
+-- | Forbidden characters, a delimiter, and a generator of texts for that
+-- delimited fold, every length growing with QuickCheck's size: the fold
+-- is lawful for every forbidden set and every delimiter, so the generator
+-- reaches each. The three draw on one pool of characters: @abz@ half the
+-- time, so that the forbidden characters, the delimiter and the text
+-- often share characters (a delimiter whose first character recurs, a
+-- forbidden character inside the delimiter), and otherwise a pool of any
+-- characters. Each character is drawn from the pool or from any character
+-- ('genBiasedTo'). The forbidden set and the delimiter are each sometimes
+-- empty.
+genDelimitedSource :: Gen (ForbiddenCharacters, Text, Gen Text)
+genDelimitedSource = do
     characterPool <-
         frequency [(1, pure "abz"), (1, listOf1 genTextCharacter)]
     forbiddenText <- frequency [(1, pure ""), (3, textOver characterPool)]
     delimiterText <-
         frequency [(1, pure ""), (3, nonEmptyTextOver characterPool)]
-    input <- genFoldInput (genDelimitedText characterPool delimiterText)
-    pure (ForbiddenCharacters forbiddenText, delimiterText, input)
+    pure
+        ( ForbiddenCharacters forbiddenText
+        , delimiterText
+        , genDelimitedText characterPool delimiterText
+        )
   where
     -- A text of characters drawn by 'genBiasedTo', as long as the size.
     textOver :: String -> Gen Text
@@ -989,30 +1046,36 @@ genPrefixFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
 genLawfulFoldCase :: Gen (RandomLawfulFold, (Text, [Text], Text))
 genLawfulFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
 
--- | A lawful fold of each family, as often as each other, with fold input
--- drawn as the family's own laws draw it.
+-- | A lawful fold of each family, as 'genLawfulSource' draws it, with fold
+-- input drawn as the family's own laws draw it.
 genLawfulSourceCase :: Gen (LawfulSource, (Text, [Text], Text))
-genLawfulSourceCase = oneof [randomCase, delimitedCase, machineCase]
+genLawfulSourceCase = do
+    (source, genText) <- genLawfulSource
+    input <- genFoldInput genText
+    pure (source, input)
+
+-- | A lawful fold of each family, as often as each other, with a generator
+-- of texts drawn as that family's own laws draw them.
+genLawfulSource :: Gen (LawfulSource, Gen Text)
+genLawfulSource = oneof [randomSource, delimitedSource, machineSource]
   where
-    -- A random lawful fold.
-    randomCase :: Gen (LawfulSource, (Text, [Text], Text))
-    randomCase =
-        (\(lawfulFold, input) -> (SourceRandom lawfulFold, input))
-            <$> genLawfulFoldCase
+    -- A random lawful fold, with texts of any characters.
+    randomSource :: Gen (LawfulSource, Gen Text)
+    randomSource =
+        (\lawfulFold -> (SourceRandom lawfulFold, genAnyText)) <$> arbitrary
 
-    -- A delimited fold.
-    delimitedCase :: Gen (LawfulSource, (Text, [Text], Text))
-    delimitedCase =
-        ( \(forbidden, delimiterText, input) ->
-            (SourceDelimited forbidden delimiterText, input)
+    -- A delimited fold, with its texts.
+    delimitedSource :: Gen (LawfulSource, Gen Text)
+    delimitedSource =
+        ( \(forbidden, delimiterText, genText) ->
+            (SourceDelimited forbidden delimiterText, genText)
         )
-            <$> genDelimitedFoldCase
+            <$> genDelimitedSource
 
-    -- A random machine's fold.
-    machineCase :: Gen (LawfulSource, (Text, [Text], Text))
-    machineCase =
-        (\(machine, input) -> (SourceMachine machine, input))
-            <$> genMachineCase
+    -- A random machine's fold, with texts for a machine.
+    machineSource :: Gen (LawfulSource, Gen Text)
+    machineSource =
+        (\machine -> (SourceMachine machine, genMachineText)) <$> arbitrary
 
 -- | A lawful fold of each family, as 'genLawfulSourceCase' draws it, a
 -- random check, and fold input as the family's own laws draw it. The
@@ -1028,16 +1091,92 @@ genValidateCase = do
     checkFunction <- arbitrary
     pure (source, checkFunction, input)
 
+-- | A separator, two lawful folds of the families 'genLawfulSource' draws,
+-- and fold input for their pair, of texts as 'genPairOver' draws them
+-- from the two folds' own texts.
+genPairCase
+    :: Gen ((Char, LawfulSource, LawfulSource), (Text, [Text], Text))
+genPairCase = do
+    separator <- genSeparator
+    (firstSource, genFirstText) <- genLawfulSource
+    (secondSource, genSecondText) <- genLawfulSource
+    input <-
+        genFoldInput (genPairOver separator genFirstText genSecondText)
+    pure ((separator, firstSource, secondSource), input)
+
+-- | A separator, a lawful fold of the families 'genLawfulSource' draws, and
+-- fold input for its list, of texts as 'genSeparated' draws them from the
+-- fold's own texts.
+genListCase :: Gen ((Char, LawfulSource), (Text, [Text], Text))
+genListCase = do
+    separator <- genSeparator
+    (source, genItemText) <- genLawfulSource
+    input <- genFoldInput (genSeparated separator genItemText)
+    pure ((separator, source), input)
+
+-- | A separator for a combinator over lawful folds: any character, half
+-- the time from a, b and z, the characters the families' biased texts
+-- use, so that the separator often lands inside an inner fold's text.
+genSeparator :: Gen Char
+genSeparator = genBiasedTo "abz"
+
+-- | Texts drawn by the generator, joined by the separator: at least one,
+-- as many as the size allows. They share the size, so that the whole
+-- text grows with the size as one drawn text does. Half the time every
+-- part but the last is a copy of the first, so that a fold that reads
+-- the first part whole without stopping reads the others the same way,
+-- and reaches the last part, which then takes half the size, so that it
+-- has text left after the fold stops in it.
+genSeparated :: Char -> Gen Text -> Gen Text
+genSeparated separator genText = sized $ \size -> do
+    partCount <- choose (1, size + 1)
+    -- A part, sharing the size with the others.
+    let genPart :: Gen Text
+        genPart = resize (size `div` partCount) genText
+    parts <-
+        frequency
+            [ (1, vectorOf partCount genPart)
+            ,
+                ( 1
+                , ( \firstPart lastPart ->
+                        replicate (partCount - 1) firstPart <> [lastPart]
+                  )
+                    <$> genPart
+                    <*> resize (size `div` 2) genText
+                )
+            ]
+    pure (DT.intercalate (DT.singleton separator) parts)
+
+-- | A text for a pair: a first part from the first generator; then, three
+-- times in four, the separator and a second part of texts from the second
+-- generator joined by the separator ('genSeparated'), since the second
+-- part can hold it. The two parts share the size.
+genPairOver :: Char -> Gen Text -> Gen Text -> Gen Text
+genPairOver separator genFirstText genSecondText = do
+    firstPart <- scale (`div` 2) genFirstText
+    frequency
+        [ (1, pure firstPart)
+        ,
+            ( 3
+            , (\secondPart -> firstPart <> DT.singleton separator <> secondPart)
+                <$> scale (`div` 2) (genSeparated separator genSecondText)
+            )
+        ]
+
 -- | A random machine over 'Int', and fold input as 'genMachineInput'
 -- draws it.
 genMachineCase :: Gen (RandomMachine Int, (Text, [Text], Text))
 genMachineCase = (,) <$> arbitrary <*> genMachineInput
 
--- | Fold input for a machine: texts of any characters, every length
--- growing with QuickCheck's size, half of them drawn from a and b, so
--- that a state meets the same character again.
+-- | Fold input for a machine, of texts as 'genMachineText' draws them.
 genMachineInput :: Gen (Text, [Text], Text)
-genMachineInput = genFoldInput (DT.pack <$> listOf (genBiasedTo "ab"))
+genMachineInput = genFoldInput genMachineText
+
+-- | A text for a machine: any characters, as many as the size allows,
+-- half of them drawn from a and b, so that a state meets the same
+-- character again.
+genMachineText :: Gen Text
+genMachineText = DT.pack <$> listOf (genBiasedTo "ab")
 
 -- | A machine over lists of numbers, the random 'Int' machine its
 -- numbered copy follows off the machine's visited states, and fold input
@@ -1112,20 +1251,27 @@ genPartText =
 genTrailing :: Gen Text
 genTrailing = elements ["x", " ", "x1", "-"]
 
--- | Two parts, mostly a number and a unit with a space between them.
-genPairText :: Gen Text
-genPairText = do
+-- | Two parts, mostly a number and a unit with the separator between them.
+genPairText :: Char -> Gen Text
+genPairText separator = do
     firstPart <- frequency [(3, genShortText "0129"), (1, genPartText)]
-    separator <- frequency [(3, pure " "), (1, pure "")]
+    separatorText <-
+        frequency [(3, pure (DT.singleton separator)), (1, pure "")]
     secondPart <- frequency [(3, elements (map fst units)), (1, genPartText)]
     trailing <- frequency [(3, pure ""), (1, genTrailing)]
-    pure (firstPart <> separator <> secondPart <> trailing)
+    pure (firstPart <> separatorText <> secondPart <> trailing)
 
--- | One to four parts, separated by commas.
-genListText :: Gen Text
-genListText = do
+-- | One to four parts, separated by the separator.
+genListText :: Char -> Gen Text
+genListText separator = do
     count <- choose (1, 4)
-    DT.intercalate "," <$> vectorOf count genPartText
+    DT.intercalate (DT.singleton separator) <$> vectorOf count genPartText
+
+-- | A separator for the tested 'pairFold' and 'listFold': any character,
+-- half the time from the characters their parts use, a space and a
+-- comma, so that the separator often lands inside a part.
+genPartSeparator :: Gen Char
+genPartSeparator = genBiasedTo " ,0129adewkyontx-"
 
 -- | Texts of which a third are empty, a third short over @ab@, and a third
 -- of any characters, as long as the size allows.
@@ -1486,6 +1632,223 @@ prop_validateFoldLaws (source, checkFunction, input@(text, _, more)) =
                 (fillingSoFar innerAfterText)
 
     -- The family the fold is from.
+    family :: SourceFamily
+    family = sourceFamily source
+
+-- | The fold laws for 'pairFold', with a random separator, over two lawful
+-- folds of the families the tests build. Fillings are texts: 'pairFold' is
+-- parametric in both parts, and the laws only compare them for equality,
+-- so texts stand for any types (@conj:folds-lawful@ in the metatheory).
+prop_pairFoldLaws
+    :: ((Char, LawfulSource, LawfulSource), (Text, [Text], Text))
+    -> Property
+prop_pairFoldLaws ((separator, firstSource, secondSource), input@(text, _, _)) =
+    checkCoverage
+        . cover 16 (firstFamily == RandomFamily) "a random lawful first part"
+        . cover 17 (firstFamily == DelimitedFamily) "a delimited first part"
+        . cover 14 (firstFamily == MachineFamily) "a machine's first part"
+        . cover
+            16
+            (sourceFamily secondSource == RandomFamily)
+            "a random lawful second part"
+        . cover
+            16
+            (sourceFamily secondSource == DelimitedFamily)
+            "a delimited second part"
+        . cover
+            15
+            (sourceFamily secondSource == MachineFamily)
+            "a machine's second part"
+        . cover 4 (isJust (fillingEnded pairAfterText)) "ended"
+        . cover 37 (isJust (fillingRejected pairAfterText)) "rejected"
+        . cover
+            7
+            ( isNothing (fillingEnded pairAfterText)
+                && isNothing (fillingRejected pairAfterText)
+            )
+            "reading on"
+        . cover 39 (DT.elem separator text) "a separator in the text"
+        . cover
+            5.3
+            endsBeforeSeparatorWithFilling
+            "the first part ends before the separator, with a whole reading \
+            \that is a filling"
+        . cover
+            14
+            endsEarlyWithOtherReading
+            "the first part ends early, with a whole reading other than its \
+            \value"
+        . cover 38 (DT.length text > 9) "a text of more than 9 characters"
+        . cover
+            46
+            (DT.any (`notElem` (separator : "abz")) text)
+            "a character other than the separator, a, b and z"
+        $ prop_foldLaws pairOfSources input
+  where
+    -- The fold under test.
+    pairOfSources :: FillingFold (Text, Text)
+    pairOfSources =
+        pairFold separator firstPartFold (foldOfSource secondSource)
+
+    -- The first part's fold.
+    firstPartFold :: FillingFold Text
+    firstPartFold = foldOfSource firstSource
+
+    -- The pair, having read the text.
+    pairAfterText :: FillingFold (Text, Text)
+    pairAfterText = foldMore pairOfSources text
+
+    -- The first part's fold, having read the text before the first
+    -- separator.
+    firstAfterPart :: FillingFold Text
+    firstAfterPart =
+        foldMore firstPartFold (DT.takeWhile (/= separator) text)
+
+    -- The first part's end, if it has ended before its text's end.
+    earlyEnd :: Maybe (Text, Text)
+    earlyEnd = case fillingEnded firstAfterPart of
+        Just partEnd@(_, handedBack) | not (DT.null handedBack) -> Just partEnd
+        _ -> Nothing
+
+    -- Whether the first part has ended early, a separator follows, and the
+    -- first part's whole reading is a filling: there, only a check for the
+    -- early end keeps the pair from going on with that reading.
+    endsBeforeSeparatorWithFilling :: Bool
+    endsBeforeSeparatorWithFilling =
+        DT.elem separator text
+            && isJust earlyEnd
+            && isRight (fillingSoFar firstAfterPart)
+
+    -- Whether the first part has ended early with a whole reading other
+    -- than its value: there, a reason kept from the end would depend on
+    -- where the input was cut.
+    endsEarlyWithOtherReading :: Bool
+    endsEarlyWithOtherReading =
+        maybe False ((fillingSoFar firstAfterPart /=) . Right . fst) earlyEnd
+
+    -- The family the first part's fold is from.
+    firstFamily :: SourceFamily
+    firstFamily = sourceFamily firstSource
+
+-- | The fold laws for 'listFold', with a random separator, over a lawful
+-- fold of each family the tests build. Items are texts: 'listFold' is
+-- parametric in them, and the laws only compare them for equality, so
+-- texts stand for any type (@conj:folds-lawful@ in the metatheory).
+prop_listFoldLaws :: ((Char, LawfulSource), (Text, [Text], Text)) -> Property
+prop_listFoldLaws ((separator, source), input@(text, _, _)) =
+    checkCoverage
+        . cover 16 (family == RandomFamily) "a random lawful fold"
+        . cover 17 (family == DelimitedFamily) "a delimited fold"
+        . cover 14 (family == MachineFamily) "a machine's fold"
+        . cover 23 (isJust (fillingEnded listAfterText)) "ended"
+        . cover 16 (isJust (fillingRejected listAfterText)) "rejected"
+        . cover
+            8
+            ( isNothing (fillingEnded listAfterText)
+                && isNothing (fillingRejected listAfterText)
+            )
+            "reading on"
+        . cover 47 (DT.elem separator text) "more than one item"
+        . cover
+            12
+            itemEndsWithOtherReading
+            "an item ends early, with a whole reading other than its value"
+        . cover
+            0.85
+            (rejectionMoves (> 0))
+            "an item after a separator is rejected, and what it shows \
+            \changes after its rejection"
+        . cover
+            1.5
+            (rejectionMoves (== 0))
+            "the first item is rejected, and what it shows changes after its \
+            \rejection"
+        . cover 43 (DT.length text > 9) "a text of more than 9 characters"
+        . cover
+            46
+            (DT.any (`notElem` (separator : "abz")) text)
+            "a character other than the separator, a, b and z"
+        $ prop_foldLaws listOfSource input
+  where
+    -- The fold each item is read by.
+    itemFold :: FillingFold Text
+    itemFold = foldOfSource source
+
+    -- The fold under test.
+    listOfSource :: FillingFold [Text]
+    listOfSource = listFold separator itemFold
+
+    -- The list, having read the text.
+    listAfterText :: FillingFold [Text]
+    listAfterText = foldMore listOfSource text
+
+    -- The item at which the list stops inside the text, if any: its
+    -- position, its text, and its fold having read that text, rejected or
+    -- ended before the text's end. Items before it are fillings at their
+    -- separators.
+    stoppingItem :: Maybe (Int, Text, FillingFold Text)
+    stoppingItem = go 0 (DT.splitOn (DT.singleton separator) text)
+      where
+        -- The first stopping item from the given position on.
+        go :: Int -> [Text] -> Maybe (Int, Text, FillingFold Text)
+        go _ [] = Nothing
+        go position (itemText : laterItems)
+            | isStopped itemAfter = Just (position, itemText, itemAfter)
+            | null laterItems || isLeft (fillingAtSeparator itemAfter) =
+                Nothing
+            | otherwise = go (position + 1) laterItems
+          where
+            -- The item's fold, having read the item's text.
+            itemAfter :: FillingFold Text
+            itemAfter = foldMore itemFold itemText
+
+    -- Whether an item's fold has rejected, or ended before its text's end.
+    isStopped :: FillingFold Text -> Bool
+    isStopped itemAfter =
+        isJust (fillingRejected itemAfter)
+            || maybe False (not . DT.null . snd) (fillingEnded itemAfter)
+
+    -- What an item makes when a separator follows it: the value it ended
+    -- with there, or else its whole reading.
+    fillingAtSeparator :: FillingFold Text -> Either Text Text
+    fillingAtSeparator itemAfter = case fillingEnded itemAfter of
+        Just (value, handedBack) | DT.null handedBack -> Right value
+        _ -> fillingSoFar itemAfter
+
+    -- Whether the stopping item has ended with a whole reading other than
+    -- its value: there, a reading kept from the end would depend on where
+    -- the input was cut.
+    itemEndsWithOtherReading :: Bool
+    itemEndsWithOtherReading = case stoppingItem of
+        Just (_, _, itemAfter)
+            | Just (value, _) <- fillingEnded itemAfter ->
+                fillingSoFar itemAfter /= Right value
+        _ -> False
+
+    -- Whether the stopping item, at a position the test accepts, is
+    -- rejected, and what it shows (its whole reading and its reason) at the
+    -- end of its text differs from what it showed when it first rejected:
+    -- there, what the list shows kept from the rejection would depend on
+    -- where the input was cut. O(n) item folds for an item of n
+    -- characters.
+    rejectionMoves :: (Int -> Bool) -> Bool
+    rejectionMoves positionTest = case stoppingItem of
+        Just (position, itemText, itemAfter)
+            | positionTest position
+            , isJust (fillingRejected itemAfter)
+            , Just firstRejected <-
+                find
+                    (isJust . fillingRejected)
+                    (map (foldMore itemFold) (DT.inits itemText)) ->
+                rejectedOutputs firstRejected /= rejectedOutputs itemAfter
+        _ -> False
+
+    -- What a rejected item's fold shows: its whole reading and its reason.
+    rejectedOutputs :: FillingFold Text -> (Either Text Text, Maybe Text)
+    rejectedOutputs itemAfter =
+        (fillingSoFar itemAfter, fillingRejected itemAfter)
+
+    -- The family the item fold is from.
     family :: SourceFamily
     family = sourceFamily source
 
