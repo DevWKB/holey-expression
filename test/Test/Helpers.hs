@@ -18,6 +18,8 @@ module Test.Helpers (
     -- * Filling folds
     observeFold,
     observePieces,
+    textsMayRead,
+    chunksMayRead,
     rejectZ,
     rejectZFold,
     ForbiddenCharacters (..),
@@ -28,12 +30,14 @@ module Test.Helpers (
     firstPrefixFold,
     PrefixEnd (..),
     prefixFoldOf,
+    prefixTestTables,
     MachineReading (..),
     MachineStop (..),
     RandomLawfulFold (..),
     LawfulStop (..),
     TextReadFamily (..),
     lawfulFoldOf,
+    lawfulFoldTables,
     keepingFoldOf,
     growingReasons,
     textReadOutputs,
@@ -41,6 +45,7 @@ module Test.Helpers (
     textByText,
     RandomChunksFold (..),
     randomChunksFoldOf,
+    randomChunksFoldTables,
 
     -- * Matcher views
     ViewKind (..),
@@ -48,6 +53,7 @@ module Test.Helpers (
     foldOf,
     RandomFold (..),
     randomFoldOf,
+    randomFoldTables,
     rejectingFoldOf,
     MatchedView (..),
     ViewOrigin (..),
@@ -91,7 +97,10 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    renderWith,
                                    spanFold,
                                    textFold)
-import Data.List                  (find)
+import Data.List                  (find,
+                                   inits,
+                                   nub,
+                                   sort)
 import Data.List.NonEmpty         qualified as NE
 import Data.Maybe                 (fromMaybe,
                                    isJust)
@@ -103,15 +112,16 @@ import Data.Tuple.Extra           (fst3,
                                    thd3)
 import Test.Hspec
 import Test.QuickCheck            (Arbitrary (arbitrary),
-                                   Fun,
                                    Gen,
-                                   applyFun,
                                    choose,
                                    elements,
                                    frequency,
                                    suchThat)
 import Test.QuickCheck.HExp       (genReachable)
-import Test.QuickCheckHelpers     (genAnyText)
+import Test.QuickCheckHelpers     (RandomFunction,
+                                   applyRandom,
+                                   genAnyText,
+                                   randomTableOn)
 import Text.Megaparsec            (ParseErrorBundle,
                                    Parsec,
                                    ParsecT,
@@ -186,6 +196,71 @@ observePieces
     -> [(Either Text filling, Maybe Text, Maybe (filling, Text))]
 observePieces holeFold pieces =
     map observeFold (scanl foldMore holeFold pieces)
+
+-- | The texts a fold may have read, reading the pieces in turn: from the
+-- start of their text and, given a separator, from just after each
+-- separator in it; and from each such start, up to every end of a piece,
+-- every separator and every character after a separator, from there on. A
+-- fold of the whole input reads those from the start that end at an end of
+-- a piece; an item of 'Data.HoleyExp.FillingFolds.listFold', or a part of
+-- 'Data.HoleyExp.FillingFolds.pairFold', reads some of the others. With s
+-- starts and e ends, there are O(s·e) texts.
+textsMayRead :: Maybe Char -> [Text] -> [Text]
+textsMayRead maybeSeparator pieces =
+    [ DT.take (endPosition - startPosition) (DT.drop startPosition wholeText)
+    | startPosition <- startPositions maybeSeparator pieces
+    , endPosition <- endPositions
+    , endPosition >= startPosition
+    ]
+  where
+    -- The pieces' text.
+    wholeText :: Text
+    wholeText = DT.concat pieces
+
+    -- Where a text read may end: the start, the end of each piece, each
+    -- separator, and each character after one.
+    endPositions :: [Int]
+    endPositions =
+        sort . nub $
+            scanl (+) 0 (map DT.length pieces)
+                <> concatMap
+                    (\position -> [position, position + 1])
+                    (separatorPositions maybeSeparator wholeText)
+
+-- | The lists of chunks a fold may have read, reading the pieces in turn:
+-- from each start 'textsMayRead' gives, the pieces from there, the first
+-- of them cut at the start, and each list of them from the first. A fold
+-- of the whole input reads those from the start. Inside
+-- 'Data.HoleyExp.FillingFolds.listFold' or
+-- 'Data.HoleyExp.FillingFolds.pairFold', a fold may also be given a piece
+-- cut at a separator, which these lists don't hold.
+chunksMayRead :: Maybe Char -> [Text] -> [[Text]]
+chunksMayRead maybeSeparator pieces =
+    concatMap
+        (\startPosition -> inits (piecesFrom startPosition pieces))
+        (startPositions maybeSeparator pieces)
+  where
+    -- The pieces from a position on, the first of them cut there.
+    piecesFrom :: Int -> [Text] -> [Text]
+    piecesFrom _ [] = []
+    piecesFrom toSkip (piece : laterPieces)
+        | toSkip >= DT.length piece && not (null laterPieces) =
+            piecesFrom (toSkip - DT.length piece) laterPieces
+        | otherwise = DT.drop toSkip piece : laterPieces
+
+-- | Where a fold may start reading the pieces' text: at its start, and,
+-- given a separator, just after each separator in it.
+startPositions :: Maybe Char -> [Text] -> [Int]
+startPositions maybeSeparator pieces =
+    0 : map (+ 1) (separatorPositions maybeSeparator (DT.concat pieces))
+
+-- | The positions of the separator in a text, if a separator is given.
+separatorPositions :: Maybe Char -> Text -> [Int]
+separatorPositions maybeSeparator text =
+    [ position
+    | (position, character) <- zip [0 ..] (DT.unpack text)
+    , Just character == maybeSeparator
+    ]
 
 -- | A whole-text parser that accepts any text without a @z@.
 rejectZ :: Text -> Either Text Text
@@ -362,10 +437,22 @@ instance Arbitrary PrefixEnd where
     arbitrary = frequency [(9, pure PrefixReadsOn), (1, pure PrefixEnds)]
 
 -- | The 'firstPrefixFold' of a random test of prefixes.
-prefixFoldOf :: Fun String PrefixEnd -> FillingFold Text
+prefixFoldOf :: RandomFunction String PrefixEnd -> FillingFold Text
 prefixFoldOf prefixTest =
     firstPrefixFold $ \prefix ->
-        applyFun prefixTest (DT.unpack prefix) == PrefixEnds
+        applyRandom prefixTest (DT.unpack prefix) == PrefixEnds
+
+-- | The table of a random test of prefixes at every prefix of each text
+-- given, as 'prefixFoldOf' tests them.
+prefixTestTables :: [Text] -> RandomFunction String PrefixEnd -> [String]
+prefixTestTables texts prefixTest =
+    [ "the test, by the prefix: "
+        <> randomTableOn prefixTest (allPrefixes texts)
+    ]
+
+-- | Every prefix of each text, as the random functions take them.
+allPrefixes :: [Text] -> [String]
+allPrefixes = concatMap (map DT.unpack . DT.inits)
 
 -- | What a random machine's state makes: a filling (the state itself, or
 -- the text read when that is the state), or a reason it makes none yet.
@@ -432,14 +519,13 @@ foldOf Rejects = rejectedFold "takes no filling"
 
 -- | A fold's outputs as random functions of all the text it has read: its
 -- filling so far, its rejection and its end. The fold it gives
--- ('randomFoldOf') need not be lawful. The functions take a 'String',
--- since 'Text' has no 'Test.QuickCheck.Function' instance.
+-- ('randomFoldOf') need not be lawful.
 data RandomFold = RandomFold
-    { randomSoFar :: Fun String (Either String String)
+    { randomSoFar :: RandomFunction String (Either String String)
     -- ^ The filling so far, or why there is none, by the text read.
-    , randomRejected :: Fun String (Maybe String)
+    , randomRejected :: RandomFunction String (Maybe String)
     -- ^ Why the fold rejects, if it does, by the text read.
-    , randomEnded :: Fun String (Maybe (String, String))
+    , randomEnded :: RandomFunction String (Maybe (String, String))
     -- ^ The filling and the text handed back, if the fold has ended, by
     -- the text read.
     }
@@ -456,9 +542,24 @@ randomFoldOf :: RandomFold -> FillingFold Text
 randomFoldOf randomFold =
     foldByTextRead
         (randomSoFarOf randomFold)
-        (fmap DT.pack . applyFun (randomRejected randomFold) . DT.unpack)
+        (fmap DT.pack . applyRandom (randomRejected randomFold) . DT.unpack)
         (randomEndedOf randomFold)
         ""
+
+-- | The tables of a random fold's functions at the texts read given.
+randomFoldTables :: [Text] -> RandomFold -> [String]
+randomFoldTables texts randomFold =
+    [ "the filling so far, by the text read: "
+        <> randomTableOn (randomSoFar randomFold) textsRead
+    , "the rejection, by the text read: "
+        <> randomTableOn (randomRejected randomFold) textsRead
+    , "the end, by the text read: "
+        <> randomTableOn (randomEnded randomFold) textsRead
+    ]
+  where
+    -- The texts read, as the functions take them.
+    textsRead :: [String]
+    textsRead = map DT.unpack texts
 
 -- | The fold of 'randomFoldOf', except that it rejects with the reason
 -- whatever it has read.
@@ -477,15 +578,16 @@ randomSoFarOf = eitherByText . randomSoFar
 -- | A random function of a text, giving a text or a reason: a whole
 -- reading by the text read (the filling, or why there is none), or a check
 -- on a filling (the checked filling, or why it fails).
-eitherByText :: Fun String (Either String String) -> Text -> Either Text Text
+eitherByText
+    :: RandomFunction String (Either String String) -> Text -> Either Text Text
 eitherByText randomFunction =
-    bimap DT.pack DT.pack . applyFun randomFunction . DT.unpack
+    bimap DT.pack DT.pack . applyRandom randomFunction . DT.unpack
 
 -- | A random fold's end, by the text read.
 randomEndedOf :: RandomFold -> Text -> Maybe (Text, Text)
 randomEndedOf randomFold =
     fmap (bimap DT.pack DT.pack)
-        . applyFun (randomEnded randomFold)
+        . applyRandom (randomEnded randomFold)
         . DT.unpack
 
 -- | The fold whose outputs are the given functions of all the text it has
@@ -511,21 +613,20 @@ foldByTextRead soFarOf rejectedOf endedOf textRead =
         }
 
 -- | A random function from texts to texts: a map over a fold's fillings.
-textByText :: Fun String String -> Text -> Text
-textByText randomFunction = DT.pack . applyFun randomFunction . DT.unpack
+textByText :: RandomFunction String String -> Text -> Text
+textByText randomFunction = DT.pack . applyRandom randomFunction . DT.unpack
 
 -- | A fold's outputs as random functions of the chunks it has read, in
 -- reverse: its filling so far, its rejection and its end. Every fold shows
 -- what one of these shows after every list of chunks; the fold it gives
 -- ('randomChunksFoldOf') need not be lawful, and may depend on how its
--- text was cut, unlike a 'RandomFold'. The functions take 'String's, since
--- 'Text' has no 'Test.QuickCheck.Function' instance.
+-- text was cut, unlike a 'RandomFold'.
 data RandomChunksFold = RandomChunksFold
-    { chunksSoFar :: Fun [String] (Either String String)
+    { chunksSoFar :: RandomFunction [String] (Either String String)
     -- ^ The filling so far, or why there is none, by the chunks read.
-    , chunksRejected :: Fun [String] (Maybe String)
+    , chunksRejected :: RandomFunction [String] (Maybe String)
     -- ^ Why the fold rejects, if it does, by the chunks read.
-    , chunksEnded :: Fun [String] (Maybe (String, String))
+    , chunksEnded :: RandomFunction [String] (Maybe (String, String))
     -- ^ The filling and the text handed back, if the fold has ended, by
     -- the chunks read.
     }
@@ -549,14 +650,31 @@ randomChunksFoldOf randomFold = afterChunks []
                 bimap
                     DT.pack
                     DT.pack
-                    (applyFun (chunksSoFar randomFold) chunksRead)
+                    (applyRandom (chunksSoFar randomFold) chunksRead)
             , fillingRejected =
-                DT.pack <$> applyFun (chunksRejected randomFold) chunksRead
+                DT.pack <$> applyRandom (chunksRejected randomFold) chunksRead
             , fillingEnded =
                 bimap DT.pack DT.pack
-                    <$> applyFun (chunksEnded randomFold) chunksRead
+                    <$> applyRandom (chunksEnded randomFold) chunksRead
             , foldMore = \chunk -> afterChunks (DT.unpack chunk : chunksRead)
             }
+
+-- | The tables of a random fold's functions of the chunks read, at the
+-- lists of chunks given, each in reading order. A table shows each list
+-- last chunk first, as the functions take it.
+randomChunksFoldTables :: [[Text]] -> RandomChunksFold -> [String]
+randomChunksFoldTables chunkLists randomFold =
+    [ "the filling so far, by the chunks read, last first: "
+        <> randomTableOn (chunksSoFar randomFold) chunksRead
+    , "the rejection, by the chunks read, last first: "
+        <> randomTableOn (chunksRejected randomFold) chunksRead
+    , "the end, by the chunks read, last first: "
+        <> randomTableOn (chunksEnded randomFold) chunksRead
+    ]
+  where
+    -- The lists of chunks read, as the functions take them.
+    chunksRead :: [[String]]
+    chunksRead = map (reverse . map DT.unpack) chunkLists
 
 -- | A fold whose reason, once it has rejected, is the reason it rejected
 -- with, followed by all the text read. Only its reasons change, and they
@@ -589,12 +707,11 @@ growingReasons = readingFrom []
 -- | A lawful fold over 'Text' fillings, as random functions of all the
 -- text it has read: its whole reading, and whether it stops there. Every
 -- lawful fold shows what one of these shows after every text
--- (@lem:text-read-folds@ in the metatheory). The functions take a
--- 'String', since 'Text' has no 'Test.QuickCheck.Function' instance.
+-- (@lem:text-read-folds@ in the metatheory).
 data RandomLawfulFold = RandomLawfulFold
-    { lawfulReading :: Fun String (Either String String)
+    { lawfulReading :: RandomFunction String (Either String String)
     -- ^ The whole reading, or why there is none, by the text read.
-    , lawfulStop :: Fun String LawfulStop
+    , lawfulStop :: RandomFunction String LawfulStop
     -- ^ Whether the fold stops at the text read, and how.
     }
     deriving (Show)
@@ -670,7 +787,18 @@ textReadFoldOf family lawfulFold =
         textReadOutputs
             family
             (eitherByText (lawfulReading lawfulFold))
-            (applyFun (lawfulStop lawfulFold) . DT.unpack)
+            (applyRandom (lawfulStop lawfulFold) . DT.unpack)
+
+-- | The tables of a random lawful fold's functions at every prefix of each
+-- text read given: the fold's outputs at a text look at each of its
+-- prefixes.
+lawfulFoldTables :: [Text] -> RandomLawfulFold -> [String]
+lawfulFoldTables texts lawfulFold =
+    [ "the whole reading, by the text read: "
+        <> randomTableOn (lawfulReading lawfulFold) (allPrefixes texts)
+    , "the stop, by the text read: "
+        <> randomTableOn (lawfulStop lawfulFold) (allPrefixes texts)
+    ]
 
 -- | What a fold by the text read in a family shows having read a text,
 -- given its whole reading and its stop at each text: as 'observeFold'

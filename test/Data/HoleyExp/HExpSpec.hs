@@ -62,6 +62,7 @@ import Test.Helpers           (FoldChoice,
                                occurrences,
                                parseTest,
                                prefixFoldOf,
+                               prefixTestTables,
                                randomFoldOf,
                                rejectZ,
                                rejectingFoldOf,
@@ -71,11 +72,9 @@ import Test.Helpers           (FoldChoice,
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Arbitrary (arbitrary),
-                               Fun,
                                Gen,
                                Property,
                                Testable (property),
-                               applyFun,
                                checkCoverage,
                                choose,
                                classify,
@@ -84,6 +83,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                cover,
                                elements,
                                forAll,
+                               forAllShow,
                                frequency,
                                generate,
                                listOf,
@@ -98,7 +98,9 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                total,
                                (.&&.),
                                (===))
-import Test.QuickCheckHelpers (allNonEmptySplits,
+import Test.QuickCheckHelpers (RandomFunction,
+                               allNonEmptySplits,
+                               applyRandom,
                                atLeast,
                                covering,
                                genAnyText,
@@ -106,7 +108,9 @@ import Test.QuickCheckHelpers (allNonEmptySplits,
                                genNonEmptySplits,
                                genShortText,
                                genSplits,
-                               genTextCharacter)
+                               genTextCharacter,
+                               randomTableOn,
+                               showWithTables)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -1858,7 +1862,7 @@ genReachableRendering = do
     let
         -- The random filling of each hole.
         fillingOf :: HoleIndex -> Text
-        fillingOf hole = DT.pack (applyFun placeholderOf hole)
+        fillingOf hole = DT.pack (applyRandom placeholderOf hole)
     pure
         ( expSchema
         , [(hole, fillingOf hole) | hole <- emptyHoles expSchema]
@@ -1870,14 +1874,14 @@ genReachableRendering = do
 delimitedOrRandom
     :: ForbiddenCharacters
     -> HExp Text Text
-    -> Fun HoleIndex (Maybe RandomFold)
+    -> RandomFunction HoleIndex (Maybe RandomFold)
     -> HoleIndex
     -> FillingFold Text
 delimitedOrRandom forbidden expSchema randomFolds index =
     maybe
         (delimitedFolds forbidden expSchema index)
         randomFoldOf
-        (applyFun randomFolds index)
+        (applyRandom randomFolds index)
 
 -- | A case of 'prop_fedTextsArePieceSuffixes'. A record, so that no two
 -- fields of one type can be swapped.
@@ -2151,11 +2155,18 @@ data RejectingCase = RejectingCase
     -- ^ All of the input, cut at random points into non-empty pieces.
     , rejectingForbidden :: ForbiddenCharacters
     -- ^ The characters the delimited folds before the hole forbid.
-    , rejectingLaterFolds :: Fun HoleIndex (Maybe RandomFold)
+    , rejectingLaterFolds :: RandomFunction HoleIndex (Maybe RandomFold)
     -- ^ The fold of every other index: the delimited one ('Nothing'), or a
     -- random fold.
     }
     deriving (Show)
+
+-- | The table of a rejecting case's choice of fold for each hole.
+rejectingCaseTables :: RejectingCase -> [String]
+rejectingCaseTables rejectingCase =
+    holeChoiceTables
+        (describeRandomFold <$> rejectingLaterFolds rejectingCase)
+        (expRejecting rejectingCase)
 
 -- | A rejecting fold fails the match at its hole. Take an empty hole of a
 -- schema, at its first occurrence, with no ambiguous hole up to it, whose
@@ -2172,7 +2183,13 @@ data RejectingCase = RejectingCase
 -- rejected one. With no rejecting fold, the match recovers the fillings
 -- ('prop_roundTrip').
 prop_rejectingFold :: Property
-prop_rejectingFold = checkCoverage (forAll genRejectingCase failsAtRejected)
+prop_rejectingFold =
+    checkCoverage
+        ( forAllShow
+            genRejectingCase
+            (showWithTables rejectingCaseTables)
+            failsAtRejected
+        )
   where
     -- A schema with a filling for each empty hole it may reject at, a
     -- rejected hole among those, the fillings before it, any input from
@@ -2307,7 +2324,7 @@ prop_rejectingFold = checkCoverage (forAll genRejectingCase failsAtRejected)
             randomLater :: Bool
             randomLater =
                 any
-                    (isJust . applyFun laterFolds)
+                    (isJust . applyRandom laterFolds)
                     ( filter
                         (`notElem` (hole : map fst fillingsBefore))
                         (emptyHoles expSchema)
@@ -2590,11 +2607,13 @@ data ScanFold
     | -- | A fold from a random machine ('foldFilling') whose state is the
       -- text read: what each text makes, and whether the machine stops
       -- there.
-      ScanMachine (Fun String MachineReading) (Fun String MachineStop)
+      ScanMachine
+        (RandomFunction String MachineReading)
+        (RandomFunction String MachineStop)
     | -- | The tests' prefix fold ('prefixFoldOf'): it ends at the first
       -- prefix of the text read that the test accepts, so it can end
       -- handing back nothing.
-      ScanPrefix (Fun String PrefixEnd)
+      ScanPrefix (RandomFunction String PrefixEnd)
     deriving (Show)
 
 -- | The fold a 'ScanFold' stands for. A machine's fold steps by appending
@@ -2609,15 +2628,51 @@ scanFoldOf (ScanMachine readingFunction stopFunction) =
   where
     -- What the text read makes.
     readingOf :: Text -> Either Text Text
-    readingOf textRead = case applyFun readingFunction (DT.unpack textRead) of
-        ReadingComplete -> Right textRead
-        ReadingIncomplete reason -> Left reason
+    readingOf textRead =
+        case applyRandom readingFunction (DT.unpack textRead) of
+            ReadingComplete -> Right textRead
+            ReadingIncomplete reason -> Left reason
 
     -- Why the machine stops at the text read, if it does.
     stopOf :: Text -> Maybe Text
-    stopOf textRead = case applyFun stopFunction (DT.unpack textRead) of
+    stopOf textRead = case applyRandom stopFunction (DT.unpack textRead) of
         MachineGoesOn -> Nothing
         MachineStops reason -> Just reason
+
+-- | The tables of a scan case's random functions, at every prefix of the
+-- text its hole reads. A delimited fold has none.
+scanTables :: ScanCase -> Text -> [String]
+scanTables scanCase body = case scanFold scanCase of
+    ScanDelimited _ _ -> []
+    ScanMachine readingFunction stopFunction ->
+        [ "the reading, by the text read: "
+            <> randomTableOn readingFunction bodyPrefixes
+        , "the stop, by the text read: "
+            <> randomTableOn stopFunction bodyPrefixes
+        ]
+    ScanPrefix prefixTest -> prefixTestTables [body] prefixTest
+  where
+    -- Every prefix of the text the hole reads.
+    bodyPrefixes :: [String]
+    bodyPrefixes = map DT.unpack (DT.inits body)
+
+-- | The table of a random choice of fold for each hole, at the schema's
+-- empty holes, whose folds the match calls.
+holeChoiceTables
+    :: (Show choice)
+    => RandomFunction HoleIndex choice
+    -> HExp Text Text
+    -> [String]
+holeChoiceTables holeChoices expSchema =
+    [ "the fold, by the hole: "
+        <> randomTableOn holeChoices (emptyHoles expSchema)
+    ]
+
+-- | Which fold a random choice gives a hole: the delimited one, or a random
+-- one. A random fold's own functions aren't tabulated: the texts it reads
+-- depend on where the match puts its hole.
+describeRandomFold :: Maybe RandomFold -> String
+describeRandomFold = maybe "the delimited fold" (const "a random fold")
 
 -- | A case of "an empty hole read in pieces": the text before the hole, and
 -- how the hole is read.
@@ -2865,11 +2920,14 @@ scanSteps scanCase tables pieces =
 prop_holeInPieces :: Property
 prop_holeInPieces =
     forAll genScanCase $ \scanCase ->
-        forAll (genScanBody scanCase) $ \body ->
-            let inputText :: Text
-                inputText = scanOpening scanCase <> body
-             in forAll (genSplitsToCheck scanAllSplitsLength inputText) $
-                    checkSplits scanCase inputText
+        forAllShow
+            (genScanBody scanCase)
+            (showWithTables (scanTables scanCase))
+            $ \body ->
+                let inputText :: Text
+                    inputText = scanOpening scanCase <> body
+                 in forAll (genSplitsToCheck scanAllSplitsLength inputText) $
+                        checkSplits scanCase inputText
   where
     -- The splits checked of a case's input, each against the joined
     -- results, with the coverage of the cases they reach.
@@ -3143,8 +3201,13 @@ type AmbiguousCase =
     , Text
     , [Text]
     , ForbiddenCharacters
-    , Fun HoleIndex (Maybe FoldChoice)
+    , RandomFunction HoleIndex (Maybe FoldChoice)
     )
+
+-- | The table of an ambiguous case's choice of fold for each hole.
+ambiguousCaseTables :: AmbiguousCase -> [String]
+ambiguousCaseTables (expSchema, _, _, _, _, _, laterFolds) =
+    holeChoiceTables laterFolds expSchema
 
 -- | ambiguousHoles agrees with the matcher: on a schema in which no empty
 -- index repeats, whose first ambiguous hole is @i@, a match of what the
@@ -3160,7 +3223,13 @@ type AmbiguousCase =
 -- match never reaches its fold. A schema with no ambiguous hole matches
 -- ('prop_delimitedMatches').
 prop_ambiguousMatcher :: Property
-prop_ambiguousMatcher = checkCoverage (forAll genAmbiguousCase failsAmbiguous)
+prop_ambiguousMatcher =
+    checkCoverage
+        ( forAllShow
+            genAmbiguousCase
+            (showWithTables ambiguousCaseTables)
+            failsAmbiguous
+        )
   where
     -- A schema, its first ambiguous hole, the fillings before it, any
     -- text after what it renders there, that input in pieces, the
@@ -3209,7 +3278,7 @@ prop_ambiguousMatcher = checkCoverage (forAll genAmbiguousCase failsAmbiguous)
                     "forbids a delimiter"
                 . cover
                     35
-                    (isJust (applyFun laterFolds ambiguousHole))
+                    (isJust (applyRandom laterFolds ambiguousHole))
                     "the ambiguous hole's fold isn't delimited"
                 $ failMsg matchResult === Just expectedMessage
                     .&&. failMsg (finishIncremental matchResult)
@@ -3225,7 +3294,7 @@ prop_ambiguousMatcher = checkCoverage (forAll genAmbiguousCase failsAmbiguous)
             caseFolds hole
                 | hole `elem` map fst fillings = delimitedHere
                 | otherwise =
-                    maybe delimitedHere foldOf (applyFun laterFolds hole)
+                    maybe delimitedHere foldOf (applyRandom laterFolds hole)
               where
                 -- The hole's delimited fold.
                 delimitedHere :: FillingFold Text
@@ -3621,10 +3690,18 @@ data RenamedCase = RenamedCase
     -- ^ The one-to-one renaming of the schema's indices.
     , renamedForbidden :: ForbiddenCharacters
     -- ^ The characters the delimited folds forbid.
-    , renamedRandomFolds :: Fun HoleIndex (Maybe RandomFold)
+    , renamedRandomFolds :: RandomFunction HoleIndex (Maybe RandomFold)
     -- ^ The random fold of each index that has one.
     }
     deriving (Show)
+
+-- | The table of a renamed case's choice of fold for each hole of the
+-- schema before the renaming.
+renamedCaseTables :: RenamedCase -> [String]
+renamedCaseTables renamedCase =
+    holeChoiceTables
+        (describeRandomFold <$> renamedRandomFolds renamedCase)
+        (expRenamedSchema renamedCase)
 
 -- | Matching commutes with renaming: matching a renamed schema, each
 -- renamed index read by the fold of the index it came from, gives the
@@ -3640,7 +3717,13 @@ data RenamedCase = RenamedCase
 -- exactly ('renameIndices'); each index is read by its delimited fold,
 -- forbidding random characters, or by a random fold.
 prop_matchRenamed :: Property
-prop_matchRenamed = checkCoverage (forAll genRenamedCase renamedMatchesAlike)
+prop_matchRenamed =
+    checkCoverage
+        ( forAllShow
+            genRenamedCase
+            (showWithTables renamedCaseTables)
+            renamedMatchesAlike
+        )
   where
     -- A schema, its input in pieces, a renaming, and the folds.
     genRenamedCase :: Gen RenamedCase
@@ -3735,7 +3818,10 @@ prop_matchRenamed = checkCoverage (forAll genRenamedCase renamedMatchesAlike)
                 . cover 40 movedToFresh "an index moved to a fresh one"
                 . cover
                     40
-                    (any (isJust . applyFun randomFolds) (emptyHoles expSchema))
+                    ( any
+                        (isJust . applyRandom randomFolds)
+                        (emptyHoles expSchema)
+                    )
                     "an empty hole with a random fold"
                 . cover 29 namesHole "a failure names a hole"
                 . cover 5 (isDone lastResult) "the match is done"

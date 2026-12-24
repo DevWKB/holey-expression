@@ -4232,6 +4232,15 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           `rocq/` change); fourmolu, 80 columns, imports, names, module
           lists and plan references clean. No CHANGELOG entry (tests and
           metatheory only).
+    - [ ] **P1.17a4g** (new, agreed 2026-12-24, not yet planned) prove
+      `lem:fold-map` in Rocq: model `fmap` on folds in `HoleyExp.Folds`
+      (a cofixpoint), and "keeps its fillings" (`def:keeps-fillings`),
+      then prove part 1 (reading pieces commutes with the map; outputs
+      and `runFold` mapped) and part 2 (lawful kept for any map,
+      reflected for one-to-one maps; keeping its fillings kept and
+      reflected for any map). Add them to `rocq/Assumptions.v`, update
+      `fact:fold-translation`, and move the lemma's status to proved in
+      Rocq. Starts at explain, in plan mode; P1.17a4f follows.
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).
@@ -4862,3 +4871,73 @@ in its text.
     loses that unless one build stays on the oldest versions on purpose
     (for example, cabal and wasm on one set, and stack on its
     snapshot).
+
+- [x] **A faster test suite, with the same tests.** Added and done
+  2026-12-24 (reviewed), from a P1.17a4d finding. Approved plan:
+  `~/.claude/plans/encapsulated-tickling-conway.md`.
+  - Measured: stack went from 136.0 s (281 tests) to 383.4 s (290), and
+    wasm from 503.8 s to 1041.7 s. The nine fmap properties added in
+    P1.17a4d take about 150 s alone (listFold 41 s, pairFold 31 s,
+    part 1 26 s, orFold 25 s). Timings from `/verify` with the three
+    suites running beside each other.
+  - Never by shrinking a test: no smaller domain, no lower size, no
+    fewer than the 1000-test floor, no weaker `cover` minimum
+    (`general-claims.md`, `SpecHook`). What is allowed: cheaper
+    generators, cheaper code under test or in helpers, and covers that
+    `checkCoverage` settles sooner without losing what they guard.
+  - First step: find where the time goes, one spec at a time, and why
+    those properties are slow (generator cost, `checkCoverage` running
+    past 1000 tests to settle a minimum, or the folds themselves).
+    Report before changing anything.
+  - Finding (profiled, five slow properties): QuickCheck's `Fun` was
+    77–93% of the time and 85–96% of the allocation; the library's folds
+    about 3%. Applying a `Fun` rebuilds a path through its table on each
+    call (each byte of each character a scan of 256 entries), in
+    QuickCheck 2.15.0.1 and 2.18.0.0 alike. RTS flags didn't help.
+  - Benchmark, 1000 cases: `Fun String` 5.20 s / 77.8 GB, `Fun` by
+    base-16 digits 1.94 s / 21.4 GB, a plain random function 0.40 s /
+    1.47 GB. The plain function gives exactly the values under a `Fun`'s
+    table (100,000 cases). Evidence in the session scratchpad only
+    (`bench/RandomFunctionBench.hs`), not copied to `experiments/`.
+  - Your calls: the plain random function (option A), for every `Fun` in
+    the tests; failing cases show the functions' values at the arguments
+    the case uses; shrinking a later task (below).
+  - Change: `RandomFunction`, `applyRandom`, `randomTableOn`,
+    `labelTables`, `showWithTables` in `Test.QuickCheckHelpers`; every
+    `Fun` in `Test.Helpers`, `FillingFoldsSpec` and `HExpSpec` replaced.
+    Tables of each kind of case (`randomFoldTables`,
+    `randomChunksFoldTables`, `lawfulFoldTables`, `prefixTestTables`,
+    `textsMayRead`, `chunksMayRead` in `Test.Helpers`; machine, source,
+    map and hole tables in the specs), shown through `forAllShow`. Five
+    metatheory mentions of `Fun` reworded; no claim changed.
+  - Times (`/verify`, the three side by side): stack 383 → 52.7 s, cabal
+    437 → 43.7 s, wasm 1042 → 192.8 s; whole `/verify` about 3.5 min.
+    Coverage rates moved at most 6 points; every minimum passed.
+  - Mutations (3 runs each, all restored): fmap ignores the chunk 9/9
+    properties (was 8/9); reads each chunk twice 9/9; skips empty chunks
+    6/9 (as recorded); listFold, pairFold, orFold and validateFold
+    mutants each caught 3/3; constant random functions break 16
+    properties in each run.
+  - Findings, not acted on: keys could be `Text` (quickcheck-instances
+    gives `CoArbitrary Text`; same values, no pack/unpack). Tables of an
+    inner fold of `listFold` or `pairFold` are a superset ("may read");
+    `HExpSpec`'s per-hole folds show only which hole got one; machine
+    step tables may hold steps from rejected states. Left costs: low
+    covers that run `checkCoverage` past 1000 tests (orFold laws 2.9%
+    against 2.2; the random lawful fold 0.45% against 0.18); folds
+    observed more than once; slowest now "an empty hole read in pieces",
+    8.1 s.
+  - Checks: stack, cabal, wasm 290/0 each, no GHC warnings; metatheory;
+    rocq skipped (no `rocq/` change); fourmolu, 80 columns, import
+    layout, names, plan references clean.
+- [ ] **Shrink the cases that carry random functions.** Added 2026-12-24
+  (your call: put off until later), from the faster-test-suite task. It
+  starts at "explain".
+  - Today no property with a random function shrinks: each runs through
+    `forAll` or `forAllShow`, which never shrink, and a
+    `RandomFunction` has no table to shrink. A failing case prints its
+    functions' values at the arguments it used, but at full size.
+  - Shrinking the texts, pieces and schemas would give smaller
+    counterexamples; the functions themselves stay as drawn.
+  - Same tests: no change of domain, size, covers or the 1000-test
+    floor.

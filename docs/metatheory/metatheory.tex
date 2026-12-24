@@ -1992,7 +1992,8 @@ def:folds,def:matcher-function}).
   functions of the list of chunks read, so that it may also depend on
   how its text was cut, and which reaches every fold, since a fold is
   known by what it shows after each list of chunks. The map is any
-  function from texts to texts (a QuickCheck \hs{Fun}), drawn as one of
+  function from texts to texts (a \hs{RandomFunction}: QuickCheck's
+  random function, drawn by \hs{coarbitrary}), drawn as one of
   three kinds as often: any function, one whose results are at most one
   character long, and one with only the results $\langle\rangle$ and a,
   so that it often sends two different fillings to one. Over texts drawn by the family's own
@@ -2188,8 +2189,8 @@ value as its filling and as its end, and is lawful.
   \hs{keywordFold}, the parameters and texts are drawn as in the record
   of \cref{conj:text-folds-read}, with the same covers.
   ``validateFold over any lawful fold'' (\hs{FillingFoldsSpec}):
-  \hs{validateFold} with a random check (a QuickCheck \hs{Fun} from texts
-  to a text or a reason), over a random fold by the text read
+  \hs{validateFold} with a random check (a QuickCheck random function,
+  \hs{RandomFunction}, from texts to a text or a reason), over a random fold by the text read
   (\cref{def:text-read-folds}), a delimited fold $\delta^{\zeta_Z}_d$, or
   the fold of a random machine over \hs{Int} with its fillings shown as
   text, at least 15\%, 16\% and 16\%; at fold input drawn as that
@@ -2347,8 +2348,8 @@ folds meet both.
   size; at least 19\% and 14\% of \hs{charFold}'s and
   \hs{nonEmptyFold}'s texts are longer than 3 characters, and 22\% and
   16\% hold a character other than a and b. For \hs{spanFold}, $d$ is a
-  text of any characters and $p$ a random function (QuickCheck
-  \hs{Fun}); each character of the text is one $p$ accepts three times
+  text of any characters and $p$ a random function (QuickCheck's,
+  \hs{RandomFunction}); each character of the text is one $p$ accepts three times
   in four, and otherwise any character; at least 4.9\% accepted with
   more than 3 characters, 47\% with a character other than a, b and x,
   and 43\% with a $p$ that rejects a or b or accepts x. For
@@ -2517,7 +2518,8 @@ fold of a machine can.
   characters, with $\pi_p$ given by the length of the prefix,
   \hs{shortestAccepted} (\cref{fact:fold-translation}).}{%
   ``the tests' prefix fold'' (\hs{FillingFoldsSpec}), under ``the fold
-  laws'': $p$ a random function of the text (QuickCheck \hs{Fun}),
+  laws'': $p$ a random function of the text (QuickCheck's,
+  \hs{RandomFunction}),
   accepting a prefix one time in ten, over texts of any characters,
   every length growing with QuickCheck's size, read whole, in pieces
   (at least 45\%) and then read further; at least 38\% ended, 5\% ended
@@ -2601,7 +2603,7 @@ where a claim is over every lawful fold.
   parts, but neither is proved there yet.}{%
   ``a random lawful fold'' (\hs{FillingFoldsSpec}), under ``the fold
   laws'', for part~1: $w$ and $\tau$ random functions of the text
-  (QuickCheck \hs{Fun}), $\tau$ reading on eight times in ten and
+  (QuickCheck's, \hs{RandomFunction}), $\tau$ reading on eight times in ten and
   rejecting or ending once each, with reasons and fillings of any
   characters and positions any \hs{Int}; over texts of any characters,
   every length growing with QuickCheck's size, read whole, in pieces

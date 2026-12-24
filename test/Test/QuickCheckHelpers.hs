@@ -5,8 +5,8 @@ Copyright   : (c) Harley Eades, 2026
               (c) W⋊B, 2026
 Maintainer  : harley@harleyeades.com
 
-QuickCheck code that is not about holey expressions: coverage checks and
-general generators.
+QuickCheck code that is not about holey expressions: coverage checks,
+general generators and random functions.
 -}
 module Test.QuickCheckHelpers (
     -- * Coverage
@@ -30,13 +30,23 @@ module Test.QuickCheckHelpers (
     -- * Numbers
     genExponentScale,
     genWordKey,
+
+    -- * Random functions
+    RandomFunction,
+    applyRandom,
+    randomTableOn,
+    labelTables,
+    showWithTables,
 ) where
 
 {- FOURMOLU_DISABLE -}
-import Data.List            (sort)
+import Data.List            (intercalate,
+                             nub,
+                             sort)
 import Data.Text            (Text)
 import Data.Text            qualified as DT
 import Test.QuickCheck      (Arbitrary (arbitrary),
+                             CoArbitrary,
                              Gen,
                              Property,
                              Testable (property),
@@ -153,3 +163,74 @@ genExponentScale = elements [1, 1e-5, 1e9]
 -- bit or just below @maxBound@.
 genWordKey :: Gen Word
 genWordKey = frequency [(3, choose (0, 9)), (1, genLargeIndex)]
+
+-- | A random function, drawn as QuickCheck draws the function under a
+-- 'Test.QuickCheck.Fun' (each argument moves the generator by
+-- 'Test.QuickCheck.coarbitrary', and the result is drawn at the size the
+-- function was drawn at), but kept without its table. Applying it costs
+-- one pass of 'Test.QuickCheck.coarbitrary' over the argument and one draw
+-- of the result, where applying a 'Test.QuickCheck.Fun' rebuilds a path
+-- through its table: for a 'String', a scan of up to 256 entries for each
+-- byte of each character. It is not shrunk, and shows as
+-- @<random function>@.
+newtype RandomFunction argument result
+    = RandomFunction (argument -> result)
+
+-- | A map over the function's results.
+instance Functor (RandomFunction argument) where
+    fmap
+        :: (result -> mappedResult)
+        -> RandomFunction argument result
+        -> RandomFunction argument mappedResult
+    fmap mapping (RandomFunction function) = RandomFunction (mapping . function)
+
+-- | A random function can't be shown whole, so it is only named.
+instance Show (RandomFunction argument result) where
+    show :: RandomFunction argument result -> String
+    show _ = "<random function>"
+
+-- | Drawn by QuickCheck's own instance for functions, from
+-- 'Test.QuickCheck.coarbitrary' of the argument and 'arbitrary' of the
+-- result.
+instance
+    (CoArbitrary argument, Arbitrary result)
+    => Arbitrary (RandomFunction argument result)
+    where
+    arbitrary :: Gen (RandomFunction argument result)
+    arbitrary = RandomFunction <$> arbitrary
+
+-- | The function's value at an argument.
+applyRandom :: RandomFunction argument result -> argument -> result
+applyRandom (RandomFunction function) = function
+
+-- | A random function's values at the arguments, each argument once, in
+-- the order first given: @{"ab" -> Just "x", "abc" -> Nothing}@. It costs
+-- O(k²) for k arguments, to drop the repeats; QuickCheck only evaluates it
+-- when it prints a failing case.
+randomTableOn
+    :: forall argument result
+     . (Eq argument, Show argument, Show result)
+    => RandomFunction argument result
+    -> [argument]
+    -> String
+randomTableOn randomFunction arguments =
+    "{" <> intercalate ", " (map entry (nub arguments)) <> "}"
+  where
+    -- An argument, and the function's value there.
+    entry :: argument -> String
+    entry argumentGiven =
+        show argumentGiven
+            <> " -> "
+            <> show (applyRandom randomFunction argumentGiven)
+
+-- | Tables with a label in front of each, saying whose they are.
+labelTables :: String -> [String] -> [String]
+labelTables label = map ((label <> ": ") <>)
+
+-- | A case as 'show' shows it, followed by one line for each of its
+-- tables: what 'Test.QuickCheck.forAllShow' prints of a failing case, with
+-- the values of its random functions where the case uses them.
+showWithTables
+    :: (Show testCase) => (testCase -> [String]) -> testCase -> String
+showWithTables tablesOf testCase =
+    intercalate "\n" (show testCase : tablesOf testCase)
