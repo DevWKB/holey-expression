@@ -221,6 +221,13 @@ spec = do
                     genWholeFoldCase
                     (showWithTables wholeFoldCaseTables)
                     prop_wholeFoldLaws
+            prop
+                "shows its parser's reading of the text read so far, for \
+                \any parser"
+                $ forAllShow
+                    genWholeFoldCase
+                    (showWithTables wholeFoldCaseTables)
+                    prop_wholeFoldShowsParser
         describe "rejectedFold"
             $ prop "shows only its reason, before and after any text"
             $ forAll genRejectedFoldCase prop_rejectedFoldShowsOnlyReason
@@ -2168,6 +2175,11 @@ genWholeFoldCase
     :: Gen (RandomFunction String (Either String String), (Text, [Text], Text))
 genWholeFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
 
+-- | 'wholeFold' over a random parser, as 'eitherByText' reads it.
+randomParserFold
+    :: RandomFunction String (Either String String) -> FillingFold Text
+randomParserFold = wholeFold . eitherByText
+
 -- | A reason, and fold input of any characters, as 'genAnyFoldInput'
 -- draws it.
 genRejectedFoldCase :: Gen (Text, (Text, [Text], Text))
@@ -3624,11 +3636,8 @@ prop_wholeFoldKeepsFillings
     :: (RandomFunction String (Either String String), (Text, [Text], Text))
     -> Property
 prop_wholeFoldKeepsFillings (parserFunction, input) =
-    checkCoverage (prop_keepsFillingsCovered 25 parserFold input)
-  where
-    -- The fold of the random parser.
-    parserFold :: FillingFold Text
-    parserFold = wholeFold (eitherByText parserFunction)
+    checkCoverage
+        (prop_keepsFillingsCovered 25 (randomParserFold parserFunction) input)
 
 -- | 'wholeFold' holds its fillings when its parser accepts every text that
 -- begins with one it accepts (@lem:library-folds-hold@ in the
@@ -3668,7 +3677,39 @@ prop_wholeFoldLaws (parserFunction, input) =
   where
     -- The fold of the random parser.
     parserFold :: FillingFold Text
-    parserFold = wholeFold (eitherByText parserFunction)
+    parserFold = randomParserFold parserFunction
+
+-- | 'wholeFold' shows what its parser makes of the text read so far, for
+-- any parser (@lem:whole-fold-shows-parser@ in the metatheory): before
+-- any text, and after each piece of the text and the more text after it,
+-- its whole reading is the parser's reading of the text read so far, and
+-- it has neither rejected nor ended. Texts stand for any filling type, as
+-- for the other 'wholeFold' properties: 'wholeFold' never looks inside a
+-- filling.
+prop_wholeFoldShowsParser
+    :: (RandomFunction String (Either String String), (Text, [Text], Text))
+    -> Property
+prop_wholeFoldShowsParser (parserFunction, input) =
+    checkCoverage
+        . cover 47 (readInPieces input) "read in pieces"
+        . cover 48 (any isRight readingsSoFar) "a filling at a cut"
+        . cover 48 (any isLeft readingsSoFar) "a reason at a cut"
+        . cover
+            46
+            (any isRight readingsSoFar && any isLeft readingsSoFar)
+            "a filling and a reason, at different cuts"
+        $ observePieces (randomParserFold parserFunction) (inputPieces input)
+            === map
+                (\readingSoFar -> (readingSoFar, Nothing, Nothing))
+                readingsSoFar
+  where
+    -- The parser's reading of the text read so far, at each cut: before
+    -- any text, and after each piece.
+    readingsSoFar :: [Either Text Text]
+    readingsSoFar =
+        map
+            (eitherByText parserFunction)
+            (scanl (<>) "" (inputPieces input))
 
 -- | 'rejectedFold' shows only its reason, before any text and after each
 -- piece of any text and the more text after it: its whole reading is the
@@ -4159,8 +4200,9 @@ keepingPairCaseTables ((separator, firstSource, secondSource), input) =
                 secondSource
             )
 
--- | The tables of a case of 'prop_wholeFoldKeepsFillings' and
--- 'prop_wholeFoldHoldsFillings': the parser's, at each text the fold may
+-- | The tables of a case of 'prop_wholeFoldKeepsFillings',
+-- 'prop_wholeFoldHoldsFillings', 'prop_wholeFoldLaws' and
+-- 'prop_wholeFoldShowsParser': the parser's, at each text the fold may
 -- read and each prefix of one, which 'acceptingLonger' reads too.
 wholeFoldCaseTables
     :: (RandomFunction String (Either String String), (Text, [Text], Text))

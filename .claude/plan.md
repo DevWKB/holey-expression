@@ -4488,8 +4488,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           columns, names and plan references clean. The wasm slowdown is
           not explained: the two properties are linear in the text;
           machine noise is a guess, untested.
-    - [ ] **P1.17a4l** (new, from P1.17a4j's findings, 2026-12-24, not yet
-      planned) a property that `wholeFold parser`, read in pieces, shows
+    - [x] **P1.17a4l** (new, from P1.17a4j's findings, 2026-12-24; done
+      2026-12-24) a property that `wholeFold parser`, read in pieces, shows
       what `parser` gives on the whole text: its whole reading after
       every cut of a text is `parser` of the text so far. Nothing checks
       it now. "the fold laws, for any parser" compares a reading in
@@ -4504,6 +4504,45 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       random cuts (`genWholeFoldCase`), with `/mutation-check`.
       `textFold` is the instance whose parser is `Right`. Starts at
       explain, in plan mode.
+      - Planned (2026-12-24, approved): plan in
+        `~/.claude/plans/delightful-frolicking-twilight.md`. Found, before
+        planning, on the full stack suite, 3 runs each: `DT.toUpper`
+        before the parser is caught only by unit tests and the round trip
+        (through `textFold`); `"!"` on every reason only by the unit test
+        "a parser that rejects a longer text"; `"!"` on reasons after more
+        than 2 characters is missed (339/0). No `wholeFold` property
+        failed on any.
+      - Decisions: lift the `parserFold` local to a top-level
+        `randomParserFold = wholeFold . eitherByText` in the spec (your
+        call, 2026-12-24: a fourth copy breaks the no-duplication rule),
+        used by the keeping, laws and new properties; the holding
+        property keeps its own local (a different fold). The claim is a
+        lemma proved on paper from `foldChunks`' code, not a conjecture.
+        `ax:text-sequences` gains `concat`, under its existing `text`
+        2.1.3 reference (the version both stack and cabal resolve).
+      - Done (2026-12-24, reviewed), in `FillingFoldsSpec`:
+        - "shows its parser's reading of the text read so far, for any
+          parser" under "wholeFold" (`prop_wholeFoldShowsParser`), over
+          `genWholeFoldCase`: before any text and after each piece and
+          the further text, the outputs are the parser's reading of the
+          text so far, not rejected, not ended. Covers (measured): read
+          in pieces 47% (94.8%), a filling at a cut 48% (96.2%), a
+          reason at a cut 48% (96.8%), both 46% (93.0%).
+        - Metatheory: new `lem:whole-fold-shows-parser` (proved on
+          paper; Rocq: not modelled; rests on `ax:text-sequences` and
+          `ax:haskell-seq`); the proofs of `lem:library-folds-keep` and
+          `lem:library-folds-hold` cite it, and list it under "Rests on";
+          `ax:text-sequences` says `concat` is concatenation, and its
+          record names the property.
+        - `/mutation-check` of the new property, each 3 of 3: the three
+          mutations above (the last the blind-spot probe) and "only the
+          latest piece" (`take 1`).
+        - `/verify`: stack 340/0 (60.1 s), cabal 340/0 (56.6 s, no
+          warnings), wasm 340/0 PASS (197.8 s; 233.2 s before), beside
+          each other; `make metatheory` exit 0, the same 8 overfull
+          boxes; `make rocq` skipped (no `rocq/` change); fourmolu, 80
+          columns, names and plan references clean. The faster wasm run
+          fits the guess that the last slowdown was noise; untested.
     - [x] **P1.17a4d** (new, agreed 2026-12-24; done 2026-12-24) give the
       fmap argument its own metatheory claim. `conj:folds-lawful`'s
       record says, in prose only, that texts stand for any countable

@@ -553,7 +553,8 @@ use the names of its definitions where they have one.
   \hs{length}, \hs{drop}, \hs{isPrefixOf} and \hs{stripPrefix} are
   concatenation, $\langle\rangle$, the test for $\langle\rangle$, $|x|$,
   dropping the first characters, $\sqsubseteq$, and $y/x$ (with
-  \hs{Nothing} when $x\not\sqsubseteq y$). For a non-empty pattern $d$,
+  \hs{Nothing} when $x\not\sqsubseteq y$); \hs{concat} of a list of
+  texts $y_1,\dots,y_k$ is $y_1\cdots y_k$. For a non-empty pattern $d$,
   and a text $y$ in which $d$ occurs, the first component of
   \hs{breakOn}~$d$~$y$ is the text of $y$ before the first occurrence of
   $d$ \cite{text-docs,text-docs-sequences}. For $a\in C$,
@@ -569,7 +570,9 @@ use the names of its definitions where they have one.
   (\cref{sec:matching}), which run on \hs{Data.Text}, and through
   \hs{foldFilling}'s properties (\cref{sec:fold-filling-one-state-type}),
   which read texts with \hs{foldl'}, \hs{uncons} and
-  \hs{singleton}.}{nothing.}
+  \hs{singleton}, and through the properties of
+  \cref{lem:whole-fold-shows-parser}, whose fold joins its chunks with
+  \hs{concat}.}{nothing.}
 
 \begin{axiom}[seq is the Report's]\label{ax:haskell-seq}
   GHC's \hs{seq} is the one the Haskell Report defines: in this
@@ -3045,6 +3048,50 @@ a rejected side on.
   $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$.
 \end{proof}
 
+\begin{lemma}[\hs{wholeFold} shows its parser]
+  \label{lem:whole-fold-shows-parser}
+  For every parser $P:C^*\to\Phi\uplus R$, and all pieces
+  $x_1,\dots,x_n\in C^*$ ($n\ge0$) with $x=x_1\cdots x_n$, the fold
+  $\psi=(\hs{wholeFold}~P)\langle x_1\rangle\cdots\langle x_n\rangle$
+  has $\mathit{soFar}(\psi)=P(x)$, $\mathit{rej}(\psi)=\bot$ and
+  $\mathit{end}(\psi)=\bot$ (\cref{def:folds}). So
+  $\mathit{run}(\hs{wholeFold}~P,x)=P(x)$, and \hs{wholeFold}~$P$ never
+  rejects or ends.
+\end{lemma}
+\record{proved on paper; the proof follows.}{not modelled.}{%
+  ``shows its parser's reading of the text read so far, for any parser''
+  under ``wholeFold'' (\hs{FillingFoldsSpec}): \hs{wholeFold} over a
+  random parser, drawn as for ``wholeFold keeps its fillings, for any
+  parser'' (the record of \cref{lem:library-folds-keep}), over texts of
+  any characters, every length growing with QuickCheck's size, cut at
+  random points, empty pieces included, then a further text. Before any
+  text and after each piece it compares all three outputs with $P$ of
+  the text read so far. The fillings are texts, which stand for any
+  $\Phi$: the proof never looks inside a filling. At least 47\% read in
+  pieces, 48\% each with a filling and with a reason at some cut, and
+  46\% with both.}{%
+  \cref{ax:text-sequences,ax:haskell-seq}.}
+
+\begin{proof}
+  \hs{wholeFold}~$P$ is \hs{foldChunks} with the step that puts a chunk
+  in front of a list of chunks, the result $P$ of the list's chunks
+  joined in reverse order (\hs{concatReversed}, \hs{concat} after
+  \hs{reverse}), the rejection that rejects no state, and the first state
+  the empty list. Since no state is rejected, \hs{foldChunks} starts at
+  \hs{reading} of the first state, and every fold it reaches is
+  \hs{reading}~$\ell$ for a list $\ell$ of chunks: on an empty chunk,
+  \hs{more} gives the same \hs{reading}~$\ell$; on a non-empty chunk
+  $c$, it gives \hs{reading}~$(c:\ell)$, since $c:\ell$ is a cons cell,
+  which converges, so \hs{seq} passes it on (\cref{ax:haskell-seq}),
+  and the rejection does not reject it. The other outputs of
+  \hs{reading}~$\ell$ are \hs{Nothing}: $\mathit{rej}=\bot$ and
+  $\mathit{end}=\bot$. By induction on $n$, the list after
+  $x_1,\dots,x_n$ holds the non-empty pieces among them, last first, so
+  joined in reverse order they give $x$: the empty pieces add nothing,
+  as \hs{concat} is concatenation (\cref{ax:text-sequences}). So
+  $\mathit{soFar}(\psi)=P(x)$.
+\end{proof}
+
 \begin{lemma}[Which of the library's folds keep their fillings]
   \label{lem:library-folds-keep}
   \begin{enumerate}
@@ -3126,7 +3173,8 @@ a rejected side on.
   rejection'', ``pairFold: a second fold that drops a filling'' and
   ``listFold: an item that is no filling at a separator''
   (\hs{FillingFoldsSpec}) check the three examples below.}{%
-  \cref{lem:keeping-text-read-folds} and \cref{conj:fold-filling-lawful}.}
+  \cref{lem:keeping-text-read-folds}, \cref{conj:fold-filling-lawful}
+  and \cref{lem:whole-fold-shows-parser}.}
 
 With \cref{lem:fold-map} (part~2) and \cref{lem:or-fold-lawful}
 (parts~2 and~3), \hs{fmap} passes keeping on, and holding
@@ -3184,8 +3232,8 @@ keeps its fillings without holding them.
   makes a filling, so the fold ends at the longest such prefix, which is
   $x$ or longer: it hands back a suffix of $y$, and has not rejected.
 
-  \hs{wholeFold} $P$ is the chunk builder with a rejection that rejects
-  no state, so it never rejects or ends, and keeps its fillings;
+  \hs{wholeFold} $P$ never rejects or ends
+  (\cref{lem:whole-fold-shows-parser}), so it keeps its fillings;
   \hs{textFold} is \hs{wholeFold} with every text its own filling.
   \hs{rejectedFold} $r$ shows the whole reading $r$ after every text, a
   reason, so it shows no filling.
@@ -3390,8 +3438,9 @@ makes a filling.
   so it holds its fillings. The unit tests under ``Folds that need not
   hold their fillings'' (\hs{FillingFoldsSpec}) check the six
   examples below.}{%
-  \cref{conj:fold-filling-lawful}, \cref{lem:library-folds-keep} and
-  \cref{lem:holding-text-read-folds}.}
+  \cref{conj:fold-filling-lawful}, \cref{lem:library-folds-keep},
+  \cref{lem:holding-text-read-folds} and
+  \cref{lem:whole-fold-shows-parser}.}
 
 These folds need not hold their fillings, each shown by a unit test: at
 the first text it shows a filling, and at the second a reason, neither
@@ -3451,9 +3500,10 @@ ended.
   ended, as in that proof.
 
   \hs{wholeFold} $P$ never rejects or ends, and its whole reading after
-  $q$ is $P(q)$, so it holds its fillings exactly when $P$ meets the
-  condition; \hs{textFold} is \hs{wholeFold} with every text its own
-  filling. \hs{rejectedFold} $r$ shows no filling.
+  $q$ is $P(q)$ (\cref{lem:whole-fold-shows-parser}), so it holds its
+  fillings exactly when $P$ meets the condition; \hs{textFold} is
+  \hs{wholeFold} with every text its own filling. \hs{rejectedFold} $r$
+  shows no filling.
 \end{proof}
 
 \begin{lemma}[\hs{listFold} keeps its fillings]\label{lem:list-fold-keeps}
