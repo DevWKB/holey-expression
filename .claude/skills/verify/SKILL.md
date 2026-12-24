@@ -40,8 +40,8 @@ in a log in the session scratchpad. Do steps 4 to 8 meanwhile, and read
 each result when its notification arrives; don't poll. They use separate
 build folders (`.stack-work`, `dist-newstyle`, `dist-wasm`), so they can
 run at once, but they share the machine: report each "Finished in" as
-measured beside the others. This project rule overrides the global one
-against backgrounding slow runs, for these three steps only.
+measured beside the others, as the global engineering rule on running
+suites in the background says.
 
 1. **Stack, once.**
    ```sh

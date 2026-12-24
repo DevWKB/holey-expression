@@ -599,7 +599,13 @@ use the names of its definitions where they have one.
   \end{itemize}
   Write $\mathit{out}(\phi)$ for the three outputs, and
   $\mathit{run}(\phi,x)=\mathit{soFar}(\phi\langle x\rangle)$
-  (\hs{runFold}). A fold $\phi$ is \emph{lawful} when, for all pieces
+  (\hs{runFold}). For a function $g:\Phi\to\Phi'$, write $\hat g$ for $g$
+  applied to the fillings in an output: $\hat g(v)=g(v)$ for $v\in\Phi$,
+  $\hat g(v,b)=(g(v),b)$ for an end, and $\hat g$ leaves reasons and
+  $\bot$ as they are. The fold $g\cdot\phi$ over $\Phi'$ (\hs{fmap}) is
+  $\phi$ with $g$ mapped over its fillings: its outputs are $\hat g$ of
+  $\phi$'s, and $(g\cdot\phi)\langle x\rangle=g\cdot(\phi\langle
+  x\rangle)$. A fold $\phi$ is \emph{lawful} when, for all pieces
   $x_1,\dots,x_n\in C^*$ ($n\ge0$), with $x=x_1\cdots x_n$ and
   $\psi=\phi\langle x_1\rangle\cdots\langle x_n\rangle$ the fold reached
   by reading them in turn, and for all $y\in C^*$:
@@ -1958,6 +1964,197 @@ def:folds,def:matcher-function}).
 
 \subsection{Folds}
 
+\begin{lemma}[Mapping over a fold's fillings]\label{lem:fold-map}
+  Let $\phi$ be a fold over $\Phi$, lawful or not, and $g:\Phi\to\Phi'$
+  any function (\cref{def:folds}).
+  \begin{enumerate}
+    \item For all pieces $x_1,\dots,x_n\in C^*$ ($n\ge0$),
+          $(g\cdot\phi)\langle x_1\rangle\cdots\langle x_n\rangle$ is
+          $g\cdot(\phi\langle x_1\rangle\cdots\langle x_n\rangle)$. So its
+          outputs are $\hat g$ of those of $\phi\langle
+          x_1\rangle\cdots\langle x_n\rangle$, and
+          $\mathit{run}(g\cdot\phi,x)=\hat g(\mathit{run}(\phi,x))$.
+    \item If $\phi$ is lawful, so is $g\cdot\phi$; if $g$ is one-to-one
+          and $g\cdot\phi$ is lawful, so is $\phi$. And $g\cdot\phi$
+          keeps its fillings (\cref{def:keeps-fillings}) exactly when
+          $\phi$ does.
+  \end{enumerate}
+\end{lemma}
+\record{proved on paper; the proof follows.}{none: \hs{fmap} on folds
+  is not modelled.}{%
+  ``shows the fold's outputs, mapped'' (\hs{FillingFoldsSpec}), for
+  part~1: any fold, from three families as often as each other: a
+  lawful fold drawn as for ``validateFold over any lawful fold'' (the
+  record of \cref{conj:folds-lawful}); a random fold by the text read
+  (the test helper \hs{RandomFold}), whose outputs are random functions
+  of all the text read, so that it need not be lawful; and a random fold
+  by the chunks read (\hs{RandomChunksFold}), whose outputs are random
+  functions of the list of chunks read, so that it may also depend on
+  how its text was cut, and which reaches every fold, since a fold is
+  known by what it shows after each list of chunks. The map is any
+  function from texts to texts (a QuickCheck \hs{Fun}), drawn as one of
+  three kinds as often: any function, one whose results are at most one
+  character long, and one with only the results $\langle\rangle$ and a,
+  so that it often sends two different fillings to one. Over texts drawn by the family's own
+  generator (any characters for the random folds), read in random
+  pieces, empty ones included, and then further, it compares what the
+  folds show before any text and after each piece. At least 16\% of each family, 47\% read in
+  pieces, 43\% with an empty piece, 32\% ended, 30\% rejected, 48\% with
+  the map changing a filling shown, and 20\% with it sending two
+  different fillings shown to one.
+  For part~2, with maps drawn in the same way: ``keeps a lawful fold
+  lawful, for any function'' checks the fold laws of $g\cdot\phi$ for
+  $\phi$ of the lawful families above, at least 16\%, 17\% and 16\% of the random,
+  delimited and machines' folds, 21\% ended, and 11\% with the map
+  sending two different fillings shown to one; and ``keeps a fold
+  that keeps its fillings keeping them'' checks the laws and keeping its
+  fillings for $\phi$ of the families of the record of
+  \cref{lem:keeping-text-read-folds}, each family at least 12\%, 30\% ended,
+  and 10\% with the map sending two different fillings shown to one. Gap: the converse
+  in part~2 has no property of its own. It follows from part~1, which is
+  tested over every fold; a direct test would need the laws as a verdict
+  rather than a property.}{%
+  nothing.}
+
+\begin{proof}
+  Part~1. By the definition of $g\cdot\phi$, reading a piece $x$ with
+  $g\cdot\psi$ gives $g\cdot(\psi\langle x\rangle)$, for every fold
+  $\psi$; by induction on $n$, reading $x_1,\dots,x_n$ in turn gives
+  $g\cdot(\phi\langle x_1\rangle\cdots\langle x_n\rangle)$, whose outputs
+  are $\hat g$ of that fold's. With $n=1$, the whole reading gives
+  $\mathit{run}$.
+
+  Part~2. Take pieces $x_1,\dots,x_n$ with $x=x_1\cdots x_n$, the fold
+  $\psi$ that $\phi$ reaches by them, and $y\in C^*$, as in
+  \cref{def:folds}. By part~1, $g\cdot\phi$ reaches $g\cdot\psi$, and
+  the outputs of $(g\cdot\psi)\langle y\rangle$ and $(g\cdot\phi)\langle
+  xy\rangle$ are $\hat g$ of those of $\psi\langle y\rangle$ and
+  $\phi\langle xy\rangle$. $\hat g$ sends fillings to fillings and leaves
+  reasons, $\bot$ and texts as they are. So, if $\phi$ is lawful:
+  laws~1 and~2 hold, since they are equations between outputs, and
+  applying $\hat g$ to both sides keeps them; laws~3 and~5 look only at
+  which outputs are reasons or $\bot$, which $\hat g$ leaves as they are;
+  law~4 holds, since an end $(g(v),b)$ of $g\cdot\psi$ comes from an end
+  $(v,b)$ of $\psi$, which reads on as $(v,by)$, and so $g\cdot\psi$
+  reads on as $(g(v),by)$; and for law~6, the same end has $x=x'b$ and
+  $\mathit{run}(\phi,x')=v$, so $\mathit{run}(g\cdot\phi,x')=g(v)$.
+  When $g$ is one-to-one, so is $\hat g$, and each step goes back: an
+  equation between outputs of $g\cdot\phi$'s folds is $\hat g$ of the
+  equation between $\phi$'s, which then holds; an end $(g(v),by)$ of
+  $(g\cdot\psi)\langle y\rangle$ comes from an end $(w,by)$ of
+  $\psi\langle y\rangle$ with $g(w)=g(v)$, so $w=v$; and
+  $\mathit{run}(g\cdot\phi,x')=g(v)$ gives $\mathit{run}(\phi,x')=w$
+  with $g(w)=g(v)$, so $w=v$. Keeping its fillings asks, for all $x$ and
+  $y$, that if $\mathit{run}(\phi,x)$ is a filling, then
+  $\phi\langle xy\rangle$ has not rejected and hands back a suffix of
+  $y$ if it has ended. $\mathit{run}(g\cdot\phi,x)$ is a filling exactly
+  when $\mathit{run}(\phi,x)$ is, and the rejections and the texts
+  handed back are the same, so the condition is the same for both.
+\end{proof}
+
+The converse in part~2 needs $g$ to be one-to-one. Let $\phi$ over the
+truth values show the filling false whatever it has read, and, once it
+has read a non-empty text $x$, be ended with (true, $x$ without its first
+character), never rejected. It breaks law~6, and only law~6: the text
+before its end is the first character, which makes false, not true. Its
+outputs depend only on the text read, and its end reads on as law~4 asks.
+With $g$ sending both truth values to one value, $g\cdot\phi$ shows that
+value as its filling and as its end, and is lawful.
+
+\begin{conjecture}[The combinators commute with mapping]
+  \label{conj:fold-map-commutes}
+  Write $\phi\approx\psi$ when two folds show the same outputs before any
+  text and after each of any pieces read in turn. For all folds $\phi$
+  and $\psi$, lawful or not, all functions $g$ and $h$, and every
+  separator $s$:
+  \begin{enumerate}
+    \item $g\cdot(\phi\vee\psi)\approx(g\cdot\phi)\vee(g\cdot\psi)$, for
+          $\phi$ and $\psi$ over one $\Phi$ (\cref{def:or-fold});
+    \item $(g+h)\cdot\hs{eitherFold}\;\phi\;\psi\approx
+          \hs{eitherFold}\;(g\cdot\phi)\;(h\cdot\psi)$, where $g+h$ sends
+          $\mathsf{Left}\;v$ to $\mathsf{Left}\;g(v)$ and
+          $\mathsf{Right}\;w$ to $\mathsf{Right}\;h(w)$;
+    \item $(g\times h)\cdot\hs{pairFold}\;s\;\phi\;\psi\approx
+          \hs{pairFold}\;s\;(g\cdot\phi)\;(h\cdot\psi)$, where $g\times
+          h$ sends $(v,w)$ to $(g(v),h(w))$;
+    \item $g^*\cdot\hs{listFold}\;s\;\phi\approx
+          \hs{listFold}\;s\;(g\cdot\phi)$, where $g^*$ maps $g$ over a
+          list;
+    \item for checks $k$ from $\phi$'s fillings and $k'$ from $g$'s
+          results, each giving a filling or a reason, with
+          $k'(g(v))=\hat h(k(v))$ for every filling $v$:
+          $h\cdot(\hs{validateFold}\;k\;\phi)\approx
+          \hs{validateFold}\;k'\;(g\cdot\phi)$.
+  \end{enumerate}
+\end{conjecture}
+\record{conjecture. Parts~1 and~2 are proved on paper for lawful $\phi$
+  and $\psi$; the proof follows.}{none: the combinators are not
+  modelled.}{%
+  ``commutes with orFold'', ``commutes with eitherFold'', ``commutes
+  with pairFold'', ``commutes with listFold'', and, for part~5, ``commutes
+  with validateFold: a check after the map'' and ``commutes with
+  validateFold: a map after the check'' (\hs{FillingFoldsSpec}). The
+  folds are any folds, the maps any functions and the checks any checks
+  on texts, each drawn as for ``shows the fold's outputs, mapped'' (the
+  record of \cref{lem:fold-map}), and the checks as for ``validateFold
+  over any lawful fold''. The separator is any character, half the time
+  a, b or z; the texts are drawn by one fold's generator or the other's
+  for \hs{orFold} and \hs{eitherFold}, and as for ``pairFold over any
+  lawful folds'' and ``listFold over any lawful fold'' for the others.
+  Each compares what the two folds show before any text and after each
+  piece. Part~5 is tested as two instances that give it: (a) with $h$
+  the identity and $k=k'\circ g$, $\hs{validateFold}\;(k'\circ
+  g)\;\phi\approx\hs{validateFold}\;k'\;(g\cdot\phi)$; and (b) with $g$
+  the identity and $k'=\hat h\circ k$,
+  $h\cdot(\hs{validateFold}\;k\;\phi)\approx
+  \hs{validateFold}\;(\hat h\circ k)\;\phi$. Under part~5's hypothesis,
+  $\hat h\circ k=k'\circ g$, so (b) and then (a) give
+  $h\cdot(\hs{validateFold}\;k\;\phi)\approx
+  \hs{validateFold}\;(k'\circ g)\;\phi\approx
+  \hs{validateFold}\;k'\;(g\cdot\phi)$. Each family at least 16\% on each side, and at least
+  47\% read in pieces. For \hs{orFold}: 17\% ended, 17\% rejected, 4.3\%
+  ended at the right side's end where the left side shows a filling (where
+  the end is settled, reading the left fold again), and 48\% with the map
+  changing a filling shown. For \hs{eitherFold}: 18\% ended, 6\% with the
+  right side's filling, 17\% rejected, and 48\% with a map changing a
+  filling shown. For \hs{pairFold}: 38\% with a separator in the text,
+  3.3\% ended, 46\% rejected, and 4.7\% with the maps changing a pair
+  shown. For \hs{listFold}: 47\% with more than one item, 32\% ended, 30\%
+  rejected, 45\% with the map changing a list shown, and 2.3\% with it
+  making two different items of a list shown equal. For (a): 32\% with
+  the fold ended, 15\% with the check rejecting an ended filling's map,
+  and 47\% with the map changing a filling shown. For (b): 15\% ended,
+  26\% rejected, and 28\% with the map changing a checked filling
+  shown.}{%
+  \cref{lem:fold-map}, for the proof of parts~1 and~2.}
+
+\begin{proof}[Proof of parts~1 and~2 for lawful folds]
+  For lawful $\phi$ and $\psi$, \cref{def:or-fold} gives the outputs of
+  $\phi\vee\psi$ after a text $x$, read in any pieces, from the outputs
+  of $\phi\langle x\rangle$ and $\psi\langle x\rangle$ and from
+  $\mathit{run}(\phi,c)$. Its clauses ask only whether an output is a
+  filling, a reason or $\bot$, join reasons, compare the lengths of the
+  texts handed back, and pass fillings on unchanged. By
+  \cref{lem:fold-map}, $g\cdot\phi$ and $g\cdot\psi$ are lawful, their
+  outputs after $x$ are $\hat g$ of $\phi$'s and $\psi$'s, and
+  $\mathit{run}(g\cdot\phi,c)=\hat g(\mathit{run}(\phi,c))$; $\hat g$
+  leaves reasons, $\bot$ and texts as they are. So each clause gives, for
+  $(g\cdot\phi)\vee(g\cdot\psi)$, $\hat g$ of what it gives for
+  $\phi\vee\psi$, which is what $g\cdot(\phi\vee\psi)$ shows after $x$,
+  by \cref{lem:fold-map} again. That is part~1. For part~2,
+  \hs{eitherFold} $\phi$ $\psi$ is
+  $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$; by part~1,
+  $(g+h)\cdot$ of it shows what
+  $((g+h)\cdot(\mathsf{Left}\cdot\phi))\vee
+  ((g+h)\cdot(\mathsf{Right}\cdot\psi))$ shows. By \cref{lem:fold-map}
+  (part~1, twice), $(g+h)\cdot(\mathsf{Left}\cdot\phi)$ shows what
+  $\mathsf{Left}\cdot(g\cdot\phi)$ shows, since $(g+h)(\mathsf{Left}\;v)
+  =\mathsf{Left}\;g(v)$; likewise on the right. All four are lawful, and
+  \cref{def:or-fold} gives the either fold of lawful folds from their
+  outputs alone, so the two either folds show the same, which is
+  \hs{eitherFold} $(g\cdot\phi)$ $(h\cdot\psi)$.
+\end{proof}
+
 \begin{conjecture}[The library's folds are lawful]\label{conj:folds-lawful}
   Every fold the library provides is lawful (\cref{def:folds}):
   \hs{textFold}, \hs{wholeFold}, \hs{rejectedFold}, \hs{naturalFold},
@@ -1999,16 +2196,15 @@ def:folds,def:matcher-function}).
   family's own laws draw it, of any characters, every length growing with
   QuickCheck's size, read whole, in pieces and then further. By
   \cref{lem:text-read-folds} (part~2), the folds by the text read reach
-  every lawful fold. Fillings and checked values are texts:
-  \hs{validateFold} is parametric in both, and the laws only compare
-  them for equality. Write $g\cdot\phi$ for a fold $\phi$ with $g$
-  mapped over its fillings (\hs{fmap}). For one-to-one maps
-  $g:\Phi\to\Text$ and $h:\Phi'\to\Text$, a check $k$ on $\Phi$, and
-  $k'$ any check on texts with $k'(g(v))$ equal to $k(v)$ with $h$
-  mapped over its filling, $\hs{validateFold}\;k'\;(g\cdot\phi)$ is
-  $h\cdot(\hs{validateFold}\;k\;\phi)$. Mapping a one-to-one function
-  over a fold's fillings keeps it lawful and keeps it unlawful, so texts
-  stand for any countable $\Phi$ and $\Phi'$. At least 21\% ended, 11\% with the check rejecting the ended
+  every lawful fold. Fillings and checked values are texts, which stand
+  for any countable $\Phi$ and $\Phi'$: for one-to-one maps
+  $g:\Phi\to\Text$ and $h:\Phi'\to\Text$, a check $k$ on $\Phi$, and a
+  check $k'$ on texts with $k'(g(v))=\hat h(k(v))$ (\cref{def:folds}),
+  $\hs{validateFold}\;k'\;(g\cdot\phi)$ shows what
+  $h\cdot(\hs{validateFold}\;k\;\phi)$ shows (\cref{conj:fold-map-commutes}),
+  and by \cref{lem:fold-map} the one is lawful exactly when
+  $\hs{validateFold}\;k\;\phi$ is, and $g\cdot\phi$ is lawful when $\phi$
+  is. At least 21\% ended, 11\% with the check rejecting the ended
   filling, 2.6\% with the check rejecting the ended filling but
   accepting the inner whole reading (the case of $\beta$ below), 5.4\%
   ended with a whole reading that changes as more text is read (the case
@@ -2028,9 +2224,11 @@ def:folds,def:matcher-function}).
   sharing the size; for \hs{listFold}, half the time every part but the
   last is a copy of the first, and the last takes half the size, so that
   the list often reaches its last item with text left after the item
-  stops. Fillings are texts, and pairs and lists of texts, by the
-  argument above: mapping one-to-one functions over the inner folds'
-  fillings maps the pair's or the list's fillings by them. For
+  stops. Fillings are texts, and pairs and lists of texts, in the same
+  way: mapping one-to-one functions over the inner folds' fillings maps
+  the pair's or the list's fillings by them
+  (\cref{conj:fold-map-commutes}), which keeps and reflects lawfulness
+  (\cref{lem:fold-map}). For
   \hs{pairFold}: at least 16\%, 17\% and 14\% with a first part of each
   family, and 16\%, 16\% and 15\% with a second part of each; 4\%
   ended, 37\% rejected and 7\% reading on; 39\% with a separator in the
@@ -2659,8 +2857,8 @@ filling, yet it has ended before ax.
   $\phi$ as it was before any text and the chunks read, until $\psi$ ends
   or rejects; it then reads $c$ with $\phi$ once more, when the value is
   looked at. \hs{eitherFold} $\phi$ $\psi$ is
-  $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$, where
-  $g\cdot\phi$ is $\phi$ with $g$ mapped over its fillings (\hs{fmap}).
+  $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$, with
+  $g\cdot\phi$ as in \cref{def:folds}.
 \end{definition}
 
 \begin{lemma}[The either fold is lawful]\label{lem:or-fold-lawful}
@@ -2669,9 +2867,9 @@ filling, yet it has ended before ax.
     \item $\phi\vee\psi$ is lawful.
     \item If both keep their fillings (\cref{def:keeps-fillings}), so
           does $\phi\vee\psi$.
-    \item The same holds for \hs{eitherFold}: for any function $g$,
-          $g\cdot\phi$ is lawful, and keeps its fillings, when $\phi$
-          does.
+    \item The same holds for \hs{eitherFold}, since, for any function
+          $g$, $g\cdot\phi$ is lawful, and keeps its fillings, when $\phi$
+          does (\cref{lem:fold-map}, part~2).
   \end{enumerate}
 \end{lemma}
 \record{proved on paper; the proof follows.}{none: \hs{orFold} is not
@@ -2696,9 +2894,11 @@ filling, yet it has ended before ax.
   the first example below. ``a fold that keeps its fillings keeps them,
   and is lawful'' (\hs{FillingFoldsSpec}), for parts~2 and~3: its family
   of two keeping folds as alternatives, nested at half the size, at least
-  12\%. The fillings are texts: \hs{orFold} never looks inside a filling,
-  and the laws only compare fillings for equality.}{%
-  nothing.}
+  12\%. The fillings are texts, which stand for any countable $\Phi$: by
+  \cref{conj:fold-map-commutes}, one-to-one maps over the sides'
+  fillings map the alternatives' fillings, and by \cref{lem:fold-map}
+  that keeps and reflects lawfulness.}{%
+  \cref{lem:fold-map}.}
 
 The end of $\psi$ is settled because law~6 makes the value of an end at
 $x=cb$ the whole reading of $c$, which is $\phi$'s filling whenever $\phi$
@@ -2799,15 +2999,10 @@ a rejected side on.
   longer than $\psi$'s. Every text handed back after $xy$ is a suffix of
   $xy$, so one no longer than a suffix of $y$ is a suffix of $y$ too.
 
-  Part~3. The outputs of $g\cdot\phi$ are those of $\phi$ with $g$
-  applied to the fillings in them, and its rejections and texts handed
-  back are $\phi$'s. Laws~1 and~2 compare outputs for equality, which
-  applying $g$ to both sides keeps; laws~3 to~5 look only at which
-  outputs are fillings, reasons or $\bot$, and at texts; law~6 holds since
-  $\mathit{run}(g\cdot\phi,c)=g(\mathit{run}(\phi,c))=g(v)$. A whole
-  reading of $g\cdot\phi$ is a filling exactly when $\phi$'s is, so
-  $g\cdot\phi$ keeps its fillings when $\phi$ does. Parts~1 and~2 then
-  apply to $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$.
+  Part~3. By \cref{lem:fold-map} (part~2), $\mathsf{Left}\cdot\phi$ and
+  $\mathsf{Right}\cdot\psi$ are lawful, and keep their fillings when
+  $\phi$ and $\psi$ do. Parts~1 and~2 then apply to
+  $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$.
 \end{proof}
 
 \subsubsection{Why one state type stands for every machine}
@@ -5627,6 +5822,10 @@ proved lemma as closed under the global context.
     \ref{fact:repeated-holes} & repeatedHoles & design fact & proved\\
     \ref{lem:repeated-compose} & Repeated holes of a composition
       & proved in Rocq & proved\\
+    \ref{lem:fold-map} & Mapping over a fold's fillings & proved on paper
+      & none\\
+    \ref{conj:fold-map-commutes} & The combinators commute with mapping
+      & conjecture & none\\
     \ref{conj:folds-lawful} & The library's folds are lawful
       & conjecture & in part\\
     \ref{conj:fold-filling-lawful} & Every fold of a machine is lawful

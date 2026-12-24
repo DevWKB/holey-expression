@@ -1410,6 +1410,10 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   wasm did). Recorded in `/verify` ("Steps 1 to 3 run in the
   background") and in project memory; the global rule against
   backgrounding slow runs is unchanged.
+  - 2026-12-24 (your call, at sign-off): made global instead. The
+    global engineering rule now says to run full suites in the
+    background; `/verify` points to it, and the project memory is
+    removed.
 
 ### Findings (2026-12-16; from reading the code)
 
@@ -4119,7 +4123,21 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Follow-up, your call: P1.17a4f, a claim for which ready-made
         folds keep their fillings, with properties (nothing rests on it
         now).
-    - [ ] **P1.17a4d** (new, agreed 2026-12-24, not yet planned) give the
+    - [ ] **P1.17a4f** (new, agreed 2026-12-24, not yet planned) a
+      metatheory claim, with properties, for which ready-made folds keep
+      their fillings (`def:keeps-fillings`). Nothing rests on it since
+      a4e; it documents what users get from the library. Starting
+      points, read off the code in a4e (see its Findings): every base
+      fold keeps (the eight `foldFilling` folds by part 3 of
+      `lem:keeping-text-read-folds`; `spanFold`, `realFloatFold`;
+      `textFold`, `wholeFold`, `rejectedFold`); `fmap` and `orFold`
+      pass keeping on (proved); `pairFold` keeps when its second fold
+      does and `listFold` when its item fold does (to prove and test);
+      `validateFold` doesn't (counterexample: `validateFold atMost100
+      naturalFold` shows 10 at `10`, rejects at `1000,`). Properties
+      over the keeping families of `genKeepingSource`, and the base
+      folds over their own texts. Starts at explain, in plan mode.
+    - [x] **P1.17a4d** (new, agreed 2026-12-24; done 2026-12-24) give the
       fmap argument its own metatheory claim. `conj:folds-lawful`'s
       record says, in prose only, that texts stand for any countable
       filling type: mapping a one-to-one function over a fold's
@@ -4142,6 +4160,78 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         a4e (the settled end reads only `runFold`, so it commutes with
         `fmap` too);
       - Rocq: none yet (`fmap` on folds isn't modelled).
+      - Planned (2026-12-24, approved): full plan in
+        `~/.claude/plans/temporal-dazzling-cook.md`. In short:
+        - `lem:fold-map` (proved on paper): part 1, `fmap mapping`
+          reaches `fmap mapping` of what the fold reaches, after any
+          pieces; part 2, lawful ⇒ lawful for any map, the converse for
+          one-to-one maps (counterexample: a Bool fold breaking only
+          law 6, made lawful by a constant map), keeping fillings ⇔ for
+          any map. Takes over `lem:or-fold-lawful` part 3's argument.
+        - `conj:fold-map-commutes` (conjecture; orFold/eitherFold over
+          lawful folds on paper from `def:or-fold`): the five
+          combinators commute with maps, over any folds and functions;
+          validateFold as two composable instances.
+        - Domain widened to every fold (general-claims): new
+          `RandomChunksFold` in `Test.Helpers` (outputs as `Fun`s of the
+          chunks read), beside `LawfulSource` and `RandomFold`, as
+          `AnyFoldSource` in the spec. Helpers `observePieces` (replaces
+          the local `readings`) and `textByText`.
+        - Nine properties under "fmap over a fold's fillings"; covers
+          from measured rates.
+        - Finding: the combinators are parametric, so only mutants of
+          `fmap` or ones that add a constraint can break commutation;
+          seven named mutants planned.
+        - Follow-up, your call: model `fmap` in Rocq and prove the lemma.
+      - Done (2026-12-24):
+        - Metatheory: `def:folds` defines `g·φ` and `ĝ` once (the copies
+          in `def:or-fold` and `conj:folds-lawful`'s record are gone).
+          New `lem:fold-map` (proved on paper, with the Bool
+          counterexample for the one-to-one hypothesis) and
+          `conj:fold-map-commutes` (conjecture; parts 1–2 proved on
+          paper for lawful folds), both in the claims table.
+          `lem:or-fold-lawful` part 3 and its proof now cite
+          `lem:fold-map` (it now rests on it); the records of
+          `conj:folds-lawful` and `lem:or-fold-lawful` cite both
+          entries. Rocq: none.
+        - Tests: `Test.Helpers` gains `RandomChunksFold` /
+          `randomChunksFoldOf`, `observePieces` and `textByText`;
+          `FillingFoldsSpec` gains `AnyFoldSource` (lawful, by the text
+          read, by the chunks read), `genMapping`, case generators,
+          shared cover helpers and nine properties under "fmap over a
+          fold's fillings". `prop_numberedCopyFoldsAlike` uses
+          `observePieces`. The docs of the validate/pair/list/or laws
+          properties cite the new entries.
+        - Decision (generator finding): random `Fun String String` maps
+          almost never collide (two fillings made one: 1–3%, list items
+          0.5%), so `genMapping` draws three kinds as often: any, results
+          of at most one character, and two-valued. Collisions are what
+          the constraint mutants need.
+        - Covers: set to about half the rates measured with
+          `genMapping` (e.g. collisions 41/22/22%, list items 4.7% → 20,
+          11, 10, 2.3). Recorded in the metatheory.
+        - Gap (recorded): the converse of `lem:fold-map` part 2 has no
+          direct property (follows from part 1; would need the laws as a
+          verdict).
+        - Mutations, 3/3 each, run over the whole block: fmap ignores
+          the chunk (8 of 9 props), reads each chunk twice (all 9),
+          skips empty chunks (6; not the two "keeps" ones, so the
+          chunks-read family is needed); listFold drops an equal item,
+          pairFold shows its first value, orFold swaps on equal first
+          fillings, validateFold shows the rejected value: each caught
+          only by its own commutation property (validate: by the
+          "check after the map" one).
+        - Time: the nine properties alone 167 s with stack startup
+          (listFold 41 s, pairFold 31 s, part 1 26 s, orFold 25 s),
+          above the 10–40 s guessed in the plan. A first run with
+          minimums of 1 near low rates took 5 min, and an unreachable
+          minimum 19 min, before the covers were set.
+        - `/verify`: stack 290/0 (383.4 s, beside the others); cabal
+          290/0 (436.9 s, no warnings); wasm 290/0 PASS (1041.7 s; was 503.8 s); `make metatheory` exit 0, no undefined
+          reference, the same 8 overfull boxes; `make rocq` skipped (no
+          `rocq/` change); fourmolu, 80 columns, imports, names, module
+          lists and plan references clean. No CHANGELOG entry (tests and
+          metatheory only).
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).

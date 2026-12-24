@@ -17,6 +17,7 @@ module Test.Helpers (
 
     -- * Filling folds
     observeFold,
+    observePieces,
     rejectZ,
     rejectZFold,
     ForbiddenCharacters (..),
@@ -37,6 +38,9 @@ module Test.Helpers (
     growingReasons,
     textReadOutputs,
     eitherByText,
+    textByText,
+    RandomChunksFold (..),
+    randomChunksFoldOf,
 
     -- * Matcher views
     ViewKind (..),
@@ -173,6 +177,15 @@ observeFold
     -> (Either Text filling, Maybe Text, Maybe (filling, Text))
 observeFold holeFold =
     (fillingSoFar holeFold, fillingRejected holeFold, fillingEnded holeFold)
+
+-- | What a fold shows before any text, and after each piece in turn, as
+-- 'observeFold' shows it: one entry more than there are pieces.
+observePieces
+    :: FillingFold filling
+    -> [Text]
+    -> [(Either Text filling, Maybe Text, Maybe (filling, Text))]
+observePieces holeFold pieces =
+    map observeFold (scanl foldMore holeFold pieces)
 
 -- | A whole-text parser that accepts any text without a @z@.
 rejectZ :: Text -> Either Text Text
@@ -496,6 +509,54 @@ foldByTextRead soFarOf rejectedOf endedOf textRead =
                 endedOf
                 (textRead <> moreText)
         }
+
+-- | A random function from texts to texts: a map over a fold's fillings.
+textByText :: Fun String String -> Text -> Text
+textByText randomFunction = DT.pack . applyFun randomFunction . DT.unpack
+
+-- | A fold's outputs as random functions of the chunks it has read, in
+-- reverse: its filling so far, its rejection and its end. Every fold shows
+-- what one of these shows after every list of chunks; the fold it gives
+-- ('randomChunksFoldOf') need not be lawful, and may depend on how its
+-- text was cut, unlike a 'RandomFold'. The functions take 'String's, since
+-- 'Text' has no 'Test.QuickCheck.Function' instance.
+data RandomChunksFold = RandomChunksFold
+    { chunksSoFar :: Fun [String] (Either String String)
+    -- ^ The filling so far, or why there is none, by the chunks read.
+    , chunksRejected :: Fun [String] (Maybe String)
+    -- ^ Why the fold rejects, if it does, by the chunks read.
+    , chunksEnded :: Fun [String] (Maybe (String, String))
+    -- ^ The filling and the text handed back, if the fold has ended, by
+    -- the chunks read.
+    }
+    deriving (Show)
+
+-- | Random functions for each output.
+instance Arbitrary RandomChunksFold where
+    arbitrary = RandomChunksFold <$> arbitrary <*> arbitrary <*> arbitrary
+
+-- | The fold whose outputs are the random functions' values at the chunks
+-- it has read, in reverse. Reading a chunk costs its length, and each
+-- output one call of a random function on the chunks read.
+randomChunksFoldOf :: RandomChunksFold -> FillingFold Text
+randomChunksFoldOf randomFold = afterChunks []
+  where
+    -- The fold, having read the chunks, in reverse.
+    afterChunks :: [String] -> FillingFold Text
+    afterChunks chunksRead =
+        FillingFold
+            { fillingSoFar =
+                bimap
+                    DT.pack
+                    DT.pack
+                    (applyFun (chunksSoFar randomFold) chunksRead)
+            , fillingRejected =
+                DT.pack <$> applyFun (chunksRejected randomFold) chunksRead
+            , fillingEnded =
+                bimap DT.pack DT.pack
+                    <$> applyFun (chunksEnded randomFold) chunksRead
+            , foldMore = \chunk -> afterChunks (DT.unpack chunk : chunksRead)
+            }
 
 -- | A fold whose reason, once it has rejected, is the reason it rejected
 -- with, followed by all the text read. Only its reasons change, and they

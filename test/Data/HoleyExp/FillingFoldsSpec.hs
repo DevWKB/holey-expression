@@ -17,6 +17,8 @@ module Data.HoleyExp.FillingFoldsSpec (spec) where
 {- FOURMOLU_DISABLE -}
 import Control.Applicative    ((<|>))
 import Control.Monad          (guard)
+import Data.Bifunctor         (bimap,
+                               first)
 import Data.Char              (isAlpha,
                                isDigit)
 import Data.Either            (isLeft,
@@ -40,6 +42,8 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                MachineReading (..),
                                MachineStop (..),
                                PrefixEnd,
+                               RandomChunksFold,
+                               RandomFold,
                                RandomLawfulFold,
                                TextReadFamily (..),
                                UnitTest (..),
@@ -49,9 +53,13 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                keepingFoldOf,
                                lawfulFoldOf,
                                observeFold,
+                               observePieces,
                                prefixFoldOf,
+                               randomChunksFoldOf,
+                               randomFoldOf,
                                rejectZFold,
                                test_case,
+                               textByText,
                                textReadOutputs)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
@@ -129,6 +137,25 @@ spec = do
             $ forAll genKeepingSourceCase prop_keepingFoldReadOff
         prop "foldFilling reads only the states it visits" $
             forAll genNumberedCopyCase prop_numberedCopyFoldsAlike
+        describe "fmap over a fold's fillings" $ do
+            prop "shows the fold's outputs, mapped" $
+                forAll genMappedAnyCase prop_fmapShowsMapped
+            prop "keeps a lawful fold lawful, for any function" $
+                forAll genMappedLawfulCase prop_fmapKeepsLaws
+            prop "keeps a fold that keeps its fillings keeping them" $
+                forAll genMappedKeepingCase prop_fmapKeepsKeeping
+            prop "commutes with orFold" $
+                forAll genTwoMappedCase prop_orFoldCommutes
+            prop "commutes with eitherFold" $
+                forAll genTwoMappedCase prop_eitherFoldCommutes
+            prop "commutes with pairFold" $
+                forAll genPairMappedCase prop_pairFoldCommutes
+            prop "commutes with listFold" $
+                forAll genListMappedCase prop_listFoldCommutes
+            prop "commutes with validateFold: a check after the map" $
+                forAll genMappedCheckCase prop_validateCheckAfterMap
+            prop "commutes with validateFold: a map after the check" $
+                forAll genMappedCheckCase prop_validateMapAfterCheck
         numberChecks "naturalFold" naturalFold $
             expectedIntegral False (>= 0)
         numberChecks "integerFold" integerFold $
@@ -998,6 +1025,41 @@ alternativeOf UsingOrFold leftFold rightFold = orFold leftFold rightFold
 alternativeOf UsingEitherFold leftFold rightFold =
     DT.show <$> eitherFold leftFold rightFold
 
+-- | Any fold: a lawful one of the families the tests build, or one that
+-- need not be lawful, by the text read or by the chunks read. The folds by
+-- the chunks read reach every fold, since a fold is known by what it shows
+-- after each list of chunks; the others make ends, rejections and
+-- delimiters likely.
+data AnyFoldSource
+    = -- | A lawful fold of the families 'genLawfulSource' draws.
+      AnyLawful LawfulSource
+    | -- | A random fold by the text read, which need not be lawful.
+      AnyByTextRead RandomFold
+    | -- | A random fold by the chunks read, which need not be lawful, and
+      -- may depend on how its text was cut.
+      AnyByChunksRead RandomChunksFold
+    deriving (Show)
+
+-- | The fold of a source.
+foldOfAny :: AnyFoldSource -> FillingFold Text
+foldOfAny (AnyLawful source) = foldOfSource source
+foldOfAny (AnyByTextRead randomFold) = randomFoldOf randomFold
+foldOfAny (AnyByChunksRead randomFold) = randomChunksFoldOf randomFold
+
+-- | Covers for the family of a source, for the fold on the named side.
+anyFamilyCovers :: String -> AnyFoldSource -> Property -> Property
+anyFamilyCovers side source =
+    cover 16 isLawful (side <> ": a lawful fold")
+        . cover 16 isByTextRead (side <> ": a fold by the text read")
+        . cover 16 isByChunksRead (side <> ": a fold by the chunks read")
+  where
+    -- Which family the source is from.
+    isLawful, isByTextRead, isByChunksRead :: Bool
+    (isLawful, isByTextRead, isByChunksRead) = case source of
+        AnyLawful _ -> (True, False, False)
+        AnyByTextRead _ -> (False, True, False)
+        AnyByChunksRead _ -> (False, False, True)
+
 -- | The family a keeping source is from, for the covers.
 data KeepingFamily
     = -- | Random folds by the text read that keep their fillings.
@@ -1343,6 +1405,142 @@ genPairOver separator genFirstText genSecondText = do
                 <$> scale (`div` 2) (genSeparated separator genSecondText)
             )
         ]
+
+-- | Any fold, of each family as often as each other, with a generator of
+-- texts: a lawful fold's own, as 'genLawfulSource' draws them, and any
+-- characters for the random folds.
+genAnyFoldSource :: Gen (AnyFoldSource, Gen Text)
+genAnyFoldSource = oneof [lawfulSource, textReadSource, chunksReadSource]
+  where
+    -- A lawful fold of each family, with its texts.
+    lawfulSource :: Gen (AnyFoldSource, Gen Text)
+    lawfulSource = first AnyLawful <$> genLawfulSource
+
+    -- A random fold by the text read, with texts of any characters.
+    textReadSource :: Gen (AnyFoldSource, Gen Text)
+    textReadSource =
+        (\randomFold -> (AnyByTextRead randomFold, genAnyText)) <$> arbitrary
+
+    -- A random fold by the chunks read, with texts of any characters.
+    chunksReadSource :: Gen (AnyFoldSource, Gen Text)
+    chunksReadSource =
+        (\randomFold -> (AnyByChunksRead randomFold, genAnyText))
+            <$> arbitrary
+
+-- | A random map over the fillings, each of three kinds as often: any
+-- function; one whose results are at most one character long; and one with
+-- two results, the empty text and @a@, so that it often sends two different
+-- fillings to one.
+genMapping :: Gen (Fun String String)
+genMapping =
+    oneof
+        [ arbitrary
+        , fmap (take 1) <$> arbitrary
+        , fmap twoValued <$> arbitrary
+        ]
+  where
+    -- The empty text for a result of even length, and @a@ otherwise.
+    twoValued :: String -> String
+    twoValued result = if even (length result) then "" else "a"
+
+-- | Any fold, as 'genAnyFoldSource' draws it, a random map over its
+-- fillings, and fold input of the fold's texts.
+genMappedAnyCase
+    :: Gen ((AnyFoldSource, Fun String String), (Text, [Text], Text))
+genMappedAnyCase = do
+    (source, genText) <- genAnyFoldSource
+    mappingFunction <- genMapping
+    input <- genFoldInput genText
+    pure ((source, mappingFunction), input)
+
+-- | A lawful fold of each family, as 'genLawfulSourceCase' draws it, a
+-- random map over its fillings, and fold input of the family's texts.
+genMappedLawfulCase
+    :: Gen ((LawfulSource, Fun String String), (Text, [Text], Text))
+genMappedLawfulCase = do
+    (source, input) <- genLawfulSourceCase
+    mappingFunction <- genMapping
+    pure ((source, mappingFunction), input)
+
+-- | A fold that keeps its fillings, as 'genKeepingSourceCase' draws it, a
+-- random map over its fillings, and fold input of the family's texts.
+genMappedKeepingCase
+    :: Gen ((KeepingSource, Fun String String), (Text, [Text], Text))
+genMappedKeepingCase = do
+    (source, input) <- genKeepingSourceCase
+    mappingFunction <- genMapping
+    pure ((source, mappingFunction), input)
+
+-- | Any fold, as 'genAnyFoldSource' draws it, a random map over its
+-- fillings, a random check (as 'eitherByText' reads it), and fold input of
+-- the fold's texts.
+genMappedCheckCase
+    :: Gen
+        ( (AnyFoldSource, Fun String String, Fun String (Either String String))
+        , (Text, [Text], Text)
+        )
+genMappedCheckCase = do
+    ((source, mappingFunction), input) <- genMappedAnyCase
+    checkFunction <- arbitrary
+    pure ((source, mappingFunction, checkFunction), input)
+
+-- | Two folds, each as 'genAnyFoldSource' draws it, a random map over the
+-- fillings of each, and fold input of texts drawn by one fold's generator
+-- or the other's. 'orFold' takes only the first map.
+genTwoMappedCase
+    :: Gen
+        ( ( Fun String String
+          , Fun String String
+          , AnyFoldSource
+          , AnyFoldSource
+          )
+        , (Text, [Text], Text)
+        )
+genTwoMappedCase = do
+    (leftSource, genLeftText) <- genAnyFoldSource
+    (rightSource, genRightText) <- genAnyFoldSource
+    leftMapping <- genMapping
+    rightMapping <- genMapping
+    input <- genFoldInput (oneof [genLeftText, genRightText])
+    pure ((leftMapping, rightMapping, leftSource, rightSource), input)
+
+-- | A separator, two folds, each as 'genAnyFoldSource' draws it, a random
+-- map over the fillings of each, and fold input for their pair, of texts as
+-- 'genPairOver' draws them from the two folds' own texts.
+genPairMappedCase
+    :: Gen
+        ( ( Char
+          , Fun String String
+          , Fun String String
+          , AnyFoldSource
+          , AnyFoldSource
+          )
+        , (Text, [Text], Text)
+        )
+genPairMappedCase = do
+    separator <- genSeparator
+    (firstSource, genFirstText) <- genAnyFoldSource
+    (secondSource, genSecondText) <- genAnyFoldSource
+    firstMapping <- genMapping
+    secondMapping <- genMapping
+    input <-
+        genFoldInput (genPairOver separator genFirstText genSecondText)
+    pure
+        ( (separator, firstMapping, secondMapping, firstSource, secondSource)
+        , input
+        )
+
+-- | A separator, a fold as 'genAnyFoldSource' draws it, a random map over
+-- its fillings, and fold input for its list, of texts as 'genSeparated'
+-- draws them from the fold's own texts.
+genListMappedCase
+    :: Gen ((Char, Fun String String, AnyFoldSource), (Text, [Text], Text))
+genListMappedCase = do
+    separator <- genSeparator
+    (source, genItemText) <- genAnyFoldSource
+    mappingFunction <- genMapping
+    input <- genFoldInput (genSeparated separator genItemText)
+    pure ((separator, mappingFunction, source), input)
 
 -- | A random machine over 'Int', and fold input as 'genMachineInput'
 -- draws it.
@@ -1728,10 +1926,11 @@ prop_prefixFoldLaws (prefixTest, input@(text, _, _)) =
     afterText = foldMore holeFold text
 
 -- | The fold laws for 'validateFold', with a random check, over a lawful
--- fold of each family the tests build. Fillings and checked values are
--- texts: 'validateFold' is parametric in both, and the laws only compare
--- them for equality, so texts stand for any types
--- (@conj:folds-lawful@ in the metatheory).
+-- fold of each family the tests build (@conj:folds-lawful@ in the
+-- metatheory). Fillings and checked values are texts, which stand for any
+-- countable types: one-to-one maps over the fillings commute with
+-- 'validateFold' (@conj:fold-map-commutes@), and keep and reflect the laws
+-- (@lem:fold-map@).
 prop_validateFoldLaws
     :: ( LawfulSource
        , Fun String (Either String String)
@@ -1817,9 +2016,11 @@ prop_validateFoldLaws (source, checkFunction, input@(text, _, more)) =
     family = sourceFamily source
 
 -- | The fold laws for 'pairFold', with a random separator, over two lawful
--- folds of the families the tests build. Fillings are texts: 'pairFold' is
--- parametric in both parts, and the laws only compare them for equality,
--- so texts stand for any types (@conj:folds-lawful@ in the metatheory).
+-- folds of the families the tests build (@conj:folds-lawful@ in the
+-- metatheory). Fillings are texts, which stand for any countable types:
+-- one-to-one maps over the parts commute with 'pairFold'
+-- (@conj:fold-map-commutes@), and keep and reflect the laws
+-- (@lem:fold-map@).
 prop_pairFoldLaws
     :: ((Char, LawfulSource, LawfulSource), (Text, [Text], Text))
     -> Property
@@ -1912,9 +2113,11 @@ prop_pairFoldLaws ((separator, firstSource, secondSource), input@(text, _, _)) =
     firstFamily = sourceFamily firstSource
 
 -- | The fold laws for 'listFold', with a random separator, over a lawful
--- fold of each family the tests build. Items are texts: 'listFold' is
--- parametric in them, and the laws only compare them for equality, so
--- texts stand for any type (@conj:folds-lawful@ in the metatheory).
+-- fold of each family the tests build (@conj:folds-lawful@ in the
+-- metatheory). Items are texts, which stand for any countable type:
+-- one-to-one maps over the items commute with 'listFold'
+-- (@conj:fold-map-commutes@), and keep and reflect the laws
+-- (@lem:fold-map@).
 prop_listFoldLaws :: ((Char, LawfulSource), (Text, [Text], Text)) -> Property
 prop_listFoldLaws ((separator, source), input@(text, _, _)) =
     checkCoverage
@@ -2313,8 +2516,9 @@ prop_keepingFoldReadOff (source, (text, _, _)) =
 -- reach every lawful fold on either side, and the delimited folds and
 -- machines' folds beside them need not keep their fillings, so the end is
 -- often the right fold's at a text where the left fold shows a filling.
--- Fillings are texts: both are parametric in them, and the laws only
--- compare them for equality.
+-- Fillings are texts, which stand for any countable type: one-to-one maps
+-- over the fillings commute with both (@conj:fold-map-commutes@), and keep
+-- and reflect the laws (@lem:fold-map@).
 prop_orFoldLaws
     :: ((OrCombinator, LawfulSource, LawfulSource), (Text, [Text], Text))
     -> Property
@@ -2503,8 +2707,8 @@ prop_numberedCopyFoldsAlike (machine, machineElsewhere, (text, pieces, more)) =
             48
             leavesVisitedStates
             "off the visited states, the copy follows the random machine"
-        $ map observeFold (readings (fmap Just originalFold))
-            === map observeFold (readings (fmap decode copyFold))
+        $ observePieces (fmap Just originalFold) (pieces <> [more])
+            === observePieces (fmap decode copyFold) (pieces <> [more])
   where
     -- Everything the folds read.
     textRead :: Text
@@ -2529,11 +2733,6 @@ prop_numberedCopyFoldsAlike (machine, machineElsewhere, (text, pieces, more)) =
     -- The state a number stands for, if it stands for one.
     decode :: Int -> Maybe [Int]
     decode number = Map.lookup number (statesByNumber stateNumbers)
-
-    -- The folds reached by reading the pieces in turn, the first fold
-    -- included, and then the further text.
-    readings :: FillingFold (Maybe [Int]) -> [FillingFold (Maybe [Int])]
-    readings holeFold = scanl foldMore holeFold (pieces <> [more])
 
     -- The states after each prefix of the text read, up to the first
     -- rejected one.
@@ -2565,6 +2764,474 @@ prop_numberedCopyFoldsAlike (machine, machineElsewhere, (text, pieces, more)) =
             | state <- Map.keys stateNumbers
             , character <- nub (DT.unpack textRead)
             ]
+
+-- | The pieces fold input reads in turn: the text's pieces, then the text
+-- after it.
+inputPieces :: (Text, [Text], Text) -> [Text]
+inputPieces (_, pieces, more) = pieces <> [more]
+
+-- | Whether fold input cuts its text into more than one piece.
+readInPieces :: (Text, [Text], Text) -> Bool
+readInPieces (_, pieces, _) = length pieces >= 2
+
+-- | Whether fold input reads an empty piece: a fold by the chunks read can
+-- tell it from none.
+readsEmptyPiece :: (Text, [Text], Text) -> Bool
+readsEmptyPiece = any DT.null . inputPieces
+
+-- | Whether a fold has ended, having read the text whole.
+endedAfter :: FillingFold filling -> Text -> Bool
+endedAfter holeFold text = isJust (fillingEnded (foldMore holeFold text))
+
+-- | Whether a fold has rejected, having read the text whole.
+rejectedAfter :: FillingFold filling -> Text -> Bool
+rejectedAfter holeFold text = isJust (fillingRejected (foldMore holeFold text))
+
+-- | The fillings a fold shows before any text and after each piece: each
+-- whole reading that is a filling, and each value it has ended with.
+fillingsShown :: forall filling. FillingFold filling -> [Text] -> [filling]
+fillingsShown holeFold pieces = concatMap shown (observePieces holeFold pieces)
+  where
+    -- The fillings in one observation.
+    shown
+        :: (Either Text filling, Maybe Text, Maybe (filling, Text)) -> [filling]
+    shown (soFar, _, ended) =
+        either (const []) pure soFar <> maybe [] (pure . fst) ended
+
+-- | Whether the map changes a filling the fold shows before any text or
+-- after a piece: otherwise mapping it changes nothing to see.
+mapChangesShown
+    :: (Eq filling)
+    => (filling -> filling)
+    -> FillingFold filling
+    -> [Text]
+    -> Bool
+mapChangesShown mapping holeFold pieces =
+    any (\filling -> mapping filling /= filling) (fillingsShown holeFold pieces)
+
+-- | Whether the map sends two different fillings the fold shows, before
+-- any text or after a piece, to one: a map that isn't one-to-one there.
+mapJoinsShown
+    :: forall filling
+     . (Eq filling)
+    => (filling -> filling)
+    -> FillingFold filling
+    -> [Text]
+    -> Bool
+mapJoinsShown mapping holeFold pieces =
+    length (nub (map mapping fillings)) < length (nub fillings)
+  where
+    -- The fillings shown.
+    fillings :: [filling]
+    fillings = fillingsShown holeFold pieces
+
+-- | Two folds show the same outputs before any text and after each piece.
+prop_foldsShowAlike
+    :: (Eq filling, Show filling)
+    => FillingFold filling
+    -> FillingFold filling
+    -> [Text]
+    -> Property
+prop_foldsShowAlike testedFold expectedFold pieces =
+    observePieces testedFold pieces === observePieces expectedFold pieces
+
+-- | Mapping a function over a fold's fillings maps what the fold shows:
+-- before any text and after each piece, its whole reading, when that is a
+-- filling, and the value it has ended with are mapped, and its reasons and
+-- the text it hands back stay as they are. Any fold, lawful or not, and any
+-- function (@lem:fold-map@ in the metatheory, part 1).
+prop_fmapShowsMapped
+    :: ((AnyFoldSource, Fun String String), (Text, [Text], Text)) -> Property
+prop_fmapShowsMapped ((source, mappingFunction), input@(text, _, _)) =
+    checkCoverage
+        . anyFamilyCovers "the fold" source
+        . cover 47 (readInPieces input) "read in pieces"
+        . cover 43 (readsEmptyPiece input) "an empty piece"
+        . cover 32 (endedAfter holeFold text) "ended"
+        . cover 30 (rejectedAfter holeFold text) "rejected"
+        . cover
+            48
+            (mapChangesShown mapping holeFold pieces)
+            "the map changes a filling shown"
+        . cover
+            20
+            (mapJoinsShown mapping holeFold pieces)
+            "the map sends two fillings shown to one"
+        $ observePieces (mapping <$> holeFold) pieces
+            === map mappedObservation (observePieces holeFold pieces)
+  where
+    -- The fold, and the map over its fillings.
+    holeFold :: FillingFold Text
+    holeFold = foldOfAny source
+    mapping :: Text -> Text
+    mapping = textByText mappingFunction
+
+    -- The pieces read.
+    pieces :: [Text]
+    pieces = inputPieces input
+
+    -- An observation with the map applied to its fillings.
+    mappedObservation
+        :: (Either Text Text, Maybe Text, Maybe (Text, Text))
+        -> (Either Text Text, Maybe Text, Maybe (Text, Text))
+    mappedObservation (soFar, rejected, ended) =
+        (mapping <$> soFar, rejected, first mapping <$> ended)
+
+-- | Mapping any function over a lawful fold's fillings, one-to-one or
+-- not, gives a lawful fold (@lem:fold-map@ in the metatheory, part 2).
+prop_fmapKeepsLaws
+    :: ((LawfulSource, Fun String String), (Text, [Text], Text)) -> Property
+prop_fmapKeepsLaws ((source, mappingFunction), input@(text, _, _)) =
+    checkCoverage
+        . cover 16 (family == RandomFamily) "a random lawful fold"
+        . cover 17 (family == DelimitedFamily) "a delimited fold"
+        . cover 16 (family == MachineFamily) "a machine's fold"
+        . cover 21 (endedAfter holeFold text) "ended"
+        . cover
+            11
+            (mapJoinsShown mapping holeFold (inputPieces input))
+            "the map sends two fillings shown to one"
+        $ prop_foldLaws (mapping <$> holeFold) input
+  where
+    -- The fold, its family, and the map over its fillings.
+    holeFold :: FillingFold Text
+    holeFold = foldOfSource source
+    family :: SourceFamily
+    family = sourceFamily source
+    mapping :: Text -> Text
+    mapping = textByText mappingFunction
+
+-- | Mapping any function over the fillings of a lawful fold that keeps its
+-- fillings gives a lawful fold that keeps them (@lem:fold-map@ in the
+-- metatheory, part 2).
+prop_fmapKeepsKeeping
+    :: ((KeepingSource, Fun String String), (Text, [Text], Text)) -> Property
+prop_fmapKeepsKeeping ((source, mappingFunction), input@(text, _, _)) =
+    checkCoverage
+        . keepingFamilyCovers source
+        . cover 30 (endedAfter holeFold text) "ended"
+        . cover
+            10
+            (mapJoinsShown mapping holeFold (inputPieces input))
+            "the map sends two fillings shown to one"
+        $ prop_keepsFillings mappedFold input
+            .&&. prop_foldLaws mappedFold input
+  where
+    -- The fold, the map over its fillings, and the mapped fold.
+    holeFold, mappedFold :: FillingFold Text
+    holeFold = foldOfKeeping source
+    mappedFold = mapping <$> holeFold
+    mapping :: Text -> Text
+    mapping = textByText mappingFunction
+
+-- | 'orFold' commutes with a map over the fillings: mapping over the
+-- alternatives shows what the alternatives of the mapped folds show. Any
+-- folds and any function (@conj:fold-map-commutes@ in the metatheory).
+prop_orFoldCommutes
+    :: ( (Fun String String, Fun String String, AnyFoldSource, AnyFoldSource)
+       , (Text, [Text], Text)
+       )
+    -> Property
+prop_orFoldCommutes
+    ((mappingFunction, _, leftSource, rightSource), input@(text, _, _)) =
+        checkCoverage
+            . anyFamilyCovers "left" leftSource
+            . anyFamilyCovers "right" rightSource
+            . cover 47 (readInPieces input) "read in pieces"
+            . cover 17 (endedAfter alternatives text) "ended"
+            . cover 17 (rejectedAfter alternatives text) "rejected"
+            . cover
+                4.3
+                endsAtRightWithLeftFilling
+                "ended at the right side's end, where the left shows a filling"
+            . cover
+                48
+                (mapChangesShown mapping alternatives pieces)
+                "the map changes a filling shown"
+            $ prop_foldsShowAlike
+                (mapping <$> alternatives)
+                (orFold (mapping <$> leftFold) (mapping <$> rightFold))
+                pieces
+      where
+        -- The two folds, their alternatives, and the map over the fillings.
+        leftFold, rightFold, alternatives :: FillingFold Text
+        leftFold = foldOfAny leftSource
+        rightFold = foldOfAny rightSource
+        alternatives = orFold leftFold rightFold
+        mapping :: Text -> Text
+        mapping = textByText mappingFunction
+
+        -- The pieces read.
+        pieces :: [Text]
+        pieces = inputPieces input
+
+        -- Whether the alternatives end where the right fold ends and the
+        -- left doesn't, at a text where the left fold shows a filling:
+        -- there the end is settled with the left fold read again.
+        endsAtRightWithLeftFilling :: Bool
+        endsAtRightWithLeftFilling =
+            case fillingEnded (foldMore alternatives text) of
+                Just (_, handedBack) ->
+                    handedBackAfter rightFold == Just handedBack
+                        && handedBackAfter leftFold /= Just handedBack
+                        && isRight
+                            ( runFold
+                                leftFold
+                                (DT.dropEnd (DT.length handedBack) text)
+                            )
+                Nothing -> False
+
+        -- The text a fold hands back, having read the text whole.
+        handedBackAfter :: FillingFold Text -> Maybe Text
+        handedBackAfter holeFold = snd <$> fillingEnded (foldMore holeFold text)
+
+-- | 'eitherFold' commutes with maps over the fillings: mapping over its
+-- 'Left' and 'Right' fillings shows what 'eitherFold' of the mapped folds
+-- shows. Any folds and any functions (@conj:fold-map-commutes@ in the
+-- metatheory).
+prop_eitherFoldCommutes
+    :: ( (Fun String String, Fun String String, AnyFoldSource, AnyFoldSource)
+       , (Text, [Text], Text)
+       )
+    -> Property
+prop_eitherFoldCommutes
+    ( (leftMappingFunction, rightMappingFunction, leftSource, rightSource)
+        , input@(text, _, _)
+        ) =
+        checkCoverage
+            . anyFamilyCovers "left" leftSource
+            . anyFamilyCovers "right" rightSource
+            . cover 47 (readInPieces input) "read in pieces"
+            . cover 18 (endedAfter eitherOf text) "ended"
+            . cover 6 endsRight "ended with the right fold's filling"
+            . cover 17 (rejectedAfter eitherOf text) "rejected"
+            . cover
+                48
+                (mapChangesShown bothMappings eitherOf pieces)
+                "the maps change a filling shown"
+            $ prop_foldsShowAlike
+                (bothMappings <$> eitherOf)
+                ( eitherFold
+                    (leftMapping <$> leftFold)
+                    (rightMapping <$> rightFold)
+                )
+                pieces
+      where
+        -- The two folds, and their 'eitherFold'.
+        leftFold, rightFold :: FillingFold Text
+        leftFold = foldOfAny leftSource
+        rightFold = foldOfAny rightSource
+        eitherOf :: FillingFold (Either Text Text)
+        eitherOf = eitherFold leftFold rightFold
+
+        -- The maps over each side's fillings, and over both.
+        leftMapping, rightMapping :: Text -> Text
+        leftMapping = textByText leftMappingFunction
+        rightMapping = textByText rightMappingFunction
+        bothMappings :: Either Text Text -> Either Text Text
+        bothMappings = bimap leftMapping rightMapping
+
+        -- The pieces read.
+        pieces :: [Text]
+        pieces = inputPieces input
+
+        -- Whether it has ended with a 'Right' filling, having read the
+        -- text whole.
+        endsRight :: Bool
+        endsRight =
+            maybe False (isRight . fst) (fillingEnded (foldMore eitherOf text))
+
+-- | 'pairFold' commutes with maps over the fillings: mapping over the
+-- pair's two parts shows what the pair of the mapped folds shows. Any
+-- folds, any functions and any separator (@conj:fold-map-commutes@ in the
+-- metatheory).
+prop_pairFoldCommutes
+    :: ( ( Char
+         , Fun String String
+         , Fun String String
+         , AnyFoldSource
+         , AnyFoldSource
+         )
+       , (Text, [Text], Text)
+       )
+    -> Property
+prop_pairFoldCommutes
+    ( ( separator
+            , firstMappingFunction
+            , secondMappingFunction
+            , firstSource
+            , secondSource
+            )
+        , input@(text, _, _)
+        ) =
+        checkCoverage
+            . anyFamilyCovers "first" firstSource
+            . anyFamilyCovers "second" secondSource
+            . cover 47 (readInPieces input) "read in pieces"
+            . cover 38 (DT.elem separator text) "a separator in the text"
+            . cover 3.3 (endedAfter pairOf text) "ended"
+            . cover 46 (rejectedAfter pairOf text) "rejected"
+            . cover
+                4.7
+                (mapChangesShown bothMappings pairOf pieces)
+                "the maps change a pair shown"
+            $ prop_foldsShowAlike
+                (bothMappings <$> pairOf)
+                ( pairFold
+                    separator
+                    (firstMapping <$> firstFold)
+                    (secondMapping <$> secondFold)
+                )
+                pieces
+      where
+        -- The two folds, and their pair.
+        firstFold, secondFold :: FillingFold Text
+        firstFold = foldOfAny firstSource
+        secondFold = foldOfAny secondSource
+        pairOf :: FillingFold (Text, Text)
+        pairOf = pairFold separator firstFold secondFold
+
+        -- The maps over each part's fillings, and over both.
+        firstMapping, secondMapping :: Text -> Text
+        firstMapping = textByText firstMappingFunction
+        secondMapping = textByText secondMappingFunction
+        bothMappings :: (Text, Text) -> (Text, Text)
+        bothMappings = bimap firstMapping secondMapping
+
+        -- The pieces read.
+        pieces :: [Text]
+        pieces = inputPieces input
+
+-- | 'listFold' commutes with a map over the fillings: mapping over the
+-- list's items shows what the list of the mapped fold shows. Any fold, any
+-- function and any separator (@conj:fold-map-commutes@ in the metatheory).
+prop_listFoldCommutes
+    :: ((Char, Fun String String, AnyFoldSource), (Text, [Text], Text))
+    -> Property
+prop_listFoldCommutes
+    ((separator, mappingFunction, source), input@(text, _, _)) =
+        checkCoverage
+            . anyFamilyCovers "the item fold" source
+            . cover 47 (readInPieces input) "read in pieces"
+            . cover 47 (DT.elem separator text) "more than one item"
+            . cover 32 (endedAfter itemsFold text) "ended"
+            . cover 30 (rejectedAfter itemsFold text) "rejected"
+            . cover
+                45
+                (mapChangesShown (map mapping) itemsFold pieces)
+                "the map changes a list shown"
+            . cover
+                2.3
+                (any joinsItems (fillingsShown itemsFold pieces))
+                "the map makes two different items of a list shown equal"
+            $ prop_foldsShowAlike
+                (map mapping <$> itemsFold)
+                (listFold separator (mapping <$> itemFold))
+                pieces
+      where
+        -- The item fold, and its list.
+        itemFold :: FillingFold Text
+        itemFold = foldOfAny source
+        itemsFold :: FillingFold [Text]
+        itemsFold = listFold separator itemFold
+
+        -- The map over the items.
+        mapping :: Text -> Text
+        mapping = textByText mappingFunction
+
+        -- Whether the map makes two different items of a list equal.
+        joinsItems :: [Text] -> Bool
+        joinsItems items = length (nub (map mapping items)) < length (nub items)
+
+        -- The pieces read.
+        pieces :: [Text]
+        pieces = inputPieces input
+
+-- | 'validateFold' commutes with a map over the fillings it checks: a check
+-- after the map, over the fold, shows what the check shows over the mapped
+-- fold. Any fold, any function and any check (@conj:fold-map-commutes@ in
+-- the metatheory, the instance with no map after the check).
+prop_validateCheckAfterMap
+    :: ( (AnyFoldSource, Fun String String, Fun String (Either String String))
+       , (Text, [Text], Text)
+       )
+    -> Property
+prop_validateCheckAfterMap
+    ((source, mappingFunction, checkFunction), input@(text, _, _)) =
+        checkCoverage
+            . anyFamilyCovers "the fold" source
+            . cover 47 (readInPieces input) "read in pieces"
+            . cover 32 (endedAfter holeFold text) "the fold has ended"
+            . cover 15 checkRejectsEnd "the check rejects an ended filling"
+            . cover
+                47
+                (mapChangesShown mapping holeFold pieces)
+                "the map changes a filling shown"
+            $ prop_foldsShowAlike
+                (validateFold (check . mapping) holeFold)
+                (validateFold check (mapping <$> holeFold))
+                pieces
+      where
+        -- The fold, the map over its fillings, and the check.
+        holeFold :: FillingFold Text
+        holeFold = foldOfAny source
+        mapping :: Text -> Text
+        mapping = textByText mappingFunction
+        check :: Text -> Either Text Text
+        check = eitherByText checkFunction
+
+        -- The pieces read.
+        pieces :: [Text]
+        pieces = inputPieces input
+
+        -- Whether the fold has ended with a filling whose map the check
+        -- rejects, having read the text whole.
+        checkRejectsEnd :: Bool
+        checkRejectsEnd =
+            maybe
+                False
+                (isLeft . check . mapping . fst)
+                (fillingEnded (foldMore holeFold text))
+
+-- | 'validateFold' commutes with a map over the fillings the check gives: a
+-- map after 'validateFold' shows what the map inside the check shows. Any
+-- fold, any function and any check (@conj:fold-map-commutes@ in the
+-- metatheory, the instance with no map before the check).
+prop_validateMapAfterCheck
+    :: ( (AnyFoldSource, Fun String String, Fun String (Either String String))
+       , (Text, [Text], Text)
+       )
+    -> Property
+prop_validateMapAfterCheck
+    ((source, mappingFunction, checkFunction), input@(text, _, _)) =
+        checkCoverage
+            . anyFamilyCovers "the fold" source
+            . cover 47 (readInPieces input) "read in pieces"
+            . cover 15 (endedAfter checked text) "ended"
+            . cover 26 (rejectedAfter checked text) "rejected"
+            . cover
+                28
+                (mapChangesShown mapping checked pieces)
+                "the map changes a checked filling shown"
+            $ prop_foldsShowAlike
+                (mapping <$> checked)
+                (validateFold (fmap mapping . check) holeFold)
+                pieces
+      where
+        -- The fold, the check, and the checked fold.
+        holeFold, checked :: FillingFold Text
+        holeFold = foldOfAny source
+        checked = validateFold check holeFold
+        check :: Text -> Either Text Text
+        check = eitherByText checkFunction
+
+        -- The map over the checked fillings.
+        mapping :: Text -> Text
+        mapping = textByText mappingFunction
+
+        -- The pieces read.
+        pieces :: [Text]
+        pieces = inputPieces input
 
 -- | The fold reads what the oracle reads.
 prop_oracle
