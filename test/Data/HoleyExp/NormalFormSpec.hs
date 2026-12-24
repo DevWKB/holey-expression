@@ -20,35 +20,41 @@ import Data.List                  (isPrefixOf,
                                    sort)
 import Data.List.NonEmpty         qualified as NE
 import Data.Text                  qualified as DT
-import Test.Helpers               (MatchedView (..),
+import Test.Helpers               (MatchInputSource (InputAnyText),
+                                   MatchRun (..),
+                                   MatchedView (..),
                                    UnitTest (..),
                                    ViewKind (..),
                                    ViewOrigin,
                                    genWithViews,
                                    hasEmptyRun,
                                    matchedViewOf,
-                                   test_case)
+                                   runHasRandomFold,
+                                   test_case,
+                                   viewOriginTables)
 import Test.Hspec
 import Test.Hspec.QuickCheck      (prop)
 import Test.QuickCheck            (Property,
                                    checkCoverage,
                                    cover,
-                                   forAll,
+                                   forAllShow,
                                    (.&&.),
                                    (===))
+import Test.QuickCheckHelpers     (showWithTables,
+                                   unequalPieces)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
 spec = do
     describe "QuickCheck properties:" $ describe "normal form" $ do
         prop "runs are maximal" $
-            forAll genWithViews (covered prop_runsMaximal)
+            forAllShow genWithViews showView (covered prop_runsMaximal)
         prop "structure and props agree" $
-            forAll genWithViews (covered prop_propsAgree)
+            forAllShow genWithViews showView (covered prop_propsAgree)
         prop "no two empty holes are adjacent in the normal form" $
-            forAll genWithViews (covered prop_noEmptyRun)
+            forAllShow genWithViews showView (covered prop_noEmptyRun)
         prop "normalize keeps the invariants" $
-            forAll genWithViews (covered prop_normalizeInvariants)
+            forAllShow genWithViews showView (covered prop_normalizeInvariants)
     describe "Unit Tests:" $ do
         test_case
             "show marks an undefined index, and the parser rejects it"
@@ -56,6 +62,10 @@ spec = do
         test_case
             "right identity needs maximal runs"
             test_rightIdentityNeedsMaximalRuns
+
+-- | A case of 'genWithViews', with the table of its match's folds.
+showView :: (ViewOrigin, HExp Text Text) -> String
+showView = showWithTables (viewOriginTables . fst)
 
 -- | Checks that the interesting cases are exercised.
 covered
@@ -69,11 +79,22 @@ covered property (origin, expression) =
         . cover 4 foldRejected "a fold rejected a filling"
         . cover 3 foldEndedEarly "a fold ended before the input did"
         . cover 4 ambiguousSchema "a matched schema with an ambiguous hole"
+        . cover 21 (runHas ((>= 3) . length . runPieces)) "3+ pieces"
+        . cover 20 (runHas (unequalPieces . runPieces)) "unequal pieces"
+        . cover 10 (runHas runHasRandomFold) "an empty hole has a random fold"
+        . cover
+            6
+            (runHas ((== InputAnyText) . runInputSource))
+            "the input is any text"
         $ property expression
   where
     -- The match the expression is a view of, if it is one.
     matchedView :: Maybe MatchedView
     matchedView = matchedViewOf origin
+
+    -- Whether the expression is a view of a match that has the property.
+    runHas :: (MatchRun -> Bool) -> Bool
+    runHas runProperty = any (runProperty . matchedRun) matchedView
 
     -- Whether the expression is a view of a match.
     fromMatcher :: Bool
@@ -90,8 +111,7 @@ covered property (origin, expression) =
     -- Whether the expression is a view of a match on a schema with an
     -- ambiguous hole.
     ambiguousSchema :: Bool
-    ambiguousSchema =
-        any (not . null . ambiguousHoles . matchedSchema) matchedView
+    ambiguousSchema = runHas (not . null . ambiguousHoles . expRunSchema)
 
     -- Whether the expression is a prefix view with an empty hole, which
     -- only a hole whose fold has no filling yet puts there.
@@ -112,8 +132,8 @@ rejectedByFold _ = False
 -- after it.
 endedEarly :: MatchedView -> Bool
 endedEarly matched =
-    not (matchedFinished matched)
-        && any wentPast (emptyHoles (matchedSchema matched))
+    not (runFinished (matchedRun matched))
+        && any wentPast (emptyHoles (expRunSchema (matchedRun matched)))
   where
     -- The prefix view of the match.
     prefixView :: HExp Text Text

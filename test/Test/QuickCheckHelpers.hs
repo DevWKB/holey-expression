@@ -21,6 +21,7 @@ module Test.QuickCheckHelpers (
     -- * Texts
     genSplits,
     genNonEmptySplits,
+    unequalPieces,
     allNonEmptySplits,
     genShortText,
     genTextCharacter,
@@ -112,6 +113,15 @@ genSplits text = do
 -- text.
 genNonEmptySplits :: Text -> Gen [Text]
 genNonEmptySplits text = filter (not . DT.null) <$> genSplits text
+
+-- | Whether a piece before the last differs in length from the first: a
+-- split that equal pieces never make.
+unequalPieces :: [Text] -> Bool
+unequalPieces (firstPiece : laterPieces) =
+    any
+        ((/= DT.length firstPiece) . DT.length)
+        (take (length laterPieces - 1) laterPieces)
+unequalPieces [] = False
 
 -- | Every split of a text into non-empty pieces: @2^(n-1)@ of them for a
 -- text of @n > 0@ characters, and the one with no pieces for the empty

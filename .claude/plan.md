@@ -4695,7 +4695,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           plan references and 80 columns clean. Skipped: the stack,
           cabal and wasm suites (no `.hs`, `.cabal` or test change), and
           `/mutation-check` (no property changed).
-  - [ ] **P1.17b Matcher properties** (`HExpSpec`):
+  - [x] **P1.17b Matcher properties** (`HExpSpec`; done 2026-12-24,
+    its subtasks b1–b5 closed):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).
       (`prop_foldPerHole` was replaced by `prop_rejectingFold`, over any
@@ -4896,7 +4897,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         warnings), wasm 340/0 PASS (227.0 s), side by side;
         `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change).
-    - [ ] **P1.17b5 The matcher views in `genWithViews`** (added
+    - [x] **P1.17b5 The matcher views in `genWithViews`** (added
       2026-12-24, your call, from P1.17b2's finding): `genWithViews`
       (`test/Test/Helpers.hs`, used by `NormalFormSpec`, cited in
       `lem:reachable`'s record) matches one cut fed whole, and reads
@@ -4904,6 +4905,56 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       pieces and any fold (`RandomFold`, as `genMatch` does), keeping
       its covers; update `lem:reachable`'s record. If no other user of
       `FoldChoice` is left, it and `foldOf` go.
+      - Done 2026-12-24 (reviewed). Approved plan:
+        `~/.claude/plans/jaunty-booping-piglet.md`.
+      - Decision (your choice): `RandomChunksFold`, not `RandomFold`.
+        `RandomFold` sees only the whole text read, so it can't tell
+        `"ab"` from `"a"` then `"b"`; `RandomChunksFold` stands for
+        every fold.
+      - Decision (your choice): one shared record, `MatchRun` (schema,
+        input source, pieces, folds, finished), drawn by `genMatchRun`
+        and run by `matchRunResult`, in `Test.Helpers`. `MatchCase` is
+        `MatchRun` plus source, forbidden characters and timing;
+        `MatchedView` is `MatchRun` plus result and view kind. This
+        avoided a second copy of the five fields.
+      - Decision (your choice): `genMatch` widened to `RandomChunksFold`
+        too; `conj:match-views`'s record says so. Its two properties
+        pass, covers unchanged (random fold 40.1%, min 19).
+      - The input widened too (general-claims): a random-filled
+        rendering prefix then any text, or any text, as `genMatch`'s.
+        The ambiguous-first-hole filter (your call, 2026-12-18) stays.
+      - Moved from `HExpSpec` to `Test.Helpers`: `feedPieces`,
+        `feedAll`, `delimitedFolds`, `genReachableRendering`,
+        `holeChoiceTables`, `MatchInputSource`; and, beyond the plan,
+        the chain `delimitedFolds` needs: `delimiters`, `schemaPieces`,
+        `Kind`, `kindOf` (one-letter names renamed, constructors
+        documented). `delimitedOrRandom` now takes built folds (callers
+        write `fmap randomFoldOf <$> folds`); `describeRandomFold` is
+        `Maybe randomFold -> String`. `unequalPieces` moved to
+        `Test.QuickCheckHelpers`. `FoldChoice`, `foldOf` and
+        `matchedFold` are gone.
+      - `NormalFormSpec`: new covers, measured → minimum: 3+ pieces
+        43.3% → 21, unequal pieces 40.1% → 20, a random fold 21.0% →
+        10, any text 13.4% → 6. Old covers still far above (prefix
+        view with an empty hole 8.2%, min 3; ended early 7.3%, min 3).
+        Failing cases show the fold table (`viewOriginTables`).
+      - `Stats.hs`: folds, pieces and input lines. Outcomes 22.5%
+        partial, 9.9% done, 67.5% failed (was 23/10/67).
+      - Mutations, 3 runs each, files `cmp` identical after: a done
+        result fed a later piece gains an index its structure lacks
+        (3/3); a hole read on a later piece also marked empty (3/3);
+        generator one piece only, delimited folds only, input from the
+        rendering only (3/3 each, by coverage). Neither library
+        mutation is reachable by the old one-piece generator. No
+        mutation separates chunk-dependent folds: the claim holds for
+        every fold.
+      - Finding, for you to place: `RejectingCase`, `AmbiguousCase` and
+        the renaming case in `HExpSpec` still draw `RandomFold`, a
+        sub-family of every fold.
+      - `/verify`: stack 340/0 (65.9 s), cabal 340/0 (49.3 s, no
+        warnings), wasm 340/0 PASS (148.2 s), side by side;
+        `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change).
   - [ ] **P1.17c Expression properties** (`HExpSpec`):
     - E1 `forAllPairs`, `prop_pluggedCommit`, `prop_decomposeKinds` use
       `genSomePluggedHExp`; E2 the fill/empty laws,

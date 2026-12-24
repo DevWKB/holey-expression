@@ -30,6 +30,9 @@ module Test.Helpers (
     firstForbidden,
     rejectForbidden,
     delimitedFold,
+    schemaPieces,
+    delimiters,
+    delimitedFolds,
     guardedFold,
     firstPrefixFold,
     PrefixEnd (..),
@@ -67,22 +70,35 @@ module Test.Helpers (
 
     -- * Matcher views
     ViewKind (..),
-    FoldChoice (..),
-    foldOf,
     RandomFold (..),
     randomFoldOf,
     randomFoldTables,
     rejectingFoldOf,
     keepingRandomFoldOf,
+    feedPieces,
+    feedAll,
+    delimitedOrRandom,
+    holeChoiceTables,
+    describeRandomFold,
+    genReachableRendering,
+    MatchInputSource (..),
+    MatchRun (..),
+    genMatchRun,
+    matchRunResult,
+    matchRunTables,
+    runHasRandomFold,
     MatchedView (..),
     ViewOrigin (..),
     genWithViews,
     matchedViewOf,
+    viewOriginTables,
     firstEmptyAmbiguous,
     hasEmptyRun,
     markedOccurrences,
 
     -- * Hole indices and kinds
+    Kind (..),
+    kindOf,
     renameIndices,
     KindChange (..),
     changeKind,
@@ -110,16 +126,17 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    Text,
                                    ambiguousHoles,
                                    emptyHoles,
+                                   feedIncremental,
                                    finishIncremental,
                                    foldFilling,
                                    hExpParser,
                                    incPrefix,
+                                   fillingInHole,
+                                   holePlug,
                                    incSchema,
                                    matchIncrementalWith,
                                    naturalFold,
-                                   renderWith,
-                                   spanFold,
-                                   textFold)
+                                   renderWith)
 import Data.List                  (find,
                                    inits,
                                    nub,
@@ -142,13 +159,14 @@ import Test.QuickCheck            (Arbitrary (arbitrary),
                                    CoArbitrary,
                                    Gen,
                                    choose,
-                                   elements,
                                    frequency,
+                                   oneof,
                                    suchThat)
 import Test.QuickCheck.HExp       (genReachable)
 import Test.QuickCheckHelpers     (RandomFunction,
                                    applyRandom,
                                    genAnyText,
+                                   genNonEmptySplits,
                                    randomTableOn)
 import Text.Megaparsec            (ParseErrorBundle,
                                    Parsec,
@@ -430,6 +448,57 @@ delimitedFold forbidden delimiterText =
         longest :: Int
         longest = min (DT.length delimiterText - 1) (DT.length textSoFar)
 
+-- | A schema's pieces in reading order: each chunk, and each filled or
+-- plugged hole, as its text (an undefined hole as the empty text), and
+-- each empty hole as its index.
+schemaPieces :: HExp Text Text -> [Either HoleIndex Text]
+schemaPieces expSchema = piecesOf expSchema
+  where
+    -- The pieces of a part of the schema, from its first chunk on.
+    piecesOf :: HExp Text Text -> [Either HoleIndex Text]
+    piecesOf (Compose chunkText runHoles expRest) =
+        Right chunkText : map piece (toList runHoles) <> piecesOf expRest
+    piecesOf (Chunk chunkText) = [Right chunkText]
+
+    -- A hole as a piece, by its kind in the whole schema.
+    piece :: HoleIndex -> Either HoleIndex Text
+    piece hole = case kindOf expSchema hole of
+        KEmpty -> Left hole
+        KFilled fillingText -> Right fillingText
+        KPlugged fillingText -> Right fillingText
+        KUndef -> Right ""
+
+-- | Each empty hole with its delimiter: the first non-empty literal after
+-- it, or the empty text at the end. Independent of the library's own.
+delimiters :: HExp Text Text -> [(HoleIndex, Text)]
+delimiters expSchema = go (schemaPieces expSchema)
+  where
+    -- Each empty hole among the pieces, with its delimiter.
+    go :: [Either HoleIndex Text] -> [(HoleIndex, Text)]
+    go (Left hole : laterPieces) = (hole, next laterPieces) : go laterPieces
+    go (Right _ : laterPieces) = go laterPieces
+    go [] = []
+
+    -- The first non-empty text before the next empty hole, if any.
+    next :: [Either HoleIndex Text] -> Text
+    next laterPieces =
+        case [ literalText
+             | Right literalText <- takeWhile isRight laterPieces
+             , not (DT.null literalText)
+             ] of
+            (literalText : _) -> literalText
+            [] -> ""
+
+-- | Each empty hole of the schema read by 'delimitedFold' with the
+-- forbidden characters, up to its delimiter.
+delimitedFolds
+    :: ForbiddenCharacters
+    -> HExp Text Text
+    -> HoleIndex
+    -> FillingFold Text
+delimitedFolds forbidden schema hole =
+    delimitedFold forbidden (fromMaybe "" (lookup hole (delimiters schema)))
+
 -- | The fold, as long as every text it is fed satisfies the predicate;
 -- fed any other text, it rejects for good with the guard reason. A test's
 -- window on the texts a matcher feeds a fold, which no result shows.
@@ -708,26 +777,6 @@ data ViewKind
     | -- | The prefix view, 'incPrefix'.
       PrefixView
     deriving (Eq, Show)
-
--- | The fold a match reads every hole with.
-data FoldChoice
-    = -- | 'textFold': reads to the end of input.
-      ReadsAll
-    | -- | Reads x's, so it ends at the first other character.
-      EndsAfterXs
-    | -- | 'rejectedFold': rejects every filling.
-      Rejects
-    deriving (Show)
-
--- | Each fold equally often.
-instance Arbitrary FoldChoice where
-    arbitrary = elements [ReadsAll, EndsAfterXs, Rejects]
-
--- | The fold of a 'FoldChoice'.
-foldOf :: FoldChoice -> FillingFold Text
-foldOf ReadsAll = textFold
-foldOf EndsAfterXs = spanFold "an x" (== 'x')
-foldOf Rejects = rejectedFold "takes no filling"
 
 -- | A fold's outputs as random functions of all the text it has read: its
 -- filling so far, its rejection and its end. The fold it gives
@@ -1207,14 +1256,167 @@ firstStopOf family readingOf stopOf textRead =
         stopsHere LawfulReadsOn = False
         stopsHere _ = True
 
+-- | Match the pieces in turn with each hole's fold, without ending the
+-- input.
+feedPieces
+    :: (HoleIndex -> FillingFold Text)
+    -> HExp Text Text
+    -> [Text]
+    -> IncResult Text Text
+feedPieces holeFold schema [] = matchIncrementalWith schema holeFold ""
+feedPieces holeFold schema (firstPiece : laterPieces) =
+    foldl feedIncremental started laterPieces
+  where
+    -- The result of the first piece.
+    started :: IncResult Text Text
+    started = matchIncrementalWith schema holeFold firstPiece
+
+-- | Match the pieces in turn with each hole's fold, then end the input.
+feedAll
+    :: (HoleIndex -> FillingFold Text)
+    -> HExp Text Text
+    -> [Text]
+    -> IncResult Text Text
+feedAll holeFold schema pieces =
+    finishIncremental (feedPieces holeFold schema pieces)
+
+-- | Each index read by the delimited folds given, or by the fold the
+-- function gives it, if it gives one.
+delimitedOrRandom
+    :: (HoleIndex -> FillingFold Text)
+    -> RandomFunction HoleIndex (Maybe (FillingFold Text))
+    -> HoleIndex
+    -> FillingFold Text
+delimitedOrRandom delimitedHoleFolds randomFolds index =
+    fromMaybe (delimitedHoleFolds index) (applyRandom randomFolds index)
+
+-- | The table of a random choice of fold for each hole, at the schema's
+-- empty holes, whose folds the match calls.
+holeChoiceTables
+    :: (Show choice)
+    => RandomFunction HoleIndex choice
+    -> HExp Text Text
+    -> [String]
+holeChoiceTables holeChoices expSchema =
+    [ "the fold, by the hole: "
+        <> randomTableOn holeChoices (emptyHoles expSchema)
+    ]
+
+-- | Which fold a random choice gives a hole: the delimited one, or a random
+-- one; @randomFold@ is the type the random fold is drawn as. A random
+-- fold's own functions aren't tabulated: the texts it reads depend on
+-- where the match puts its hole.
+describeRandomFold :: Maybe randomFold -> String
+describeRandomFold = maybe "the delimited fold" (const "a random fold")
+
+-- | A schema the public API builds, a random filling for each empty hole,
+-- and the schema's rendering with them.
+genReachableRendering :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
+genReachableRendering = do
+    expSchema <- genReachable
+    placeholderOf <- arbitrary
+    let
+        -- The random filling of each hole.
+        fillingOf :: HoleIndex -> Text
+        fillingOf hole = DT.pack (applyRandom placeholderOf hole)
+    pure
+        ( expSchema
+        , [(hole, fillingOf hole) | hole <- emptyHoles expSchema]
+        , renderWith FilledAsPlugged fillingOf expSchema
+        )
+
+-- | Where a match's input comes from.
+data MatchInputSource
+    = -- | A prefix of the schema's rendering followed by any text.
+      InputFromRendering
+    | -- | Any text: literals that don't match are reached too.
+      InputAnyText
+    deriving (Eq, Show)
+
+-- | A match on a schema: its input in pieces, a fold for each hole, and
+-- whether the end of input follows the last piece. A record, so that no
+-- two fields of one type can be swapped.
+data MatchRun = MatchRun
+    { expRunSchema :: HExp Text Text
+    -- ^ The schema matched.
+    , runInputSource :: MatchInputSource
+    -- ^ Where the input comes from.
+    , runPieces :: [Text]
+    -- ^ The input, cut at random points into non-empty pieces.
+    , runFolds :: RandomFunction HoleIndex (Maybe RandomChunksFold)
+    -- ^ Each hole's fold: the delimited one ('Nothing'), or a random one,
+    -- which may depend on how its text was cut.
+    , runFinished :: Bool
+    -- ^ Whether the end of input is signalled after the last piece.
+    }
+    deriving (Show)
+
+-- | A match on the schema, given its rendering. Three times in four, the
+-- input is a random prefix of the rendering followed by any text;
+-- otherwise it is any text. It is cut at random points into non-empty
+-- pieces. Each hole is read by a random fold, or by its delimited fold; in
+-- half the runs every hole is read by its delimited fold. Half the runs
+-- are finished.
+genMatchRun :: HExp Text Text -> Text -> Gen MatchRun
+genMatchRun expSchema renderedText = do
+    inputSource <-
+        frequency [(3, pure InputFromRendering), (1, pure InputAnyText)]
+    inputText <- case inputSource of
+        InputFromRendering -> do
+            textAfter <- arbitrary
+            let
+                -- The rendering, then any text.
+                fullText :: Text
+                fullText = renderedText <> textAfter
+            (`DT.take` fullText) <$> choose (0, DT.length fullText)
+        InputAnyText -> arbitrary
+    pieces <- genNonEmptySplits inputText
+    -- Random folds fail most matches early. The delimited folds alone are
+    -- a branch where matches fill holes and stay partial often enough to
+    -- cover.
+    holeFolds <-
+        oneof
+            [ arbitrary
+            , (Nothing <$) <$> arbitrary @(RandomFunction HoleIndex ())
+            ]
+    finished <- arbitrary
+    pure
+        MatchRun
+            { expRunSchema = expSchema
+            , runInputSource = inputSource
+            , runPieces = pieces
+            , runFolds = holeFolds
+            , runFinished = finished
+            }
+
+-- | The run's result: its pieces fed in turn, then finished if the run
+-- says so. Each hole is read by the delimited folds given, or by its
+-- random fold, if the run gives it one.
+matchRunResult
+    :: (HoleIndex -> FillingFold Text) -> MatchRun -> IncResult Text Text
+matchRunResult delimitedHoleFolds run =
+    (if runFinished run then feedAll else feedPieces)
+        ( delimitedOrRandom
+            delimitedHoleFolds
+            (fmap randomChunksFoldOf <$> runFolds run)
+        )
+        (expRunSchema run)
+        (runPieces run)
+
+-- | The table of a run's choice of fold for each empty hole.
+matchRunTables :: MatchRun -> [String]
+matchRunTables run =
+    holeChoiceTables (describeRandomFold <$> runFolds run) (expRunSchema run)
+
+-- | Whether the run gives some empty hole of its schema a random fold.
+runHasRandomFold :: MatchRun -> Bool
+runHasRandomFold run =
+    any (isJust . applyRandom (runFolds run)) (emptyHoles (expRunSchema run))
+
 -- | A view of a match, with what it came from.
 data MatchedView = MatchedView
-    { matchedSchema :: HExp Text Text
-    -- ^ The schema matched on.
-    , matchedFold :: FoldChoice
-    -- ^ The fold every hole is read with.
-    , matchedFinished :: Bool
-    -- ^ Whether the end of input was signalled.
+    { matchedRun :: MatchRun
+    -- ^ The match: its schema, input, folds and finish.
     , matchedResult :: IncResult Text Text
     -- ^ The result the view is taken from.
     , matchedKind :: ViewKind
@@ -1231,58 +1433,30 @@ data ViewOrigin
     deriving (Show)
 
 -- | A reachable expression, or a view (schema or prefix) the matcher built
--- from one with an empty hole, with where it comes from. The input is the
--- schema rendered with x's for its empty holes, cut short, and every hole is
--- read with one fold: one that reads to the end, one that ends after x's,
--- or one that rejects. Its schemas never have an ambiguous first empty
+-- from one with an empty hole, with where it comes from. The match is
+-- 'genMatchRun''s on the schema rendered with random fillings: any input
+-- in non-empty pieces, each hole read by any fold or by its delimited
+-- fold, finished or not. Its schemas never have an ambiguous first empty
 -- hole.
 genWithViews :: Gen (ViewOrigin, HExp Text Text)
 genWithViews =
     frequency [(1, (,) Reached <$> genReachable), (1, matcherView)]
   where
-    -- A view of a match on a reachable schema. The schema has an empty hole,
-    -- since only empty holes are read by the folds.
+    -- A view of a match on a reachable schema.
     matcherView :: Gen (ViewOrigin, HExp Text Text)
     matcherView = do
-        -- A schema whose first empty hole is ambiguous fails before
-        -- reading anything, so its views repeat the schema or hold no hole.
-        schema <-
-            genReachable
-                `suchThat` ( \candidate ->
-                                not (null (emptyHoles candidate))
-                                    && not (firstEmptyAmbiguous candidate)
-                           )
-        let
-            -- The input that matches the whole schema.
-            rendered :: Text
-            rendered = renderWith FilledAsPlugged (const "x") schema
-        cutAt <-
-            frequency
-                [ (1, choose (0, DT.length rendered))
-                , (2, choose (DT.length rendered `div` 2, DT.length rendered))
-                , (1, pure (DT.length rendered))
-                ]
-        finished <- arbitrary
-        -- The x's fold twice as often, since only it both ends early and
-        -- leaves a hole empty while it waits for input.
-        foldChoice <-
-            frequency
-                [(1, pure ReadsAll), (2, pure EndsAfterXs), (1, pure Rejects)]
+        (expSchema, _, renderedText) <-
+            genReachableRendering `suchThat` (readsAHole . fst3)
+        run <- genMatchRun expSchema renderedText
         -- The prefix view twice as often: the schema view only fills
         -- holes the schema has, while the prefix view is built anew.
         kind <- frequency [(1, pure SchemaView), (2, pure PrefixView)]
         let
-            -- The result on the input cut short.
-            matched :: IncResult Text Text
-            matched =
-                matchIncrementalWith
-                    schema
-                    (const (foldOf foldChoice))
-                    (DT.take cutAt rendered)
-
-            -- The result, after the end of input when it is finished.
+            -- The result of the match. The delimited folds forbid
+            -- nothing: they are the branch that fills holes and leaves
+            -- them waiting for input, while the random folds reject.
             result :: IncResult Text Text
-            result = if finished then finishIncremental matched else matched
+            result = matchRunResult (delimitedFolds forbidNothing expSchema) run
 
             -- The view of the result of each kind.
             viewOf :: ViewKind -> HExp Text Text
@@ -1291,14 +1465,26 @@ genWithViews =
         pure
             ( Matched
                 MatchedView
-                    { matchedSchema = schema
-                    , matchedFold = foldChoice
-                    , matchedFinished = finished
+                    { matchedRun = run
                     , matchedResult = result
                     , matchedKind = kind
                     }
             , viewOf kind
             )
+
+    -- Whether the match reads a hole: the schema has an empty hole, and
+    -- its first one isn't ambiguous. Only empty holes are read by the
+    -- folds, and a schema whose first empty hole is ambiguous fails before
+    -- reading anything, so its views repeat the schema or hold no hole.
+    readsAHole :: HExp Text Text -> Bool
+    readsAHole candidate =
+        not (null (emptyHoles candidate))
+            && not (firstEmptyAmbiguous candidate)
+
+-- | The table of the folds of the match an expression of 'genWithViews'
+-- is a view of; none for a reachable expression.
+viewOriginTables :: ViewOrigin -> [String]
+viewOriginTables = maybe [] (matchRunTables . matchedRun) . matchedViewOf
 
 -- | The match an expression of 'genWithViews' is a view of, if it is one.
 matchedViewOf :: ViewOrigin -> Maybe MatchedView
@@ -1385,6 +1571,27 @@ renameIndices
             -> [(HoleIndex, filling)]
         renamedEntry hole filling laterEntries =
             (renameIndex hole, filling) : laterEntries
+
+-- | The kind of one hole index, read through the public API.
+data Kind
+    = -- | An empty hole.
+      KEmpty
+    | -- | A filled hole, with its filling.
+      KFilled Text
+    | -- | A plugged hole, with its filling.
+      KPlugged Text
+    | -- | An index the props leave undefined.
+      KUndef
+    deriving (Eq, Show)
+
+-- | The kind of a hole index in the expression. Linear in the number of
+-- empty holes, for the membership test.
+kindOf :: HExp Text Text -> HoleIndex -> Kind
+kindOf expression hole
+    | hole `elem` emptyHoles expression = KEmpty
+    | Just filling <- fillingInHole expression hole = KFilled filling
+    | Just filling <- holePlug expression hole = KPlugged filling
+    | otherwise = KUndef
 
 -- | A change to the kinds the props give one hole, which no public
 -- operation makes. @filling@ is the type of the fillings.

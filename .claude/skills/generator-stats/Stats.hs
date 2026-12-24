@@ -23,12 +23,14 @@ import Data.List                  (nub)
 import Data.List.NonEmpty         qualified as NE
 import Data.Text                  qualified as DT
 import Data.Text.IO               qualified as DTIO
-import Test.Helpers               (FoldChoice (..),
+import Test.Helpers               (MatchInputSource (..),
+                                   MatchRun (..),
                                    MatchedView (..),
                                    ViewKind (..),
                                    ViewOrigin (..),
                                    chunkTexts,
-                                   genWithViews)
+                                   genWithViews,
+                                   runHasRandomFold)
 import Test.QuickCheck            (Gen,
                                    generate,
                                    resize)
@@ -182,11 +184,26 @@ outcomeName IncPartial{} = "partial"
 outcomeName IncDone{} = "done"
 outcomeName IncFail{} = "failed"
 
--- | The name of the fold a match reads its holes with.
-foldName :: FoldChoice -> Text
-foldName ReadsAll = "reads all"
-foldName EndsAfterXs = "ends after x's"
-foldName Rejects = "rejects"
+-- | The name of the folds a match reads its holes with: a random fold on
+-- some empty hole, or only delimited folds.
+foldsName :: MatchRun -> Text
+foldsName run
+    | runHasRandomFold run = "random fold"
+    | otherwise = "delimited only"
+
+-- | The name of the number of pieces a match's input is fed in.
+piecesName :: MatchRun -> Text
+piecesName run = case length (runPieces run) of
+    0 -> "0"
+    1 -> "1"
+    2 -> "2"
+    _ -> "3+"
+
+-- | The name of where a match's input comes from.
+inputName :: MatchRun -> Text
+inputName run = case runInputSource run of
+    InputFromRendering -> "rendering"
+    InputAnyText -> "any text"
 
 -- | The name of a view of a match result.
 viewKindName :: ViewKind -> Text
@@ -195,8 +212,9 @@ viewKindName PrefixView = "prefix"
 
 -- | Reports on 1000 samples of 'genWithViews', the generator of the
 -- normal-form properties: the share from the matcher; of those, each
--- outcome, fold and view kind; then the distribution over all
--- expressions and over the matcher's views.
+-- outcome, choice of folds, number of pieces, input source and view kind;
+-- then the distribution over all expressions and over the matcher's
+-- views.
 views :: IO ()
 views = do
     originsAndViews <- samples 1000 genWithViews
@@ -229,11 +247,17 @@ views = do
         "outcome"
         (sharesBy (outcomeName . matchedResult) ["partial", "done", "failed"])
     reportLine
-        "fold"
+        "folds"
         ( sharesBy
-            (foldName . matchedFold)
-            (map foldName [ReadsAll, EndsAfterXs, Rejects])
+            (foldsName . matchedRun)
+            ["random fold", "delimited only"]
         )
+    reportLine
+        "pieces"
+        (sharesBy (piecesName . matchedRun) ["0", "1", "2", "3+"])
+    reportLine
+        "input"
+        (sharesBy (inputName . matchedRun) ["rendering", "any text"])
     reportLine
         "view kind"
         ( sharesBy

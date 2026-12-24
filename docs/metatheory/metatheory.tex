@@ -1357,12 +1357,22 @@ use the names of its definitions where they have one.
   (\hs{NormalFormSpec}), over \hs{genWithViews}: expressions from
   \hs{genReachable}, which builds with every operation of
   \cref{def:reachable}, together with the matcher's schema and prefix
-  views of those with an empty hole. Their input is cut short, and some
-  are finished. Every hole is read with one fold: one that reads to the
-  end of input, one that ends after x's, or one that rejects. At least
-  10\% are from the matcher, 10\% have a plugged hole, 5\% an empty run,
-  3\% are a prefix view with an empty hole, 4\% follow a rejected
-  filling, and 3\% a fold that ended before the input did.}{%
+  views of those with an empty hole whose first empty hole is not
+  ambiguous. The match is drawn as \hs{genMatch}'s is
+  (\hs{genMatchRun}): three times in four its input is a random prefix
+  of the schema rendered with random fillings, followed by any text;
+  otherwise it is any text. It is cut at random points into non-empty
+  pieces, fed in turn, and finished half the time. Each hole is read by
+  any fold (\hs{randomChunksFoldOf}, whose outputs are random functions
+  of the chunks it has read, so it may depend on how its text was cut),
+  or by its delimited fold, forbidding nothing; in half the matches
+  every hole is read by its delimited fold. At least 10\% are from the
+  matcher, 10\% have a plugged hole, 5\% an empty run, 3\% are a prefix
+  view with an empty hole, 4\% follow a rejected filling, 3\% a fold
+  that ended before the input did, and 4\% are from a schema with an
+  ambiguous hole; 21\% are from input in 3 or more pieces, 20\% in
+  unequal pieces, 10\% from a match with an empty hole read by a random
+  fold, and 6\% from any text.}{%
   \cref{lem:composition,lem:hole-operations,lem:matcher-views}, and
   \cref{ax:word-keyed-maps,lem:matcher-function-views,%
   fact:matcher-function-translation} for the step from the model to the
@@ -4547,8 +4557,10 @@ $i$, as in \cref{thm:round-trip}.
   \hs{genReachable} builds. Three times in four the input is a random
   prefix of the schema's rendering followed by any text; otherwise it
   is any text. It is cut at random points into non-empty pieces, and
-  finished half the time. Each hole is read by a random fold
-  (\hs{randomFoldOf}), or by its delimited fold forbidding random
+  finished half the time. Each hole is read by any fold
+  (\hs{randomChunksFoldOf}, whose outputs are random functions of the
+  chunks it has read, so it may depend on how its text was cut), or by
+  its delimited fold forbidding random
   characters, which rejects one as soon as it reads it, or at the
   filling's end (\hs{validateFold} with \hs{rejectForbidden}). In half
   the cases every hole is read by its delimited fold, and in half the

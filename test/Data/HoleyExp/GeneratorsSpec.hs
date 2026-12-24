@@ -19,7 +19,8 @@ import Data.Text              qualified as DT
 import Data.Word              (Word16,
                                Word32,
                                Word8)
-import Test.Helpers           (MatchedView (matchedSchema),
+import Test.Helpers           (MatchRun (expRunSchema),
+                               MatchedView (matchedRun),
                                chunkTexts,
                                firstEmptyAmbiguous,
                                genWithViews,
@@ -106,7 +107,7 @@ generators = describe "QuickCheck properties:" $ describe "generators" $ do
 -- | Whether a match's schema has an ambiguous first empty hole, which
 -- 'genWithViews' never gives.
 startsAmbiguous :: MatchedView -> Bool
-startsAmbiguous = firstEmptyAmbiguous . matchedSchema
+startsAmbiguous = firstEmptyAmbiguous . expRunSchema . matchedRun
 
 -- | 'firstEmptyAmbiguous' on schemas built by hand, so that a wrong
 -- predicate can't pass by agreeing with the generator that uses it.
