@@ -1980,8 +1980,16 @@ def:folds,def:matcher-function}).
           $\phi$ does.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows.}{none: \hs{fmap} on folds
-  is not modelled.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.Folds}, over any types of fillings, any function and any
+  fold, with $g\cdot\phi$ as \hs{mapFold} and $\hat g$ as
+  \hs{mapOutputs} (\cref{fact:fold-translation}): part~1 is
+  \hs{mapFold\_reached}, \hs{foldOutputs\_mapFold} and
+  \hs{runFold\_mapFold}; part~2 is \hs{mapFold\_lawful},
+  \hs{mapFold\_lawful\_reflected} (for a one-to-one $g$) and
+  \hs{mapFold\_keepsFillings}. The counterexample after the proof, which
+  shows that the converse needs $g$ to be one-to-one, is on paper
+  only.}{%
   ``shows the fold's outputs, mapped'' (\hs{FillingFoldsSpec}), for
   part~1: any fold, from three families as often as each other: a
   lawful fold drawn as for ``validateFold over any lawful fold'' (the
@@ -5459,9 +5467,12 @@ behind a proved lemma.
 \begin{designfact}[Translation of the folds]\label{fact:fold-translation}
   \hs{HoleyExp.Folds} translates the folds of
   \hs{Data.HoleyExp.HExpInternal}, and the tests' delimited, guarded and
-  prefix folds of \hs{Test.Helpers}, under the same names. Each Rocq
-  definition implements part of \cref{def:folds},
-  \cref{def:guarded-fold} or \cref{lem:prefix-fold-lawful}:
+  prefix folds of \hs{Test.Helpers}, under the same names, except
+  \hs{fmap} on folds, which is \hs{mapFold}, since the model of
+  expressions has an \hs{fmap} of its own (\cref{fact:structure-translation})
+  and modules import both. Each Rocq definition implements part of
+  \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:guarded-fold}
+  or \cref{lem:prefix-fold-lawful}:
   \begin{center}
     \begin{tabular}{@{}lll@{}}
       \toprule
@@ -5469,6 +5480,10 @@ behind a proved lemma.
       \midrule
       \hs{FillingFold} and its fields & same names & a fold\\
       \hs{runFold} & same name & $\mathit{run}$\\
+      \hs{fmap} on \hs{FillingFold} & \hs{mapFold} & $g\cdot\phi$\\
+      --- & \hs{mapFilling}, \hs{mapEnded}, \hs{mapOutputs}
+        & $\hat g$\\
+      --- & \hs{KeepsFillings} & keeps its fillings\\
       \hs{delimitedFold} & same name & $\delta^\zeta_d$\\
       \hs{guardedFold} & same name & $\gamma^r_P$\\
       \hs{firstPrefixFold} & same name & $\beta_p$\\
@@ -5824,8 +5839,8 @@ proved lemma as closed under the global context.
     \ref{fact:repeated-holes} & repeatedHoles & design fact & proved\\
     \ref{lem:repeated-compose} & Repeated holes of a composition
       & proved in Rocq & proved\\
-    \ref{lem:fold-map} & Mapping over a fold's fillings & proved on paper
-      & none\\
+    \ref{lem:fold-map} & Mapping over a fold's fillings & proved in Rocq
+      & proved\\
     \ref{conj:fold-map-commutes} & The combinators commute with mapping
       & conjecture & none\\
     \ref{conj:folds-lawful} & The library's folds are lawful

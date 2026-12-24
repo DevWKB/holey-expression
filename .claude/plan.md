@@ -4232,7 +4232,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           `rocq/` change); fourmolu, 80 columns, imports, names, module
           lists and plan references clean. No CHANGELOG entry (tests and
           metatheory only).
-    - [ ] **P1.17a4g** (new, agreed 2026-12-24, not yet planned) prove
+    - [x] **P1.17a4g** (new, agreed 2026-12-24, planned 2026-12-24) prove
       `lem:fold-map` in Rocq: model `fmap` on folds in `HoleyExp.Folds`
       (a cofixpoint), and "keeps its fillings" (`def:keeps-fillings`),
       then prove part 1 (reading pieces commutes with the map; outputs
@@ -4241,6 +4241,45 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       reflected for any map). Add them to `rocq/Assumptions.v`, update
       `fact:fold-translation`, and move the lemma's status to proved in
       Rocq. Starts at explain, in plan mode; P1.17a4f follows.
+      - Plan (approved 2026-12-24):
+        - Definitions in `Folds.v`'s `Section Folds`, after `endedFold`:
+          `mapFilling` (Stdlib has no map on sums, checked in Rocq
+          9.3.0), `mapEnded`, `mapOutputs` (the metatheory's g-hat) and
+          the cofixpoint `mapFold` (not `fmap`: `HExp.fmap` exists, and
+          `MatcherFedSuffixes` imports both); `KeepsFillings` after
+          `Lawful`.
+        - Lemmas after `rejectedFold_lawful`: `mapFold_reached`,
+          `foldOutputs_mapFold`, `runFold_mapFold` (part 1);
+          `mapOutputs_injective` (helper), `mapFold_lawful`,
+          `mapFold_lawful_reflected` (one-to-one), `mapFold_keepsFillings`
+          (iff, any map) (part 2).
+        - Choice: the converse's counterexample stays on paper, not in
+          Rocq (recommended, accepted with the plan).
+        - Then `rocq/Assumptions.v`, the module header,
+          `fact:fold-translation`'s table, the lemma's record and the
+          claims-table row. Checks: `make rocq`, `make metatheory`; the
+          Haskell suites are skipped (no `.hs` change).
+      - Done (2026-12-24, reviewed):
+        - `Folds.v`: the definitions as planned, and the seven lemmas,
+          plus one helper beyond the plan, `foldMore_mapFold` (one chunk
+          commutes with the map), which the rewrites need: `rewrite`
+          doesn't match the step up to conversion. Every proof went
+          through on the first build. The helpers `foldMore_mapFold` and
+          `mapOutputs_injective` are not in `Assumptions.v`.
+        - `Assumptions.v`: six new lines (the part 1 and part 2 lemmas);
+          207 lines, all closed.
+        - Metatheory: `lem:fold-map` proved in Rocq (record names the
+          lemmas; the converse's counterexample on paper only);
+          claims-table row proved / proved; `fact:fold-translation`
+          gains three rows and cites `def:keeps-fillings`, and says why
+          the map is `mapFold`.
+        - Decision: the counterexample for the one-to-one hypothesis
+          stays on paper (the plan's choice, accepted).
+        - Checks: `make rocq` exit 0, no `Admitted`; `make metatheory`
+          exit 0, no undefined reference, the same 8 overfull boxes;
+          plan references and 80 columns clean. Skipped: the stack,
+          cabal and wasm suites (no `.hs`, `.cabal` or test change), and
+          `/mutation-check` (no property changed).
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,
       `prop_roundTrip` → any split (`genNonEmptySplits`).

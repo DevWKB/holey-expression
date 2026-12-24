@@ -1,13 +1,16 @@
 (** * Input text and filling folds
 
     The text the matcher reads, and the folds that read a hole's filling
-    from it: a translation of the library's [FillingFold], [runFold] and
-    the builders [rejectedWith], [rejectedFold] and [endedFold], of
-    [Data.HoleyExp.HExpInternal], and of the tests' [guardedFold],
-    [delimitedFold] and [firstPrefixFold] ([Test.Helpers]), with the fold
-    laws of the library's documentation as a predicate. The delimited
-    fold keeps the laws when its rejection keeps its reason as the text
-    grows; the prefix fold keeps them for every test.
+    from it: a translation of the library's [FillingFold], [runFold], its
+    [fmap] (as [mapFold]) and the builders [rejectedWith], [rejectedFold]
+    and [endedFold], of [Data.HoleyExp.HExpInternal], and of the tests'
+    [guardedFold], [delimitedFold] and [firstPrefixFold]
+    ([Test.Helpers]), with the fold laws of the library's documentation,
+    and keeping its fillings, as predicates. The delimited fold keeps the
+    laws when its rejection keeps its reason as the text grows; the
+    prefix fold keeps them for every test. Mapping over a fold's
+    fillings keeps the laws and keeping its fillings, and a one-to-one
+    map reflects the laws.
 
     The input text is a list of characters, by the axiom that the
     library's [Data.Text] is a sequence of characters. The shapes differ
@@ -173,6 +176,19 @@ Definition Lawful (holeFold : FillingFold Character Filling) : Prop :=
             readText = beforeEnd ++ back
             /\ runFold holeFold beforeEnd = inr value).
 
+(** [holeFold] keeps its fillings: once it shows a filling for a text,
+    reading on from it never rejects, and an end hands back only text
+    read after that one. *)
+Definition KeepsFillings (holeFold : FillingFold Character Filling)
+  : Prop :=
+  forall text more : list Character,
+    (exists value : Filling, runFold holeFold text = inr value) ->
+    fillingRejected (foldMore holeFold (text ++ more)) = None
+    /\ (forall (value : Filling) (back : list Character),
+          fillingEnded (foldMore holeFold (text ++ more))
+          = Some (value, back) ->
+          IsSuffix back more).
+
 (** A fold that has rejected its filling for good with [reason], whose
     whole reading is [wholeReading]: the library's [rejectedWith]. *)
 CoFixpoint rejectedWith (wholeReading : list Character + Filling)
@@ -219,6 +235,48 @@ CoFixpoint endedFold (value : Filling)
     (handedBack : list (list Character)) : FillingFold Character Filling :=
   MkFillingFold wholeReading None (Some (value, concatReversed handedBack))
     (fun chunk => endedFold value wholeReading (chunk :: handedBack)).
+
+(** [change] applied to the filling of [wholeReading], a reason left as
+    it is: the library's [fmap] on [Either]. [Mapped] is the type of the
+    mapped fillings. *)
+Definition mapFilling {Mapped : Type} (change : Filling -> Mapped)
+    (wholeReading : list Character + Filling) : list Character + Mapped :=
+  match wholeReading with
+  | inl reason => inl reason
+  | inr value => inr (change value)
+  end.
+
+(** [change] applied to the filling of the end [ended], the text handed
+    back left as it is: the library's [first]. [Mapped] is the type of
+    the mapped fillings. *)
+Definition mapEnded {Mapped : Type} (change : Filling -> Mapped)
+    (ended : Filling * list Character) : Mapped * list Character :=
+  (change (fst ended), snd ended).
+
+(** [change] applied to the fillings in a fold's three [outputs]. The
+    reason in a rejection, and the text an end hands back, are left as
+    they are. [Mapped] is the type of the mapped fillings. *)
+Definition mapOutputs {Mapped : Type} (change : Filling -> Mapped)
+    (outputs : (list Character + Filling) * option (list Character)
+               * option (Filling * list Character))
+  : (list Character + Mapped) * option (list Character)
+    * option (Mapped * list Character) :=
+  match outputs with
+  | (soFar, rejected, ended) =>
+      (mapFilling change soFar, rejected, option_map (mapEnded change) ended)
+  end.
+
+(** [holeFold] with [change] mapped over its fillings: the library's
+    [fmap] on [FillingFold]. It is not called [fmap], since the model of
+    expressions has an [fmap] of its own, and modules import both.
+    [Mapped] is the type of the mapped fillings. *)
+CoFixpoint mapFold {Mapped : Type} (change : Filling -> Mapped)
+    (holeFold : FillingFold Character Filling)
+  : FillingFold Character Mapped :=
+  MkFillingFold (mapFilling change (fillingSoFar holeFold))
+    (fillingRejected holeFold)
+    (option_map (mapEnded change) (fillingEnded holeFold))
+    (fun chunk => mapFold change (foldMore holeFold chunk)).
 
 End Folds.
 
@@ -862,6 +920,212 @@ Proof.
   split; [intros value back isEnded; discriminate |].
   split; [right; reflexivity |].
   intros value back isEnded. discriminate.
+Qed.
+
+(** ** Mapping over a fold's fillings *)
+
+(** Reading a chunk commutes with mapping over the fillings. *)
+Lemma foldMore_mapFold {Filling Mapped : Type} (change : Filling -> Mapped)
+    (holeFold : FillingFold Character Filling) (chunk : list Character) :
+  foldMore (mapFold change holeFold) chunk
+  = mapFold change (foldMore holeFold chunk).
+Proof. reflexivity. Qed.
+
+(** Reading pieces commutes with mapping over the fillings: the mapped
+    fold reaches the map of the fold that [holeFold] reaches. *)
+Lemma mapFold_reached {Filling Mapped : Type} (change : Filling -> Mapped)
+    (holeFold : FillingFold Character Filling)
+    (pieces : list (list Character)) :
+  fold_left foldMore pieces (mapFold change holeFold)
+  = mapFold change (fold_left foldMore pieces holeFold).
+Proof.
+  revert holeFold.
+  induction pieces as [| piece later laterReached]; intros holeFold;
+    [reflexivity |].
+  exact (laterReached (foldMore holeFold piece)).
+Qed.
+
+(** The mapped fold's outputs are those of [holeFold], mapped. *)
+Lemma foldOutputs_mapFold {Filling Mapped : Type}
+    (change : Filling -> Mapped) (holeFold : FillingFold Character Filling) :
+  foldOutputs (mapFold change holeFold)
+  = mapOutputs change (foldOutputs holeFold).
+Proof. reflexivity. Qed.
+
+(** What the mapped fold makes of [text] is what [holeFold] makes of it,
+    mapped. *)
+Lemma runFold_mapFold {Filling Mapped : Type} (change : Filling -> Mapped)
+    (holeFold : FillingFold Character Filling) (text : list Character) :
+  runFold (mapFold change holeFold) text
+  = mapFilling change (runFold holeFold text).
+Proof. reflexivity. Qed.
+
+(** A one-to-one [change] maps different outputs to different outputs. *)
+Lemma mapOutputs_injective {Filling Mapped : Type}
+    (change : Filling -> Mapped) :
+  (forall first second : Filling,
+     change first = change second -> first = second) ->
+  forall outputs others
+    : (list Character + Filling) * option (list Character)
+      * option (Filling * list Character),
+  mapOutputs change outputs = mapOutputs change others -> outputs = others.
+Proof.
+  intros oneToOne [[soFar rejected] ended]
+    [[otherSoFar otherRejected] otherEnded] sameMapped.
+  pose proof (f_equal (fun outputs => fst (fst outputs)) sameMapped)
+    as sameSoFar.
+  pose proof (f_equal (fun outputs => snd (fst outputs)) sameMapped)
+    as sameRejected.
+  pose proof (f_equal snd sameMapped) as sameEnded.
+  cbn in sameSoFar, sameRejected, sameEnded.
+  (* The fillings so far are equal, since [change] is one-to-one. *)
+  assert (equalSoFar : soFar = otherSoFar).
+  { destruct soFar as [reason | value],
+      otherSoFar as [otherReason | otherValue];
+      cbn in sameSoFar; try discriminate;
+      injection sameSoFar as sameValue.
+    - rewrite sameValue. reflexivity.
+    - rewrite (oneToOne value otherValue sameValue). reflexivity. }
+  (* The ends are equal, since [change] is one-to-one. *)
+  assert (equalEnded : ended = otherEnded).
+  { destruct ended as [[value back] |],
+      otherEnded as [[otherValue otherBack] |];
+      cbn in sameEnded; try discriminate; [| reflexivity].
+    injection sameEnded as sameValue sameBack.
+    rewrite (oneToOne value otherValue sameValue), sameBack. reflexivity. }
+  rewrite equalSoFar, sameRejected, equalEnded. reflexivity.
+Qed.
+
+(** Mapping over the fillings of a lawful fold gives a lawful fold, for
+    any [change]. *)
+Lemma mapFold_lawful {Filling Mapped : Type} (change : Filling -> Mapped)
+    (holeFold : FillingFold Character Filling) :
+  Lawful holeFold -> Lawful (mapFold change holeFold).
+Proof.
+  intros lawful pieces more. cbv zeta.
+  pose proof (lawful pieces more) as laws. cbv zeta in laws.
+  destruct laws as (chunking & emptyRead & rejectionFinal & endFinal
+                    & neverBoth & whereEnded).
+  rewrite mapFold_reached, !foldMore_mapFold, !foldOutputs_mapFold.
+  split; [rewrite chunking; reflexivity |].
+  split; [rewrite emptyRead; reflexivity |].
+  split.
+  { intros rejected.
+    destruct (rejectionFinal rejected) as [[reason soFarIs] stillRejected].
+    split; [exists reason; cbn; rewrite soFarIs; reflexivity |].
+    exact stillRejected. }
+  split.
+  { intros value back mappedEnded. cbn in mappedEnded |- *.
+    destruct (fillingEnded (fold_left foldMore pieces holeFold))
+      as [[original originalBack] |] eqn:endedIs; [| discriminate].
+    injection mappedEnded as valueIs backIs. subst value back.
+    destruct (endFinal original originalBack eq_refl)
+      as [endedOn notRejected].
+    rewrite endedOn. split; [reflexivity | exact notRejected]. }
+  split.
+  { destruct neverBoth as [notRejected | notEnded];
+      [left; exact notRejected | right].
+    cbn. rewrite notEnded. reflexivity. }
+  intros value back mappedEnded. cbn in mappedEnded.
+  destruct (fillingEnded (fold_left foldMore pieces holeFold))
+    as [[original originalBack] |] eqn:endedIs; [| discriminate].
+  injection mappedEnded as valueIs backIs. subst value back.
+  destruct (whereEnded original originalBack eq_refl)
+    as (beforeEnd & textIs & runIs).
+  exists beforeEnd. split; [exact textIs |].
+  rewrite runFold_mapFold, runIs. reflexivity.
+Qed.
+
+(** A fold whose fillings mapped by a one-to-one [change] give a lawful
+    fold is lawful. One-to-one is needed: a fold over the truth values
+    may break only the law on where it ends, which a constant map
+    hides. *)
+Lemma mapFold_lawful_reflected {Filling Mapped : Type}
+    (change : Filling -> Mapped) (holeFold : FillingFold Character Filling) :
+  (forall first second : Filling,
+     change first = change second -> first = second) ->
+  Lawful (mapFold change holeFold) -> Lawful holeFold.
+Proof.
+  intros oneToOne mappedLawful pieces more. cbv zeta.
+  pose proof (mappedLawful pieces more) as laws. cbv zeta in laws.
+  rewrite mapFold_reached, !foldMore_mapFold, !foldOutputs_mapFold in laws.
+  destruct laws as (chunking & emptyRead & rejectionFinal & endFinal
+                    & neverBoth & whereEnded).
+  (* The fold reached by the pieces, mapped, ended as the original one. *)
+  assert (mappedEnded :
+    forall (value : Filling) (back : list Character),
+      fillingEnded (fold_left foldMore pieces holeFold)
+      = Some (value, back) ->
+      fillingEnded (mapFold change (fold_left foldMore pieces holeFold))
+      = Some (change value, back)).
+  { intros value back endedIs. cbn. rewrite endedIs. reflexivity. }
+  split; [exact (mapOutputs_injective change oneToOne _ _ chunking) |].
+  split; [exact (mapOutputs_injective change oneToOne _ _ emptyRead) |].
+  split.
+  { intros rejected.
+    destruct (rejectionFinal rejected) as [[reason soFarIs] stillRejected].
+    split; [| exact stillRejected].
+    cbn in soFarIs.
+    destruct (fillingSoFar (fold_left foldMore pieces holeFold))
+      as [originalReason | value];
+      [exists originalReason; reflexivity | discriminate]. }
+  split.
+  { intros value back endedIs.
+    destruct (endFinal (change value) back (mappedEnded value back endedIs))
+      as [endedOn notRejected].
+    cbn in endedOn.
+    destruct (fillingEnded
+                (foldMore (fold_left foldMore pieces holeFold) more))
+      as [[other otherBack] |] eqn:originalEndedOn; [| discriminate].
+    injection endedOn as sameValue sameBack.
+    rewrite (oneToOne other value sameValue), sameBack.
+    split; [reflexivity | exact notRejected]. }
+  split.
+  { destruct neverBoth as [notRejected | notEnded];
+      [left; exact notRejected | right].
+    cbn in notEnded.
+    destruct (fillingEnded (fold_left foldMore pieces holeFold));
+      [discriminate | reflexivity]. }
+  intros value back endedIs.
+  destruct (whereEnded (change value) back (mappedEnded value back endedIs))
+    as (beforeEnd & textIs & runIs).
+  exists beforeEnd. split; [exact textIs |].
+  rewrite runFold_mapFold in runIs.
+  destruct (runFold holeFold beforeEnd) as [reason | other];
+    cbn in runIs; [discriminate |].
+  injection runIs as sameValue.
+  rewrite (oneToOne other value sameValue). reflexivity.
+Qed.
+
+(** Mapping over a fold's fillings keeps and reflects keeping its
+    fillings, for any [change]. *)
+Lemma mapFold_keepsFillings {Filling Mapped : Type}
+    (change : Filling -> Mapped) (holeFold : FillingFold Character Filling) :
+  KeepsFillings (mapFold change holeFold) <-> KeepsFillings holeFold.
+Proof.
+  unfold KeepsFillings. split.
+  - intros mappedKeeps text more [value runIs].
+    (* The mapped fold shows the mapped filling for [text]. *)
+    assert (mappedRun : exists mappedValue : Mapped,
+               runFold (mapFold change holeFold) text = inr mappedValue).
+    { exists (change value). rewrite runFold_mapFold, runIs. reflexivity. }
+    destruct (mappedKeeps text more mappedRun) as [notRejected endsLater].
+    split; [exact notRejected |].
+    intros endValue back endedIs.
+    apply (endsLater (change endValue) back).
+    cbn. rewrite endedIs. reflexivity.
+  - intros keeps text more [mappedValue mappedRunIs].
+    rewrite runFold_mapFold in mappedRunIs.
+    destruct (runFold holeFold text) as [reason | value] eqn:runIs;
+      cbn in mappedRunIs; [discriminate |].
+    destruct (keeps text more (ex_intro _ value runIs))
+      as [notRejected endsLater].
+    split; [exact notRejected |].
+    intros endValue back mappedEnded. cbn in mappedEnded.
+    destruct (fillingEnded (foldMore holeFold (text ++ more)))
+      as [[other otherBack] |] eqn:endedIs; [| discriminate].
+    injection mappedEnded as _ sameBack.
+    rewrite <- sameBack. exact (endsLater other otherBack eq_refl).
 Qed.
 
 (** The delimited fold's arguments: the reason an ended fold's whole
