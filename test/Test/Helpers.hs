@@ -31,6 +31,7 @@ module Test.Helpers (
     PrefixEnd (..),
     prefixFoldOf,
     prefixTestTables,
+    allPrefixes,
     MachineReading (..),
     MachineStop (..),
     RandomLawfulFold (..),
@@ -39,6 +40,7 @@ module Test.Helpers (
     lawfulFoldOf,
     lawfulFoldTables,
     keepingFoldOf,
+    heldFoldOf,
     growingReasons,
     textReadOutputs,
     eitherByText,
@@ -788,16 +790,31 @@ instance Arbitrary LawfulStop where
             , (1, LawfulEnds <$> arbitrary)
             ]
 
--- | Which folds by the text read: every lawful fold, or only those that
--- keep their fillings (@def:keeps-fillings@ in the metatheory): once a
--- fold shows a filling, it never rejects, and never ends before that
--- filling's text.
+-- | Which folds by the text read: every lawful fold; only those that keep
+-- their fillings (@def:keeps-fillings@ in the metatheory): once a fold
+-- shows a filling, it never rejects, and never ends before that filling's
+-- text; or only those that hold their fillings (@def:holds-fillings@):
+-- they keep them, and once a fold shows a filling, it shows one until it
+-- ends.
 data TextReadFamily
     = -- | The stop as drawn: every lawful fold.
       EveryLawfulFold
     | -- | Once a prefix makes a filling, a stop ends at the longest such
       -- prefix, and a filling read past that end is shown as a reason.
       FillingsKept
+    | -- | As 'FillingsKept', and from the first prefix that makes a filling
+      -- until the fold stops, a reason is shown as a filling (its text):
+      -- every lawful fold that holds its fillings
+      -- (@lem:holding-text-read-folds@ in the metatheory).
+      FillingsHeld
+
+-- | Whether the folds of a family keep their fillings, so that a stop
+-- after a filling ends at the longest prefix that makes one, and a
+-- filling read past the end is shown as a reason.
+keepsFillingsIn :: TextReadFamily -> Bool
+keepsFillingsIn EveryLawfulFold = False
+keepsFillingsIn FillingsKept = True
+keepsFillingsIn FillingsHeld = True
 
 -- | The fold of a 'RandomLawfulFold' (a fold by the text read): what
 -- 'textReadOutputs' gives for every lawful fold at all the text it has
@@ -813,6 +830,14 @@ lawfulFoldOf = textReadFoldOf EveryLawfulFold
 -- the metatheory). It costs what 'lawfulFoldOf' costs.
 keepingFoldOf :: RandomLawfulFold -> FillingFold Text
 keepingFoldOf = textReadFoldOf FillingsKept
+
+-- | The fold by the text read that holds its fillings, from the random
+-- functions of a 'RandomLawfulFold': what 'textReadOutputs' gives for
+-- 'FillingsHeld'. Every lawful fold that holds its fillings shows what
+-- one of these shows after every text (@lem:holding-text-read-folds@ in
+-- the metatheory). It costs what 'lawfulFoldOf' costs.
+heldFoldOf :: RandomLawfulFold -> FillingFold Text
+heldFoldOf = textReadFoldOf FillingsHeld
 
 -- | The fold of a 'RandomLawfulFold' in a family: what 'textReadOutputs'
 -- gives at all the text it has read.
@@ -853,8 +878,10 @@ lawfulFoldTables texts lawfulFold =
 -- when the reading is a filling. If that prefix ends at the prefix its
 -- stop picks ('firstStopOf' says which, for the family): ended with that
 -- prefix's filling, handing back the rest of the text; its whole reading
--- is the text's reading, which for 'FillingsKept' is shown as a reason
--- when the fold has read past its end.
+-- is the text's reading, which for a family that keeps its fillings is
+-- shown as a reason when the fold has read past its end. Until it stops,
+-- a fold of 'FillingsHeld' shows a reason as a filling once a prefix has
+-- made one ('firstStopOf').
 textReadOutputs
     :: TextReadFamily
     -> (Text -> Either Text Text)
@@ -863,7 +890,7 @@ textReadOutputs
     -> (Either Text Text, Maybe Text, Maybe (Text, Text))
 textReadOutputs family readingOf stopOf textRead =
     case firstStopOf family readingOf stopOf textRead of
-        NeverStops -> (readingOf textRead, Nothing, Nothing)
+        NeverStops readingShown -> (readingShown, Nothing, Nothing)
         FirstRejects firstReason ->
             ( either Left (const (Left reasonNow)) (readingOf textRead)
             , Just reasonNow
@@ -886,16 +913,17 @@ textReadOutputs family readingOf stopOf textRead =
             -- fillings can't show a filling past its end: it would have
             -- to end at that filling's text or later.
             shownReading :: Either Text Text
-            shownReading = case family of
-                FillingsKept
-                    | not (DT.null handedBack) ->
-                        either Left Left (readingOf textRead)
-                _ -> readingOf textRead
+            shownReading
+                | keepsFillingsIn family
+                , not (DT.null handedBack) =
+                    either Left Left (readingOf textRead)
+                | otherwise = readingOf textRead
 
 -- | Where a fold by the text read first stops on a text.
 data FirstStop
-    = -- | No prefix of the text stops it.
-      NeverStops
+    = -- | No prefix of the text stops it; the whole reading it shows at
+      -- the text.
+      NeverStops (Either Text Text)
     | -- | The shortest prefix that stops it rejects, for this reason.
       FirstRejects Text
     | -- | The shortest prefix that stops it ends, with this filling,
@@ -903,10 +931,14 @@ data FirstStop
       FirstEnds Text Int
 
 -- | Where a fold by the text read in a family first stops on a text,
--- walking its prefixes shortest first. For 'FillingsKept', a prefix at
--- which the drawn stop rejects or ends, once some prefix so far makes a
--- filling, ends at the longest such prefix. O(n) calls of each function
--- for a text of n characters.
+-- walking its prefixes shortest first. For a family that keeps its
+-- fillings, a prefix at which the drawn stop rejects or ends, once some
+-- prefix so far makes a filling, ends at the longest such prefix. For
+-- 'FillingsHeld', a prefix after one that makes a filling, at which the
+-- drawn stop reads on, shows a reason as a filling, so the fold shows a
+-- filling until it stops, and the end is at the longest prefix before the
+-- stop, or the stop's own prefix if it makes a filling. O(n) calls of each
+-- function for a text of n characters.
 firstStopOf
     :: TextReadFamily
     -> (Text -> Either Text Text)
@@ -914,16 +946,16 @@ firstStopOf
     -> Text
     -> FirstStop
 firstStopOf family readingOf stopOf textRead =
-    go [] 0 (zip [0 ..] (DT.inits textRead))
+    go [] 0 (0, "") (zip [1 ..] (drop 1 (DT.inits textRead)))
   where
-    -- The walk over the prefixes, with the fillings of the shorter ones
-    -- (longest first, each with its prefix's length) and their number.
-    go :: [(Text, Int)] -> Int -> [(Int, Text)] -> FirstStop
-    go _ _ [] = NeverStops
-    go fillingsBefore countBefore ((prefixLength, prefix) : longerPrefixes) =
+    -- The walk over the prefixes, from the given one, with the fillings of
+    -- the shorter ones (longest first, each with its prefix's length), their
+    -- number, and the longer prefixes.
+    go :: [(Text, Int)] -> Int -> (Int, Text) -> [(Int, Text)] -> FirstStop
+    go fillingsBefore countBefore (prefixLength, prefix) longerPrefixes =
         case stopOf prefix of
             drawnStop
-                | FillingsKept <- family
+                | keepsFillingsIn family
                 , stopsHere drawnStop
                 , (filling, lengthBeforeEnd) : _ <- fillings ->
                     FirstEnds filling lengthBeforeEnd
@@ -933,13 +965,26 @@ firstStopOf family readingOf stopOf textRead =
                 | fillingCount > 0
                 , (filling, lengthBeforeEnd) : _ <- fillingsFrom position ->
                     FirstEnds filling lengthBeforeEnd
-            _ -> go fillings fillingCount longerPrefixes
+            _ -> case longerPrefixes of
+                [] -> NeverStops readingShown
+                nextPrefix : laterPrefixes ->
+                    go fillings fillingCount nextPrefix laterPrefixes
       where
+        -- The whole reading the fold shows at this prefix, if it reads on
+        -- there.
+        readingShown :: Either Text Text
+        readingShown = case family of
+            FillingsHeld
+                | countBefore > 0
+                , not (stopsHere (stopOf prefix)) ->
+                    Right (either id id (readingOf prefix))
+            _ -> readingOf prefix
+
         -- The fillings of the prefixes up to this one, longest first, and
         -- how many there are.
         fillings :: [(Text, Int)]
         fillingCount :: Int
-        (fillings, fillingCount) = case readingOf prefix of
+        (fillings, fillingCount) = case readingShown of
             Right filling ->
                 ((filling, prefixLength) : fillingsBefore, countBefore + 1)
             Left _ -> (fillingsBefore, countBefore)

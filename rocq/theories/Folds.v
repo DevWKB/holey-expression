@@ -189,6 +189,18 @@ Definition KeepsFillings (holeFold : FillingFold Character Filling)
           = Some (value, back) ->
           IsSuffix back more).
 
+(** [holeFold] holds its fillings: it keeps them, and once it shows a
+    filling for a text, reading on from it gives a fold that has ended or
+    shows a filling. *)
+Definition HoldsFillings (holeFold : FillingFold Character Filling)
+  : Prop :=
+  KeepsFillings holeFold
+  /\ forall text more : list Character,
+       (exists value : Filling, runFold holeFold text = inr value) ->
+       fillingEnded (foldMore holeFold (text ++ more)) <> None
+       \/ exists value : Filling,
+             runFold holeFold (text ++ more) = inr value.
+
 (** A fold that has rejected its filling for good with [reason], whose
     whole reading is [wholeReading]: the library's [rejectedWith]. *)
 CoFixpoint rejectedWith (wholeReading : list Character + Filling)
@@ -927,6 +939,16 @@ Lemma rejectedFold_keepsFillings {Filling : Type} (reason : list Character) :
   KeepsFillings (rejectedFold (Filling := Filling) reason).
 Proof.
   unfold KeepsFillings, runFold, rejectedFold.
+  intros text more [value runIs].
+  cbn in runIs. discriminate runIs.
+Qed.
+
+(** The public [rejectedFold] holds its fillings: it never shows one. *)
+Lemma rejectedFold_holdsFillings {Filling : Type} (reason : list Character) :
+  HoldsFillings (rejectedFold (Filling := Filling) reason).
+Proof.
+  split; [apply rejectedFold_keepsFillings |].
+  unfold runFold, rejectedFold.
   intros text more [value runIs].
   cbn in runIs. discriminate runIs.
 Qed.

@@ -2361,7 +2361,8 @@ folds meet both.
   in four, and otherwise any character; at least 4.9\% accepted with
   more than 3 characters, 47\% with a character other than a, b and x,
   and 43\% with a $p$ that rejects a or b or accepts x. For
-  \hs{keywordFold}, up to 6 words, each short over a and b half the time
+  \hs{keywordFold}, as many words as the size allows, each short over a
+  and b half the time
   and otherwise of any characters, then a random sublist of them again,
   in a random order, with their positions as values; texts are the
   words, words with more text after them, short texts over a, b and x,
@@ -2370,10 +2371,9 @@ folds meet both.
   character other than a, b and x. \hs{keywordFold} is parametric in its
   values, and distinct positions tell every word apart, so one type of
   values stands for all. The value of a word in $\mathit{ws}$ twice is the
-  first: ``agrees with lookup'' covers a repeated word. Gap: more than 6
-  distinct words, and texts in the short branch longer than 3
-  characters (fixed size caps, still to be made to grow with the
-  size).}{nothing.}
+  first: ``agrees with lookup'' covers a repeated word. Gap: texts in
+  the short branch longer than 3 characters (a fixed size cap, still to
+  be made to grow with the size).}{nothing.}
 
 \begin{conjecture}[Every fold of a machine is lawful]
   \label{conj:fold-filling-lawful}
@@ -3161,6 +3161,247 @@ without ending, as at 5.
   has ended, it hands back a suffix of $y$. Pairing with $v$ changes
   neither the rejection nor the text handed back (\cref{lem:fold-map},
   part~1). Nothing here uses the laws of $\phi$ or of $\psi$.
+\end{proof}
+
+\begin{definition}[Folds that hold their fillings]\label{def:holds-fillings}
+  A fold $\phi$ \emph{holds its fillings} when it keeps them
+  (\cref{def:keeps-fillings}) and, for all texts $x$ and $y$ with
+  $\mathit{run}(\phi,x)\in\Phi$: $\mathit{end}(\phi\langle
+  xy\rangle)\ne\bot$ or $\mathit{run}(\phi,xy)\in\Phi$. Once it shows a
+  filling, it shows one until it ends.
+
+  Fix a function $\mathit{asFilling}:R\to\Phi$; the tests take a
+  reason's text as its filling. For a whole reading $w$ and a stop $\tau$
+  as in \cref{def:text-read-folds}, the \emph{held reading} $w^{\mathrm
+  h}$ is $w^{\mathrm h}(q)=\mathit{asFilling}(w(q))$ when $E(q)$ is not
+  empty, $w(q)\in R$, and no prefix of $q$ stops $w$ and $\tau$; and
+  $w^{\mathrm h}(q)=w(q)$ otherwise. The \emph{fold by the text read
+  that holds its fillings} is $\eta_{w,\tau}=\kappa_{w^{\mathrm
+  h},\tau}$ (the test helper \hs{heldFoldOf} of \hs{Test.Helpers}, with
+  \hs{textReadOutputs} for \hs{FillingsHeld}). From the first prefix that
+  makes a filling until the first that stops it, it shows a filling.
+\end{definition}
+
+The two halves are apart. \hs{decimalFold} keeps its fillings
+(\cref{lem:library-folds-keep}) but does not hold them: it shows 5 at 5,
+and at 5.\ a reason, neither rejected nor ended. The tests' delimited
+fold with the delimiter ab shows the filling xa, and then ends at x
+reading xab: it shows a filling until it ends, but does not keep its
+fillings (the documentation of the test type \hs{KeepingSource}).
+
+A prefix stops $w^{\mathrm h}$ and $\tau$ exactly when it stops $w$ and
+$\tau$, since $w^{\mathrm h}$ changes $w$ only at texts $q$ with $E(q)$
+not empty, so that the lists of $w^{\mathrm h}$ are empty exactly when
+those of $w$ are. So $\eta_{w,\tau}$ stops where $\kappa_{w,\tau}$ does,
+and changes only its fillings and so its ends: a stop at $p$ ends at the
+longest prefix of $p$ that makes a filling under $w^{\mathrm h}$, which is
+$p$ itself or the prefix one character shorter, once a prefix of $p$
+makes a filling.
+
+\begin{lemma}[Folds by the text read that hold their fillings]
+  \label{lem:holding-text-read-folds}
+  \begin{enumerate}
+    \item For every $w$ and $\tau$, $\eta_{w,\tau}$ is lawful and holds
+          its fillings.
+    \item For a lawful fold $\phi$ that holds its fillings, with $w_\phi$
+          and $\tau_\phi$ as in \cref{lem:text-read-folds}, after every
+          text $x$: $\mathit{out}(\eta_{w_\phi,\tau_\phi}\langle
+          x\rangle)=\mathit{out}(\phi\langle x\rangle)$. By law~1 of
+          both, the same holds after any pieces.
+    \item The fold of a machine $(\sigma,\rho,\zeta,s_0)$
+          (\cref{def:folds}) holds its fillings when $\rho(s)\in R$ for
+          every state $s$ with $\zeta(s)\ne\bot$, and, for every state $s$
+          with $\zeta(s)=\bot$ and $\rho(s)\in\Phi$ and every character
+          $a$, $\zeta(\sigma(s,a))\ne\bot$ or $\rho(\sigma(s,a))\in\Phi$:
+          a state that makes a filling steps to one that makes a filling
+          or is rejected.
+  \end{enumerate}
+\end{lemma}
+\record{proved on paper; the proof follows.}{none: neither folds by
+  the text read nor machines' folds are modelled.}{%
+  ``a fold that holds its fillings holds them, and is lawful''
+  (\hs{FillingFoldsSpec}), for parts~1 and~3: $\eta_{w,\tau}$ with $w$
+  and $\tau$ drawn as for ``a random lawful fold'' (the record of
+  \cref{lem:text-read-folds}); the fold of a random machine over
+  \hs{Int}, drawn as for ``foldFilling over any machine'', made to meet
+  part~3's condition (the test helper \hs{heldMachineFold}: a state
+  after a state that made a filling is rejected if it makes none, and a
+  rejected state makes its reason), its fillings shown as text; and that
+  fold under the test helper \hs{growingReasons}, which changes only
+  reasons after a rejection, and a fold that holds its fillings rejects
+  only before any filling, so it still holds them. A machine that meets
+  the condition is left as it is on the states its text visits, so the
+  machines' family reaches every such machine (\cref{lem:fold-filling-visited}).
+  Each family at least 15\%. Over texts drawn as each family's own laws
+  draw them, read whole, in pieces and then further, it checks the fold
+  laws, keeping its fillings and holding them, with $x$ the text and $y$
+  the further text. At least 37\% ended, 6\% rejected, 7\% reading on,
+  6\% with a whole reading of $x$ that is a filling, 2\% with that and
+  the fold reading on after $xy$, 0.6\% where the fold drawn without the
+  change ($\kappa_{w,\tau}$, or the machine's fold with every rejected
+  state making its reason) shows a reason and this one a filling, 1.7\%
+  where both have ended and this one later, and 33\% with more than 9
+  characters. ``a fold that holds its fillings shows what the fold read
+  off it shows'' (\hs{FillingFoldsSpec}), for part~2: $\phi$ from the
+  three families, each at least 15\%, at a text drawn as that family's
+  own laws draw it; at least 37\% ended, 6\% rejected and 7\% neither,
+  and 2\% rejected by a fold of another family than the random one, with
+  a reason other than its first. The fillings are texts, by the argument
+  in the record of \cref{lem:text-read-folds}.}{%
+  \cref{lem:keeping-text-read-folds}.}
+
+\begin{proof}
+  Part~1. As $\eta_{w,\tau}=\kappa_{w^{\mathrm h},\tau}$, it is lawful
+  and keeps its fillings by part~1 of \cref{lem:keeping-text-read-folds}.
+  Let $\mathit{run}(\eta_{w,\tau},x)\in\Phi$, and let $y$ be a text. If
+  $\eta_{w,\tau}\langle xy\rangle$ has ended, there is nothing to show.
+  Otherwise it has not rejected either, since it keeps its fillings; by
+  \cref{def:keeps-fillings} it then shows what $\lambda_{w^{\mathrm
+  h},\tau}$ shows, and that has neither rejected nor ended only when no
+  prefix of $xy$ stops $w^{\mathrm h}$ and $\tau$, and so none stops $w$
+  and $\tau$. Its whole reading is then $w^{\mathrm h}(xy)$. No prefix of
+  $x$ stops them either, so $\mathit{run}(\eta_{w,\tau},x)=w^{\mathrm
+  h}(x)\in\Phi$, and $E(x)$ is not empty: either $w(x)\in\Phi$, or
+  $w^{\mathrm h}$ made it a filling, which it does only when $E(x)$ is
+  not empty. So $E(xy)$ is not empty, and $w^{\mathrm h}(xy)\in\Phi$: it
+  is $w(xy)$ if that is a filling, and $\mathit{asFilling}(w(xy))$
+  otherwise.
+
+  Part~2. By part~2 of \cref{lem:keeping-text-read-folds},
+  $\kappa_{w_\phi,\tau_\phi}$ shows what $\phi$ shows, so it is enough
+  that $w_\phi^{\mathrm h}=w_\phi$. Suppose they differ at a text $q$.
+  Then $E(q)$ holds a prefix $c$ with $\mathit{run}(\phi,c)\in\Phi$,
+  $w_\phi(q)=\mathit{run}(\phi,q)\in R$, and no prefix of $q$ stops
+  $w_\phi$ and $\tau_\phi$. As $\phi$ holds its fillings, $\phi\langle
+  q\rangle$ has ended, since its whole reading is not a filling. Then
+  $\tau_\phi(q)$ is a position (\cref{lem:text-read-folds}) and $E(q)$
+  is not empty, so $q$ stops $w_\phi$ and $\tau_\phi$: a contradiction.
+
+  Part~3. Let $\mathit{run}(\phi,x)\in\Phi$ for the fold $\phi$ of the
+  machine, and let $y$ be a text. As in part~3 of
+  \cref{lem:keeping-text-read-folds}, no prefix of $x$ has a state that
+  $\zeta$ rejects, and $\rho(s_x)\in\Phi$. If no prefix of $xy$ has a
+  rejected state, then by induction on the prefixes of $y$, each state
+  $s_{xz}$ for a prefix $z$ of $y$ makes a filling: $s_{xza}$ is
+  $\sigma(s_{xz},a)$, which is not rejected, so it makes a filling by
+  the hypothesis. So the whole reading after $xy$ is $\rho(s_{xy})\in
+  \Phi$. Otherwise the shortest prefix with a rejected state is longer
+  than $x$, and $x$ is a shorter prefix that makes a filling, so the fold
+  has ended after $xy$, at the longest such prefix.
+\end{proof}
+
+\begin{lemma}[Which of the library's folds hold their fillings]
+  \label{lem:library-folds-hold}
+  These folds hold their fillings (\cref{def:holds-fillings}):
+  \hs{textFold}; \hs{rejectedFold} $r$ for every reason $r$;
+  \hs{naturalFold}, \hs{integerFold} and \hs{boundedFold};
+  \hs{charFold}; \hs{spanFold} $d$ $t$ for every description $d$ and test
+  $t$; and \hs{nonEmptyFold}. Moreover:
+  \begin{itemize}
+    \item \hs{keywordFold} $K$ holds its fillings exactly when the words
+          of $K$ meet this: for every word $u$ of $K$ and text $v$ such
+          that $uv$ is a prefix of a word of $K$, $uv$ is a word of $K$.
+          So \hs{enumFold} holds its fillings exactly when the names
+          \hs{show} prints for its values meet it, as those of
+          \hs{Ordering} and \hs{Bool} do.
+    \item \hs{wholeFold} $P$ holds its fillings exactly when, for all
+          texts $x$ and $y$ with $P(x)\in\Phi$, $P(xy)\in\Phi$.
+  \end{itemize}
+\end{lemma}
+\record{proved on paper; the proof follows.}{in part.
+  \hs{HoleyExp.Folds} defines holding as \hs{HoldsFillings}, and proves
+  that \hs{rejectedFold} holds its fillings, in
+  \hs{rejectedFold\_holdsFillings} (\cref{fact:fold-translation}); the
+  other folds are not modelled.}{%
+  ``holds its fillings'' (\hs{FillingFoldsSpec}), beside ``keeps its
+  fillings'' and the fold laws of each fold: \hs{naturalFold};
+  \hs{integerFold}; \hs{boundedFold} at \hs{Int}, \hs{Int8}, \hs{Word8}
+  and \hs{Word}; \hs{enumFold} at \hs{Ordering}; \hs{charFold};
+  \hs{spanFold}; and \hs{nonEmptyFold}. With $x$ the text and $y$ the
+  further text, the fold input is that of the fold's laws half the time,
+  and otherwise one of the fold's texts cut in two at a random point, so
+  that the fold often reads on after a filling. Each keeps the covers of
+  its laws, and has at least 6.5\% with a whole reading of $x$ that is a
+  filling, and 2\% with that and the fold reading on after $xy$, where
+  holding says more than keeping; \hs{nonEmptyFold}, which never
+  rejects or ends, 42\% of the first. ``holds its fillings when every
+  text between two words is a word'' (\hs{FillingFoldsSpec}): words and
+  texts drawn as for \hs{keywordFold}'s laws (the record of
+  \cref{conj:folds-lawful}), with every text between two words added as
+  a word (the test helper \hs{withWordsBetween}), which leaves every list
+  of words that meets the condition as it is; at least 39\% with words
+  added, 25\% with a filling at $x$, and 7\% with that and the fold
+  reading on after $xy$. ``holds its fillings when its parser accepts
+  every longer text'' (\hs{FillingFoldsSpec}): \hs{wholeFold} over a
+  random parser made to accept every text that begins with one it
+  accepts (the test helper \hs{acceptingLonger}: such a text gets its
+  own reading, a reason shown as its text), which leaves every parser
+  that meets the condition as it is; \hs{textFold} is the instance whose
+  parser accepts every text. Over texts of any characters, at least
+  47\% with a filling at $x$, and 24\% where the drawn parser gives a
+  reason at $xy$ that the change makes a filling. \hs{rejectedFold} has
+  no property: it is proved in Rocq. The unit tests under ``Folds that
+  need not hold their fillings'' (\hs{FillingFoldsSpec}) check the five
+  examples below.}{%
+  \cref{conj:fold-filling-lawful}, \cref{lem:library-folds-keep} and
+  \cref{lem:holding-text-read-folds}.}
+
+These folds need not hold their fillings, each shown by a unit test: at
+the first text it shows a filling, and at the second a reason, neither
+rejected nor ended.
+\begin{itemize}
+  \item \hs{decimalFold}, at 5 and then 5.: a whole number steps on the
+        point to a state that makes no filling and is not rejected.
+  \item \hs{realFloatFold}, at 5 and then 5., for the same reason.
+  \item \hs{clockFold}, at 5 and then 5:.
+  \item \hs{keywordFold [("a", 1), ("abc", 3)]}, at a and then ab: ab is
+        a prefix of the word abc that begins with the word a, and is no
+        word, so its condition fails.
+  \item \hs{wholeFold} over \hs{naturalFold}'s whole reading as the
+        parser, at 5 and then 5a.
+\end{itemize}
+Each ``exactly when'' of the lemma is shown the same way: when the
+condition fails at $u$ and $uv$, or at $x$ and $xy$, the fold shows a
+filling at the first and a reason at the second, neither rejected nor
+ended.
+
+\begin{proof}
+  The folds \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
+  \hs{charFold} and \hs{keywordFold}, so \hs{enumFold} too, are built by
+  \hs{foldFilling} from machines that meet part~3 of
+  \cref{lem:keeping-text-read-folds} (the proof of
+  \cref{lem:library-folds-keep}), and \cref{conj:fold-filling-lawful}
+  ties \hs{foldFilling} to the fold of the machine. So it is enough that
+  each meets the second condition of part~3 of
+  \cref{lem:holding-text-read-folds}. For the digit folds, the states
+  that make a filling hold the digits read so far, and a character steps
+  such a state to another that holds digits, or to a rejected state on a
+  character that is no digit or a number out of range. For \hs{charFold},
+  the state that holds the one character read steps to a rejected state.
+  For \hs{keywordFold} $K$, a state that is not rejected is a node of the
+  words' trie, the prefix $q$ of a word read so far, and it makes a
+  filling exactly when $q$ is a word; a character $a$ steps it to the
+  node of $qa$ when $qa$ is a prefix of a word, and to a rejected state
+  otherwise. So the condition holds exactly when, for each word $u$, each
+  prefix of a word that begins with $u$ is a word, which is $K$'s
+  condition. Conversely, when it fails at $u$ and $uv$, take $v$ shortest:
+  the fold shows a filling at $uv'$ for $v'$ one character shorter, and
+  at $uv$ a reason, neither rejected nor ended.
+
+  \hs{spanFold} $d$ $t$, and \hs{nonEmptyFold} with it, are built by the
+  library's chunk builder, whose steps read in turn (the proof of
+  \cref{lem:library-folds-keep}). Its states that are not rejected hold
+  the characters read so far, all accepted by $t$, and make a filling
+  exactly when there is one. So after a text whose state makes a filling,
+  every state after more text is rejected or makes a filling. Read whole
+  at $xy$, with $\mathit{run}(\phi,x)\in\Phi$: if the state after $xy$ is
+  not rejected, the whole reading is its filling; otherwise the fold has
+  ended, as in that proof.
+
+  \hs{wholeFold} $P$ never rejects or ends, and its whole reading after
+  $q$ is $P(q)$, so it holds its fillings exactly when $P$ meets the
+  condition; \hs{textFold} is \hs{wholeFold} with every text its own
+  filling. \hs{rejectedFold} $r$ shows no filling.
 \end{proof}
 
 \subsubsection{Why one state type stands for every machine}
@@ -6016,6 +6257,12 @@ proved lemma as closed under the global context.
       & The either fold is lawful & proved on paper & none\\
     \ref{lem:library-folds-keep}
       & Which of the library's folds keep their fillings & proved on paper
+      & in part\\
+    \ref{lem:holding-text-read-folds}
+      & Folds by the text read that hold their fillings & proved on paper
+      & none\\
+    \ref{lem:library-folds-hold}
+      & Which of the library's folds hold their fillings & proved on paper
       & in part\\
     \bottomrule
   \end{tabular}

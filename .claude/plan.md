@@ -4199,8 +4199,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         - Follow-ups (your call, added as tasks): P1.17a4i (the pair
           property's low rates), P1.17a4j (a property for
           `rejectedFold`).
-    - [ ] **P1.17a4h** (new, split from P1.17a4f 2026-12-24, not yet
-      planned) folds that hold their fillings, and `listFold`.
+    - [x] **P1.17a4h** (new, split from P1.17a4f 2026-12-24; done
+      2026-12-24) folds that hold their fillings (`listFold` moved to
+      P1.17a4k).
       `def:holds-fillings`: a fold holds its fillings when it keeps them
       and, once it shows a filling, shows one until it ends. Starting
       points: `naturalFold`, `integerFold`, `boundedFold`, `charFold`,
@@ -4216,6 +4217,104 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       `PromisesHolding` constructor for `FillingPromise`; `listFold ','
       naturalFold` switched to `PromisesKeeping`. Starts at explain, in
       plan mode.
+      - Planned (2026-12-24, approved): full plan in
+        `~/.claude/plans/unified-riding-avalanche.md`. Your calls: split,
+        with `listFold` moved to P1.17a4k; its hypothesis "lawful, and
+        holds". Finding: `listFold` reads a stopped item's fold on in a
+        second chunk, so an unlawful item fold that holds its fillings
+        read whole can still make the list reject. In short:
+        - `def:holds-fillings`, and the held fold by the text read (the
+          kept fold over a reading where, from the first filling until the
+          stop, a reason is shown as a filling).
+        - `lem:holding-text-read-folds`: part 1, the held fold is lawful
+          and holds; part 2, it reaches every lawful fold that holds;
+          part 3, a machine's fold holds when, besides the keeping
+          condition, a state that makes a filling steps to one that makes
+          a filling or is rejected.
+        - `lem:library-folds-hold`: `textFold`, `rejectedFold`, the
+          natural, integer and bounded folds, `charFold`, `spanFold`,
+          `nonEmptyFold`; `keywordFold` exactly when every text that
+          begins with a word and begins a word is a word; `wholeFold`
+          exactly when its parser accepts every longer text.
+          Counterexamples: `decimalFold`, `realFloatFold`, `clockFold`,
+          `keywordFold [("a", …), ("abc", …)]`, `wholeFold (runFold
+          naturalFold)`.
+        - Rocq: `HoldsFillings`, `rejectedFold_holdsFillings`.
+        - Tests: `FillingsHeld`, `heldFoldOf`; `PromisesHolding` with
+          "holds its fillings" per family; `HoldingSource` (random,
+          `heldMachineFold`, growing reasons) with laws and read-off
+          properties; `keywordFold` over `withWordsBetween`, `wholeFold`
+          over `acceptingLonger`; five unit tests; `genKeywordInput`'s
+          word count made sized (finding: fixed cap of 6).
+      - Done (2026-12-24, reviewed):
+        - Counterexamples confirmed in ghci first, all five as predicted,
+          each a reason without a rejection or an end: `decimalFold` and
+          `realFloatFold` "expecting a digit", `clockFold` "expecting a
+          digit from 0 to 5", `keywordFold` "expecting 'c'", `wholeFold
+          (runFold naturalFold)` "unexpected 'a', expecting a digit".
+        - Helpers: `FillingsHeld`, `heldFoldOf`, `keepsFillingsIn`; the
+          held reading is worked out inside `firstStopOf`'s walk (O(n)
+          calls per text, as before), which now starts at the empty prefix
+          and carries the reading at the whole text in `NeverStops`, so
+          the walk has no unreachable case; `allPrefixes` exported.
+        - Spec, beyond the sketch: `fillingAtTextCover` (shared by
+          `prop_keepsFillingsCovered` and the new
+          `prop_holdsFillingsCovered`), `HoldingFamily`,
+          `holdingSourceCaseTables`, the `FillingThenReason` type synonym,
+          and `genCutFoldInput`: the shared holding check draws, half the
+          time, one of the fold's texts cut in two. Without it the case
+          where holding says more than keeping (a filling, then reading
+          on) was 0.4% for `boundedFold @Word8` and 0.9% for `@Int8`;
+          with it the lowest is 4.2% (`Word8`). `wholeFoldCaseTables` now
+          shows the parser at every prefix, which `acceptingLonger` reads.
+        - Covers (measured, set at half): shared holding check 6.5
+          filling / 2 reading on (lowest 12.9% / 4.2%, `Word8`);
+          `nonEmptyFold` 42; `keywordFold` holding 39 words added / 25 /
+          7; `wholeFold` holding 47 / 24; holding families 15 each, laws
+          37 ended / 6 rejected / 7 reading on / 6 filling / 2 reading on
+          after a filling / 0.6 a reason made a filling / 1.7 a later end
+          / 33 long; read-off 37 / 6 / 7 / 2. `keywordFold`'s other covers
+          still pass with the sized word count (34 vs 90%, 19 vs 37%,
+          repeated word 15 vs 91%; keeps 17 vs 49%, stopped 13 vs 35%).
+        - Metatheory: `def:holds-fillings` (with the held reading and
+          `η`, and a remark that the two halves are apart: `decimalFold`
+          keeps but doesn't hold, the tests' delimited fold shows a
+          filling until it ends but doesn't keep),
+          `lem:holding-text-read-folds`, `lem:library-folds-hold`, their
+          proofs, records and two claims-table rows; `keywordFold`'s
+          record no longer lists "more than 6 distinct words" as a gap.
+        - Rocq: `HoldsFillings`, `rejectedFold_holdsFillings`;
+          `Assumptions.v` 209 lines, all closed.
+        - `/mutation-check`, 3 runs each, all caught 3/3: `charFold`'s
+          second character makes `CharNone`; `spanFold`'s rejecting chunk
+          makes `SpanRead []`; `keywordFold`'s missing child goes to an
+          empty trie node (keeping and the laws pass it; only holding
+          catches it); probe of `firstStopOf` (`NeverStops` given the
+          drawn reading), caught by the fold laws of "a fold that holds
+          its fillings holds them, and is lawful". Each failure was the
+          holding counterexample, except the probe's ("where it ends").
+          Files restored, checked with `cmp`.
+        - `/verify`: stack 332/0 (55.3 s), cabal 332/0 (49.0 s, no
+          warnings), wasm 332/0 PASS (189.5 s), beside each other;
+          `make metatheory` exit 0, no undefined reference, the same 8
+          overfull boxes; `make rocq` exit 0, 209 closed; fourmolu, 80
+          columns, names and plan references clean. After the runs, three
+          `let` bindings got their comments (no code change); rebuilt and
+          rechecked format, columns and plan references.
+    - [ ] **P1.17a4k** (new, split from P1.17a4h 2026-12-24, not yet
+      planned) `listFold` keeps its fillings over a lawful item fold that
+      holds them (your call: this hypothesis, not the end laws alone; the
+      proof uses only the end laws, which the record notes). Also:
+      - the counterexample without lawfulness: an item fold like
+        `naturalFold` on texts that start with a digit, which at `a` has
+        ended at the empty text and rejects on its next chunk; the list
+        shows `[1]` at `1` and rejects at `1,a,b` (check in ghci);
+      - `listFold` need not hold its fillings (`1`, then `1,`);
+      - `fmap` passes holding on: a part of `lem:fold-map`, and
+        `mapFold_holdsFillings` in Rocq;
+      - a property over the holding families as item folds;
+      - `listFold ',' naturalFold` switched to `PromisesKeeping`.
+      Starts at explain, in plan mode.
     - [ ] **P1.17a4i** (new, from P1.17a4f's open questions, 2026-12-24,
       not yet planned) strengthen "pairFold keeps its fillings when its
       second fold does". Measured in P1.17a4f: only 5.2% of cases show a
