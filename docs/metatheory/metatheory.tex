@@ -4520,12 +4520,14 @@ $i$, as in \cref{thm:round-trip}.
   thm:respects-eq,lem:normalize-ambiguity}.}
 
 \begin{conjecture}[The views of a match]\label{conj:match-views}
-  In the delimited setting, with each empty hole $i$ read by
-  $\delta_{d_i}$, by $\delta_{d_i}$ under \hs{validateFold} with a check
-  that rejects a filling holding a z, or by
-  $\delta^{\zeta_{\{\mathrm{z}\}}}_{d_i}$ (\cref{def:folds}); for every
-  $y\sqsubseteq x$; and for $\varrho$ either
-  $\mathit{match}_\Phi(e)(y)$ or its finish:
+  Let $e=(s,\pi)\in\Reachable$ with empty indices $E$, let $\Phi$ give
+  each hole any fold, lawful or not, and let $x_1,\dots,x_k$, for any
+  $k\geq 0$, be non-empty pieces of any input. Let $\varrho$ be either
+  the result after the last piece,
+  $\mathit{feed}(\dots\mathit{feed}(\mathit{match}_\Phi(e)(x_1),x_2)
+  \dots,x_k)$, which is $\mathit{match}_\Phi(e)(\langle\rangle)$ when
+  $k=0$, or its finish $\mathit{match}_\Phi(e)(x_1,\dots,x_k)$
+  (\cref{def:matcher-function}). Then:
   \begin{enumerate}
     \item emptying again, in the schema view of $\varrho$, the holes of
           $E$ that it has filled gives back $e$;
@@ -4534,12 +4536,37 @@ $i$, as in \cref{thm:round-trip}.
   \end{enumerate}
 \end{conjecture}
 \record{conjecture.}{none.}{%
-  ``the schema view is the schema with holes filled'' (part~1), at
-  least 35\% with a hole the match filled, 15\% partial and 30\%
-  failed; and ``the schema view agrees with the prefix view'' (part~2),
-  at least 40\% whose prefix view fills a hole; both in
-  \hs{HExpSpec}, over the generator \hs{genMatch}.}{%
-  \cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  ``the schema view is the schema with holes filled'' (part~1) and
+  ``the schema view agrees with the prefix view'' (part~2), both in
+  \hs{HExpSpec}, over the generator \hs{genMatch}. Its schemas come
+  from \hs{genSchemaRendering}, a third each: delimited, its empty holes
+  repeated or not; with an ambiguous hole; or any schema
+  \hs{genReachable} builds. Three times in four the input is a random
+  prefix of the schema's rendering followed by any text; otherwise it
+  is any text. It is cut at random points into non-empty pieces, and
+  finished half the time. Each hole is read by a random fold
+  (\hs{randomFoldOf}), or by its delimited fold forbidding random
+  characters, which rejects one as soon as it reads it, or at the
+  filling's end (\hs{validateFold} with \hs{rejectForbidden}). In half
+  the cases every hole is read by its delimited fold, and in half the
+  forbidden characters are none that a filling holds. The covers are at
+  least: 15\% for each source of schema; 12\% for any text as input;
+  40\% with 3 or more pieces; 36\% with unequal pieces; 19\% with an
+  empty hole read by a random fold; and 16\% for each timing with a
+  forbidden character in the input. Part~1 also covers 11\% with a hole
+  the match filled, 6\% partial and 37\% failed; part~2 covers 18\%
+  whose prefix view fills a hole. Before the domain was widened, the
+  experiment \hs{experiments/match-views-domain} checked both parts at
+  10\,000 cases on this domain.}{%
+  \cref{ax:text-sequences,lem:matcher-function-views,%
+  fact:matcher-function-translation}.}
+Both parts are expected to follow from \cref{lem:matcher-function-views}.
+In each pair of views of \cref{def:matcher-views}, the schema view is
+$(s,\sigma)$, where $\sigma$ is $\pi$ with some empty holes made filled
+by \hs{emptyHole2Filled}. Every hole of the prefix view takes its kind
+from props that agree with $\sigma$: $\rho\oplus\kind_\sigma(i)$, or the
+pair for the hole being read, filled or still empty in both views. No
+proof of this has been written yet.
 
 \begin{theorem}[A rejecting fold fails the match at its hole]
   \label{thm:own-fold}

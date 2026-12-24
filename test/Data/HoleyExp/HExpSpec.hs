@@ -1291,63 +1291,255 @@ test_matchSchemaView =
     views result =
         (outcome result, show (incSchema result), show (incPrefix result))
 
--- | A delimited schema, and a result of matching a cut of its filled input,
--- sometimes ended. Each hole is read up to its delimiter, and sometimes any
--- text with a @z@ is rejected, at its end or as soon as the @z@ is read.
-genMatch :: Gen (HExp Text Text, IncResult Text Text)
+-- | When the delimited folds of a match case reject a forbidden
+-- character.
+data RejectionTiming
+    = -- | As soon as the fold reads it ('delimitedFolds').
+      RejectsEarly
+    | -- | At the filling's end ('validateFold' with 'rejectForbidden').
+      RejectsAtEnd
+    deriving (Eq, Show)
+
+-- | Where a match case's input comes from.
+data MatchInputSource
+    = -- | A prefix of the schema's rendering followed by any text.
+      InputFromRendering
+    | -- | Any text: literals that don't match are reached too.
+      InputAnyText
+    deriving (Eq, Show)
+
+-- | A case of the match views properties. A record, so that no two fields
+-- of one type can be swapped.
+data MatchCase = MatchCase
+    { expMatchSchema :: HExp Text Text
+    -- ^ The schema matched.
+    , matchSource :: RenderingSource
+    -- ^ Where the schema and its rendering come from.
+    , matchInputSource :: MatchInputSource
+    -- ^ Where the input comes from.
+    , matchInputPieces :: [Text]
+    -- ^ The input, cut at random points into non-empty pieces.
+    , matchForbidden :: ForbiddenCharacters
+    -- ^ The characters the delimited folds forbid.
+    , matchRejection :: RejectionTiming
+    -- ^ When the delimited folds reject.
+    , matchFolds :: RandomFunction HoleIndex (Maybe RandomFold)
+    -- ^ Each hole's fold: the delimited one ('Nothing'), or a random one.
+    , matchFinished :: Bool
+    -- ^ Whether the match is finished after the last piece.
+    }
+    deriving (Show)
+
+-- | A schema from 'genSchemaRendering' (delimited, its empty holes repeated
+-- or not; with an ambiguous hole; or any reachable one), and an input for
+-- it in non-empty pieces. Three times in four, the input is a random prefix
+-- of the schema's rendering followed by any text; otherwise it is any text.
+-- The forbidden characters are random: half the time any, drawn often from
+-- the schema's literals and the fillings, and half the time none that a
+-- filling holds. Each hole is read by a random fold, or by its delimited
+-- fold, rejecting early or at the filling's end; in half the cases every
+-- hole is read by its delimited fold.
+genMatch :: Gen MatchCase
 genMatch = do
-    (schema, _, inputText) <- genFilledInput
-    cutAt <- choose (0, DT.length inputText)
-    finished <- arbitrary
-    holeFolds <-
-        elements
-            [ delimitedFolds forbidNothing schema
-            , validateFold (rejectForbidden forbidZ)
-                . delimitedFolds forbidNothing schema
-            , delimitedFolds forbidZ schema
+    (source, (expSchema, fillings, renderedText)) <- genSchemaRendering
+    inputSource <-
+        frequency [(3, pure InputFromRendering), (1, pure InputAnyText)]
+    inputText <- case inputSource of
+        InputFromRendering -> do
+            textAfter <- arbitrary
+            let
+                -- The rendering, then any text.
+                fullText :: Text
+                fullText = renderedText <> textAfter
+            (`DT.take` fullText) <$> choose (0, DT.length fullText)
+        InputAnyText -> arbitrary
+    pieces <- genNonEmptySplits inputText
+    -- Random folds, forbidden characters, ambiguous holes and any text all
+    -- fail most matches early. The forbidden characters outside the
+    -- fillings, and the delimited folds alone, are each a branch where
+    -- matches fill holes and stay partial often enough to cover.
+    forbidden <-
+        oneof
+            [ genForbiddenOver (forbiddenPool expSchema fillings)
+            , genForbiddenOutside expSchema (map snd fillings)
             ]
-    let result :: IncResult Text Text
-        result = matchIncrementalWith schema holeFolds (DT.take cutAt inputText)
-    pure (schema, if finished then finishIncremental result else result)
+    timing <- elements [RejectsEarly, RejectsAtEnd]
+    holeFolds <-
+        oneof
+            [ arbitrary
+            , (Nothing <$) <$> arbitrary @(RandomFunction HoleIndex ())
+            ]
+    finished <- arbitrary
+    pure
+        MatchCase
+            { expMatchSchema = expSchema
+            , matchSource = source
+            , matchInputSource = inputSource
+            , matchInputPieces = pieces
+            , matchForbidden = forbidden
+            , matchRejection = timing
+            , matchFolds = holeFolds
+            , matchFinished = finished
+            }
+
+-- | The case's result: its pieces fed in turn, then finished if the case
+-- says so.
+matchCaseResult :: MatchCase -> IncResult Text Text
+matchCaseResult matchCase =
+    (if matchFinished matchCase then feedAll else feedPieces)
+        (delimitedOrRandom timedDelimited (matchFolds matchCase))
+        expSchema
+        (matchInputPieces matchCase)
+  where
+    -- The schema matched.
+    expSchema :: HExp Text Text
+    expSchema = expMatchSchema matchCase
+
+    -- The characters the delimited folds forbid.
+    forbidden :: ForbiddenCharacters
+    forbidden = matchForbidden matchCase
+
+    -- The delimited folds, rejecting a forbidden character as soon as they
+    -- read it, or at the filling's end.
+    timedDelimited :: HoleIndex -> FillingFold Text
+    timedDelimited = case matchRejection matchCase of
+        RejectsEarly -> delimitedFolds forbidden expSchema
+        RejectsAtEnd ->
+            validateFold (rejectForbidden forbidden)
+                . delimitedFolds forbidNothing expSchema
+
+-- | The table of a match case's choice of fold for each hole.
+matchCaseTables :: MatchCase -> [String]
+matchCaseTables matchCase =
+    holeChoiceTables
+        (describeRandomFold <$> matchFolds matchCase)
+        (expMatchSchema matchCase)
+
+-- | The covers of a match case's own dimensions, shared by both views
+-- properties.
+matchCaseCovers :: MatchCase -> Property -> Property
+matchCaseCovers matchCase =
+    cover 15 (matchSource matchCase == FromDelimited) "a delimited schema"
+        . cover
+            15
+            (matchSource matchCase == FromAmbiguous)
+            "an ambiguous schema"
+        . cover 15 (matchSource matchCase == FromReachable) "a reachable schema"
+        . cover
+            12
+            (matchInputSource matchCase == InputAnyText)
+            "the input is any text"
+        . cover 40 (length pieces >= 3) "3+ pieces"
+        . cover 36 (unequalPieces pieces) "unequal pieces"
+        . cover 19 hasRandomFold "an empty hole has a random fold"
+        . cover
+            16
+            (forbiddenWithTiming RejectsEarly)
+            "rejects early, the input holds a forbidden character"
+        . cover
+            16
+            (forbiddenWithTiming RejectsAtEnd)
+            "rejects at the end, the input holds a forbidden character"
+  where
+    -- The case's pieces.
+    pieces :: [Text]
+    pieces = matchInputPieces matchCase
+
+    -- Whether the function gives some empty hole of the schema a random
+    -- fold.
+    hasRandomFold :: Bool
+    hasRandomFold =
+        any
+            (isJust . applyRandom (matchFolds matchCase))
+            (emptyHoles (expMatchSchema matchCase))
+
+    -- Whether the delimited folds reject with this timing, and the input
+    -- holds a forbidden character.
+    forbiddenWithTiming :: RejectionTiming -> Bool
+    forbiddenWithTiming timing =
+        matchRejection matchCase == timing
+            && isJust
+                (firstForbidden (matchForbidden matchCase) (DT.concat pieces))
 
 -- | The text and the kind of each hole: equal only for the same expression.
 shape :: HExp Text Text -> (String, [(HoleIndex, Kind)])
 shape expr =
     (show expr, [(index, kindOf expr index) | index <- sort (allHoles expr)])
 
--- | Emptying again the holes the match filled gives back the schema.
+-- | The schema view is the schema with holes filled: emptying again, in the
+-- schema view, the holes the match filled gives back the schema. It holds
+-- for every case of 'genMatch': any reachable schema, any input in
+-- non-empty pieces, finished or not, and any fold for each hole.
 prop_schemaViewShape :: Property
-prop_schemaViewShape = forAll genMatch $ \(schema, result) ->
-    let schemaView :: HExp Text Text
-        schemaView = incSchema result
+prop_schemaViewShape =
+    checkCoverage
+        ( forAllShow genMatch (showWithTables matchCaseTables) $ \matchCase ->
+            let
+                -- The schema matched.
+                expSchema :: HExp Text Text
+                expSchema = expMatchSchema matchCase
 
-        filledByMatch :: [HoleIndex]
-        filledByMatch =
-            filter (`elem` filledHoles schemaView) (emptyHoles schema)
-     in checkCoverage
-            . cover 35 (not (null filledByMatch)) "a hole filled by the match"
-            . cover 15 (outcome result == OPartial) "partial"
-            . cover 30 (isJust (failMsg result)) "failed"
-            $ (shape <$> foldM emptyAgain schemaView filledByMatch)
-                === Just (shape schema)
+                -- The case's result.
+                result :: IncResult Text Text
+                result = matchCaseResult matchCase
+
+                -- The result's schema view.
+                schemaView :: HExp Text Text
+                schemaView = incSchema result
+
+                -- The schema's empty holes that the schema view has filled.
+                filledByMatch :: [HoleIndex]
+                filledByMatch =
+                    filter
+                        (`elem` filledHoles schemaView)
+                        (emptyHoles expSchema)
+             in
+                matchCaseCovers matchCase
+                    . cover
+                        11
+                        (not (null filledByMatch))
+                        "a hole filled by the match"
+                    . cover 6 (outcome result == OPartial) "partial"
+                    . cover 37 (isJust (failMsg result)) "failed"
+                    . counterexample (show result)
+                    $ (shape <$> foldM emptyAgain schemaView filledByMatch)
+                        === Just (shape expSchema)
+        )
   where
+    -- The expression with the hole emptied again.
     emptyAgain :: HExp Text Text -> HoleIndex -> Maybe (HExp Text Text)
-    emptyAgain expr index = update expr index Nothing
+    emptyAgain expSoFar index = update expSoFar index Nothing
 
--- | Every hole of the prefix view has the same kind in the schema view.
+-- | The schema view agrees with the prefix view: every hole of the prefix
+-- view has the same kind in the schema view. It holds for every case of
+-- 'genMatch': any reachable schema, any input in non-empty pieces,
+-- finished or not, and any fold for each hole.
 prop_viewsAgree :: Property
-prop_viewsAgree = forAll genMatch $ \(_, result) ->
-    let prefixView :: HExp Text Text
-        prefixView = incPrefix result
+prop_viewsAgree =
+    checkCoverage
+        ( forAllShow genMatch (showWithTables matchCaseTables) $ \matchCase ->
+            let
+                -- The case's result.
+                result :: IncResult Text Text
+                result = matchCaseResult matchCase
 
-        prefixFills :: Bool
-        prefixFills = not (null (filledHoles prefixView))
-     in checkCoverage
-            . cover 40 prefixFills "the prefix fills a hole"
-            $ conjoin
-                [ kindOf (incSchema result) index === kindOf prefixView index
-                | index <- allHoles prefixView
-                ]
+                -- The result's prefix view.
+                prefixView :: HExp Text Text
+                prefixView = incPrefix result
+
+                -- Whether the prefix view has a filled hole.
+                prefixFills :: Bool
+                prefixFills = not (null (filledHoles prefixView))
+             in
+                matchCaseCovers matchCase
+                    . cover 18 prefixFills "the prefix fills a hole"
+                    . counterexample (show result)
+                    $ conjoin
+                        [ kindOf (incSchema result) index
+                            === kindOf prefixView index
+                        | index <- allHoles prefixView
+                        ]
+        )
 
 -- | The text of a schema with every empty hole given the empty filling.
 emptyFilled :: HExp Text Text -> Text
@@ -1731,6 +1923,13 @@ genForbiddenOver :: String -> Gen ForbiddenCharacters
 genForbiddenOver pool =
     ForbiddenCharacters . DT.pack <$> listOf (genBiasedTo pool)
 
+-- | The characters forbidden sets are drawn from half the time: the
+-- schema's literals and the fillings, so that fillings often hold a
+-- forbidden character.
+forbiddenPool :: HExp Text Text -> [(HoleIndex, Text)] -> String
+forbiddenPool schema fillings =
+    DT.unpack (emptyFilled schema <> DT.concat (map snd fillings))
+
 -- | 'genFilledInput' is non-trivial: it often gives two or more empty
 -- holes, a long filling, a filling that holds its delimiter's first
 -- character, and one that ends in part of its delimiter.
@@ -1904,17 +2103,16 @@ genReachableRendering = do
         , renderWith FilledAsPlugged fillingOf expSchema
         )
 
--- | Each index of the schema read by its delimited fold, forbidding the
--- characters, or by its random fold, if the function gives it one.
+-- | Each index read by the delimited folds given, or by its random fold, if
+-- the function gives it one.
 delimitedOrRandom
-    :: ForbiddenCharacters
-    -> HExp Text Text
+    :: (HoleIndex -> FillingFold Text)
     -> RandomFunction HoleIndex (Maybe RandomFold)
     -> HoleIndex
     -> FillingFold Text
-delimitedOrRandom forbidden expSchema randomFolds index =
+delimitedOrRandom delimitedHoleFolds randomFolds index =
     maybe
-        (delimitedFolds forbidden expSchema index)
+        (delimitedHoleFolds index)
         randomFoldOf
         (applyRandom randomFolds index)
 
@@ -2202,12 +2400,6 @@ prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
                             === failMsg (feedAll atItsEnd schema pieces)
                             .&&. firstFailure early <= firstFailure atItsEnd
   where
-    -- The characters the forbidden ones are drawn from half the time: the
-    -- schema's literals and the fillings.
-    forbiddenPool :: HExp Text Text -> [(HoleIndex, Text)] -> String
-    forbiddenPool schema fillings =
-        DT.unpack (emptyFilled schema <> DT.concat (map snd fillings))
-
     -- Whether no character is forbidden.
     forbidsNothing :: ForbiddenCharacters -> Bool
     forbidsNothing (ForbiddenCharacters forbiddenText) = DT.null forbiddenText
@@ -2376,7 +2568,10 @@ prop_rejectingFold =
                         (rejectingFoldOf reason)
                         holeFold
                 | otherwise =
-                    delimitedOrRandom forbidden expSchema laterFolds index
+                    delimitedOrRandom
+                        (delimitedFolds forbidden expSchema)
+                        laterFolds
+                        index
               where
                 -- The index's delimited fold.
                 delimitedHere :: FillingFold Text
@@ -3928,7 +4123,10 @@ prop_matchRenamed =
 
             -- Each index read by its delimited fold or its random fold.
             holeFolds :: HoleIndex -> FillingFold Text
-            holeFolds = delimitedOrRandom forbidden expSchema randomFolds
+            holeFolds =
+                delimitedOrRandom
+                    (delimitedFolds forbidden expSchema)
+                    randomFolds
 
             -- The results on the original schema.
             originalResults :: [IncResult Text Text]

@@ -1,0 +1,205 @@
+:module *Data.HoleyExp.HExpSpec
+:set -XOverloadedStrings
+import qualified Test.QuickCheck as QC
+:{
+-- | When the delimited folds of an experiment case reject a forbidden
+-- character: as soon as they read it, or at the filling's end.
+data ExperimentTiming = ExperimentEarly | ExperimentAtEnd
+    deriving (Show)
+
+-- | One case of the experiment: a schema, the input in pieces, and how each
+-- hole is read.
+data ExperimentCase = ExperimentCase
+    { expExperimentSchema :: HExp Text Text
+    -- ^ The schema matched.
+    , experimentSource :: String
+    -- ^ Where the schema and the input come from, for the labels.
+    , experimentPieces :: [Text]
+    -- ^ The input, cut at random points into non-empty pieces.
+    , experimentForbidden :: ForbiddenCharacters
+    -- ^ The characters the delimited folds forbid.
+    , experimentTiming :: ExperimentTiming
+    -- ^ When the delimited folds reject.
+    , experimentFolds :: RandomFunction HoleIndex (Maybe RandomFold)
+    -- ^ Each hole's fold: the delimited one ('Nothing'), or a random one.
+    , experimentFinished :: Bool
+    -- ^ Whether the match is finished after the last piece.
+    }
+    deriving (Show)
+
+-- | A case over the schemas, fillings and renderings of the generator
+-- given, with the input drawn from the rendering by the function given.
+genExperimentCase
+    :: Gen (String, (HExp Text Text, [(HoleIndex, Text)], Text))
+    -> (Text -> Gen (String, Text))
+    -> Gen ExperimentCase
+genExperimentCase genSchema genInput = do
+    (schemaSource, (expSchema, fillings, renderedText)) <- genSchema
+    (inputSource, inputText) <- genInput renderedText
+    pieces <- genNonEmptySplits inputText
+    forbidden <-
+        genForbiddenOver
+            (DT.unpack (emptyFilled expSchema <> DT.concat (map snd fillings)))
+    timing <- elements [ExperimentEarly, ExperimentAtEnd]
+    holeFolds <- arbitrary
+    finished <- arbitrary
+    pure
+        ExperimentCase
+            { expExperimentSchema = expSchema
+            , experimentSource = schemaSource <> ", " <> inputSource
+            , experimentPieces = pieces
+            , experimentForbidden = forbidden
+            , experimentTiming = timing
+            , experimentFolds = holeFolds
+            , experimentFinished = finished
+            }
+
+-- | A random prefix of the text, of any length up to all of it.
+genAnyPrefix :: Text -> Gen Text
+genAnyPrefix text = (`DT.take` text) <$> choose (0, DT.length text)
+
+-- | Part (a)'s input: a prefix of the rendering.
+genPrefixInput :: Text -> Gen (String, Text)
+genPrefixInput renderedText =
+    (,) "a prefix of the rendering" <$> genAnyPrefix renderedText
+
+-- | Part (b)'s input: three times in four a prefix of the rendering
+-- followed by any text, else any text.
+genWideInput :: Text -> Gen (String, Text)
+genWideInput renderedText =
+    frequency
+        [ ( 3
+          , (,) "a prefix of the rendering and more"
+                <$> (genAnyPrefix . (renderedText <>) =<< arbitrary)
+          )
+        , (1, (,) "any text" <$> arbitrary)
+        ]
+
+-- | Part (a)'s schemas: today's linear delimited ones.
+genDelimitedSchemas
+    :: Gen (String, (HExp Text Text, [(HoleIndex, Text)], Text))
+genDelimitedSchemas = (,) "genFilledInput" <$> genFilledInput
+
+-- | Part (b)'s schemas: delimited with repeats, ambiguous, or reachable.
+genWideSchemas :: Gen (String, (HExp Text Text, [(HoleIndex, Text)], Text))
+genWideSchemas =
+    (\(source, rendering) -> (show source, rendering)) <$> genSchemaRendering
+
+-- | The case's result: its pieces fed in turn, then finished if it says
+-- so. Each hole is read by its random fold, or by its delimited fold with
+-- the case's timing.
+experimentResult :: ExperimentCase -> IncResult Text Text
+experimentResult experimentCase =
+    (if experimentFinished experimentCase then feedAll else feedPieces)
+        holeFold
+        expSchema
+        (experimentPieces experimentCase)
+  where
+    -- The schema matched.
+    expSchema :: HExp Text Text
+    expSchema = expExperimentSchema experimentCase
+
+    -- The forbidden characters.
+    forbidden :: ForbiddenCharacters
+    forbidden = experimentForbidden experimentCase
+
+    -- A hole's fold.
+    holeFold :: HoleIndex -> FillingFold Text
+    holeFold hole =
+        maybe
+            (timedDelimited hole)
+            randomFoldOf
+            (applyRandom (experimentFolds experimentCase) hole)
+
+    -- The delimited fold, rejecting early or at the filling's end.
+    timedDelimited :: HoleIndex -> FillingFold Text
+    timedDelimited = case experimentTiming experimentCase of
+        ExperimentEarly -> delimitedFolds forbidden expSchema
+        ExperimentAtEnd ->
+            validateFold (rejectForbidden forbidden)
+                . delimitedFolds forbidNothing expSchema
+
+-- | Tabulates a case by its source, its outcome's kind, the number of
+-- pieces, and whether an empty hole of the schema has a random fold.
+labelled :: ExperimentCase -> Property -> Property
+labelled experimentCase =
+    QC.tabulate "source" [experimentSource experimentCase]
+        . QC.tabulate "outcome" [outcomeKind]
+        . QC.tabulate "pieces" [piecesBand]
+        . QC.tabulate "an empty hole has a random fold" [show hasRandomFold]
+  where
+    -- The outcome's constructor, without its leftover text or message.
+    outcomeKind :: String
+    outcomeKind =
+        takeWhile (/= ' ') (show (outcome (experimentResult experimentCase)))
+
+    -- The number of pieces: 0, 1, 2, or 3 and more.
+    piecesBand :: String
+    piecesBand = case length (experimentPieces experimentCase) of
+        pieceCount | pieceCount >= 3 -> "3+"
+        pieceCount -> show pieceCount
+
+    -- Whether the function gives some empty hole a random fold.
+    hasRandomFold :: Bool
+    hasRandomFold =
+        any
+            (isJust . applyRandom (experimentFolds experimentCase))
+            (emptyHoles (expExperimentSchema experimentCase))
+
+-- | Part 1: emptying again, in the schema view, the holes the match filled
+-- gives back the schema.
+viewsPartOne :: ExperimentCase -> Property
+viewsPartOne experimentCase =
+    labelled experimentCase
+        . counterexample (show result)
+        $ (shape <$> foldM emptyAgain schemaView filledByMatch)
+            === Just (shape expSchema)
+  where
+    -- The schema matched.
+    expSchema :: HExp Text Text
+    expSchema = expExperimentSchema experimentCase
+
+    -- The case's result.
+    result :: IncResult Text Text
+    result = experimentResult experimentCase
+
+    -- The result's schema view.
+    schemaView :: HExp Text Text
+    schemaView = incSchema result
+
+    -- The schema's empty holes that the schema view has filled.
+    filledByMatch :: [HoleIndex]
+    filledByMatch = filter (`elem` filledHoles schemaView) (emptyHoles expSchema)
+
+    -- The expression with the hole emptied again.
+    emptyAgain :: HExp Text Text -> HoleIndex -> Maybe (HExp Text Text)
+    emptyAgain expSoFar index = update expSoFar index Nothing
+
+-- | Part 2: every hole of the prefix view has the same kind in the schema
+-- view.
+viewsPartTwo :: ExperimentCase -> Property
+viewsPartTwo experimentCase =
+    labelled experimentCase
+        . counterexample (show result)
+        $ conjoin
+            [ kindOf (incSchema result) index === kindOf (incPrefix result) index
+            | index <- allHoles (incPrefix result)
+            ]
+  where
+    -- The case's result.
+    result :: IncResult Text Text
+    result = experimentResult experimentCase
+
+-- | Runs a part over the cases, 10 000 of them.
+runPart :: Gen ExperimentCase -> (ExperimentCase -> Property) -> IO ()
+runPart genCase viewsPart =
+    QC.quickCheckWith QC.stdArgs{QC.maxSuccess = 10000} (forAll genCase viewsPart)
+:}
+putStrLn "== (a) part 1"
+runPart (genExperimentCase genDelimitedSchemas genPrefixInput) viewsPartOne
+putStrLn "== (a) part 2"
+runPart (genExperimentCase genDelimitedSchemas genPrefixInput) viewsPartTwo
+putStrLn "== (b) part 1"
+runPart (genExperimentCase genWideSchemas genWideInput) viewsPartOne
+putStrLn "== (b) part 2"
+runPart (genExperimentCase genWideSchemas genWideInput) viewsPartTwo

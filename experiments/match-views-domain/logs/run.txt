@@ -1,0 +1,90 @@
+== (a) part 1
++++ OK, passed 10000 tests.
+
+an empty hole has a random fold (10000 in total):
+89.23% True
+10.77% False
+
+outcome (10000 in total):
+88.94% OFail
+ 7.83% OPartial
+ 3.23% ODone
+
+pieces (10000 in total):
+84.65% 3+
+ 6.91% 1
+ 4.31% 2
+ 4.13% 0
+
+source (10000 in total):
+100.00% genFilledInput, a prefix of the rendering
+== (a) part 2
++++ OK, passed 10000 tests.
+
+an empty hole has a random fold (10000 in total):
+88.64% True
+11.36% False
+
+outcome (10000 in total):
+88.65% OFail
+ 7.79% OPartial
+ 3.56% ODone
+
+pieces (10000 in total):
+84.55% 3+
+ 6.56% 1
+ 4.89% 2
+ 4.00% 0
+
+source (10000 in total):
+100.00% genFilledInput, a prefix of the rendering
+== (b) part 1
++++ OK, passed 10000 tests.
+
+an empty hole has a random fold (10000 in total):
+80.24% True
+19.76% False
+
+outcome (10000 in total):
+83.18% OFail
+ 8.41% ODone
+ 8.41% OPartial
+
+pieces (10000 in total):
+82.43% 3+
+ 8.12% 1
+ 5.46% 2
+ 3.99% 0
+
+source (10000 in total):
+25.55% FromReachable, a prefix of the rendering and more
+25.10% FromAmbiguous, a prefix of the rendering and more
+24.63% FromDelimited, a prefix of the rendering and more
+ 8.48% FromDelimited, any text
+ 8.12% FromAmbiguous, any text
+ 8.12% FromReachable, any text
+== (b) part 2
++++ OK, passed 10000 tests.
+
+an empty hole has a random fold (10000 in total):
+81.99% True
+18.01% False
+
+outcome (10000 in total):
+84.28% OFail
+ 8.32% OPartial
+ 7.40% ODone
+
+pieces (10000 in total):
+82.56% 3+
+ 7.73% 1
+ 5.95% 2
+ 3.76% 0
+
+source (10000 in total):
+25.33% FromDelimited, a prefix of the rendering and more
+25.19% FromAmbiguous, a prefix of the rendering and more
+24.98% FromReachable, a prefix of the rendering and more
+ 8.19% FromDelimited, any text
+ 8.18% FromAmbiguous, any text
+ 8.13% FromReachable, any text

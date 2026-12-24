@@ -4755,11 +4755,59 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change). One Haddock reflow (comment only)
         made during the runs.
-    - [ ] **P1.17b2 The match views over pieces** (M2, M3): `genMatch`
+    - [x] **P1.17b2 The match views over pieces** (M2, M3): `genMatch`
       gives a `MatchCase` fed in pieces, with a random forbidden set,
       early or late rejection; an experiment first decides whether the
       views properties and `conj:match-views` widen to every fold, or
       every reachable schema too.
+      - Done 2026-12-24 (reviewed). Approved plan:
+        `~/.claude/plans/temporal-prancing-nest.md`.
+      - Experiment (`experiments/match-views-domain`, at `bde7ef3`):
+        both parts passed 10 000 cases in (a) and in (b). Outcome (b)
+        matches the guess written before the run, from
+        `def:matcher-views` and `lem:matcher-function-views`. So the
+        domain is every reachable schema (`genSchemaRendering`:
+        delimited with repeats, ambiguous, reachable), every fold, and
+        any input (3:1 a prefix of the rendering plus any text, else any
+        text) in non-empty pieces, finished or not.
+      - Types as planned: `RejectionTiming`, `MatchInputSource`,
+        `MatchCase` (fields `expMatchSchema`, `matchInputPieces`: the
+        planned `expMatched` and `matchPieces` would shadow existing
+        locals), `genMatch`, `matchCaseResult`, `matchCaseTables`,
+        `matchCaseCovers`. `delimitedOrRandom` now takes the delimited
+        folds (two callers updated); `forbiddenPool` was lifted from
+        `prop_earlyFailure`. The cover check for forbidden characters
+        reuses `firstForbidden`.
+      - Decision (your call, mid-task): the widened domain mostly fails
+        early (83% failed), so two 1:1 bias branches were added: every
+        hole delimited, and the forbidden set from outside the fillings
+        (`genForbiddenOutside`). The domain is unchanged.
+      - Covers (3 runs → minimum): sources 31.8–35.4 → 15 each, any text
+        24.5–25.5 → 12, 3+ pieces 81.7–82.7 → 40, unequal pieces
+        72.7–73.7 → 36, random fold 38.5–41.3 → 19, a forbidden
+        character read early 33.4–36.6 → 16 and at the end 33.5–37.2 →
+        16, filled by the match 22.6–25.8 → 11, partial 12.8–15.3 → 6,
+        failed 75.8–78.1 → 37, prefix fills 37.4–39.6 → 18. The old
+        minimums (35/15/30/40) were for the narrow domain.
+      - Mutations, 3 runs each, old against new, `cmp` identical:
+        - `scan`'s schema view keeping the previous piece's reading on a
+          later piece: old 0/3, new 3/3 (after 7–28 tests). Only pieces
+          reach it.
+        - The ambiguity failure swapping its views: old 0/3, new 3/3
+          (after 4–22 tests). Only the widened schemas reach it.
+      - `conj:match-views` restated over the new domain; it now rests on
+        `lem:matcher-function-views` and
+        `fact:matcher-function-translation`, not
+        `lem:delimited-fold-lawful`. It is still a conjecture, with a
+        note on why it should follow from the views lemma.
+      - Open, your call: a proof on paper and then in Rocq; P1.17b5
+        (finding) `genWithViews` uses one cut fed whole and one of
+        three `FoldChoice` folds for every hole; the
+        `prop_matchKindsDisjoint` finding for P1.17c E2.
+      - `/verify`: stack 340/0 (47.0 s), cabal 340/0 (55.8 s, no
+        warnings), wasm 340/0 PASS (188.7 s), side by side;
+        `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change).
     - [ ] **P1.17b3 Any fold after the ambiguous hole** (M4):
       `AmbiguousCase`'s later folds are `Maybe RandomFold`.
     - [ ] **P1.17b4 One machine encoding** (M5): `RandomMachine` and its
