@@ -4800,26 +4800,69 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `fact:matcher-function-translation`, not
         `lem:delimited-fold-lawful`. It is still a conjecture, with a
         note on why it should follow from the views lemma.
-      - Open, your call: a proof on paper and then in Rocq; P1.17b5
-        (finding) `genWithViews` uses one cut fed whole and one of
-        three `FoldChoice` folds for every hole; the
-        `prop_matchKindsDisjoint` finding for P1.17c E2.
+      - Follow-ups, agreed 2026-12-24: P1.17b5 (`genWithViews`), the
+        `prop_matchKindsDisjoint` widening in P1.17c E2, and P1.26 (the
+        proof on paper and in Rocq).
       - `/verify`: stack 340/0 (47.0 s), cabal 340/0 (55.8 s, no
         warnings), wasm 340/0 PASS (188.7 s), side by side;
         `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change).
-    - [ ] **P1.17b3 Any fold after the ambiguous hole** (M4):
+    - [x] **P1.17b3 Any fold after the ambiguous hole** (M4):
       `AmbiguousCase`'s later folds are `Maybe RandomFold`.
+      - Done 2026-12-24 (reviewed). Approved plan:
+        `~/.claude/plans/moonlit-juggling-summit.md`.
+      - Types as planned: `AmbiguousCase`'s last component is
+        `RandomFunction HoleIndex (Maybe RandomFold)`;
+        `ambiguousCaseTables` maps `describeRandomFold`. The `FoldChoice`
+        and `foldOf` imports left `HExpSpec`; both stay in `Test.Helpers`
+        for `genWithViews` (P1.17b5).
+      - Decision: `caseFolds` reuses `delimitedOrRandom` (with a local
+        `delimitedHoleFolds`) rather than the inline
+        `maybe delimitedHere randomFoldOf` the handoff named: the same
+        code, without a copy.
+      - Decision: a new cover for the widened region, "the ambiguous
+        hole's fold ended before reading" (`endedBeforeReading`: a
+        random fold whose `fillingEnded` is set at the empty text, which
+        none of the three old folds is). Measured 56.8–57.7% over 3 runs
+        (guess before: 56%) → minimum 28. The other covers didn't move
+        (repeat 40.9–43.8, 3+ pieces 88.4–89.4, unequal 86.9–87.8,
+        filling 73.1–76.2, text after 95.0–96.0, hole before 74.3–77.6,
+        forbids a delimiter 78.2–80.0, random fold 75.8–77.5); their
+        minimums stay.
+      - Mutation, 3 runs each, old against new, `cmp` identical: in
+        `onEmpty`, the ambiguity reported only when the hole's fold has
+        not ended: old 0/3, new 3/3 (after 1–2 tests). Only random folds
+        reach it.
+      - Metatheory: `thm:ambiguous-matcher`'s record says the later holes
+        are read by the delimited fold or a random fold
+        (`randomFoldOf`), the Rocq lemma's domain, and gains the 28%
+        cover. The claim is unchanged.
+      - `/verify`: stack 340/0 (53.3 s), cabal 340/0 (41.0 s, no
+        warnings), wasm 340/0 PASS (198.1 s), side by side;
+        `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change).
     - [ ] **P1.17b4 One machine encoding** (M5): `RandomMachine` and its
       helpers move to `Test.Helpers`; `ScanMachine (RandomMachine Int)`;
       shared `machineStatesToRejection` and `machineStateRecurs`
       replace `FillingFoldsSpec`'s two local copies; a cover for a
       recurring state.
+    - [ ] **P1.17b5 The matcher views in `genWithViews`** (added
+      2026-12-24, your call, from P1.17b2's finding): `genWithViews`
+      (`test/Test/Helpers.hs`, used by `NormalFormSpec`, cited in
+      `lem:reachable`'s record) matches one cut fed whole, and reads
+      every hole with one of three `FoldChoice` folds. Widen it to
+      pieces and any fold (`RandomFold`, as `genMatch` does), keeping
+      its covers; update `lem:reachable`'s record. If no other user of
+      `FoldChoice` is left, it and `foldOf` go.
   - [ ] **P1.17c Expression properties** (`HExpSpec`):
     - E1 `forAllPairs`, `prop_pluggedCommit`, `prop_decomposeKinds` use
       `genSomePluggedHExp`; E2 the fill/empty laws,
       `prop_matchKindsDisjoint`, `prop_repeatedOracle` use `genHExp` →
       `genReachable`, or a hypothesis with a counterexample.
+      `prop_matchKindsDisjoint` also cuts its input into equal chunks
+      and reads every hole with `textFold`: widen it to any split
+      (`genNonEmptySplits`) and any fold too (added 2026-12-24, your
+      call, from P1.17b's split).
     - E3 `prop_pluggedCommit`'s index from the holes or 0..3 → also any
       index.
     - E4 hard ranges in the public generators
@@ -5279,6 +5322,18 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   text, what the one read off it shows. State it with `Lawful` in
   `HoleyExp.Folds`, list it in `rocq/Assumptions.v`, and move the
   metatheory's entry and table row to "proved in Rocq".
+- [ ] **P1.26 The views of a match, on paper and in Rocq.** Added
+  2026-12-24 (your call, from P1.17b2). `conj:match-views` is a
+  conjecture, tested over every reachable schema, every fold and any
+  input in pieces. It should follow from `lem:matcher-function-views`
+  (proved in Rocq as `matchIncrementalWith_views`) and
+  `def:matcher-views`: every schema view is the schema with some empty
+  holes made filled (`emptyHole2Filled`), and every prefix-view hole
+  takes its kind from props that agree with the schema props. Write the
+  proof on paper in the metatheory, then state both parts in
+  `HoleyExp.MatcherFunctionViews` (or a module of its own), list them in
+  `rocq/Assumptions.v`, and move the entry and its table row to "proved
+  in Rocq".
 
 ## D1: the paper draft
 

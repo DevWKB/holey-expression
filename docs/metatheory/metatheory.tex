@@ -4396,15 +4396,18 @@ $i$, as in \cref{thm:round-trip}.
   any text $z$, cut at random points into non-empty pieces
   (\hs{genNonEmptySplits}); the delimited folds forbid random characters
   held by no filling, half of them drawn from the schema's literals.
-  Every hole other than the empty holes before $i$ is read by a random
-  fold: the delimited one, \hs{textFold}, a \hs{spanFold} or
-  \hs{rejectedFold}. It checks
+  Every hole other than the empty holes before $i$ is read by the
+  delimited fold or by a random fold (\hs{randomFoldOf}), whose outputs
+  are random functions of the text it has read, lawful or not: the
+  domain of the Rocq lemma, any folds for $i$ and the holes after it. It
+  checks
   the failure message before and after the finish. At least 20\% with a
   repeated index, 40\% in three or more pieces, 40\% with a piece
   before the last whose length differs from the first's, 35\% with a
   non-empty filling, 35\% with an empty hole before $i$, 45\% with
-  $z$ not empty, 35\% forbidding a character of a delimiter, and 35\%
-  with $i$ read by a fold other than the delimited one. The
+  $z$ not empty, 35\% forbidding a character of a delimiter, 35\% with
+  $i$ read by a random fold, and 28\% with $i$'s random fold ended
+  before it reads anything. The
   other half is tested with \cref{cor:delimited-matches}. Forbidden
   characters stand for every $\zeta_j$
   undefined on the prefixes of $f_j$, for the reason given for

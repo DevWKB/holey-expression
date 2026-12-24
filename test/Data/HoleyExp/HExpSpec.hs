@@ -42,8 +42,7 @@ import Test.QuickCheck.HExp   (genHExp,
                                genReachable,
                                genSomePluggedHExp,
                                topBitIndex)
-import Test.Helpers           (FoldChoice,
-                               ForbiddenCharacters (..),
+import Test.Helpers           (ForbiddenCharacters (..),
                                KindChange (..),
                                MachineReading (..),
                                MachineStop (..),
@@ -54,7 +53,6 @@ import Test.Helpers           (FoldChoice,
                                chunkTexts,
                                delimitedFold,
                                firstForbidden,
-                               foldOf,
                                forbidNothing,
                                forbidZ,
                                guardedFold,
@@ -3464,8 +3462,8 @@ prop_genLinear e = nub holesInOrder === holesInOrder .&&. repeatedHoles e === []
 -- | A case of 'prop_ambiguousMatcher': a schema, its first ambiguous
 -- hole, the fillings of the empty holes before it, the text after what
 -- the schema renders there, all of that input in pieces, the characters
--- the delimited folds forbid, and the fold of every other hole
--- ('Nothing' for the delimited one).
+-- the delimited folds forbid, and the fold of every other hole: the
+-- delimited one ('Nothing'), or a random fold.
 type AmbiguousCase =
     ( HExp Text Text
     , HoleIndex
@@ -3473,13 +3471,13 @@ type AmbiguousCase =
     , Text
     , [Text]
     , ForbiddenCharacters
-    , RandomFunction HoleIndex (Maybe FoldChoice)
+    , RandomFunction HoleIndex (Maybe RandomFold)
     )
 
 -- | The table of an ambiguous case's choice of fold for each hole.
 ambiguousCaseTables :: AmbiguousCase -> [String]
 ambiguousCaseTables (expSchema, _, _, _, _, _, laterFolds) =
-    holeChoiceTables laterFolds expSchema
+    holeChoiceTables (describeRandomFold <$> laterFolds) expSchema
 
 -- | ambiguousHoles agrees with the matcher: on a schema in which no empty
 -- index repeats, whose first ambiguous hole is @i@, a match of what the
@@ -3491,9 +3489,9 @@ ambiguousCaseTables (expSchema, _, _, _, _, _, laterFolds) =
 -- no filling holds: they stand for every rejection that accepts each
 -- filling's prefixes, since the fold hands its rejection only text known
 -- to be filling, which here is a prefix of the filling. Every other hole,
--- @i@ included, is read by any fold, the delimited one or another: the
--- match never reaches its fold. A schema with no ambiguous hole matches
--- ('prop_delimitedMatches').
+-- @i@ included, is read by the delimited fold or by a random fold, lawful
+-- or not: the match never calls its fold. A schema with no ambiguous hole
+-- matches ('prop_delimitedMatches').
 prop_ambiguousMatcher :: Property
 prop_ambiguousMatcher =
     checkCoverage
@@ -3552,6 +3550,10 @@ prop_ambiguousMatcher =
                     35
                     (isJust (applyRandom laterFolds ambiguousHole))
                     "the ambiguous hole's fold isn't delimited"
+                . cover
+                    28
+                    endedBeforeReading
+                    "the ambiguous hole's fold ended before reading"
                 $ failMsg matchResult === Just expectedMessage
                     .&&. failMsg (finishIncremental matchResult)
                         === Just expectedMessage
@@ -3561,16 +3563,30 @@ prop_ambiguousMatcher =
             matchResult = feedPieces caseFolds expSchema pieces
 
             -- Each empty hole before the ambiguous one read by its
-            -- delimited fold, and every other hole by its random fold.
+            -- delimited fold, and every other hole by its random fold, if
+            -- it has one.
             caseFolds :: HoleIndex -> FillingFold Text
             caseFolds hole
                 | hole `elem` map fst fillings = delimitedHere
                 | otherwise =
-                    maybe delimitedHere foldOf (applyRandom laterFolds hole)
+                    delimitedOrRandom delimitedHoleFolds laterFolds hole
               where
                 -- The hole's delimited fold.
                 delimitedHere :: FillingFold Text
-                delimitedHere = delimitedFolds forbidden expSchema hole
+                delimitedHere = delimitedHoleFolds hole
+
+            -- The delimited folds, forbidding the case's characters.
+            delimitedHoleFolds :: HoleIndex -> FillingFold Text
+            delimitedHoleFolds = delimitedFolds forbidden expSchema
+
+            -- Whether the ambiguous hole's fold is a random one that has
+            -- ended before reading anything.
+            endedBeforeReading :: Bool
+            endedBeforeReading =
+                maybe
+                    False
+                    (isJust . fillingEnded . randomFoldOf)
+                    (applyRandom laterFolds ambiguousHole)
 
             -- The matcher's message for the first ambiguous hole.
             expectedMessage :: String
