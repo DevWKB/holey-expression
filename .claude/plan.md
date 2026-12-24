@@ -4376,8 +4376,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           `make metatheory` exit 0, no undefined reference, the same 8
           overfull boxes; `make rocq` exit 0, 210 closed; fourmolu, 80
           columns, names and plan references clean.
-    - [ ] **P1.17a4i** (new, from P1.17a4f's open questions, 2026-12-24,
-      not yet planned) strengthen "pairFold keeps its fillings when its
+    - [x] **P1.17a4i** (new, from P1.17a4f's open questions, 2026-12-24;
+      done 2026-12-24) strengthen "pairFold keeps its fillings when its
       second fold does". Measured in P1.17a4f: only 5.2% of cases show a
       filling at the text, and 0.95% a filling then a stop after the more
       text (covers 2.3% and 0.42%). Cause, measured in ghci over 3000
@@ -4392,6 +4392,52 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       raise the stop rate. Fix the generator, not the minimums; then
       re-measure, reset the covers at half, and update the record of
       `lem:library-folds-keep`. Starts at explain, in plan mode.
+      - Planned (2026-12-24, approved, then revised and approved): plan in
+        `~/.claude/plans/recursive-frolicking-toast.md`. Neither listed
+        option: search for the rare case on purpose (P1.17a4k's lesson),
+        in a half of the cases beside the unchanged draw (your call).
+      - Done (2026-12-24, reviewed), in two steps:
+        - Step 1: `genKeepingPairCase` gained a searched half
+          (`suchThatMaybe`: a first part the pair reads past the separator
+          after, a second part the second fold shows a filling at, more
+          text the pair stops after; a part not found is the drawn one).
+          Filling 20% / stop 13%. Open point found: the searched half
+          reached a filling only ~40% of the time.
+        - ghci probes (scratchpad, 3000–4000 cases): the second search
+          found ~86%; the first only 22% for random first folds vs 61–77%
+          lawful. Cause: QuickCheck draws a random `Maybe` as `Just` 3 in
+          4, so ~74% of random folds have ended before reading anything,
+          mostly handing back text, and `pairFold`'s `endsEarly` check at
+          the start makes the pair reject at every text (70% of random
+          first folds: no part passes). Also a confound: the search asked
+          the real pair, so a second fold rejecting before reading
+          anything (22.6% of cases; keeping random folds need not be
+          lawful) failed it.
+        - Step 2 (your call: fix it, and share the pair): the first
+          fold's family is drawn first (`AnyFoldFamily`, `anyFoldFamily`,
+          `genAnyFoldSourceOf`, on the `KeepingFamily` pattern;
+          `genAnyFoldSource` and `anyFamilyCovers` rewritten on them, same
+          distribution and labels); the searched half searches a fold of
+          that family together with its part, against a pair whose second
+          fold never rejects (`wholeFold Right`); `keepingPairFoldOf`
+          shared by the generator and the property. Prototype in ghci
+          first: 19.2 → 38.5% filling, 12.8 → 26.2% stop, families even.
+        - Covers (measured over 3 × 4000, set at half): filling 40% (set
+          20), stop 26.5% (13), new "first: a fold that need not be
+          lawful, and a filling at the text" 23% (11); separator 88% (38)
+          and family covers unchanged.
+        - Metatheory: the record of `lem:library-folds-keep` describes
+          the family drawn first, the joint search, why, and the minimums.
+        - `/mutation-check` after each step, 3 runs each, file restored
+          (`cmp`): `pairFold`'s second part's end hands back the separator
+          before its text, caught 3/3; its end becomes a rejection, caught
+          3/3.
+        - `/verify` (step 2): stack 337/0 (53.4 s), cabal 337/0 (54.2 s,
+          no warnings), wasm 337/0 PASS (190.0 s; 156.6 s before the task,
+          185.5 s after step 1), beside each other; `make metatheory`
+          exit 0, the same 8 overfull boxes; `make rocq` skipped (no
+          `rocq/` change); fourmolu, 80 columns, names and plan
+          references clean.
     - [ ] **P1.17a4j** (new, from P1.17a4f's open questions, 2026-12-24,
       not yet planned) a property for `rejectedFold` keeping its fillings.
       It is covered only by the Rocq proof `rejectedFold_keepsFillings`,

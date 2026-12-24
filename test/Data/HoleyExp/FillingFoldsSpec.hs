@@ -1401,19 +1401,48 @@ foldOfAnyKeeping (AnyKeepingLawful source) = foldOfKeeping source
 foldOfAnyKeeping (AnyKeepingByTextRead randomFold) =
     keepingRandomFoldOf randomFold
 
+-- | The pair of a case of 'prop_pairKeepsFillings': with the separator,
+-- the first fold of any fold and the second of a fold that keeps its
+-- fillings.
+keepingPairFoldOf
+    :: (Char, AnyFoldSource, AnyKeepingSource) -> FillingFold (Text, Text)
+keepingPairFoldOf (separator, firstSource, secondSource) =
+    pairFold separator (foldOfAny firstSource) (foldOfAnyKeeping secondSource)
+
+-- | The family an 'AnyFoldSource' is from, for the covers and for drawing
+-- a fold of a given family.
+data AnyFoldFamily
+    = -- | Lawful folds of the families 'genLawfulSource' draws.
+      AnyLawfulFamily
+    | -- | Random folds by the text read.
+      AnyByTextReadFamily
+    | -- | Random folds by the chunks read.
+      AnyByChunksReadFamily
+    deriving (Bounded, Enum, Eq, Show)
+
+-- | The family a source is from.
+anyFoldFamily :: AnyFoldSource -> AnyFoldFamily
+anyFoldFamily source = case source of
+    AnyLawful _ -> AnyLawfulFamily
+    AnyByTextRead _ -> AnyByTextReadFamily
+    AnyByChunksRead _ -> AnyByChunksReadFamily
+
 -- | Covers for the family of a source, for the fold on the named side.
 anyFamilyCovers :: String -> AnyFoldSource -> Property -> Property
 anyFamilyCovers side source =
-    cover 16 isLawful (side <> ": a lawful fold")
-        . cover 16 isByTextRead (side <> ": a fold by the text read")
-        . cover 16 isByChunksRead (side <> ": a fold by the chunks read")
+    cover 16 (family == AnyLawfulFamily) (side <> ": a lawful fold")
+        . cover
+            16
+            (family == AnyByTextReadFamily)
+            (side <> ": a fold by the text read")
+        . cover
+            16
+            (family == AnyByChunksReadFamily)
+            (side <> ": a fold by the chunks read")
   where
-    -- Which family the source is from.
-    isLawful, isByTextRead, isByChunksRead :: Bool
-    (isLawful, isByTextRead, isByChunksRead) = case source of
-        AnyLawful _ -> (True, False, False)
-        AnyByTextRead _ -> (False, True, False)
-        AnyByChunksRead _ -> (False, False, True)
+    -- The family the source is from.
+    family :: AnyFoldFamily
+    family = anyFoldFamily source
 
 -- | The family a keeping source is from, for the covers.
 data KeepingFamily
@@ -1911,24 +1940,20 @@ genPairOver separator genFirstText genSecondText = do
             )
         ]
 
--- | Any fold, of each family as often as each other, with a generator of
--- texts: a lawful fold's own, as 'genLawfulSource' draws them, and any
--- characters for the random folds.
+-- | Any fold, of each family as often as each other, as
+-- 'genAnyFoldSourceOf' draws it.
 genAnyFoldSource :: Gen (AnyFoldSource, Gen Text)
-genAnyFoldSource = oneof [lawfulSource, textReadSource, chunksReadSource]
-  where
-    -- A lawful fold of each family, with its texts.
-    lawfulSource :: Gen (AnyFoldSource, Gen Text)
-    lawfulSource = first AnyLawful <$> genLawfulSource
+genAnyFoldSource = elements [minBound .. maxBound] >>= genAnyFoldSourceOf
 
-    -- A random fold by the text read, with texts of any characters.
-    textReadSource :: Gen (AnyFoldSource, Gen Text)
-    textReadSource =
+-- | A fold of the family, with a generator of texts: a lawful fold's own,
+-- as 'genLawfulSource' draws them, and any characters for the random
+-- folds.
+genAnyFoldSourceOf :: AnyFoldFamily -> Gen (AnyFoldSource, Gen Text)
+genAnyFoldSourceOf family = case family of
+    AnyLawfulFamily -> first AnyLawful <$> genLawfulSource
+    AnyByTextReadFamily ->
         (\randomFold -> (AnyByTextRead randomFold, genAnyText)) <$> arbitrary
-
-    -- A random fold by the chunks read, with texts of any characters.
-    chunksReadSource :: Gen (AnyFoldSource, Gen Text)
-    chunksReadSource =
+    AnyByChunksReadFamily ->
         (\randomFold -> (AnyByChunksRead randomFold, genAnyText))
             <$> arbitrary
 
@@ -1950,25 +1975,131 @@ genAnyKeepingSource = oneof [lawfulSource, textReadSource]
             <$> arbitrary
 
 -- | A separator, any fold as the first part, a fold that keeps its
--- fillings as the second, and fold input: a text as 'genPairOver' draws it
--- from the two folds' own texts, cut into pieces, and more text. Half the
--- time the more text is another such text; otherwise it is the second
--- fold's own texts joined by the separator ('genSeparated'), so that the
--- second part, once it shows a filling, often reads on in its own texts
--- and stops there.
+-- fillings as the second, and fold input. The first fold's family is
+-- drawn first, each as often as the others; then the case is of two
+-- kinds, as often as each other. A drawn case has a first fold of that
+-- family, and a text as 'genPairOver' draws it from the two folds' own
+-- texts, cut into pieces, and more text: half the time another such text,
+-- and otherwise the second fold's own texts joined by the separator
+-- ('genSeparated'), so that the second part, once it shows a filling,
+-- often reads on in its own texts and stops there. A searched case is
+-- made of parts searched for among the same draws: a first fold of that
+-- family together with a first part of its texts, without the separator,
+-- after which the first fold reads past the separator; a second part at
+-- which the second fold shows a filling; and more text after which the
+-- pair has stopped. The first fold is searched for with its part, not
+-- only the part, since most folds that need not be lawful have ended
+-- before reading anything, handing back text, and then no part reads
+-- past the separator; and it is searched for within the drawn family, so
+-- that each family stays as likely. A part that is not found is a drawn
+-- one.
 genKeepingPairCase
     :: Gen ((Char, AnyFoldSource, AnyKeepingSource), (Text, [Text], Text))
 genKeepingPairCase = do
     separator <- genSeparator
-    (firstSource, genFirstText) <- genAnyFoldSource
+    firstFamily <- elements [minBound .. maxBound]
     (secondSource, genSecondText) <- genAnyKeepingSource
-    -- A text for the pair.
-    let genText :: Gen Text
-        genText = genPairOver separator genFirstText genSecondText
-    text <- genText
-    pieces <- genSplits text
-    more <- oneof [genText, genSeparated separator genSecondText]
-    pure ((separator, firstSource, secondSource), (text, pieces, more))
+    let
+        -- The second part's fold.
+        secondFold :: FillingFold Text
+        secondFold = foldOfAnyKeeping secondSource
+
+        -- A text for a pair whose first fold has the given texts.
+        genTextAfter :: Gen Text -> Gen Text
+        genTextAfter genFirstText =
+            genPairOver separator genFirstText genSecondText
+
+        -- More text after a text for a pair whose first fold has the given
+        -- texts.
+        genMoreAfter :: Gen Text -> Gen Text
+        genMoreAfter genFirstText =
+            oneof
+                [ genTextAfter genFirstText
+                , genSeparated separator genSecondText
+                ]
+
+        -- A first fold of the family, with its texts, and a first part of
+        -- them without the separator, at half the size, as in
+        -- 'genPairOver'.
+        genFirstWithPart :: Gen ((AnyFoldSource, Gen Text), Text)
+        genFirstWithPart = do
+            firstWithTexts@(_, genFirstText) <- genAnyFoldSourceOf firstFamily
+            firstPart <-
+                DT.filter (/= separator) <$> scale (`div` 2) genFirstText
+            pure (firstWithTexts, firstPart)
+
+        -- A second part, of the second fold's texts joined by the
+        -- separator, at half the size, as in 'genPairOver'.
+        genSecondPart :: Gen Text
+        genSecondPart = scale (`div` 2) (genSeparated separator genSecondText)
+
+        -- Whether the first fold, having read its part and the separator,
+        -- reads past the separator: its pair with a second fold that never
+        -- rejects has not rejected there. The case's own second fold is
+        -- left out, since one that need not be lawful may reject before
+        -- reading anything and still show a filling later.
+        readsPastSeparator :: ((AnyFoldSource, Gen Text), Text) -> Bool
+        readsPastSeparator ((firstSource, _), firstPart) =
+            isNothing
+                ( fillingRejected
+                    (foldMore pairAlone (DT.snoc firstPart separator))
+                )
+          where
+            -- The first fold's pair with a second fold that never rejects.
+            pairAlone :: FillingFold (Text, Text)
+            pairAlone =
+                pairFold separator (foldOfAny firstSource) (wholeFold Right)
+
+        -- A drawn case: its first fold and its fold input.
+        genDrawnCase :: Gen (AnyFoldSource, (Text, [Text], Text))
+        genDrawnCase = do
+            (firstSource, genFirstText) <- genAnyFoldSourceOf firstFamily
+            text <- genTextAfter genFirstText
+            pieces <- genSplits text
+            more <- genMoreAfter genFirstText
+            pure (firstSource, (text, pieces, more))
+
+        -- A searched case, each part a drawn one when not found: its
+        -- first fold and its fold input.
+        genSearchedCase :: Gen (AnyFoldSource, (Text, [Text], Text))
+        genSearchedCase = do
+            ((firstSource, genFirstText), firstPart) <-
+                searchedOrDrawn genFirstWithPart readsPastSeparator
+            secondPart <-
+                searchedOrDrawn genSecondPart (isRight . runFold secondFold)
+            let
+                -- The separator and the two parts' sources.
+                caseSources :: (Char, AnyFoldSource, AnyKeepingSource)
+                caseSources = (separator, firstSource, secondSource)
+
+                -- The text: the two parts, joined by the separator.
+                text :: Text
+                text = firstPart <> DT.singleton separator <> secondPart
+
+                -- Whether the pair, having read the text and the more
+                -- text, has rejected or ended.
+                stopsAfterText :: Text -> Bool
+                stopsAfterText more =
+                    isJust (fillingRejected afterMore)
+                        || isJust (fillingEnded afterMore)
+                  where
+                    -- The pair, having read the text and the more text.
+                    afterMore :: FillingFold (Text, Text)
+                    afterMore =
+                        foldMore (keepingPairFoldOf caseSources) (text <> more)
+            pieces <- genSplits text
+            more <- searchedOrDrawn (genMoreAfter genFirstText) stopsAfterText
+            pure (firstSource, (text, pieces, more))
+
+        -- A candidate of the generator's that passes the test, or else,
+        -- when none is found, one drawn from it.
+        searchedOrDrawn
+            :: Gen candidate -> (candidate -> Bool) -> Gen candidate
+        searchedOrDrawn genCandidate passes =
+            genCandidate `suchThatMaybe` passes
+                >>= maybe genCandidate pure
+    (firstSource, input) <- oneof [genDrawnCase, genSearchedCase]
+    pure ((separator, firstSource, secondSource), input)
 
 -- | A separator, a lawful fold that holds its fillings as the item fold,
 -- as 'genHoldingSource' draws it, and fold input for its list, of texts as
@@ -3397,21 +3528,26 @@ prop_pairKeepsFillings
     :: ((Char, AnyFoldSource, AnyKeepingSource), (Text, [Text], Text))
     -> Property
 prop_pairKeepsFillings
-    ((separator, firstSource, secondSource), input@(text, _, _)) =
+    (caseSources@(separator, firstSource, secondSource), input@(text, _, _)) =
         checkCoverage
             . anyFamilyCovers "first" firstSource
             . anyKeepingFamilyCovers "second" secondSource
             . cover 38 (DT.elem separator text) "a separator in the text"
-            . stoppedAfterFillingCover 0.42 pairOfSources input
-            $ prop_keepsFillingsCovered 2.3 pairOfSources input
+            . cover
+                11
+                (anyFoldFamily firstSource /= AnyLawfulFamily && showsFilling)
+                "first: a fold that need not be lawful, and a filling at the \
+                \text"
+            . stoppedAfterFillingCover 13 pairOfSources input
+            $ prop_keepsFillingsCovered 20 pairOfSources input
       where
         -- The pair of the two parts' folds.
         pairOfSources :: FillingFold (Text, Text)
-        pairOfSources =
-            pairFold
-                separator
-                (foldOfAny firstSource)
-                (foldOfAnyKeeping secondSource)
+        pairOfSources = keepingPairFoldOf caseSources
+
+        -- Whether the pair's whole reading of the text is a filling.
+        showsFilling :: Bool
+        showsFilling = isRight (runFold pairOfSources text)
 
 -- | 'listFold' keeps its fillings when its item fold is lawful and holds
 -- them, for any separator (@lem:list-fold-keeps@ in the metatheory).

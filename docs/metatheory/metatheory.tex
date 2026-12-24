@@ -3084,12 +3084,26 @@ a rejected side on.
   it hands back is a suffix of the text after the longest such prefix.
   That change leaves a fold that keeps its fillings as it is, so the
   family reaches every such fold, after each text read whole, which is
-  all part~2 reads of $\psi$. The text $x$ is drawn as for ``pairFold
-  over any lawful folds'', from the two folds' own texts; $y$ half the
-  time likewise, and half the time $\psi$'s own texts joined by the
-  separator. At least 38\% with a separator in $x$, 2.3\% with a
-  filling at $x$, and 0.42\% with that and the pair rejected or ended
-  after $xy$. The unit tests ``validateFold: a filling, then a
+  all part~2 reads of $\psi$. The family of $\phi$ is drawn first. Half
+  the time $\phi$ is a fold of that family, the text $x$ is drawn as for
+  ``pairFold over any lawful folds'', from the two folds' own texts, and
+  $y$ half the time likewise and half the time $\psi$'s own texts joined
+  by the separator. The other half, each part is searched for among
+  those draws. $\phi$, of the drawn family, is searched for together with
+  a first part of its own texts without the separator, after which
+  $\phi$ reads past the separator: its pair with a second fold that never
+  rejects has not rejected there. Then come the separator and a second
+  part at which $\psi$ shows a filling, making $x$; and as $y$, a text
+  after which the pair has rejected or ended. A part that is not found is
+  a drawn one. The first fold is searched for, not only its part: about
+  three in four folds that need not be lawful have ended before reading
+  anything, mostly handing back text, and then no part reads past the
+  separator. Searching within the drawn family keeps each family as
+  likely. Without the search only about 5\% of cases have a filling at
+  $x$, and about 1\% that and a stop after $xy$. At least 38\% with a
+  separator in $x$, 20\% with a filling at $x$, 11\% with a filling at
+  $x$ and a $\phi$ that need not be lawful, and 13\% with a filling at
+  $x$ and the pair rejected or ended after $xy$. The unit tests ``validateFold: a filling, then a
   rejection'', ``pairFold: a second fold that drops a filling'' and
   ``listFold: an item that is no filling at a separator''
   (\hs{FillingFoldsSpec}) check the three examples below.}{%
