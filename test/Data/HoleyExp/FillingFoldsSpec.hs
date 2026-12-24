@@ -216,6 +216,14 @@ spec = do
                     genWholeFoldCase
                     (showWithTables wholeFoldCaseTables)
                     prop_wholeFoldHoldsFillings
+            prop "the fold laws, for any parser" $
+                forAllShow
+                    genWholeFoldCase
+                    (showWithTables wholeFoldCaseTables)
+                    prop_wholeFoldLaws
+        describe "rejectedFold"
+            $ prop "shows only its reason, before and after any text"
+            $ forAll genRejectedFoldCase prop_rejectedFoldShowsOnlyReason
         prop "foldFilling reads only the states it visits" $
             forAllShow
                 genNumberedCopyCase
@@ -2160,6 +2168,11 @@ genWholeFoldCase
     :: Gen (RandomFunction String (Either String String), (Text, [Text], Text))
 genWholeFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
 
+-- | A reason, and fold input of any characters, as 'genAnyFoldInput'
+-- draws it.
+genRejectedFoldCase :: Gen (Text, (Text, [Text], Text))
+genRejectedFoldCase = (,) <$> genAnyText <*> genAnyFoldInput
+
 -- | A random map over the fillings, each of three kinds as often: any
 -- function; one whose results are at most one character long; and one with
 -- two results, the empty text and @a@, so that it often sends two different
@@ -3642,6 +3655,44 @@ prop_wholeFoldHoldsFillings (parserFunction, input@(text, _, more)) =
     -- The fold of the parser, made to accept every longer text.
     parserFold :: FillingFold Text
     parserFold = wholeFold (acceptingLonger drawnParser)
+
+-- | The fold laws for 'wholeFold' over any parser (@conj:folds-lawful@ in
+-- the metatheory). It never rejects or ends, so the laws that say
+-- something are that the cuts of the text, and an empty text, change
+-- nothing.
+prop_wholeFoldLaws
+    :: (RandomFunction String (Either String String), (Text, [Text], Text))
+    -> Property
+prop_wholeFoldLaws (parserFunction, input) =
+    fillingAtTextCover 25 parserFold input (prop_foldLaws parserFold input)
+  where
+    -- The fold of the random parser.
+    parserFold :: FillingFold Text
+    parserFold = wholeFold (eitherByText parserFunction)
+
+-- | 'rejectedFold' shows only its reason, before any text and after each
+-- piece of any text and the more text after it: its whole reading is the
+-- reason, it is rejected with the reason, and it has not ended. The laws,
+-- keeping and holding its fillings follow (@conj:folds-lawful@,
+-- @lem:library-folds-keep@ and @lem:library-folds-hold@ in the
+-- metatheory). Fillings are texts: the fold never makes one, so its
+-- filling type is parametric and one instance is enough.
+prop_rejectedFoldShowsOnlyReason :: (Text, (Text, [Text], Text)) -> Property
+prop_rejectedFoldShowsOnlyReason (reason, (text, pieces, more)) =
+    checkCoverage
+        . cover 45 (length pieces >= 2) "read in pieces"
+        . cover 47 (not (DT.null reason)) "a reason that is not empty"
+        . cover 33 (DT.length text > 9) "a text of more than 9 characters"
+        $ observePieces reasonFold (pieces <> [more])
+            === replicate (length pieces + 2) onlyReason
+  where
+    -- The fold under test.
+    reasonFold :: FillingFold Text
+    reasonFold = rejectedFold reason
+
+    -- What it should show after every text.
+    onlyReason :: (Either Text Text, Maybe Text, Maybe (Text, Text))
+    onlyReason = (Left reason, Just reason, Nothing)
 
 -- | The parser, made to accept every text that begins with one it
 -- accepts: such a text gets its own reading, with a reason shown as its

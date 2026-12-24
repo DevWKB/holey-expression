@@ -2270,8 +2270,23 @@ value as its filling and as its end, and is lawful.
   than 9 characters; and 46\% with a character other than the separator,
   a, b and z. ``orFold and eitherFold over any lawful folds''
   (\hs{FillingFoldsSpec}), as the record of \cref{lem:or-fold-lawful}
-  says. Gap: \hs{wholeFold} and
-  \hs{rejectedFold} (proved in Rocq).}{%
+  says. ``the fold laws, for any parser'' under ``wholeFold''
+  (\hs{FillingFoldsSpec}): \hs{wholeFold} over a random parser, drawn as
+  for ``wholeFold keeps its fillings, for any parser'' (the record of
+  \cref{lem:library-folds-keep}), over texts of any characters read
+  whole, in pieces (at least 45\%) and then further, at least 25\% with
+  a filling at the text; it never rejects or ends, so laws~1 and~2 are
+  the ones that say something. ``rejectedFold shows only its reason,
+  before and after any text'' (\hs{FillingFoldsSpec}):
+  \hs{rejectedFold}~$r$ for a reason $r$ of any
+  characters, at least 47\% not empty, over texts of any characters, at
+  least 33\% of more than 9, cut into pieces at random points (at least
+  45\% with two or more) and then read further: before any text and
+  after each piece, its whole reading is $r$, it is rejected with $r$,
+  and it has not ended. The laws follow: every output is the same
+  (laws~1 and~2), a rejection with a reason as the whole reading
+  (law~3), and no end (laws~4 to~6). The fold never makes a filling, so
+  its filling type is parametric, and texts are enough.}{%
   \cref{lem:or-fold-lawful}, for \hs{orFold} and \hs{eitherFold}.}
 
 When the check rejects the value an inner fold has ended with,
@@ -3068,8 +3083,12 @@ a rejected side on.
   \hs{RandomFunction} from texts to a text or a reason), of which
   \hs{textFold} is the instance with every text its own filling, over
   texts of any characters, at least 25\% with a filling at $x$; it never
-  rejects or ends. \hs{rejectedFold} has no property: it is proved in
-  Rocq. ``pairFold keeps its fillings when its second fold does''
+  rejects or ends. ``rejectedFold shows only its reason, before and
+  after any text'' (\hs{FillingFoldsSpec}), as the record of
+  \cref{conj:folds-lawful} says, checks what the proof below rests on:
+  \hs{rejectedFold}~$r$ shows the whole reading $r$ after every text,
+  so it shows no filling.
+  ``pairFold keeps its fillings when its second fold does''
   (\hs{FillingFoldsSpec}), for part~2: a separator drawn as for
   ``pairFold over any lawful folds'' (the record of
   \cref{conj:folds-lawful}); as $\phi$, any fold, drawn as for ``shows
@@ -3365,9 +3384,11 @@ makes a filling.
   that meets the condition as it is; \hs{textFold} is the instance whose
   parser accepts every text. Over texts of any characters, at least
   47\% with a filling at $x$, and 24\% where the drawn parser gives a
-  reason at $xy$ that the change makes a filling. \hs{rejectedFold} has
-  no property: it is proved in Rocq. The unit tests under ``Folds that
-  need not hold their fillings'' (\hs{FillingFoldsSpec}) check the six
+  reason at $xy$ that the change makes a filling. ``rejectedFold shows
+  only its reason, before and after any text'' (\hs{FillingFoldsSpec}),
+  as the record of \cref{conj:folds-lawful} says: it shows no filling,
+  so it holds its fillings. The unit tests under ``Folds that need not
+  hold their fillings'' (\hs{FillingFoldsSpec}) check the six
   examples below.}{%
   \cref{conj:fold-filling-lawful}, \cref{lem:library-folds-keep} and
   \cref{lem:holding-text-read-folds}.}

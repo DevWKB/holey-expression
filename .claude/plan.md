@@ -4438,8 +4438,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           exit 0, the same 8 overfull boxes; `make rocq` skipped (no
           `rocq/` change); fourmolu, 80 columns, names and plan
           references clean.
-    - [ ] **P1.17a4j** (new, from P1.17a4f's open questions, 2026-12-24,
-      not yet planned) a property for `rejectedFold` keeping its fillings.
+    - [x] **P1.17a4j** (new, from P1.17a4f's open questions, 2026-12-24;
+      done 2026-12-24) a property for `rejectedFold` keeping its fillings.
       It is covered only by the Rocq proof `rejectedFold_keepsFillings`,
       as its laws are by `rejectedFold_lawful` (`conj:folds-lawful`'s
       record lists it as a gap). The property is vacuous on its own (the
@@ -4450,6 +4450,60 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       `conj:folds-lawful`'s gap for `wholeFold` and `rejectedFold` gets
       the same treatment. Update the record of `lem:library-folds-keep`.
       Starts at explain, in plan mode.
+      - Planned (2026-12-24, approved): plan in
+        `~/.claude/plans/fizzy-wibbling-mango.md`. Found: the paper proof
+        of `lem:library-folds-keep` rests on "`rejectedFold r` shows the
+        whole reading r after every text"; that exact behaviour is the
+        property, and the laws, keeping and holding follow from it.
+      - Decisions: "shows only its reason" alone for `rejectedFold`, no
+        laws property beside it (it fails on every mutation the laws
+        catch, and two the laws miss: another whole reading, another
+        rejection reason). The `parserFold` local of the `wholeFold`
+        properties stays duplicated, not lifted (your call, by approving
+        the plan as written).
+      - Done (2026-12-24, reviewed), in `FillingFoldsSpec`:
+        - "rejectedFold shows only its reason, before and after any
+          text" (`prop_rejectedFoldShowsOnlyReason`, generator
+          `genRejectedFoldCase`): any reason and any text, cut at random
+          points, then read further; every output is the reason as whole
+          reading, rejected with it, not ended. Covers (measured):
+          pieces 45% (95.7%), a reason not empty 47% (94.3%), a text of
+          more than 9 characters 33% (66.5%).
+        - "the fold laws, for any parser" under "wholeFold"
+          (`prop_wholeFoldLaws`), over `genWholeFoldCase`; a filling at
+          the text 25% (50.6%).
+        - Metatheory: the records of `conj:folds-lawful` (gap gone),
+          `lem:library-folds-keep` and `lem:library-folds-hold` cite the
+          properties; Rocq status unchanged.
+        - `/mutation-check`, each 3 of 3: whole reading `Left ""`;
+          rejected with `Just ""`; `foldMore` with another reason;
+          `wholeFold` without reversing its chunks, with only the last
+          chunk, with only the last 3 (blind-spot probe). "Ended while
+          rejected" can't be written: no filling to end with, and the
+          filling type is polymorphic.
+        - `/verify`: stack 339/0 (53.2 s), cabal 339/0 (50.2 s, no
+          warnings), wasm 339/0 PASS (233.2 s; 190.0 s before), beside
+          each other; `make metatheory` exit 0, the same 8 overfull
+          boxes; `make rocq` skipped (no `rocq/` change); fourmolu, 80
+          columns, names and plan references clean. The wasm slowdown is
+          not explained: the two properties are linear in the text;
+          machine noise is a guess, untested.
+    - [ ] **P1.17a4l** (new, from P1.17a4j's findings, 2026-12-24, not yet
+      planned) a property that `wholeFold parser`, read in pieces, shows
+      what `parser` gives on the whole text: its whole reading after
+      every cut of a text is `parser` of the text so far. Nothing checks
+      it now. "the fold laws, for any parser" compares a reading in
+      pieces with the whole reading, not with the parser, and the
+      keeping and holding properties never compare with the parser
+      either. So a `wholeFold` that changed the text before parsing
+      (`parser . DT.toUpper . concatReversed`) would pass those
+      properties; untested, and the unit tests that use `wholeFold` may
+      catch it, but over fixed parsers only. Find or state the claim in
+      the metatheory (it is used, in prose, in the proof of
+      `lem:library-folds-keep`), and test it over a random parser and
+      random cuts (`genWholeFoldCase`), with `/mutation-check`.
+      `textFold` is the instance whose parser is `Right`. Starts at
+      explain, in plan mode.
     - [x] **P1.17a4d** (new, agreed 2026-12-24; done 2026-12-24) give the
       fmap argument its own metatheory claim. `conj:folds-lawful`'s
       record says, in prose only, that texts stand for any countable
