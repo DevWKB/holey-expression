@@ -113,10 +113,8 @@ spec = do
                 forAll genPairCase prop_pairFoldLaws
             prop "listFold over any lawful fold" $
                 forAll genListCase prop_listFoldLaws
-            prop
-                "orFold and eitherFold over a left fold that keeps its \
-                \fillings and any lawful right fold"
-                $ forAll genOrCase prop_orFoldLaws
+            prop "orFold and eitherFold over any lawful folds" $
+                forAll genOrCase prop_orFoldLaws
             prop "foldFilling over any machine" $
                 forAll genMachineCase prop_machineFoldLaws
             prop "a random lawful fold" $
@@ -324,6 +322,9 @@ spec = do
             test_case "clockFold" test_clockMessages
         describe "Combinators:" $ do
             test_case "orFold: the left filling counts" test_leftCounts
+            test_case
+                "orFold: the left filling counts at the right fold's end"
+                test_validatedLeftCounts
             test_case "orFold: both reasons" test_bothReasons
             test_case "pairFold" test_pairMessages
             test_case "listFold" test_listMessages
@@ -1245,15 +1246,14 @@ genKeepingSource = sized $ \size ->
             , oneof [genLeftText, genRightText]
             )
 
--- | Two folds as alternatives, by either combinator: a lawful fold that
--- keeps its fillings on the left, as 'genKeepingSource' draws it, and any
--- lawful fold on the right, as 'genLawfulSource' draws it, with fold
+-- | Two folds as alternatives, by either combinator: any lawful folds on
+-- the left and on the right, each as 'genLawfulSource' draws it, with fold
 -- input of texts drawn by one side's generator or the other's.
 genOrCase
-    :: Gen ((OrCombinator, KeepingSource, LawfulSource), (Text, [Text], Text))
+    :: Gen ((OrCombinator, LawfulSource, LawfulSource), (Text, [Text], Text))
 genOrCase = do
     combinator <- elements [UsingOrFold, UsingEitherFold]
-    (leftSource, genLeftText) <- genKeepingSource
+    (leftSource, genLeftText) <- genLawfulSource
     (rightSource, genRightText) <- genLawfulSource
     input <- genFoldInput (oneof [genLeftText, genRightText])
     pure ((combinator, leftSource, rightSource), input)
@@ -2308,38 +2308,32 @@ prop_keepingFoldReadOff (source, (text, _, _)) =
     endedNow :: Maybe (Text, Text)
     (_, rejectedNow, endedNow) = outputsNow
 
--- | The fold laws for 'orFold' and 'eitherFold' over a lawful left fold
--- that keeps its fillings and any lawful right fold
--- (@lem:or-fold-lawful@ in the metatheory). The left fold is narrowed to
--- one that keeps its fillings because the laws are false without it:
--- under @'validateFold' atMost100 'naturalFold'@ on the left and
--- @'keywordFold' [("10", ())]@ on the right, reading @1000,@ ends with
--- the right fold's value though the whole reading of @10@ is the left
--- fold's filling. Fillings are texts: both are parametric in them, and the
--- laws only compare them for equality.
+-- | The fold laws for 'orFold' and 'eitherFold' over any lawful folds
+-- (@lem:or-fold-lawful@ in the metatheory). Random folds by the text read
+-- reach every lawful fold on either side, and the delimited folds and
+-- machines' folds beside them need not keep their fillings, so the end is
+-- often the right fold's at a text where the left fold shows a filling.
+-- Fillings are texts: both are parametric in them, and the laws only
+-- compare them for equality.
 prop_orFoldLaws
-    :: ((OrCombinator, KeepingSource, LawfulSource), (Text, [Text], Text))
+    :: ((OrCombinator, LawfulSource, LawfulSource), (Text, [Text], Text))
     -> Property
 prop_orFoldLaws ((combinator, leftSource, rightSource), input@(text, _, _)) =
     checkCoverage
         . cover 24 (combinator == UsingOrFold) "orFold"
         . cover 24 (combinator == UsingEitherFold) "eitherFold"
         . cover
-            11
-            (keepingFamily leftSource == KeepingRandomFamily)
-            "a random fold by the text read on the left"
+            16
+            (sourceFamily leftSource == RandomFamily)
+            "a random lawful fold on the left"
         . cover
-            11
-            (keepingFamily leftSource == KeepingMachineFamily)
+            16
+            (sourceFamily leftSource == DelimitedFamily)
+            "a delimited fold on the left"
+        . cover
+            16
+            (sourceFamily leftSource == MachineFamily)
             "a machine's fold on the left"
-        . cover
-            12
-            (keepingFamily leftSource == KeepingGrowingFamily)
-            "a machine's fold whose reason grows on the left"
-        . cover
-            11
-            (keepingFamily leftSource == KeepingAlternativeFamily)
-            "alternatives on the left"
         . cover
             15
             (sourceFamily rightSource == RandomFamily)
@@ -2365,6 +2359,14 @@ prop_orFoldLaws ((combinator, leftSource, rightSource), input@(text, _, _)) =
             (reasonMoved leftFold text || reasonMoved rightFold text)
             "a side rejected, with a reason other than its first"
         . cover 6.5 rightEndCounts "the end is the right side's"
+        . cover
+            4.8
+            (rightEndCounts && leftFillingAtEnd)
+            "the end is the right side's, where the left side shows a filling"
+        . cover
+            6.6
+            (rightEndCounts && not leftFillingAtEnd)
+            "the end is the right side's, where the left side shows a reason"
         . cover 33 (DT.length text > 9) "a text of more than 9 characters"
         . cover
             45
@@ -2374,7 +2376,7 @@ prop_orFoldLaws ((combinator, leftSource, rightSource), input@(text, _, _)) =
   where
     -- The two sides, and the fold under test.
     leftFold, rightFold, alternativeFold :: FillingFold Text
-    leftFold = foldOfKeeping leftSource
+    leftFold = foldOfSource leftSource
     rightFold = foldOfSource rightSource
     alternativeFold = alternativeOf combinator leftFold rightFold
 
@@ -2393,6 +2395,15 @@ prop_orFoldLaws ((combinator, leftSource, rightSource), input@(text, _, _)) =
             (Nothing, Just _) -> isJust (fillingRejected leftAfterText)
             (Just (_, leftBack), Just (_, rightBack)) ->
                 DT.length rightBack < DT.length leftBack
+
+    -- Whether the left side's whole reading of the text before the right
+    -- side's end, if it has one, is a filling.
+    leftFillingAtEnd :: Bool
+    leftFillingAtEnd = case fillingEnded rightAfterText of
+        Just (_, handedBack) ->
+            isRight
+                (runFold leftFold (DT.dropEnd (DT.length handedBack) text))
+        Nothing -> False
 
 -- | The fold laws for a random machine's fold, and that it shows the model
 -- of 'foldFilling'.
@@ -2859,6 +2870,24 @@ test_leftCounts =
         { test_output =
             runFold (orFold naturalFold (keywordFold numberWords)) "1"
         , test_result = Right 1
+        }
+
+-- | 'eitherFold' over a left fold that shows a filling and then rejects:
+-- reading @1000,@, the right fold ends at @100@, where the left fold shows
+-- the filling 100, so the left filling is the end's value.
+test_validatedLeftCounts :: UnitTest (Maybe (Either Natural Int8, Text))
+test_validatedLeftCounts =
+    UnitTest
+        { test_output =
+            fillingEnded
+                ( foldMore
+                    ( eitherFold
+                        (validateFold atMost100 naturalFold)
+                        (boundedFold @Int8)
+                    )
+                    "1000,"
+                )
+        , test_result = Just (Left 100, "0,")
         }
 
 test_bothReasons :: UnitTest (Either Text Natural)

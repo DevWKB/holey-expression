@@ -70,13 +70,15 @@ module Data.HoleyExp.FillingFolds (
 import Data.Bifunctor             (first)
 import Data.Char                  (digitToInt,
                                    isDigit)
+import Data.Either                (fromRight)
 import Data.HoleyExp.HExpInternal (FillingFold (..),
                                    HoleFilling (..),
                                    concatReversed,
                                    endedFold,
                                    foldChunks,
                                    foldFilling,
-                                   rejectedFold)
+                                   rejectedFold,
+                                   runFold)
 import Data.Map.Strict            (Map)
 import Data.Map.Strict            qualified as Map
 import Data.Maybe                 (fromMaybe,
@@ -715,27 +717,55 @@ spanFold description accepts =
 -- filling counts. The filling is rejected when both reject it, with both
 -- reasons as they are now. It ends once neither still reads and one has
 -- ended: at the longer reading, or the left one's when they are as long.
--- Reading a rejected fold on costs one more step per chunk, O(1) for the
--- ready-made folds.
+-- When the end is the right fold's, its value is the left fold's filling
+-- at the text before that end, if the left fold shows one there: the left
+-- one counts when both read the same text. It keeps the fold laws
+-- whenever both folds do.
 --
--- It keeps the fold laws when the left fold keeps its fillings: once the
--- left fold's 'fillingSoFar' is a filling, it neither rejects nor ends
--- before that filling's text. 'validateFold' need not: with a check that
--- rejects 1000, @'validateFold' check 'naturalFold'@ shows the filling
--- @10@ after reading @10@, then rejects @1000,@. Under such a left fold,
--- the either fold can end with the right fold's value where its own
--- 'fillingSoFar' showed the left fold's filling.
+-- Reading a rejected fold on costs one more step per chunk, O(1) for the
+-- ready-made folds. Until the right fold ends or rejects, the either fold
+-- also keeps the chunks read, shared rather than copied. When the right
+-- fold ends, the left fold reads the text before that end once more, when
+-- the end's value is looked at: O(that text), plus what the left fold
+-- costs over it.
 --
 -- >>> runFold (orFold naturalFold (keywordFold [("none", 0)])) "none"
 -- Right 0
 -- >>> runFold (orFold naturalFold (keywordFold [("none", 0)])) "x"
 -- Left "unexpected 'x', expecting a digit; unexpected 'x', expecting 'n'"
+-- >>> let percent value = if value > 100 then Left "above 100" else Right value
+-- >>> let small = boundedFold @Int8
+-- >>> let percentOrSmall = eitherFold (validateFold percent naturalFold) small
+-- >>> fillingEnded (foldMore percentOrSmall "1000,")
+-- Just (Left 100,"0,")
 orFold
     :: forall filling
      . FillingFold filling
     -> FillingFold filling
     -> FillingFold filling
-orFold leftFold rightFold =
+orFold leftFold = alternativesWith (LeftSince leftFold []) leftFold
+
+-- | What the either fold keeps of its left fold's past, so that the right
+-- fold's end can take the left fold's filling at the same text.
+data LeftPast filling
+    = -- | The right fold reads on: the left fold before any text, and the
+      -- chunks read since, in reverse.
+      LeftSince (FillingFold filling) [Text]
+    | -- | The right fold has ended, with its value settled, or has
+      -- rejected, so it never ends: nothing is kept.
+      LeftForgotten
+
+-- | The either fold of two folds that have read the same text, given what
+-- it keeps of the left fold's past. Once the right fold has ended, the
+-- value of its end is settled ('settledRightValue') and the past is
+-- dropped; once it has rejected, the past is dropped too.
+alternativesWith
+    :: forall filling
+     . LeftPast filling
+    -> FillingFold filling
+    -> FillingFold filling
+    -> FillingFold filling
+alternativesWith leftPast leftFold rightFold =
     FillingFold
         { fillingSoFar = soFar
         , fillingRejected = bothReasons <$> leftRejected <*> rightRejected
@@ -743,6 +773,28 @@ orFold leftFold rightFold =
         , foldMore = more
         }
   where
+    -- What is kept of the left fold's past from here on, and the right
+    -- fold, with the value of its end settled once it has ended. The
+    -- rejection is looked at first: a lawful fold is never both rejected
+    -- and ended, and a rejected one never ends.
+    pastKept :: LeftPast filling
+    settledRight :: FillingFold filling
+    (pastKept, settledRight) = case leftPast of
+        LeftSince leftStart chunksRead
+            | isJust (fillingRejected rightFold) -> (LeftForgotten, rightFold)
+            | Just (rightValue, handedBack) <- fillingEnded rightFold ->
+                ( LeftForgotten
+                , withEndValue
+                    ( settledRightValue
+                        leftStart
+                        chunksRead
+                        rightValue
+                        handedBack
+                    )
+                    rightFold
+                )
+        _ -> (leftPast, rightFold)
+
     -- Why each side has rejected, if it has. A rejected side is still
     -- read: a lawful fold's reason may change after it rejects, and a
     -- reason kept from the rejection would depend on where the input
@@ -772,22 +824,64 @@ orFold leftFold rightFold =
     ended :: Maybe (filling, Text)
     ended = case (leftRejected, rightRejected) of
         (Just _, Just _) -> Nothing
-        (Just _, Nothing) -> fillingEnded rightFold
+        (Just _, Nothing) -> fillingEnded settledRight
         (Nothing, Just _) -> fillingEnded leftFold
         (Nothing, Nothing) ->
-            case (fillingEnded leftFold, fillingEnded rightFold) of
+            case (fillingEnded leftFold, fillingEnded settledRight) of
                 (Just leftEnd@(_, leftBack), Just rightEnd@(_, rightBack))
                     | DT.length rightBack < DT.length leftBack ->
                         Just rightEnd
                     | otherwise -> Just leftEnd
                 _ -> Nothing
 
-    -- Both sides read every chunk.
+    -- Both sides read every chunk, and the past kept grows by it.
     more :: Text -> FillingFold filling
-    more chunk = orFold (foldMore leftFold chunk) (foldMore rightFold chunk)
+    more chunk =
+        alternativesWith
+            (pastAfter chunk)
+            (foldMore leftFold chunk)
+            (foldMore settledRight chunk)
 
--- | 'orFold' for folds of different fillings. It keeps the fold laws when
--- the left fold keeps its fillings, as 'orFold' does.
+    -- The past kept, after reading a chunk.
+    pastAfter :: Text -> LeftPast filling
+    pastAfter chunk = case pastKept of
+        LeftSince leftStart chunksRead ->
+            LeftSince leftStart (chunk : chunksRead)
+        LeftForgotten -> LeftForgotten
+
+-- | The value of the right fold's end, from the left fold before any text,
+-- the chunks read in reverse, and the right fold's end: the left fold's
+-- filling at the text before that end if it shows one, since the left one
+-- counts when both read the same text, and otherwise the right fold's
+-- value. O(text read), plus what the left fold costs over the text before
+-- the end, once, when the value is looked at.
+settledRightValue
+    :: forall filling
+     . FillingFold filling
+    -> [Text]
+    -> filling
+    -> Text
+    -> filling
+settledRightValue leftStart chunksRead rightValue handedBack =
+    fromRight rightValue (runFold leftStart textBeforeEnd)
+  where
+    -- The text read before the right fold's end. A lawful fold hands back
+    -- a suffix of the text it has read.
+    textBeforeEnd :: Text
+    textBeforeEnd =
+        DT.dropEnd (DT.length handedBack) (concatReversed chunksRead)
+
+-- | A fold with the value of its end replaced, reading on as the fold
+-- does.
+withEndValue :: filling -> FillingFold filling -> FillingFold filling
+withEndValue endValue sideFold =
+    sideFold
+        { fillingEnded = first (const endValue) <$> fillingEnded sideFold
+        , foldMore = withEndValue endValue . foldMore sideFold
+        }
+
+-- | 'orFold' for folds of different fillings. It keeps the fold laws
+-- whenever both folds do, as 'orFold' does.
 --
 -- >>> runFold (eitherFold naturalFold (keywordFold [("none", ())])) "12"
 -- Right (Left 12)

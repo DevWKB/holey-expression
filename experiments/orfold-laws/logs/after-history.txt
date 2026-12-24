@@ -1,0 +1,9 @@
+law 6: the end after 1000, and the whole reading of 10
+Just (Left 10,"00,")
+Right (Left 10)
+law 6: the end after 1000, and the whole reading of 100
+Just (Left 100,"0,")
+Right (Left 100)
+law 1: z then a, against za
+(Left "za; unexpected 'z', expecting a digit",Just "za; unexpected 'z', expecting a digit",Nothing)
+(Left "za; unexpected 'z', expecting a digit",Just "za; unexpected 'z', expecting a digit",Nothing)

@@ -10,6 +10,13 @@ let percentOrTen = eitherFold (validateFold atMost100 naturalFold) (keywordFold 
 putStrLn "law 6: the end after 1000, and the whole reading of 10"
 print (fillingEnded (foldMore percentOrTen "1000,"))
 print (runFold percentOrTen "10")
+-- The law-6 case with a library fold on the right that ends inside the left fold's reading: a percentage or an Int8.
+:set -XTypeApplications
+import Data.Int (Int8)
+let percentOrInt8 = eitherFold (validateFold atMost100 naturalFold) (boundedFold @Int8)
+putStrLn "law 6: the end after 1000, and the whole reading of 100"
+print (fillingEnded (foldMore percentOrInt8 "1000,"))
+print (runFold percentOrInt8 "100")
 -- A lawful fold whose reason is the text read, once that holds a z.
 let zReasonFold :: DT.Text -> FillingFold DT.Text; zReasonFold textRead = Internal.FillingFold { fillingSoFar = if DT.elem 'z' textRead then Left textRead else Right textRead, fillingRejected = if DT.elem 'z' textRead then Just textRead else Nothing, fillingEnded = Nothing, foldMore = zReasonFold . (textRead <>) }
 let zOrNatural = orFold (zReasonFold "") (DT.show <$> naturalFold)

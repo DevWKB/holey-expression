@@ -1402,6 +1402,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   the right fold while the left fold's whole reading there is a filling)
   is split off as P1.17a4e. Until then `orFold` and `eitherFold` are
   claimed lawful only when the left fold keeps its fillings.
+  - 2026-12-24 (your call): P1.17a4e keeps the left fold's history and
+    settles the right fold's end, so `orFold` and `eitherFold` are now
+    claimed lawful over any lawful folds.
 - 2026-12-24 (your call): the stack, cabal and wasm full suites all run
   in the background, at once, since they have got slower (before, only
   wasm did). Recorded in `/verify` ("Steps 1 to 3 run in the
@@ -4049,15 +4052,73 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `make metatheory` exit 0, no undefined reference, the same 8
         overfull boxes; `make rocq` skipped (no `rocq/` change);
         fourmolu, 80 columns, imports, names and plan references clean.
-    - [ ] **P1.17a4e** (new, 2026-12-24, your call to split it off)
+    - [x] **P1.17a4e** (new, 2026-12-24, your call to split it off)
       `orFold`'s end where the left fold takes back a filling (law 6;
-      the `validateFold` example above). Options to set out when it is
-      planned: keep the left fold's history (O(text read) extra space
-      until orFold stops; lawful over every lawful fold); keep the
-      restricted claim; or a type for folds that keep their fillings.
-      Also: which ready-made folds keep their fillings (likely every
-      `foldFilling` fold whose rejected states make reasons; not
-      checked).
+      the `validateFold` example above). Options set out: keep the left
+      fold's history; keep the restricted claim (a trap: it compiles and
+      gives an unlawful end); or a `KeepingFold` type (API break, and
+      `validateFold` could never be a left side).
+      - Decided (your call, 2026-12-24): the left fold's history. When
+        the right fold ends with `(v, back)` after the text read `x`,
+        the end value is settled to `fromRight v (runFold leftStart c)`,
+        `c` being `x` without its last `|back|` characters: the left
+        filling at `c` if it shows one, which is `orFold`'s own whole
+        reading there. History is held only while the right fold reads
+        on: once it ends, `c` is fixed (law 4) and the value is one
+        shared thunk; once it rejects, it never ends.
+      - Done 2026-12-24 (ticked and committed at your request).
+      - Findings (read off the code, no claim written): every base fold
+        keeps its fillings (the eight `foldFilling` folds by part 3 of
+        `lem:keeping-text-read-folds`, `spanFold` and `realFloatFold`
+        the same way, `textFold`/`wholeFold`/`rejectedFold`
+        trivially); `fmap` and `orFold` pass keeping on (proved);
+        `pairFold` keeps when its second fold does and `listFold` when
+        its item fold does (unproved, untested); `validateFold` and a
+        user's machine whose rejected state makes a filling don't. A
+        natural counterexample turned up: `eitherFold (validateFold
+        atMost100 naturalFold) (boundedFold @Int8)` reading `1000,`
+        ended `Right 100`, whole reading of `100` `Left 100`.
+      - Code: `orFold` = `alternativesWith (LeftSince leftFold [])`;
+        new `LeftPast` (`LeftSince` start fold and chunks /
+        `LeftForgotten`), `alternativesWith`, `settledRightValue`,
+        `withEndValue`; `fromRight` and `runFold` imported. Haddock:
+        lawful whenever both folds are, the cost, an Int8 example;
+        `eitherFold` likewise. No API change. Cost: one cons per chunk
+        while the right fold reads on; O(text read) plus the left fold
+        over `c`, once, when the end's value is forced. Not chosen: a
+        left fold per chunk boundary (refeed one chunk, but holds every
+        state).
+      - Tests: `genOrCase` and `prop_orFoldLaws` ("orFold and eitherFold
+        over any lawful folds") draw the left from `genLawfulSource`;
+        new `leftFillingAtEnd`; unit test `test_validatedLeftCounts`
+        ("orFold: the left filling counts at the right fold's end").
+        The keeping property is unchanged.
+      - Covers (one run, about half → minimum): left families 33/33/33
+        → 16/16/16; right side's end where the left shows a filling 9.8
+        → 4.8, a reason 13.3 → 6.6; the others unchanged (measured:
+        ended 47, rejected 13.6, reading on 39, reason moved 3.2, right
+        side's end 23).
+      - Mutations, 3/3 each: end value always the right one, refeed from
+        the current left fold, refeed over the whole text read, and
+        history dropped when the left side rejects (or laws and unit
+        test); `withEndValue` not passed on by `foldMore` (or laws).
+      - Metatheory: `def:or-fold` (end settled), `lem:or-fold-lawful`
+        retitled "The either fold is lawful", part 1 with no hypothesis,
+        proof rewritten, a design remark with both examples and why a
+        keeping left fold never needs settling; record, `conj:folds-
+        lawful` and the claims-table row follow. Rocq: none.
+      - Experiment: `experiments/orfold-laws` gains the Int8 case and
+        logs `before-history.txt` / `after-history.txt`; guesses held.
+      - CHANGELOG: a Changed entry for the settled end.
+      - `/verify`: stack 281/0 (136.0 s), cabal 281/0 (124.7 s, no
+        warnings), wasm 281/0 PASS (503.8 s), all beside each other;
+        `make metatheory` exit 0, no
+        undefined reference, the same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change); fourmolu, 80 columns, imports,
+        names and plan references clean.
+      - Follow-up, your call: P1.17a4f, a claim for which ready-made
+        folds keep their fillings, with properties (nothing rests on it
+        now).
     - [ ] **P1.17a4d** (new, agreed 2026-12-24, not yet planned) give the
       fmap argument its own metatheory claim. `conj:folds-lawful`'s
       record says, in prose only, that texts stand for any countable
@@ -4077,8 +4138,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         instances that compose to the general one: `g` any with `h =
         id` and `k = k' . g`; `g = id` with `k' = fmap h . k`;
       - the record's prose points to the new claim; it gains
-        `orFold` and `eitherFold` parts, under a4c2's hypothesis that the
-        left fold keeps its fillings (`fmap` keeps that too);
+        `orFold` and `eitherFold` parts, over any lawful folds since
+        a4e (the settled end reads only `runFold`, so it commutes with
+        `fmap` too);
       - Rocq: none yet (`fmap` on folds isn't modelled).
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,

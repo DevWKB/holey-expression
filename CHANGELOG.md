@@ -126,9 +126,15 @@ and this project adheres to the
   fold's reasons goes on following its fold as more text is read. Before,
   it kept the reason from the chunk where the alternative rejected, so
   for a fold whose reason changes after it rejects, the result depended
-  on how the input was cut. `orFold` and `eitherFold` keep the fold laws
-  when the left fold keeps its fillings: once it shows a filling, it
-  neither rejects nor ends before that filling's text.
+  on how the input was cut.
+- `orFold` and `eitherFold` keep the fold laws over any lawful folds. When
+  the end is the right fold's, its value is the left fold's filling at the
+  text before that end, if the left fold shows one there: `eitherFold
+  (validateFold percent naturalFold) (boundedFold @Int8)` reading `1000,`
+  ends with `Left 100`, handing back `0,`. Before, it ended with the right
+  fold's value, `Right 100`, though its `fillingSoFar` after `100` is
+  `Left 100`. Until the right fold ends or rejects, the fold keeps the
+  chunks it has read.
 - The `Int` and `Double` fillings are read by folds, with short messages
   such as `unexpected 'x', expecting a digit` instead of megaparsec's. They
   accept the same texts as before. The `Int`, `Double` and `Integer`
