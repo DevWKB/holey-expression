@@ -34,6 +34,15 @@ three runs and all: no run is needed, so no repeat is either. Report each
 skipped step and why ("skipped: no file under `src/`, `quickcheck/` or
 `test/` changed"). If unsure whether a file feeds a step, run it.
 
+**Steps 1 to 3 run in the background.** Each takes minutes, so start all
+three first, each with the Bash tool's `run_in_background` and its output
+in a log in the session scratchpad. Do steps 4 to 8 meanwhile, and read
+each result when its notification arrives; don't poll. They use separate
+build folders (`.stack-work`, `dist-newstyle`, `dist-wasm`), so they can
+run at once, but they share the machine: report each "Finished in" as
+measured beside the others. This project rule overrides the global one
+against backgrounding slow runs, for these three steps only.
+
 1. **Stack, once.**
    ```sh
    stack test 2>&1 | grep -aE 'examples|Finished in'
@@ -50,11 +59,7 @@ skipped step and why ("skipped: no file under `src/`, `quickcheck/` or
    Without `--test-show-details=direct`, a run with nothing to rebuild
    prints no count. Report any warning in a file you changed.
 3. **wasm32, once** (GHC's wasm backend, where `Word` and `Int` are 32
-   bits). Always run it in the background (the Bash tool's
-   `run_in_background`), since it takes a while: start it first, do the
-   other steps meanwhile, and read its result when it finishes. This
-   project rule overrides the global one against backgrounding slow
-   runs, for this step only.
+   bits).
    ```sh
    make wasm 2>&1 | grep -aE 'examples|Finished in|Test suite|rror'
    ```
