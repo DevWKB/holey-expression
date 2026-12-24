@@ -34,6 +34,7 @@ module Test.Helpers (
     TextReadFamily (..),
     lawfulFoldOf,
     keepingFoldOf,
+    growingReasons,
     textReadOutputs,
     eitherByText,
 
@@ -495,6 +496,34 @@ foldByTextRead soFarOf rejectedOf endedOf textRead =
                 endedOf
                 (textRead <> moreText)
         }
+
+-- | A fold whose reason, once it has rejected, is the reason it rejected
+-- with, followed by all the text read. Only its reasons change, and they
+-- depend only on the text read, so it is lawful and keeps its fillings
+-- when the given fold is and does. Looking at a reason costs O(n) for n
+-- characters read.
+growingReasons :: forall filling. FillingFold filling -> FillingFold filling
+growingReasons = readingFrom []
+  where
+    -- The fold, with the chunks read so far, in reverse.
+    readingFrom :: [Text] -> FillingFold filling -> FillingFold filling
+    readingFrom chunksRead holeFold = case fillingRejected holeFold of
+        Just reason ->
+            FillingFold
+                { fillingSoFar = Left grownReason
+                , fillingRejected = Just grownReason
+                , fillingEnded = Nothing
+                , foldMore = more
+                }
+          where
+            -- The reason, followed by all the text read.
+            grownReason :: Text
+            grownReason = reason <> " after " <> DT.concat (reverse chunksRead)
+        Nothing -> holeFold{foldMore = more}
+      where
+        -- The fold after reading a chunk.
+        more :: Text -> FillingFold filling
+        more chunk = readingFrom (chunk : chunksRead) (foldMore holeFold chunk)
 
 -- | A lawful fold over 'Text' fillings, as random functions of all the
 -- text it has read: its whole reading, and whether it stops there. Every

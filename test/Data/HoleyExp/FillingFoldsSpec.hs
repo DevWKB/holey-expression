@@ -45,6 +45,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                UnitTest (..),
                                delimitedFold,
                                eitherByText,
+                               growingReasons,
                                keepingFoldOf,
                                lawfulFoldOf,
                                observeFold,
@@ -112,6 +113,10 @@ spec = do
                 forAll genPairCase prop_pairFoldLaws
             prop "listFold over any lawful fold" $
                 forAll genListCase prop_listFoldLaws
+            prop
+                "orFold and eitherFold over a left fold that keeps its \
+                \fillings and any lawful right fold"
+                $ forAll genOrCase prop_orFoldLaws
             prop "foldFilling over any machine" $
                 forAll genMachineCase prop_machineFoldLaws
             prop "a random lawful fold" $
@@ -957,34 +962,89 @@ sourceFamily source = case source of
 -- | A lawful fold that keeps its fillings (@def:keeps-fillings@ in the
 -- metatheory), of the families the tests build: random folds by the text
 -- read that keep their fillings, which reach every such fold
--- (@lem:keeping-text-read-folds@), and machines' folds beside them. The
--- tests' delimited fold is not among them: it can take back a filling
--- (with the delimiter @ab@ it shows the filling @xa@, then ends at @x@).
+-- (@lem:keeping-text-read-folds@), and, beside them, folds built by other
+-- code: machines' folds, machines' folds whose reason grows after they
+-- reject, and 'orFold' and 'eitherFold' over two of these. The tests'
+-- delimited fold is not among them: it can take back a filling (with the
+-- delimiter @ab@ it shows the filling @xa@, then ends at @x@).
 data KeepingSource
     = -- | A random fold by the text read that keeps its fillings.
       KeepingRandom RandomLawfulFold
     | -- | A random machine's fold, read so that a rejected state makes no
       -- filling, its 'Int' fillings shown as text.
       KeepingMachine (RandomMachine Int)
+    | -- | That machine's fold, with 'growingReasons': a reason that changes
+      -- after it rejects, from code other than the random folds'.
+      KeepingGrowingReason (RandomMachine Int)
+    | -- | Two keeping folds as alternatives (@lem:or-fold-lawful@).
+      KeepingAlternative OrCombinator KeepingSource KeepingSource
     deriving (Show)
+
+-- | Which combinator puts two folds together as alternatives.
+data OrCombinator
+    = -- | 'orFold'.
+      UsingOrFold
+    | -- | 'eitherFold', its fillings shown as text.
+      UsingEitherFold
+    deriving (Eq, Show)
+
+-- | Two folds as alternatives, by the combinator. 'eitherFold''s fillings
+-- are shown with 'DT.show', which is one-to-one on @Either Text Text@, so
+-- the fold behaves as 'eitherFold' does.
+alternativeOf
+    :: OrCombinator -> FillingFold Text -> FillingFold Text -> FillingFold Text
+alternativeOf UsingOrFold leftFold rightFold = orFold leftFold rightFold
+alternativeOf UsingEitherFold leftFold rightFold =
+    DT.show <$> eitherFold leftFold rightFold
+
+-- | The family a keeping source is from, for the covers.
+data KeepingFamily
+    = -- | Random folds by the text read that keep their fillings.
+      KeepingRandomFamily
+    | -- | Machines' folds.
+      KeepingMachineFamily
+    | -- | Machines' folds whose reason grows after they reject.
+      KeepingGrowingFamily
+    | -- | 'orFold' and 'eitherFold' over two keeping folds.
+      KeepingAlternativeFamily
+    deriving (Eq)
+
+-- | The family a keeping source is from.
+keepingFamily :: KeepingSource -> KeepingFamily
+keepingFamily source = case source of
+    KeepingRandom _ -> KeepingRandomFamily
+    KeepingMachine _ -> KeepingMachineFamily
+    KeepingGrowingReason _ -> KeepingGrowingFamily
+    KeepingAlternative{} -> KeepingAlternativeFamily
 
 -- | The fold of a keeping source.
 foldOfKeeping :: KeepingSource -> FillingFold Text
 foldOfKeeping (KeepingRandom lawfulFold) = keepingFoldOf lawfulFold
-foldOfKeeping (KeepingMachine machine) =
-    DT.show <$> machineFoldWith keepingResult machine
+foldOfKeeping (KeepingMachine machine) = keepingMachineFold machine
+foldOfKeeping (KeepingGrowingReason machine) =
+    growingReasons (keepingMachineFold machine)
+foldOfKeeping (KeepingAlternative combinator leftSource rightSource) =
+    alternativeOf
+        combinator
+        (foldOfKeeping leftSource)
+        (foldOfKeeping rightSource)
+
+-- | A machine's fold, read so that a rejected state makes no filling, its
+-- 'Int' fillings shown as text.
+keepingMachineFold :: RandomMachine Int -> FillingFold Text
+keepingMachineFold machine = DT.show <$> machineFoldWith keepingResult machine
 
 -- | The fold a keeping source is adjusted from, which need not keep its
--- fillings: the fold by the text read of the same random functions, or
--- the machine's fold with what its states make as drawn.
+-- fillings: the fold by the text read of the same random functions, the
+-- machine's fold with what its states make as drawn, and alternatives
+-- over those.
 drawnFoldOf :: KeepingSource -> FillingFold Text
 drawnFoldOf (KeepingRandom lawfulFold) = lawfulFoldOf lawfulFold
 drawnFoldOf (KeepingMachine machine) = DT.show <$> machineFold machine
-
--- | Whether a keeping source is a random fold by the text read.
-isKeepingRandom :: KeepingSource -> Bool
-isKeepingRandom (KeepingRandom _) = True
-isKeepingRandom (KeepingMachine _) = False
+drawnFoldOf (KeepingGrowingReason machine) =
+    growingReasons (DT.show <$> machineFold machine)
+drawnFoldOf (KeepingAlternative combinator leftSource rightSource) =
+    alternativeOf combinator (drawnFoldOf leftSource) (drawnFoldOf rightSource)
 
 -- | The stop @lem:text-read-folds@ in the metatheory reads off a fold at a
 -- text: its rejection's reason; or, once it has ended, the position of
@@ -1144,9 +1204,15 @@ genKeepingSourceCase = do
 
 -- | A lawful fold that keeps its fillings, of each family, as often as
 -- each other, with a generator of texts drawn as that family's own laws
--- draw them, as 'genLawfulSource' draws them.
+-- draw them, as 'genLawfulSource' draws them. Alternatives nest: each
+-- side is drawn at half the size, so the nesting stops once the size is
+-- 1 (a size-0 or size-1 draw has no alternatives).
 genKeepingSource :: Gen (KeepingSource, Gen Text)
-genKeepingSource = oneof [randomSource, machineSource]
+genKeepingSource = sized $ \size ->
+    oneof
+        ( [randomSource, machineSource, growingSource]
+            <> [alternativeSource | size > 1]
+        )
   where
     -- A random fold by the text read that keeps its fillings, with texts
     -- of any characters.
@@ -1159,6 +1225,38 @@ genKeepingSource = oneof [randomSource, machineSource]
     machineSource :: Gen (KeepingSource, Gen Text)
     machineSource =
         (\machine -> (KeepingMachine machine, genMachineText)) <$> arbitrary
+
+    -- A random machine's fold that keeps its fillings, with a reason that
+    -- grows after it rejects, with texts for a machine.
+    growingSource :: Gen (KeepingSource, Gen Text)
+    growingSource =
+        (\machine -> (KeepingGrowingReason machine, genMachineText))
+            <$> arbitrary
+
+    -- Two keeping folds as alternatives, each drawn at half the size, with
+    -- texts drawn by one side's generator or the other's.
+    alternativeSource :: Gen (KeepingSource, Gen Text)
+    alternativeSource = do
+        combinator <- elements [UsingOrFold, UsingEitherFold]
+        (leftSource, genLeftText) <- scale (`div` 2) genKeepingSource
+        (rightSource, genRightText) <- scale (`div` 2) genKeepingSource
+        pure
+            ( KeepingAlternative combinator leftSource rightSource
+            , oneof [genLeftText, genRightText]
+            )
+
+-- | Two folds as alternatives, by either combinator: a lawful fold that
+-- keeps its fillings on the left, as 'genKeepingSource' draws it, and any
+-- lawful fold on the right, as 'genLawfulSource' draws it, with fold
+-- input of texts drawn by one side's generator or the other's.
+genOrCase
+    :: Gen ((OrCombinator, KeepingSource, LawfulSource), (Text, [Text], Text))
+genOrCase = do
+    combinator <- elements [UsingOrFold, UsingEitherFold]
+    (leftSource, genLeftText) <- genKeepingSource
+    (rightSource, genRightText) <- genLawfulSource
+    input <- genFoldInput (oneof [genLeftText, genRightText])
+    pure ((combinator, leftSource, rightSource), input)
 
 -- | A lawful fold of each family, as 'genLawfulSourceCase' draws it, a
 -- random check, and fold input as the family's own laws draw it. The
@@ -2082,31 +2180,63 @@ prop_keepsFillings holeFold (text, _, more) =
             ((`DT.isSuffixOf` more) . snd)
             (fillingEnded afterMore)
 
+-- | The covers of the keeping families, as 'genKeepingSource' draws them.
+keepingFamilyCovers :: KeepingSource -> Property -> Property
+keepingFamilyCovers source =
+    cover 12 (family == KeepingRandomFamily) "a random fold by the text read"
+        . cover 12 (family == KeepingMachineFamily) "a machine's fold"
+        . cover
+            12
+            (family == KeepingGrowingFamily)
+            "a machine's fold whose reason grows"
+        . cover 12 (family == KeepingAlternativeFamily) "two as alternatives"
+  where
+    -- The family the fold is from.
+    family :: KeepingFamily
+    family = keepingFamily source
+
+-- | Whether a fold has rejected after the text with a reason other than
+-- the one it first rejected with, at the shortest prefix of the text after
+-- which it has rejected. O(n) folds of the prefixes, for n characters.
+reasonMoved :: FillingFold filling -> Text -> Bool
+reasonMoved holeFold text = case fillingRejected (foldMore holeFold text) of
+    Nothing -> False
+    Just reasonNow -> firstReason /= Just reasonNow
+  where
+    -- The reason after the shortest prefix after which the fold has
+    -- rejected.
+    firstReason :: Maybe Text
+    firstReason =
+        listToMaybe
+            [ reason
+            | prefix <- DT.inits text
+            , Just reason <- [fillingRejected (foldMore holeFold prefix)]
+            ]
+
 -- | A fold of each family that keeps its fillings keeps them, and is
 -- lawful (@lem:keeping-text-read-folds@ in the metatheory).
 prop_keepingFoldLaws :: (KeepingSource, (Text, [Text], Text)) -> Property
 prop_keepingFoldLaws (source, input@(text, _, _)) =
     checkCoverage
-        . cover 25 (isKeepingRandom source) "a random fold by the text read"
-        . cover 24 (not (isKeepingRandom source)) "a machine's fold"
-        . cover 33 (isJust (fillingEnded afterText)) "ended"
-        . cover 5 (isJust (fillingRejected afterText)) "rejected"
+        . keepingFamilyCovers source
+        . cover 30 (isJust (fillingEnded afterText)) "ended"
+        . cover 4 (isJust (fillingRejected afterText)) "rejected"
         . cover
-            10
+            15
             ( isNothing (fillingEnded afterText)
                 && isNothing (fillingRejected afterText)
             )
             "reading on"
         . cover
-            7
+            11
             (isRight (fillingSoFar afterText))
             "the whole reading of the text is a filling"
         . cover
-            9
+            4.8
             rejectionMadeEnd
             "a rejection of the drawn fold, here an end"
         . cover
-            16
+            18
             fillingMadeReason
             "a filling of the drawn fold past its end, here a reason"
         . cover 33 (DT.length text > 9) "a text of more than 9 characters"
@@ -2147,11 +2277,17 @@ prop_keepingFoldLaws (source, input@(text, _, _)) =
 prop_keepingFoldReadOff :: (KeepingSource, (Text, [Text], Text)) -> Property
 prop_keepingFoldReadOff (source, (text, _, _)) =
     checkCoverage
-        . cover 25 (isKeepingRandom source) "a random fold by the text read"
-        . cover 24 (not (isKeepingRandom source)) "a machine's fold"
-        . cover 33 (isJust endedNow) "ended"
-        . cover 5 (isJust rejectedNow) "rejected"
-        . cover 10 (isNothing endedNow && isNothing rejectedNow) "neither"
+        . keepingFamilyCovers source
+        . cover 30 (isJust endedNow) "ended"
+        . cover 4 (isJust rejectedNow) "rejected"
+        . cover 15 (isNothing endedNow && isNothing rejectedNow) "neither"
+        . cover
+            1.4
+            ( keepingFamily source /= KeepingRandomFamily
+                && reasonMoved holeFold text
+            )
+            "rejected by a fold other than a random one, with a reason \
+            \other than its first"
         $ textReadOutputs
             FillingsKept
             (runFold holeFold)
@@ -2171,6 +2307,92 @@ prop_keepingFoldReadOff (source, (text, _, _)) =
     rejectedNow :: Maybe Text
     endedNow :: Maybe (Text, Text)
     (_, rejectedNow, endedNow) = outputsNow
+
+-- | The fold laws for 'orFold' and 'eitherFold' over a lawful left fold
+-- that keeps its fillings and any lawful right fold
+-- (@lem:or-fold-lawful@ in the metatheory). The left fold is narrowed to
+-- one that keeps its fillings because the laws are false without it:
+-- under @'validateFold' atMost100 'naturalFold'@ on the left and
+-- @'keywordFold' [("10", ())]@ on the right, reading @1000,@ ends with
+-- the right fold's value though the whole reading of @10@ is the left
+-- fold's filling. Fillings are texts: both are parametric in them, and the
+-- laws only compare them for equality.
+prop_orFoldLaws
+    :: ((OrCombinator, KeepingSource, LawfulSource), (Text, [Text], Text))
+    -> Property
+prop_orFoldLaws ((combinator, leftSource, rightSource), input@(text, _, _)) =
+    checkCoverage
+        . cover 24 (combinator == UsingOrFold) "orFold"
+        . cover 24 (combinator == UsingEitherFold) "eitherFold"
+        . cover
+            11
+            (keepingFamily leftSource == KeepingRandomFamily)
+            "a random fold by the text read on the left"
+        . cover
+            11
+            (keepingFamily leftSource == KeepingMachineFamily)
+            "a machine's fold on the left"
+        . cover
+            12
+            (keepingFamily leftSource == KeepingGrowingFamily)
+            "a machine's fold whose reason grows on the left"
+        . cover
+            11
+            (keepingFamily leftSource == KeepingAlternativeFamily)
+            "alternatives on the left"
+        . cover
+            15
+            (sourceFamily rightSource == RandomFamily)
+            "a random lawful fold on the right"
+        . cover
+            16
+            (sourceFamily rightSource == DelimitedFamily)
+            "a delimited fold on the right"
+        . cover
+            15
+            (sourceFamily rightSource == MachineFamily)
+            "a machine's fold on the right"
+        . cover 26 (isJust (fillingEnded alternativeAfterText)) "ended"
+        . cover 1.5 (isJust (fillingRejected alternativeAfterText)) "rejected"
+        . cover
+            19
+            ( isNothing (fillingEnded alternativeAfterText)
+                && isNothing (fillingRejected alternativeAfterText)
+            )
+            "reading on"
+        . cover
+            2.2
+            (reasonMoved leftFold text || reasonMoved rightFold text)
+            "a side rejected, with a reason other than its first"
+        . cover 6.5 rightEndCounts "the end is the right side's"
+        . cover 33 (DT.length text > 9) "a text of more than 9 characters"
+        . cover
+            45
+            (DT.any (`notElem` ("abz" :: String)) text)
+            "a character other than a, b and z"
+        $ prop_foldLaws alternativeFold input
+  where
+    -- The two sides, and the fold under test.
+    leftFold, rightFold, alternativeFold :: FillingFold Text
+    leftFold = foldOfKeeping leftSource
+    rightFold = foldOfSource rightSource
+    alternativeFold = alternativeOf combinator leftFold rightFold
+
+    -- The fold under test and each side, having read the text.
+    alternativeAfterText, leftAfterText, rightAfterText :: FillingFold Text
+    alternativeAfterText = foldMore alternativeFold text
+    leftAfterText = foldMore leftFold text
+    rightAfterText = foldMore rightFold text
+
+    -- Whether the fold under test ends where the right side does, not the
+    -- left: the left side has rejected, or ended at a shorter reading.
+    rightEndCounts :: Bool
+    rightEndCounts =
+        case (fillingEnded leftAfterText, fillingEnded rightAfterText) of
+            (_, Nothing) -> False
+            (Nothing, Just _) -> isJust (fillingRejected leftAfterText)
+            (Just (_, leftBack), Just (_, rightBack)) ->
+                DT.length rightBack < DT.length leftBack
 
 -- | The fold laws for a random machine's fold, and that it shows the model
 -- of 'foldFilling'.

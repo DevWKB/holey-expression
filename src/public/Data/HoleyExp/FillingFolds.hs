@@ -711,11 +711,20 @@ spanFold description accepts =
 --------------------------------------------------------------------------------
 -- Combinators
 
--- | Either fold: both read every chunk, until one of them rejects the
--- filling; from then on, only the other one reads. When both accept, the
--- left one's filling counts. The filling is rejected when both reject it,
--- with both reasons. It ends once neither still reads and one has ended:
--- at the longer reading, or the left one's when they are as long.
+-- | Either fold: both read every chunk. When both accept, the left one's
+-- filling counts. The filling is rejected when both reject it, with both
+-- reasons as they are now. It ends once neither still reads and one has
+-- ended: at the longer reading, or the left one's when they are as long.
+-- Reading a rejected fold on costs one more step per chunk, O(1) for the
+-- ready-made folds.
+--
+-- It keeps the fold laws when the left fold keeps its fillings: once the
+-- left fold's 'fillingSoFar' is a filling, it neither rejects nor ends
+-- before that filling's text. 'validateFold' need not: with a check that
+-- rejects 1000, @'validateFold' check 'naturalFold'@ shows the filling
+-- @10@ after reading @10@, then rejects @1000,@. Under such a left fold,
+-- the either fold can end with the right fold's value where its own
+-- 'fillingSoFar' showed the left fold's filling.
 --
 -- >>> runFold (orFold naturalFold (keywordFold [("none", 0)])) "none"
 -- Right 0
@@ -727,34 +736,58 @@ orFold
     -> FillingFold filling
     -> FillingFold filling
 orFold leftFold rightFold =
-    case (fillingRejected leftFold, fillingRejected rightFold) of
-        (Just leftReason, Just rightReason) ->
-            rejectedFold (bothReasons leftReason rightReason)
-        (Just leftReason, Nothing) ->
-            mapReasons (bothReasons leftReason) rightFold
-        (Nothing, Just rightReason) ->
-            mapReasons (`bothReasons` rightReason) leftFold
-        (Nothing, Nothing) -> FillingFold soFar Nothing ended more
+    FillingFold
+        { fillingSoFar = soFar
+        , fillingRejected = bothReasons <$> leftRejected <*> rightRejected
+        , fillingEnded = ended
+        , foldMore = more
+        }
   where
+    -- Why each side has rejected, if it has. A rejected side is still
+    -- read: a lawful fold's reason may change after it rejects, and a
+    -- reason kept from the rejection would depend on where the input
+    -- was cut.
+    leftRejected, rightRejected :: Maybe Text
+    leftRejected = fillingRejected leftFold
+    rightRejected = fillingRejected rightFold
+
+    -- The whole reading: the left filling, or else the right one; a
+    -- rejected side gives its reason as it is now.
     soFar :: Either Text filling
-    soFar = case fillingSoFar leftFold of
-        Right filling -> Right filling
-        Left leftReason ->
+    soFar = case (leftRejected, rightRejected) of
+        (Just leftReason, Just rightReason) ->
+            Left (bothReasons leftReason rightReason)
+        (Just leftReason, Nothing) ->
             first (bothReasons leftReason) (fillingSoFar rightFold)
+        (Nothing, Just rightReason) ->
+            first (`bothReasons` rightReason) (fillingSoFar leftFold)
+        (Nothing, Nothing) -> case fillingSoFar leftFold of
+            Right filling -> Right filling
+            Left leftReason ->
+                first (bothReasons leftReason) (fillingSoFar rightFold)
 
-    -- Both have read the same text, so the shorter text handed back is
-    -- the longer reading.
+    -- The end: the other side's once one has rejected, and otherwise the
+    -- longer reading once both have ended. Both have read the same text,
+    -- so the shorter text handed back is the longer reading.
     ended :: Maybe (filling, Text)
-    ended = case (fillingEnded leftFold, fillingEnded rightFold) of
-        (Just leftEnd@(_, leftBack), Just rightEnd@(_, rightBack))
-            | DT.length rightBack < DT.length leftBack -> Just rightEnd
-            | otherwise -> Just leftEnd
-        _ -> Nothing
+    ended = case (leftRejected, rightRejected) of
+        (Just _, Just _) -> Nothing
+        (Just _, Nothing) -> fillingEnded rightFold
+        (Nothing, Just _) -> fillingEnded leftFold
+        (Nothing, Nothing) ->
+            case (fillingEnded leftFold, fillingEnded rightFold) of
+                (Just leftEnd@(_, leftBack), Just rightEnd@(_, rightBack))
+                    | DT.length rightBack < DT.length leftBack ->
+                        Just rightEnd
+                    | otherwise -> Just leftEnd
+                _ -> Nothing
 
+    -- Both sides read every chunk.
     more :: Text -> FillingFold filling
     more chunk = orFold (foldMore leftFold chunk) (foldMore rightFold chunk)
 
--- | 'orFold' for folds of different fillings.
+-- | 'orFold' for folds of different fillings. It keeps the fold laws when
+-- the left fold keeps its fillings, as 'orFold' does.
 --
 -- >>> runFold (eitherFold naturalFold (keywordFold [("none", ())])) "12"
 -- Right (Left 12)
@@ -998,16 +1031,6 @@ listFold separator itemFold = afterItems [] [] itemFold
     isStopped :: FillingFold [item] -> Bool
     isStopped listSoFar =
         isJust (fillingRejected listSoFar) || isJust (fillingEnded listSoFar)
-
--- | A fold whose reasons are changed by the function.
-mapReasons :: (Text -> Text) -> FillingFold filling -> FillingFold filling
-mapReasons change holeFold =
-    FillingFold
-        { fillingSoFar = first change (fillingSoFar holeFold)
-        , fillingRejected = change <$> fillingRejected holeFold
-        , fillingEnded = fillingEnded holeFold
-        , foldMore = mapReasons change . foldMore holeFold
-        }
 
 -- | What a part makes when the text after it is a separator: its filling,
 -- or its value if it has ended there, handing nothing back.

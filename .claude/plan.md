@@ -1402,6 +1402,11 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   the right fold while the left fold's whole reading there is a filling)
   is split off as P1.17a4e. Until then `orFold` and `eitherFold` are
   claimed lawful only when the left fold keeps its fillings.
+- 2026-12-24 (your call): the stack, cabal and wasm full suites all run
+  in the background, at once, since they have got slower (before, only
+  wasm did). Recorded in `/verify` ("Steps 1 to 3 run in the
+  background") and in project memory; the global rule against
+  backgrounding slow runs is unchanged.
 
 ### Findings (2026-12-16; from reading the code)
 
@@ -3981,7 +3986,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         undefined reference, the same 8 overfull boxes; fourmolu,
         80 columns, names and plan references clean. cabal and wasm at
         a4c2's `/verify`; `make rocq` skipped (no `rocq/` change).
-    - [ ] **P1.17a4c2** the fix and the laws: `orFold` reads on a
+    - [x] **P1.17a4c2** the fix and the laws: `orFold` reads on a
       rejected side (cheap: one more `foldMore` per chunk, O(1) for
       library folds); `mapReasons` deleted; laws for `orFold` and
       `eitherFold` over a keeping left fold and any lawful right fold;
@@ -3989,10 +3994,61 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       `lem:or-fold-lawful` on paper; `conj:folds-lawful` narrowed to a
       keeping left fold; CHANGELOG; the experiment copied in.
       - Added (your call, 2026-12-24): `orFold` over two keeping folds
-        becomes a third family of the keeping read-off property, which
-        closes a4c1's gap (independent code, reasons that change after
-        rejecting, the longer of two ends), with a mutation wrong only
-        for that family to show it catches what the other two miss.
+        as a family of the keeping properties. Corrected the same day
+        (your call): that family alone doesn't close a4c1's gap, since
+        its reasons change after rejecting only when a side's do, and
+        only κ's do. So two families were added: `KeepingGrowingReason`
+        (a keeping machine under `growingReasons`, whose reason is
+        followed by all the text read once it rejects: independent of
+        κ, and lawful when cut anywhere, unlike "the text since the
+        rejection") and `KeepingAlternative` (`orFold`/`eitherFold`
+        over two keeping sources, nested at half the size).
+      - Done 2026-12-24 (ticked and committed at your request).
+      - Code: `orFold` decides every step from both sides' current
+        outputs and reads both on; outputs at the chunk where a side
+        first rejects are unchanged, so doc examples and unit tests keep
+        theirs. Haddock: lawful when the left fold keeps its fillings,
+        with the `validateFold` example; `eitherFold` likewise.
+      - Tests: `Test.Helpers` gains `growingReasons` (moved from the
+        spec: it needs the `FillingFold` constructor). Spec:
+        `OrCombinator`, `alternativeOf`, `KeepingFamily`,
+        `keepingFamily`, `keepingMachineFold`, `keepingFamilyCovers`,
+        `reasonMoved`, `genOrCase`, `prop_orFoldLaws` ("orFold and
+        eitherFold over a left fold that keeps its fillings and any
+        lawful right fold"); `isKeepingRandom` dropped; one property
+        for both combinators instead of two (`orCovers` not needed).
+      - Covers (3 runs, about half → minimum): or laws: orFold 50 /
+        eitherFold 49 → 24; left families 22–27 → 11/11/12/11; right
+        31–36 → 15/16/15; ended 53–58 → 26; rejected 3.0–3.4 → 1.5;
+        reading on 39–44 → 19; a side's reason moved 4.5–5.8 → 2.2;
+        right side's end 13–14 → 6.5; > 9 characters 68 → 33; other
+        character 91 → 45. Keeping laws: families 24–26 → 12; ended 60 →
+        30; rejected 8.6–8.9 → 4; reading on 30 → 15; filling 23 → 11;
+        rejection made an end 9.7–10.5 → 4.8; filling made a reason
+        36.5 → 18. Read-off: ended 60 → 30; rejected 8.3 → 4; neither
+        30.5 → 15; a non-random fold's reason moved 2.8–3.6 → 1.4.
+      - Mutations, 3/3 each: left reason frozen and right reason frozen
+        (or laws); right filling first (or laws "where it ends", oracle,
+        unit test); shorter reading wins (or laws, oracle stop); the
+        rejected side's end (lawful, so only the oracle's "stops as soon
+        as no text can complete it"); probe, left fold any lawful fold
+        (or laws, "where it ends": confirms law 6 on random folds); κ
+        rebuild keeps its first reason (keeping read-off, every time via
+        `KeepingGrowingReason`: the gap is closed).
+      - Metatheory: `def:or-fold` (the either fold),
+        `lem:or-fold-lawful` on paper (lawful when the left keeps its
+        fillings; keeping when both do; `eitherFold` via `fmap`), with
+        counterexamples for each hypothesis and the frozen-reason
+        remark; `conj:folds-lawful` narrowed and resting on it; the
+        keeping lemma's record updated (four families, gap closed); a
+        claims-table row. Rocq: none.
+      - Experiment: `experiments/orfold-laws` (README, `run.ghci`, logs
+        before and after the fix).
+      - `/verify`: stack 280/0 (116.2 s), cabal 280/0 (127.7 s, no
+        warnings), wasm 280/0 PASS (411.3 s), all beside each other;
+        `make metatheory` exit 0, no undefined reference, the same 8
+        overfull boxes; `make rocq` skipped (no `rocq/` change);
+        fourmolu, 80 columns, imports, names and plan references clean.
     - [ ] **P1.17a4e** (new, 2026-12-24, your call to split it off)
       `orFold`'s end where the left fold takes back a filling (law 6;
       the `validateFold` example above). Options to set out when it is

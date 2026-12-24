@@ -122,6 +122,13 @@ and this project adheres to the
   following the item's fold. Before, both kept what they showed at the
   chunk where they stopped, so for an inner fold whose whole reading or
   reason changes after it stops, they depended on how the input was cut.
+- Once one of `orFold`'s alternatives has rejected, its reason in the
+  fold's reasons goes on following its fold as more text is read. Before,
+  it kept the reason from the chunk where the alternative rejected, so
+  for a fold whose reason changes after it rejects, the result depended
+  on how the input was cut. `orFold` and `eitherFold` keep the fold laws
+  when the left fold keeps its fillings: once it shows a filling, it
+  neither rejects nor ends before that filling's text.
 - The `Int` and `Double` fillings are read by folds, with short messages
   such as `unexpected 'x', expecting a digit` instead of megaparsec's. They
   accept the same texts as before. The `Int`, `Double` and `Integer`

@@ -1964,9 +1964,11 @@ def:folds,def:matcher-function}).
   \hs{integerFold}, \hs{boundedFold}, \hs{realFloatFold},
   \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold},
   \hs{charFold}, \hs{spanFold} and \hs{nonEmptyFold}; the folds that
-  \hs{orFold}, \hs{eitherFold}, \hs{pairFold} and \hs{listFold} build
-  from lawful folds; and the folds that \hs{validateFold} builds from
-  lawful folds.
+  \hs{pairFold} and \hs{listFold} build from lawful folds; the folds that
+  \hs{validateFold} builds from lawful folds; and the folds that
+  \hs{orFold} and \hs{eitherFold} build from lawful folds whose left fold
+  keeps its fillings (\cref{def:keeps-fillings}). Over a left fold that
+  does not, \hs{orFold} need not be lawful (\cref{lem:or-fold-lawful}).
 \end{conjecture}
 \record{conjecture.}{in part. \hs{HoleyExp.Folds} proves
   \hs{rejectedFold} lawful, in \hs{rejectedFold\_lawful}
@@ -2045,9 +2047,11 @@ def:folds,def:matcher-function}).
   0.85\% with a later item rejected, each showing something else at the
   end of its text than when it first rejected; 43\% with a text of more
   than 9 characters; and 46\% with a character other than the separator,
-  a, b and z. Gap: \hs{wholeFold}, \hs{rejectedFold} (proved in Rocq),
-  and \hs{orFold} and \hs{eitherFold} over folds other than the tested
-  ones.}{nothing.}
+  a, b and z. ``orFold and eitherFold over a left fold that keeps its
+  fillings and any lawful right fold'' (\hs{FillingFoldsSpec}), as the
+  record of \cref{lem:or-fold-lawful} says. Gap: \hs{wholeFold} and
+  \hs{rejectedFold} (proved in Rocq).}{%
+  \cref{lem:or-fold-lawful}, for \hs{orFold} and \hs{eitherFold}.}
 
 When the check rejects the value an inner fold has ended with,
 \hs{validateFold} is rejected, and its whole reading is the check's
@@ -2520,25 +2524,37 @@ where a claim is over every lawful fold.
   \cref{lem:text-read-folds}), and the fold of a random machine over
   \hs{Int}, drawn as for ``foldFilling over any machine'' but with every
   rejected state making its reason (the test helper
-  \hs{keepingResult}), its fillings shown as text; each family at least
-  24\%. Over texts drawn as each family's own laws draw them, read whole,
-  in pieces and then further, it checks the fold laws and keeping its
-  fillings, with $x$ the text and $y$ the further text. At least 33\%
-  ended, 5\% rejected, 10\% reading on, 7\% with a whole reading of the
-  text that is a filling, 9\% where the fold drawn without the change
+  \hs{keepingResult}), its fillings shown as text. Beside these, two
+  families built by other code: that machine's fold under the test
+  helper \hs{growingReasons}, whose reason, once it has rejected, is
+  followed by all the text read (it changes only reasons, and only as a
+  function of the text read, so it is lawful and keeps its fillings when
+  the machine's fold does); and two keeping folds of any family as
+  alternatives, by \hs{orFold} or \hs{eitherFold}, each drawn at half the
+  size (keeping by \cref{lem:or-fold-lawful}). Each family at least 12\%.
+  Over texts drawn as each family's own laws draw them, read whole, in
+  pieces and then further, it checks the fold laws and keeping its
+  fillings, with $x$ the text and $y$ the further text. At least 30\%
+  ended, 4\% rejected, 15\% reading on, 11\% with a whole reading of the
+  text that is a filling, 4.8\% where the fold drawn without the change
   ($\lambda_{w,\tau}$, or the machine's fold with $\rho$ as drawn)
-  rejects but this one ends, 16\% where the drawn fold shows a filling
+  rejects but this one ends, 18\% where the drawn fold shows a filling
   past its end but this one shows a reason, and 33\% with more than 9
   characters. ``a fold that keeps its fillings shows what the fold read
-  off it shows'' (\hs{FillingFoldsSpec}), for part~2: $\phi$ from both
-  families, each at least 24\%, at a text drawn as that family's own
-  laws draw it; at least 33\% ended, 5\% rejected and 10\% neither. The
-  fillings are texts, by the argument in the record of
-  \cref{lem:text-read-folds}. Gap: in part~2, the random family is
-  $\kappa_{w,\tau}$ itself, for which the property is close to
-  immediate, so the machines' folds are the only other folds tested.
-  The tests build the machines' folds with \hs{foldFilling}, which
-  \cref{conj:fold-filling-lawful} ties to the definition.}{%
+  off it shows'' (\hs{FillingFoldsSpec}), for part~2: $\phi$ from the
+  four families, each at least 12\%, at a text drawn as that family's
+  own laws draw it; at least 30\% ended, 4\% rejected and 15\% neither,
+  and 1.4\% rejected by a fold of another family than the random one,
+  with a reason other than its first. For the random family, which is
+  $\kappa_{w,\tau}$ itself, the property is close to immediate: a
+  $\kappa$ built wrong agrees with itself. The other families are built
+  by other code, and \hs{growingReasons} gives them reasons that change
+  after rejecting, which only the random family has otherwise; a
+  $\kappa$ that kept its first reason is caught there, and nowhere else.
+  The fillings are texts, by the argument in the record of
+  \cref{lem:text-read-folds}. The tests build the machines' folds with
+  \hs{foldFilling}, which \cref{conj:fold-filling-lawful} ties to the
+  definition.}{%
   \cref{lem:text-read-folds}.}
 
 Part~3 needs its hypothesis. The fold $\beta$ of the record of
@@ -2610,6 +2626,165 @@ filling, yet it has ended before ax.
   is a prefix shorter than $p$ that makes a filling. So the fold ends at
   the longest such prefix, which is $x$ or longer: it hands back a
   suffix of $y$, and it is not rejected.
+\end{proof}
+
+\begin{definition}[The either fold]\label{def:or-fold}
+  For reasons $r$ and $r'$, write $r\mathbin{;}r'$ for the two joined
+  (\hs{bothReasons}), and for $e\in\Phi\uplus R$, let $r\mathbin{;}e$ be
+  $e$ when $e\in\Phi$ and the joined reasons when $e\in R$; likewise
+  $e\mathbin{;}r$. For folds $\phi$ and $\psi$ over $\Phi$, the
+  \emph{either fold} $\phi\vee\psi$ (\hs{orFold}) shows, having read
+  $x$, with $\phi_x=\phi\langle x\rangle$, $\psi_x=\psi\langle x\rangle$,
+  $r_\phi=\mathit{rej}(\phi_x)$ and $r_\psi=\mathit{rej}(\psi_x)$:
+  \begin{itemize}
+    \item if both have rejected: rejected with $r_\phi\mathbin{;}r_\psi$,
+          which is also its whole reading, and not ended;
+    \item if only $\phi$ has: not rejected, the whole reading
+          $r_\phi\mathbin{;}\mathit{soFar}(\psi_x)$, and $\psi_x$'s end;
+    \item if only $\psi$ has: not rejected, the whole reading
+          $\mathit{soFar}(\phi_x)\mathbin{;}r_\psi$, and $\phi_x$'s end;
+    \item if neither has: not rejected; the whole reading
+          $\mathit{soFar}(\phi_x)$ if it is a filling, and otherwise
+          $\mathit{soFar}(\phi_x)\mathbin{;}\mathit{soFar}(\psi_x)$;
+          ended, once both have ended with $(v_\phi,b_\phi)$ and
+          $(v_\psi,b_\psi)$, with $(v_\psi,b_\psi)$ if $b_\psi$ is
+          shorter than $b_\phi$, and $(v_\phi,b_\phi)$ otherwise.
+  \end{itemize}
+  Reading $z$ after $x$ gives the either fold of $\phi_{xz}$ and
+  $\psi_{xz}$: both are read on, a rejected one too. \hs{eitherFold}
+  $\phi$ $\psi$ is $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$,
+  where $g\cdot\phi$ is $\phi$ with $g$ mapped over its fillings
+  (\hs{fmap}).
+\end{definition}
+
+\begin{lemma}[The either fold is lawful when its left fold keeps its
+  fillings]\label{lem:or-fold-lawful}
+  Let $\phi$ and $\psi$ be lawful folds.
+  \begin{enumerate}
+    \item If $\phi$ keeps its fillings (\cref{def:keeps-fillings}),
+          $\phi\vee\psi$ is lawful.
+    \item If both keep their fillings, so does $\phi\vee\psi$.
+    \item The same holds for \hs{eitherFold}: for any function $g$,
+          $g\cdot\phi$ is lawful, and keeps its fillings, when $\phi$
+          does.
+  \end{enumerate}
+\end{lemma}
+\record{proved on paper; the proof follows.}{none: \hs{orFold} is not
+  modelled.}{%
+  ``orFold and eitherFold over a left fold that keeps its fillings and
+  any lawful right fold'' (\hs{FillingFoldsSpec}), for parts~1 and~3:
+  either combinator, at least 24\% each, with eitherFold's fillings shown
+  as text (one-to-one); the left fold drawn as the keeping families of
+  the record of \cref{lem:keeping-text-read-folds} draw it (at least 11\%,
+  11\%, 12\% and 11\%), and the right fold drawn as for ``validateFold
+  over any lawful fold'' (random folds by the text read, delimited folds
+  and machines' folds, at least 15\%, 16\% and 15\%). Over texts drawn
+  by one side's generator or the other's, half each, read whole, in
+  pieces and then further: at least 26\% ended, 1.5\% rejected, 19\%
+  reading on, 2.2\% with a side rejected with a reason other than its
+  first (the case for reading a rejected side on), 6.5\% ending at the
+  right side's end, 33\% with more than 9 characters and 45\% with a
+  character other than a, b and z. ``a fold that keeps its fillings keeps
+  them, and is lawful'' (\hs{FillingFoldsSpec}), for parts~2 and~3: its
+  family of two keeping folds as alternatives, nested at half the size,
+  at least 12\%. The fillings are texts: \hs{orFold} never looks inside a
+  filling, and the laws only compare fillings for equality.}{%
+  nothing.}
+
+Part~1 needs its hypothesis: with library folds only, the left fold
+$\phi$ = \hs{validateFold atMost100 naturalFold} (a check that accepts at
+most 100) and $\psi$ = \hs{keywordFold [("10", ())]}, \hs{eitherFold}
+$\phi$ $\psi$ reading 1000, ends with the right fold's value and hands
+back 00, while its whole reading of 10 is the left fold's filling 10, so
+law~6 fails. $\phi$ shows a filling at 10 and rejects at 1000, so it
+does not keep its fillings. The experiment
+\hs{experiments/orfold-laws} records the run. Part~2 needs both: with
+\hs{rejectedFold} on one side, which keeps its fillings since it shows
+none, and that $\phi$ on the other, the either fold shows the filling 10
+after 10 and rejects after 1000,.
+
+Both sides are read on after they reject, because a lawful fold's reason
+may change after it rejects. Let $\zeta$ be the fold whose whole reading
+is the text read until that text holds a z, and from then on is
+rejected with the text read as its reason; it is lawful. If
+$\zeta\vee\hs{naturalFold}$ kept the reason a side had when it
+rejected, reading z and then a would give the reason z followed by
+\hs{naturalFold}'s, and reading za whole the reason za followed by it;
+law~1 would fail. The same experiment records this, before the fold read
+a rejected side on.
+
+\begin{proof}
+  Write $o_x$ for $(\phi\vee\psi)\langle x\rangle$. After any pieces
+  that join to $x$, the either fold is that of $\phi$ and $\psi$ after
+  those pieces, so its outputs are a function of
+  $\mathit{out}(\phi_x)$ and $\mathit{out}(\psi_x)$. The joins $r\mathbin{;}e$
+  and $e\mathbin{;}r$ leave a filling as it is and keep a reason a
+  reason.
+
+  Part~1. Laws~1 and~2 follow from those of $\phi$ and $\psi$. Law~3:
+  if $o_x$ is rejected, both sides are, so its whole reading is a
+  reason, and by law~3 of each both stay rejected after $xy$. Law~5: a
+  rejected $o_x$ is not ended. Law~4: let $o_x$ be ended. If only
+  $\phi_x$ is rejected, $o_x$ shows $\psi_x$'s end $(v,b)$; after $xy$,
+  $\phi$ is still rejected and $\psi$ has ended with $(v,by)$ and not
+  rejected, so $o_{xy}$ has ended with $(v,by)$ and is not rejected.
+  Only $\psi_x$ rejected is the same. If neither is rejected, both have
+  ended; after $xy$ both have still ended, neither rejected, and both
+  texts handed back grew by $y$, so the same one is picked.
+
+  Law~6: let $o_x$ have ended with $(v,b)$, and $x=cb$. If a side has
+  ended after $x$, it was not rejected after $c$: else, by law~3, it
+  would still be rejected after $x$, and by law~5 not ended.
+  \begin{itemize}
+    \item The end is $\psi_x$'s, and $\phi_x$ is rejected. Then
+          $\mathit{run}(\psi,c)=v$ by $\psi$'s law~6, and $\psi_c$ is
+          not rejected. If $\phi_c$ is rejected,
+          $\mathit{soFar}(o_c)=r\mathbin{;}v=v$. If not,
+          $\mathit{soFar}(\phi_c)$ is a reason, since $\phi$ keeps its
+          fillings and rejects after $x$; so $\mathit{soFar}(o_c)$ is
+          that reason joined to $v$, that is $v$.
+    \item The end is $\phi_x$'s, and $\psi_x$ is rejected. Then
+          $\mathit{run}(\phi,c)=v\in\Phi$ and $\phi_c$ is not rejected,
+          so $\mathit{soFar}(o_c)=v$, whether or not $\psi_c$ is
+          rejected.
+    \item Neither is rejected after $x$, both have ended, and the end is
+          $\psi_x$'s, with $b_\psi$ shorter than $b_\phi$: $c$ is longer
+          than the text before $\phi$'s end. Neither is rejected after
+          $c$. If $\mathit{soFar}(\phi_c)$ were a filling, $\phi$, which
+          keeps its fillings, would end after $x$ at $c$ or later, and
+          hand back no more than $b_\psi$. So it is a reason, and
+          $\mathit{soFar}(o_c)=\mathit{run}(\psi,c)=v$.
+    \item Neither is rejected, both have ended, and the end is
+          $\phi_x$'s: $\mathit{run}(\phi,c)=v\in\Phi$, so
+          $\mathit{soFar}(o_c)=v$.
+  \end{itemize}
+
+  Part~2. Let $\mathit{run}(\phi\vee\psi,x)\in\Phi$, and let $y$ be a
+  text. Not both sides are rejected after $x$. If $\phi_x$ is rejected,
+  $\mathit{soFar}(\psi_x)$ is the filling; $\psi$ keeps it, so
+  $\psi_{xy}$ is not rejected and, if it has ended, hands back a suffix
+  of $y$; $o_{xy}$ shows $\psi_{xy}$'s rejection and end, since
+  $\phi_{xy}$ is still rejected. $\psi_x$ rejected is the same. If
+  neither is rejected, call the \emph{keeper} $\phi$ if
+  $\mathit{soFar}(\phi_x)$ is a filling, and $\psi$ otherwise; its whole
+  reading after $x$ is a filling. So after $xy$ the keeper is not
+  rejected, and if it has ended, it hands back a suffix of $y$; nor is
+  $o_{xy}$ rejected. If $o_{xy}$ has ended, either the other side is
+  rejected and the end is the keeper's, or both have ended and the end
+  picked hands back no more than the keeper's: $\psi$'s is picked only
+  when it is shorter than $\phi$'s, and $\phi$'s only when it is no
+  longer than $\psi$'s. Every text handed back after $xy$ is a suffix of
+  $xy$, so one no longer than a suffix of $y$ is a suffix of $y$ too.
+
+  Part~3. The outputs of $g\cdot\phi$ are those of $\phi$ with $g$
+  applied to the fillings in them, and its rejections and texts handed
+  back are $\phi$'s. Laws~1 and~2 compare outputs for equality, which
+  applying $g$ to both sides keeps; laws~3 to~5 look only at which
+  outputs are fillings, reasons or $\bot$, and at texts; law~6 holds since
+  $\mathit{run}(g\cdot\phi,c)=g(\mathit{run}(\phi,c))=g(v)$. A whole
+  reading of $g\cdot\phi$ is a filling exactly when $\phi$'s is, so
+  $g\cdot\phi$ keeps its fillings when $\phi$ does. Parts~1 and~2 then
+  apply to $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$.
 \end{proof}
 
 \subsubsection{Why one state type stands for every machine}
@@ -5450,6 +5625,9 @@ proved lemma as closed under the global context.
     \ref{lem:keeping-text-read-folds}
       & Folds by the text read that keep their fillings & proved on paper
       & none\\
+    \ref{lem:or-fold-lawful}
+      & The either fold is lawful when its left fold keeps its fillings
+      & proved on paper & none\\
     \bottomrule
   \end{tabular}
 \end{center}

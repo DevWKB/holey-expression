@@ -1,0 +1,18 @@
+:module Data.HoleyExp.Text Test.Helpers
+:set -XOverloadedStrings
+import qualified Data.Text as DT
+import Numeric.Natural (Natural)
+import qualified Data.HoleyExp.HExpInternal as Internal
+-- A check that accepts at most 100.
+let atMost100 :: Natural -> Either DT.Text Natural; atMost100 number = if number <= 100 then Right number else Left "above 100"
+-- The law-6 case: a percentage or the keyword 10.
+let percentOrTen = eitherFold (validateFold atMost100 naturalFold) (keywordFold [("10", ())])
+putStrLn "law 6: the end after 1000, and the whole reading of 10"
+print (fillingEnded (foldMore percentOrTen "1000,"))
+print (runFold percentOrTen "10")
+-- A lawful fold whose reason is the text read, once that holds a z.
+let zReasonFold :: DT.Text -> FillingFold DT.Text; zReasonFold textRead = Internal.FillingFold { fillingSoFar = if DT.elem 'z' textRead then Left textRead else Right textRead, fillingRejected = if DT.elem 'z' textRead then Just textRead else Nothing, fillingEnded = Nothing, foldMore = zReasonFold . (textRead <>) }
+let zOrNatural = orFold (zReasonFold "") (DT.show <$> naturalFold)
+putStrLn "law 1: z then a, against za"
+print (observeFold (foldMore (foldMore zOrNatural "z") "a"))
+print (observeFold (foldMore zOrNatural "za"))
