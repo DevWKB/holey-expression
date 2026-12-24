@@ -1159,6 +1159,45 @@ Proof.
     rewrite <- sameBack. exact (endsLater other otherBack eq_refl).
 Qed.
 
+(** Mapping over a fold's fillings keeps and reflects holding its
+    fillings, for any [change]. *)
+Lemma mapFold_holdsFillings {Filling Mapped : Type}
+    (change : Filling -> Mapped) (holeFold : FillingFold Character Filling) :
+  HoldsFillings (mapFold change holeFold) <-> HoldsFillings holeFold.
+Proof.
+  pose proof (mapFold_keepsFillings change holeFold) as keepsIff.
+  unfold HoldsFillings. split.
+  - intros [mappedKeeps mappedReadsOn].
+    split; [exact (proj1 keepsIff mappedKeeps) |].
+    intros text more [value runIs].
+    (* The mapped fold shows the mapped filling for [text]. *)
+    assert (mappedRun : exists mappedValue : Mapped,
+               runFold (mapFold change holeFold) text = inr mappedValue).
+    { exists (change value). rewrite runFold_mapFold, runIs. reflexivity. }
+    destruct (mappedReadsOn text more mappedRun)
+      as [mappedEnded | [mappedValue mappedRunIs]].
+    + left. intro originalNotEnded. apply mappedEnded.
+      rewrite foldMore_mapFold. cbn. rewrite originalNotEnded. reflexivity.
+    + right. rewrite runFold_mapFold in mappedRunIs.
+      destruct (runFold holeFold (text ++ more)) as [reason | laterValue];
+        cbn in mappedRunIs; [discriminate |].
+      exists laterValue. reflexivity.
+  - intros [keeps readsOn].
+    split; [exact (proj2 keepsIff keeps) |].
+    intros text more [mappedValue mappedRunIs].
+    rewrite runFold_mapFold in mappedRunIs.
+    destruct (runFold holeFold text) as [reason | value] eqn:runIs;
+      cbn in mappedRunIs; [discriminate |].
+    destruct (readsOn text more (ex_intro _ value runIs))
+      as [originalEnded | [laterValue laterRunIs]].
+    + left. intro mappedNotEnded. apply originalEnded.
+      rewrite foldMore_mapFold in mappedNotEnded. cbn in mappedNotEnded.
+      destruct (fillingEnded (foldMore holeFold (text ++ more)));
+        [discriminate | reflexivity].
+    + right. exists (change laterValue).
+      rewrite runFold_mapFold, laterRunIs. reflexivity.
+Qed.
+
 (** The delimited fold's arguments: the reason an ended fold's whole
     reading gives, its rejection and its delimiter. *)
 Context (pastDelimiter : list Character)

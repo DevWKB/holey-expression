@@ -174,6 +174,7 @@ Print Assumptions Folds.runFold_mapFold.
 Print Assumptions Folds.mapFold_lawful.
 Print Assumptions Folds.mapFold_lawful_reflected.
 Print Assumptions Folds.mapFold_keepsFillings.
+Print Assumptions Folds.mapFold_holdsFillings.
 Print Assumptions MatcherFunction.lit_pieces_read.
 Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.

@@ -53,6 +53,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                chunksMayRead,
                                delimitedFold,
                                eitherByText,
+                               endsBeforeNonDigits,
                                growingReasons,
                                heldFoldOf,
                                keepingFoldOf,
@@ -79,6 +80,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                Gen,
                                Property,
                                arbitraryBoundedIntegral,
+                               arbitrarySizedNatural,
                                checkCoverage,
                                choose,
                                chooseInteger,
@@ -196,6 +198,11 @@ spec = do
                 genKeepingPairCase
                 (showWithTables keepingPairCaseTables)
                 prop_pairKeepsFillings
+        prop "listFold keeps its fillings when its item fold holds them" $
+            forAllShow
+                genKeepingListCase
+                (showWithTables keepingListCaseTables)
+                prop_listKeepsFillings
         describe "wholeFold" $ do
             prop "keeps its fillings, for any parser" $
                 forAllShow
@@ -230,6 +237,11 @@ spec = do
                     genMappedKeepingCase
                     (showWithTables mappedKeepingCaseTables)
                     prop_fmapKeepsKeeping
+            prop "keeps a fold that holds its fillings holding them" $
+                forAllShow
+                    genMappedHoldingCase
+                    (showWithTables mappedHoldingCaseTables)
+                    prop_fmapKeepsHolding
             prop "commutes with orFold" $
                 forAllShow
                     genTwoMappedCase
@@ -454,7 +466,7 @@ spec = do
             separatorChecks
         foldFamilyChecks
             "listFold"
-            PromisesNothing
+            PromisesKeeping
             genPartSeparator
             genListText
             noTables
@@ -464,7 +476,7 @@ spec = do
                 longestStop (expectedList separator) $
                     listCanComplete separator
             )
-            separatorChecks
+            (separatorChecks <> [manyItemsCheck])
         describe "nonEmptyFold" $ do
             prop "the fold laws" $
                 forAll (genFoldInput (genShortOrAnyText "ab")) $
@@ -543,6 +555,9 @@ spec = do
             test_case
                 "listFold: an item that is no filling at a separator"
                 test_listDropsFilling
+            test_case
+                "listFold: an unlawful item fold that rejects after its end"
+                test_listNeedsLawfulItems
         describe "Folds that need not hold their fillings:" $ do
             test_case "decimalFold: 5, then 5." test_decimalNeedNotHold
             test_case "realFloatFold: 5, then 5." test_realFloatNeedNotHold
@@ -553,6 +568,7 @@ spec = do
             test_case
                 "wholeFold: a parser that rejects a longer text"
                 test_wholeNeedNotHold
+            test_case "listFold: 1, then 1," test_listNeedNotHold
         describe "Long numbers:" $ do
             test_case "Integer, across blocks" test_integerBlocks
             test_case "Word8, after leading zeros" test_leadingZeros
@@ -756,6 +772,17 @@ separatorChecks =
         "a separator a part also uses"
         ((`elem` ("0129adewkyont" :: String)) . fst)
     ]
+
+-- | The cover of the tested 'listFold''s widened item count: more than
+-- four items, past what its texts once held.
+manyItemsCheck :: Check (Char, Text)
+manyItemsCheck =
+    atLeast
+        42
+        "more than four items"
+        ( \(separator, text) ->
+            DT.count (DT.singleton separator) text > 3
+        )
 
 -- | The covers of 'keywordFold''s widened domain: words and texts beyond
 -- the biased branch's characters.
@@ -1943,6 +1970,59 @@ genKeepingPairCase = do
     more <- oneof [genText, genSeparated separator genSecondText]
     pure ((separator, firstSource, secondSource), (text, pieces, more))
 
+-- | A separator, a lawful fold that holds its fillings as the item fold,
+-- as 'genHoldingSource' draws it, and fold input for its list, of texts as
+-- 'genSeparated' draws them from the item fold's own texts, each of three
+-- kinds as often as the others: fold input of such texts; one such text
+-- cut in two ('genCutFoldInput'), so that the last item of the text often
+-- shows a filling and reads on into the more text, past a separator,
+-- where holding is needed; and such a cut text whose more text is cut
+-- short at its first separator, or half the time at its start, and
+-- followed there by a separator and an item the item fold rejects, so
+-- that the list must end at its items there. A holding fold rejects only
+-- before any filling, so an item of its own texts that it rejects is
+-- searched for, not left to chance.
+genKeepingListCase :: Gen ((Char, HoldingSource), (Text, [Text], Text))
+genKeepingListCase = do
+    separator <- genSeparator
+    (source, genItemText) <- genHoldingSource
+    let
+        -- A text of items for the list.
+        genItemsText :: Gen Text
+        genItemsText = genSeparated separator genItemText
+
+        -- A cut text of items, whose more text, up to its first separator
+        -- or else none of it, is followed by a separator and an item the
+        -- item fold rejects, when one is found.
+        genWithRejectedItem :: Gen (Text, [Text], Text)
+        genWithRejectedItem = do
+            (text, pieces, more) <- genCutFoldInput genItemsText
+            lastItemMore <-
+                elements [DT.takeWhile (/= separator) more, DT.empty]
+            maybeRejected <-
+                suchThatMaybe
+                    (DT.filter (/= separator) <$> genItemText)
+                    (isJust . fillingRejected . foldMore (foldOfHolding source))
+            pure
+                ( text
+                , pieces
+                , maybe
+                    more
+                    ( \rejectedItem ->
+                        lastItemMore
+                            <> DT.singleton separator
+                            <> rejectedItem
+                    )
+                    maybeRejected
+                )
+    input <-
+        oneof
+            [ genFoldInput genItemsText
+            , genCutFoldInput genItemsText
+            , genWithRejectedItem
+            ]
+    pure ((separator, source), input)
+
 -- | A random parser, as 'eitherByText' reads it, and fold input of any
 -- characters.
 genWholeFoldCase
@@ -1990,6 +2070,15 @@ genMappedKeepingCase
     :: Gen ((KeepingSource, RandomFunction String String), (Text, [Text], Text))
 genMappedKeepingCase = do
     (source, input) <- genKeepingSourceCase
+    mappingFunction <- genMapping
+    pure ((source, mappingFunction), input)
+
+-- | A fold that holds its fillings, as 'genHoldingSourceCase' draws it, a
+-- random map over its fillings, and fold input of the family's texts.
+genMappedHoldingCase
+    :: Gen ((HoldingSource, RandomFunction String String), (Text, [Text], Text))
+genMappedHoldingCase = do
+    (source, input) <- genHoldingSourceCase
     mappingFunction <- genMapping
     pure ((source, mappingFunction), input)
 
@@ -2168,11 +2257,15 @@ genPairText separator = do
     trailing <- frequency [(3, pure ""), (1, genTrailing)]
     pure (firstPart <> separatorText <> secondPart <> trailing)
 
--- | One to four parts, separated by the separator.
+-- | Parts separated by the separator, as many as the size allows
+-- ('genSeparated'): half the time any parts, and half the time natural
+-- numbers only, so that the whole text often makes a list.
 genListText :: Char -> Gen Text
-genListText separator = do
-    count <- choose (1, 4)
-    DT.intercalate (DT.singleton separator) <$> vectorOf count genPartText
+genListText separator =
+    oneof
+        [ genSeparated separator genPartText
+        , genSeparated separator (DT.show <$> arbitrarySizedNatural @Integer)
+        ]
 
 -- | A separator for the tested 'pairFold' and 'listFold': any character,
 -- half the time from the characters their parts use, a space and a
@@ -3320,6 +3413,62 @@ prop_pairKeepsFillings
                 (foldOfAny firstSource)
                 (foldOfAnyKeeping secondSource)
 
+-- | 'listFold' keeps its fillings when its item fold is lawful and holds
+-- them, for any separator (@lem:list-fold-keeps@ in the metatheory).
+prop_listKeepsFillings
+    :: ((Char, HoldingSource), (Text, [Text], Text)) -> Property
+prop_listKeepsFillings ((separator, source), input@(text, _, more)) =
+    checkCoverage
+        . holdingFamilyCovers source
+        . cover 45 (DT.elem separator text) "a separator in the text"
+        . cover
+            3.5
+            (showsFilling && readsOnToSeparator)
+            "a filling, then the last item reads on to a separator"
+        . cover
+            0.4
+            (showsFilling && endedBeforeRejected)
+            "a filling, then a rejected item ends the list"
+        . stoppedAfterFillingCover 8 listOfItems input
+        $ prop_keepsFillingsCovered 12 listOfItems input
+  where
+    -- The item fold, and the list of its fillings.
+    itemFold :: FillingFold Text
+    itemFold = foldOfHolding source
+    listOfItems :: FillingFold [Text]
+    listOfItems = listFold separator itemFold
+
+    -- Whether the list's whole reading of the text is a filling.
+    showsFilling :: Bool
+    showsFilling = isRight (runFold listOfItems text)
+
+    -- Whether the last item of the text reads on into the more text, up
+    -- to a separator there, where the item must be a filling or have
+    -- ended: the case that needs the item fold to hold its fillings.
+    readsOnToSeparator :: Bool
+    readsOnToSeparator = case DT.break (== separator) more of
+        (lastItemMore, separatorOnward) ->
+            not (DT.null lastItemMore) && not (DT.null separatorOnward)
+
+    -- Whether the list, having read the text and the more text, has ended
+    -- at its items before an item that the item fold rejects: an end
+    -- handing back text from a separator, before such an item.
+    endedBeforeRejected :: Bool
+    endedBeforeRejected =
+        case fillingEnded (foldMore listOfItems (text <> more)) of
+            Just (_, handedBack)
+                | Just (firstCharacter, afterSeparator) <-
+                    DT.uncons handedBack
+                , firstCharacter == separator ->
+                    isJust
+                        ( fillingRejected
+                            ( foldMore
+                                itemFold
+                                (DT.takeWhile (/= separator) afterSeparator)
+                            )
+                        )
+            _ -> False
+
 -- | 'wholeFold' keeps its fillings, for any parser
 -- (@lem:library-folds-keep@ in the metatheory).
 prop_wholeFoldKeepsFillings
@@ -3742,15 +3891,15 @@ keepingSourceTables maybeSeparator pieces source = case source of
 
 -- | The tables of a holding source's random functions, where its fold may
 -- read the pieces ('textsMayRead').
-holdingSourceTables :: [Text] -> HoldingSource -> [String]
-holdingSourceTables pieces source = case source of
+holdingSourceTables :: Maybe Char -> [Text] -> HoldingSource -> [String]
+holdingSourceTables maybeSeparator pieces source = case source of
     HoldingRandom lawfulFold -> lawfulFoldTables textsRead lawfulFold
     HoldingMachine machine -> machineTables textsRead machine
     HoldingGrowingReason machine -> machineTables textsRead machine
   where
     -- The texts the fold may read.
     textsRead :: [Text]
-    textsRead = textsMayRead Nothing pieces
+    textsRead = textsMayRead maybeSeparator pieces
 
 -- | The tables of the random functions of a source that keeps its
 -- fillings, where its fold may read the pieces.
@@ -3836,6 +3985,13 @@ wholeFoldCaseTables (parserFunction, input) =
             (allPrefixes (textsMayRead Nothing (inputPieces input)))
     ]
 
+-- | The tables of a case of 'prop_listKeepsFillings': the item fold's,
+-- where it may read.
+keepingListCaseTables
+    :: ((Char, HoldingSource), (Text, [Text], Text)) -> [String]
+keepingListCaseTables ((separator, source), input) =
+    holdingSourceTables (Just separator) (inputPieces input) source
+
 -- | The tables of a case of 'prop_listFoldLaws': the item fold's, where it
 -- may read.
 listCaseTables :: ((Char, LawfulSource), (Text, [Text], Text)) -> [String]
@@ -3878,7 +4034,7 @@ keepingSourceCaseTables (source, input) =
 -- source's, where its fold may read the pieces.
 holdingSourceCaseTables :: (HoldingSource, (Text, [Text], Text)) -> [String]
 holdingSourceCaseTables (source, input) =
-    holdingSourceTables (inputPieces input) source
+    holdingSourceTables Nothing (inputPieces input) source
 
 -- | The tables of a case of 'prop_numberedCopyFoldsAlike': both machines',
 -- where each reads the text from its first state. The copy reads the
@@ -3896,6 +4052,18 @@ numberedCopyCaseTables (machine, machineElsewhere, input) =
     -- The texts the folds read.
     textsRead :: [Text]
     textsRead = textsMayRead Nothing (inputPieces input)
+
+-- | The tables of a case of 'prop_fmapKeepsHolding': the source's, and the
+-- map's at the fillings its fold shows.
+mappedHoldingCaseTables
+    :: ((HoldingSource, RandomFunction String String), (Text, [Text], Text))
+    -> [String]
+mappedHoldingCaseTables ((source, mappingFunction), input) =
+    holdingSourceTables Nothing (inputPieces input) source
+        <> fillingTables
+            "the map"
+            mappingFunction
+            (fillingsShown (foldOfHolding source) (inputPieces input))
 
 -- | The tables of a case of 'prop_fmapShowsMapped': the source's, and the
 -- map's at the fillings its fold shows.
@@ -4229,6 +4397,34 @@ prop_fmapKeepsKeeping ((source, mappingFunction), input@(text, _, _)) =
     -- The fold, the map over its fillings, and the mapped fold.
     holeFold, mappedFold :: FillingFold Text
     holeFold = foldOfKeeping source
+    mappedFold = mapping <$> holeFold
+    mapping :: Text -> Text
+    mapping = textByText mappingFunction
+
+-- | Mapping any function over the fillings of a lawful fold that holds its
+-- fillings gives a lawful fold that holds them (@lem:fold-map@ in the
+-- metatheory, part 2).
+prop_fmapKeepsHolding
+    :: ( (HoldingSource, RandomFunction String String)
+       , (Text, [Text], Text)
+       )
+    -> Property
+prop_fmapKeepsHolding ((source, mappingFunction), input@(text, _, _)) =
+    checkCoverage
+        . holdingFamilyCovers source
+        . cover 36 (endedAfter holeFold text) "ended"
+        . cover
+            7
+            (mapJoinsShown mapping holeFold (inputPieces input))
+            "the map sends two fillings shown to one"
+        . readsOnAfterFillingCover 2 mappedFold input
+        $ prop_holdsFillingsCovered 6 mappedFold input
+            .&&. prop_keepsFillings mappedFold input
+            .&&. prop_foldLaws mappedFold input
+  where
+    -- The fold, the map over its fillings, and the mapped fold.
+    holeFold, mappedFold :: FillingFold Text
+    holeFold = foldOfHolding source
     mappedFold = mapping <$> holeFold
     mapping :: Text -> Text
     mapping = textByText mappingFunction
@@ -4937,6 +5133,25 @@ test_listDropsFilling =
     decimalList :: FillingFold [Rational]
     decimalList = listFold ',' decimalFold
 
+-- | 'listFold' needs its item fold to be lawful, not only to hold its
+-- fillings (@lem:list-fold-keeps@ in the metatheory): over
+-- 'endsBeforeNonDigits', which holds its fillings but rejects after an
+-- end, the list shows @[1]@ at @1@, but rejects at @1,a,b@, where the item
+-- @a@ has ended and its fold reads @,b@ on.
+test_listNeedsLawfulItems :: UnitTest (Either Text [Natural], Maybe Text)
+test_listNeedsLawfulItems =
+    UnitTest
+        { test_output =
+            ( runFold itemList "1"
+            , fillingRejected (foldMore itemList "1,a,b")
+            )
+        , test_result = (Right [1], Just "read on after its end")
+        }
+  where
+    -- Items of the unlawful fold, separated by commas.
+    itemList :: FillingFold [Natural]
+    itemList = listFold ',' endsBeforeNonDigits
+
 -- | What a fold shows at a text, and at a longer one: its whole readings
 -- at both, and its end at the longer one. A fold that holds its fillings
 -- (@def:holds-fillings@ in the metatheory) and shows a filling at the
@@ -5021,6 +5236,18 @@ test_wholeNeedNotHold =
             fillingThenReason (wholeFold (runFold naturalFold)) "5" "5a"
         , test_result =
             (Right 5, Left "unexpected 'a', expecting a digit", Nothing)
+        }
+
+-- | 'listFold' need not hold its fillings, even over an item fold that
+-- holds them (@lem:library-folds-hold@ in the metatheory): over
+-- 'naturalFold', it shows @[1]@ at @1@, but at @1,@ a reason, without an
+-- end, as the item after the separator is empty.
+test_listNeedNotHold
+    :: UnitTest (FillingThenReason [Natural])
+test_listNeedNotHold =
+    UnitTest
+        { test_output = fillingThenReason (listFold ',' naturalFold) "1" "1,"
+        , test_result = (Right [1], Left "expecting a digit", Nothing)
         }
 
 test_bothReasons :: UnitTest (Either Text Natural)

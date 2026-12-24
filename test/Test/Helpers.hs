@@ -22,6 +22,7 @@ module Test.Helpers (
     chunksMayRead,
     rejectZ,
     rejectZFold,
+    endsBeforeNonDigits,
     ForbiddenCharacters (..),
     forbidNothing,
     forbidZ,
@@ -74,6 +75,7 @@ module Test.Helpers (
 
 {- FOURMOLU_DISABLE -}
 import Data.Bifunctor             (bimap)
+import Data.Char                  (isDigit)
 import Data.Either                (isRight)
 import Data.Either.Extra          (eitherToMaybe)
 import Data.Foldable              (toList)
@@ -98,6 +100,7 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    incPrefix,
                                    incSchema,
                                    matchIncrementalWith,
+                                   naturalFold,
                                    renderWith,
                                    spanFold,
                                    textFold)
@@ -115,6 +118,7 @@ import Data.Text                  qualified as DT
 import Data.Tuple.Extra           (fst3,
                                    snd3,
                                    thd3)
+import Numeric.Natural            (Natural)
 import Test.Hspec
 import Test.QuickCheck            (Arbitrary (arbitrary),
                                    Gen,
@@ -291,6 +295,34 @@ rejectZFold = foldChunks readChunk result rejection (Just [])
     -- A state is rejected once a z has come.
     rejection :: Maybe [Text] -> Maybe Text
     rejection = maybe (Just "z") (const Nothing)
+
+-- | 'naturalFold', except at a first chunk that begins with a character
+-- other than a digit: there it has ended at the empty text with 0, handing
+-- back the chunk, and the next chunk it reads makes it reject. Read whole,
+-- it shows a filling only where 'naturalFold' does, so it holds its
+-- fillings; but its end rejects on reading on, which breaks "an end is
+-- final", so it is not lawful. A test fold for a combinator that reads an
+-- ended part on in a second chunk.
+endsBeforeNonDigits :: FillingFold Natural
+endsBeforeNonDigits = naturalFold{foldMore = firstChunk}
+  where
+    -- The fold, having read its first chunk.
+    firstChunk :: Text -> FillingFold Natural
+    firstChunk chunkText = case DT.uncons chunkText of
+        Just (character, _)
+            | not (isDigit character) -> endedAtStart chunkText
+        _ -> foldMore naturalFold chunkText
+
+    -- The fold ended at the empty text, handing back the text read; it
+    -- rejects whatever it reads next.
+    endedAtStart :: Text -> FillingFold Natural
+    endedAtStart handedBack =
+        FillingFold
+            { fillingSoFar = Left "a non-digit"
+            , fillingRejected = Nothing
+            , fillingEnded = Just (0, handedBack)
+            , foldMore = const (rejectedFold "read on after its end")
+            }
 
 -- | The characters that the tests' delimited fold forbids in a filling.
 -- It rejects a filling at its first forbidden character, with that

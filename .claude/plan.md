@@ -4301,8 +4301,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           columns, names and plan references clean. After the runs, three
           `let` bindings got their comments (no code change); rebuilt and
           rechecked format, columns and plan references.
-    - [ ] **P1.17a4k** (new, split from P1.17a4h 2026-12-24, not yet
-      planned) `listFold` keeps its fillings over a lawful item fold that
+    - [x] **P1.17a4k** (new, split from P1.17a4h 2026-12-24; done
+      2026-12-24) `listFold` keeps its fillings over a lawful item fold that
       holds them (your call: this hypothesis, not the end laws alone; the
       proof uses only the end laws, which the record notes). Also:
       - the counterexample without lawfulness: an item fold like
@@ -4315,6 +4315,67 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - a property over the holding families as item folds;
       - `listFold ',' naturalFold` switched to `PromisesKeeping`.
       Starts at explain, in plan mode.
+      - Planned (2026-12-24, approved): full plan in
+        `~/.claude/plans/dapper-launching-neumann.md`. In short:
+        - a new lemma `lem:list-fold-keeps`, after `lem:library-folds-hold`
+          (so it follows `def:holds-fillings`), not a part 3 of
+          `lem:library-folds-keep`; the proof uses laws 4 and 6 of the
+          item fold only; counterexamples for holding (`decimalFold`,
+          moved there) and lawfulness (a unit test);
+        - `lem:library-folds-hold` gains `listFold ',' naturalFold` at `1`,
+          then `1,`; `lem:fold-map` part 2 gains holding, with
+          `mapFold_holdsFillings` in Rocq;
+        - tests: `prop_listKeepsFillings` over the holding families
+          (half the input a cut text), `prop_fmapKeepsHolding`,
+          `holdingSourceTables` takes a separator, two unit tests, and the
+          `listFold` family switched to `PromisesKeeping`;
+        - finding, fixed here: `genListText` drew a fixed 1 to 4 parts; it
+          is replaced by the sized `genSeparated`.
+        - Revised at step 2 (approved): the public API exports
+          `FillingFold` without its constructor, so the unlawful item fold
+          is `endsBeforeNonDigits` in `Test.Helpers`, not local to the spec.
+      - Done (2026-12-24, reviewed):
+        - ghci first: `listFold ',' endsBeforeNonDigits` shows `[1]` at
+          `1`, rejects at `1,a,b` ("read on after its end"), and at `1,a`
+          has ended with `([1,0], "a")`; `listFold ',' naturalFold` at `1,`
+          shows "expecting a digit", neither rejected nor ended.
+        - `genListText` kept, on `genSeparated`, with a branch of natural
+          numbers only (`arbitrarySizedNatural @Integer`): with
+          `genPartText` alone the family's covers failed ("accepted" 5.3
+          vs 6, keeping 5.4 / 4.8 vs 6.5 / 6), and `genNumberText` is
+          mostly not naturals. Now 50 / 25 / 51; new cover `manyItemsCheck`
+          (more than four items, 84%, set 42).
+        - `genKeepingListCase` has three kinds, not two: plain, cut, and a
+          cut whose more text, up to its first separator or else none of
+          it, is followed by a separator and an item the item fold rejects
+          (`suchThatMaybe` over its own texts). Without it, "a filling,
+          then a rejected item ends the list" was 0.08%, and the mutation
+          there was caught 1 of 3; now 0.8%. Found rates of a rejected
+          item: 49% random, about 30% machines' folds.
+        - Covers (measured, set at half): list keeping 45 separator in the
+          text / 12 filling / 8 stopped / 3.5 last item reads on to a
+          separator / 0.4 a rejected item ends the list; family covers 15;
+          `fmap` holding 36 ended / 7 two fillings joined / 6 filling / 2
+          reading on.
+        - Metatheory: `lem:list-fold-keeps` with proof, remarks (laws 4
+          and 6 only; holding and lawfulness each with a counterexample),
+          record and table row; `lem:library-folds-hold` six examples;
+          `lem:fold-map` part 2 with holding; `conj:folds-lawful`'s record
+          gives the list texts.
+        - Rocq: `mapFold_holdsFillings`; `Assumptions.v` 210, all closed.
+        - `/mutation-check`, 3 runs each, files restored (`cmp`): later
+          item with no filling rejects the list, caught 3/3 (new property,
+          family keeping, family stop); rejected item after items rejects
+          the list, caught 3/3 after the generator fix; `fmap` drops the
+          end, caught 3/3 (8 properties, the holding one among them).
+          Probe: the plain cut branch dropped still passes (reads on 6.0
+          vs 7.2%), as the rejected-item branch cuts too; kept, as it is
+          the only one with more items after the separator (your call).
+        - `/verify`: stack 337/0 (64.6 s), cabal 337/0 (48.0 s, no
+          warnings), wasm 337/0 PASS (156.6 s), beside each other;
+          `make metatheory` exit 0, no undefined reference, the same 8
+          overfull boxes; `make rocq` exit 0, 210 closed; fourmolu, 80
+          columns, names and plan references clean.
     - [ ] **P1.17a4i** (new, from P1.17a4f's open questions, 2026-12-24,
       not yet planned) strengthen "pairFold keeps its fillings when its
       second fold does". Measured in P1.17a4f: only 5.2% of cases show a

@@ -1977,7 +1977,8 @@ def:folds,def:matcher-function}).
     \item If $\phi$ is lawful, so is $g\cdot\phi$; if $g$ is one-to-one
           and $g\cdot\phi$ is lawful, so is $\phi$. And $g\cdot\phi$
           keeps its fillings (\cref{def:keeps-fillings}) exactly when
-          $\phi$ does.
+          $\phi$ does, and holds them (\cref{def:holds-fillings}) exactly
+          when $\phi$ does.
   \end{enumerate}
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
@@ -1986,8 +1987,9 @@ def:folds,def:matcher-function}).
   \hs{mapOutputs} (\cref{fact:fold-translation}): part~1 is
   \hs{mapFold\_reached}, \hs{foldOutputs\_mapFold} and
   \hs{runFold\_mapFold}; part~2 is \hs{mapFold\_lawful},
-  \hs{mapFold\_lawful\_reflected} (for a one-to-one $g$) and
-  \hs{mapFold\_keepsFillings}. The counterexample after the proof, which
+  \hs{mapFold\_lawful\_reflected} (for a one-to-one $g$),
+  \hs{mapFold\_keepsFillings} and \hs{mapFold\_holdsFillings}. The
+  counterexample after the proof, which
   shows that the converse needs $g$ to be one-to-one, is on paper
   only.}{%
   ``shows the fold's outputs, mapped'' (\hs{FillingFoldsSpec}), for
@@ -2019,7 +2021,13 @@ def:folds,def:matcher-function}).
   that keeps its fillings keeping them'' checks the laws and keeping its
   fillings for $\phi$ of the families of the record of
   \cref{lem:keeping-text-read-folds}, each family at least 12\%, 30\% ended,
-  and 10\% with the map sending two different fillings shown to one. Gap: the converse
+  and 10\% with the map sending two different fillings shown to one;
+  and ``keeps a fold that holds its fillings holding them'' checks the
+  laws, keeping and holding its fillings for $\phi$ of the families of
+  the record of \cref{lem:holding-text-read-folds}, each family at least
+  15\%, 36\% ended, 7\% with the map sending two different fillings shown
+  to one, 6\% with a filling at the text, and 2\% with that and the
+  mapped fold reading on after the further text. Gap: the converse
   in part~2 has no property of its own. It follows from part~1, which is
   tested over every fold; a direct test would need the laws as a verdict
   rather than a property.}{%
@@ -2059,6 +2067,11 @@ def:folds,def:matcher-function}).
   $y$ if it has ended. $\mathit{run}(g\cdot\phi,x)$ is a filling exactly
   when $\mathit{run}(\phi,x)$ is, and the rejections and the texts
   handed back are the same, so the condition is the same for both.
+  Holding its fillings asks besides that, if $\mathit{run}(\phi,x)$ is
+  a filling, then $\phi\langle xy\rangle$ has ended or
+  $\mathit{run}(\phi,xy)$ is a filling. $g\cdot\phi$ has ended exactly
+  when $\phi$ has, and by part~1 its whole reading is a filling exactly
+  when $\phi$'s is, so this condition too is the same for both.
 \end{proof}
 
 The converse in part~2 needs $g$ to be one-to-one. Let $\phi$ over the
@@ -2192,7 +2205,9 @@ value as its filling and as its end, and is lawful.
   over \hs{naturalFold}, each with a separator of any character, half the
   time one of the characters their parts use, a space or a comma, at
   least 46\% with a separator other than a space and a comma and 20\%
-  with one that a part also uses.
+  with one that a part also uses. For \hs{listFold}, the texts hold as
+  many items as the size allows, half the time natural numbers only, at
+  least 42\% with more than four items.
   For \hs{charFold}, \hs{spanFold}, \hs{nonEmptyFold} and
   \hs{keywordFold}, the parameters and texts are drawn as in the record
   of \cref{conj:text-folds-read}, with the same covers.
@@ -3081,8 +3096,9 @@ a rejected side on.
   \cref{lem:keeping-text-read-folds} and \cref{conj:fold-filling-lawful}.}
 
 With \cref{lem:fold-map} (part~2) and \cref{lem:or-fold-lawful}
-(parts~2 and~3), \hs{fmap} passes keeping on, and so do \hs{orFold} and
-\hs{eitherFold} over two lawful folds that keep their fillings.
+(parts~2 and~3), \hs{fmap} passes keeping on, and holding
+(\cref{def:holds-fillings}) too, and \hs{orFold} and \hs{eitherFold}
+pass keeping on over two lawful folds that keep their fillings.
 
 Part~2 needs $\psi$ to keep its fillings, and \hs{validateFold} need not
 keep them. Let $\phi_{100}$ = \hs{validateFold atMost100 naturalFold},
@@ -3094,13 +3110,9 @@ Part~2 asks nothing of $\phi$: with $\phi_{100}$ as the first part and
 \hs{naturalFold} as the second, the pair keeps its fillings.
 
 \hs{listFold} need not keep its fillings, even when its item fold does.
-\hs{listFold ',' decimalFold} shows the filling $[5]$ at 5, but rejects
-at 5.,: the item 5.\ is neither a filling nor ended when the separator
-comes, and a first item that makes no filling at its separator rejects
-the list. A later item would end the list at the items before it,
-before the text that showed the filling. \hs{decimalFold} keeps its
-fillings by part~1, but once it has shown one, it may show a reason
-without ending, as at 5.
+\Cref{lem:list-fold-keeps} shows that it keeps them when its item fold
+is lawful and holds them, and gives an example of an item fold that
+keeps its fillings without holding them.
 
 \begin{proof}
   Part~1. The folds \hs{naturalFold}, \hs{integerFold},
@@ -3341,7 +3353,7 @@ makes a filling.
   47\% with a filling at $x$, and 24\% where the drawn parser gives a
   reason at $xy$ that the change makes a filling. \hs{rejectedFold} has
   no property: it is proved in Rocq. The unit tests under ``Folds that
-  need not hold their fillings'' (\hs{FillingFoldsSpec}) check the five
+  need not hold their fillings'' (\hs{FillingFoldsSpec}) check the six
   examples below.}{%
   \cref{conj:fold-filling-lawful}, \cref{lem:library-folds-keep} and
   \cref{lem:holding-text-read-folds}.}
@@ -3359,6 +3371,11 @@ rejected nor ended.
         word, so its condition fails.
   \item \hs{wholeFold} over \hs{naturalFold}'s whole reading as the
         parser, at 5 and then 5a.
+  \item \hs{listFold ',' naturalFold}, at 1 and then 1,: the item after
+        the separator is empty, which \hs{naturalFold} reads as a reason.
+        Its item fold holds its fillings, so holding does not pass
+        through \hs{listFold}; it keeps its fillings
+        (\cref{lem:list-fold-keeps}).
 \end{itemize}
 Each ``exactly when'' of the lemma is shown the same way: when the
 condition fails at $u$ and $uv$, or at $x$ and $xy$, the fold shows a
@@ -3402,6 +3419,130 @@ ended.
   $q$ is $P(q)$, so it holds its fillings exactly when $P$ meets the
   condition; \hs{textFold} is \hs{wholeFold} with every text its own
   filling. \hs{rejectedFold} $r$ shows no filling.
+\end{proof}
+
+\begin{lemma}[\hs{listFold} keeps its fillings]\label{lem:list-fold-keeps}
+  For every separator $s\in C$ and every lawful fold $\phi$ that holds
+  its fillings (\cref{def:holds-fillings}), \hs{listFold} $s$ $\phi$
+  keeps its fillings (\cref{def:keeps-fillings}).
+\end{lemma}
+\record{proved on paper; the proof follows.}{none: \hs{listFold} is not
+  modelled.}{%
+  ``listFold keeps its fillings when its item fold holds them''
+  (\hs{FillingFoldsSpec}): a separator of any character, half the time
+  a, b or z, as for ``listFold over any lawful fold'' (the record of
+  \cref{conj:folds-lawful}); as $\phi$, the three families of the record
+  of \cref{lem:holding-text-read-folds}, each at least 15\%, the random
+  one of which reaches every lawful fold that holds its fillings; and
+  fold input of texts that join the item fold's own texts with the
+  separator, as many as the size allows, of three kinds as often: such
+  texts; one such text cut in two at a random point, so that the last
+  item of $x$ often shows a filling and reads on in $y$ past a
+  separator; and such a cut text whose $y$ is cut short at its first
+  separator, or half the time at its start, and followed there by the
+  separator and an item that $\phi$ rejects, searched for among
+  $\phi$'s own texts, since a fold that holds its fillings rejects only
+  before any filling. At least 45\% with a separator in $x$, 12\% with
+  a filling at $x$, 8\% with that and the list ended after $xy$, 3.5\%
+  with a filling at $x$ whose last item reads on in $y$ up to a
+  separator, where holding is used, and 0.4\% with a filling at $x$ and
+  the list ended after $xy$ before an item that $\phi$ rejects.
+  Beside it, ``keeps its fillings'' for \hs{listFold} over
+  \hs{naturalFold} (\hs{FillingFoldsSpec}), over the separators and texts
+  of its laws (the record of \cref{conj:folds-lawful}), at least 6.5\%
+  with a filling at $x$ and 6\% with that and the list stopped after
+  $xy$; that instance rests also on \cref{lem:library-folds-hold} and
+  \cref{conj:folds-lawful}. The unit tests ``listFold: an item that is no
+  filling at a separator'' and ``listFold: an unlawful item fold that
+  rejects after its end'' (\hs{FillingFoldsSpec}) check the two examples
+  below.}{%
+  nothing.}
+
+Of the laws of $\phi$, the proof uses only law~4 (an end is final) and
+law~6 (where it ends). Each hypothesis is needed.
+\begin{itemize}
+  \item Holding, not only keeping. \hs{listFold ',' decimalFold} shows
+        the filling $[5]$ at 5, but rejects at 5.,: the item 5.\ is
+        neither a filling nor ended when the separator comes, and a
+        first item that makes no filling at its separator rejects the
+        list. A later item would end the list at the items before it,
+        before the text that showed the filling. \hs{decimalFold} keeps
+        its fillings (\cref{lem:library-folds-keep}), but once it has
+        shown one, it may show a reason without ending, as at 5.
+  \item Lawfulness. Let $\phi$ read a text that begins with a digit as
+        \hs{naturalFold} does, and, at a first chunk $c$ that begins
+        with another character, be ended with $(0,c)$, and reject the
+        next chunk it reads (the test helper \hs{endsBeforeNonDigits}).
+        Read whole, it shows a filling only where \hs{naturalFold} does,
+        so it holds its fillings; it breaks law~4. \hs{listFold ','}
+        $\phi$ shows the filling $[1]$ at 1, and rejects at 1,a,b: the
+        item a has ended handing back a, so the list has stopped, and it
+        reads ,b on through the item's fold, which rejects.
+\end{itemize}
+The separator may be any character: the proof makes no use of which.
+
+\begin{proof}
+  Let $\lambda$ be \hs{listFold} $s$ $\phi$, read whole. Write a text as
+  its items $a_1\,s\,a_2\,s\cdots s\,a_k$ with $k\ge1$, each $a_i$
+  without $s$. $\lambda$ reads each item with $\phi$ from its start, the
+  item's text in one piece, and then, at the separator after $a_i$:
+  \begin{itemize}
+    \item if $\phi\langle a_i\rangle$ has ended handing back a text $b$
+          that is not empty, $\lambda$ has stopped: it reads the rest of
+          the text on through $\phi\langle a_i\rangle$, and shows that
+          fold's outputs, each value after the items before;
+    \item if $\phi\langle a_i\rangle$ has rejected, $\lambda$ is
+          rejected with it when $i=1$; otherwise it has ended at the items
+          before, handing back the text from the separator before $a_i$,
+          and is not rejected;
+    \item otherwise the item makes, at the separator, its value if it
+          has ended handing back nothing, and its whole reading if not.
+          If that is a filling, the item joins the list. If not,
+          $\lambda$ rejects when $i=1$, and otherwise ends at the items
+          before, handing back the text from the separator before $a_i$.
+  \end{itemize}
+  At the last item $a_k$, $\lambda$ shows the outputs of $\phi\langle
+  a_k\rangle$, each value after the items before, except in two cases.
+  When it has ended handing back nothing, $\lambda$ has not ended. When
+  it has rejected and $k>1$, $\lambda$ has ended at the items before,
+  handing back the text from the separator before $a_k$.
+
+  Let $\mathit{run}(\lambda,x)\in\Phi$, with $x=a_1\,s\cdots s\,a_k$.
+  Then $a_1,\dots,a_{k-1}$ joined the list, and $\phi\langle a_k\rangle$
+  has not rejected, as $\lambda$'s whole reading would then be $\phi$'s,
+  a reason by law~3. So $\lambda$'s whole reading is $\phi$'s after the
+  items before, and $\mathit{run}(\phi,a_k)\in\Phi$. Let $y$ be a text.
+  \begin{itemize}
+    \item If $y$ holds no $s$, the items of $xy$ are those of $x$ with
+          $a_ky$ last. As $\phi$ keeps its fillings, $\phi\langle
+          a_ky\rangle$ has not rejected, and an end hands back a suffix of
+          $y$. So $\lambda\langle xy\rangle$ has not rejected, and an end
+          of it hands back that suffix.
+    \item Otherwise $y=y_1\,s\,z$ with $y_1$ without $s$, and the $k$th
+          item of $xy$ is $a_ky_1$. As $\phi$ keeps its fillings,
+          $\phi\langle a_ky_1\rangle$ has not rejected, and an end hands
+          back a suffix $b$ of $y_1$. If $b$ is not empty, $\lambda$ has
+          stopped and reads $s\,z$ on through $\phi\langle
+          a_ky_1\rangle$, which by law~4 is then ended with $b\,s\,z$, a
+          suffix of $y$, and not rejected. Otherwise, as $\phi$ holds its
+          fillings, $\phi\langle a_ky_1\rangle$ has ended handing back
+          nothing or shows a filling, so the item joins the list. Then
+          $\lambda$ reads the items of $z$ after $k\ge1$ items. An item
+          $a'$ of $z$ that has ended handing back a text $b'$ that is not
+          empty stops $\lambda$: by law~6, $b'$ is a suffix of $a'$, and
+          by law~4 the fold read on is ended, not rejected, handing back
+          $b'$ followed by the rest of $xy$, a suffix of $y$. An item of
+          $z$ that is rejected, or makes no filling at its separator,
+          ends $\lambda$ at the items before it, which are at least $k$,
+          handing back the text from the separator before it, a suffix
+          of $y$; it is not rejected, and reading on adds only to the
+          text it hands back. The last item of $z$ shows its outputs as
+          above: a rejection there ends $\lambda$ at the items before
+          it, and an end hands back a suffix of the item's text by
+          law~6, so a suffix of $y$.
+  \end{itemize}
+  In every case $\lambda\langle xy\rangle$ has not rejected, and if it
+  has ended, it hands back a suffix of $y$.
 \end{proof}
 
 \subsubsection{Why one state type stands for every machine}
@@ -6264,6 +6405,8 @@ proved lemma as closed under the global context.
     \ref{lem:library-folds-hold}
       & Which of the library's folds hold their fillings & proved on paper
       & in part\\
+    \ref{lem:list-fold-keeps}
+      & \hs{listFold} keeps its fillings & proved on paper & none\\
     \bottomrule
   \end{tabular}
 \end{center}
