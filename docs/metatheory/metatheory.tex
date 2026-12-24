@@ -666,10 +666,12 @@ use the names of its definitions where they have one.
   \hs{ForbiddenCharacters}): for a set $Z\subseteq C$,
   $\zeta_Z(c)=\langle a\rangle$, where $a$ is the first character of $c$
   that is in $Z$, and $\zeta_Z(c)$ is undefined when $c$ holds no
-  character of $Z$. The tests use $\zeta_\emptyset$, which is nowhere
-  defined (\hs{forbidNothing}), and $\zeta_{\{\mathrm{z}\}}$
-  (\hs{forbidZ}), whose reason is always z. $\delta_d$ is
-  $\delta^{\zeta_\emptyset}_d$.
+  character of $Z$. The tests draw $Z$ at random, and also use
+  $\zeta_\emptyset$, which is nowhere defined (\hs{forbidNothing}), and
+  $\zeta_{\{\mathrm{z}\}}$ (\hs{forbidZ}), whose reason is always z.
+  $\delta_d$ is $\delta^{\zeta_\emptyset}_d$. The whole-text check of
+  $Z$, \hs{rejectForbidden}, rejects a filling $f$ with $\zeta_Z(f)$
+  when that is defined, and accepts $f$ otherwise.
 
   A rejection $\zeta$ \emph{keeps its reason} when $\zeta(c)=r$ implies
   $\zeta(cc')=r$ for every $c'\in C^*$. Every $\zeta_Z$ keeps its reason
@@ -5049,19 +5051,28 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
 
 \begin{conjecture}[Early and late rejection fail alike]
   \label{conj:early-failure}
-  In the delimited setting, let each empty hole $i$ be read either by
-  $\delta^{\zeta_{\{\mathrm{z}\}}}_{d_i}$ (\cref{def:folds}), which
-  rejects a text that holds a z (early), or by $\delta_{d_i}$ under \hs{validateFold} with a check
-  that rejects a filling holding a z (late). For every split of $x$, the
-  two matches on it fail with the same message, or neither fails; and
-  the first result that fails, among those after each piece is fed and
-  after the input ends, comes no later with the early folds than with
-  the late ones.
+  In the delimited setting, let $Z\subseteq C$ be any set of forbidden
+  characters, and let each empty hole $i$ be read either by
+  $\delta^{\zeta_Z}_{d_i}$ (\cref{def:folds}), which rejects as soon as
+  the text it knows to be filling holds a character of $Z$ (early), or
+  by $\delta_{d_i}$ under \hs{validateFold} with the whole-text check of
+  $Z$, which rejects a filling $f$ with $\zeta_Z(f)$ at its end (late).
+  For every split of $x$ into non-empty pieces, the two matches on it
+  fail with the same message, or neither fails; and the first result
+  that fails, among those after each piece is fed and after the input
+  ends, comes no later with the early folds than with the late ones.
 \end{conjecture}
 \record{conjecture.}{none.}{%
-  ``early failure agrees with a whole-text parse''
-  (\hs{HExpSpec}), at least 35\% with a filling that holds a
-  z.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  ``early failure agrees with a whole-text parse'' (\hs{HExpSpec}),
+  over \hs{genFilledInput}: linear delimited schemas, each empty hole's
+  filling ending where its delimiter starts. The input is cut at random
+  points into non-empty pieces (\hs{genNonEmptySplits}), and $Z$ is
+  drawn at random, each character half the time from the schema's
+  literals and the fillings; every length grows with QuickCheck's size.
+  At least 42\% with a filling that holds a character of $Z$, 44\% in
+  three or more pieces, 43\% with a piece before the last whose length
+  differs from the first's, 40\% with a delimiter character in $Z$, and
+  2.5\% with $Z$ empty.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 The next three claims are about renaming indices, and hold outside the
 delimited setting: the first two on any schema, the third on any schema

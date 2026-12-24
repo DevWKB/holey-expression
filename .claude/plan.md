@@ -3548,7 +3548,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   Each part is its own task (explain, types in plan mode, code), with a
   blind-spot mutation only the widened domain reaches. Order: f's T1 and
   T2 first (they change every property's base), then a to e.
-  - [ ] **P1.17a Fold properties** (`FillingFoldsSpec`):
+  - [x] **P1.17a Fold properties** (`FillingFoldsSpec`; closed
+    2026-12-24, every subtask done):
     - F1 `genDelimitedFoldCase`: forbidden ∈ {"", z, bz}, delimiter ∈
       {"", a, ab, aab}, text over abz → any delimiter and forbidden set
       (Rocq's `forbiddenDelimitedFold_lawful` holds for all).
@@ -4709,6 +4710,63 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - M3 folds forbid nothing or z only → a random forbidden set.
     - Rename the one-letter names in `genFilledInput` and
       `prop_filledInputNonTrivial`.
+    - Split 2026-12-24 (approved plan:
+      `~/.claude/plans/binary-wibbling-salamander.md`). Found at the
+      split: `prop_roundTrip` and `prop_prefixPartial` already have M1,
+      M2 and M3; `genFilledInput`'s names are already renamed. M5's
+      "sub-family" holds only in distribution (the text-read machine
+      can stand for any machine, but no state of it recurs); its real
+      reason is the second machine encoding beside `RandomMachine`.
+      Finding: `prop_matchKindsDisjoint` cuts equal chunks and reads
+      every hole with `textFold`; proposed for P1.17c E2, recorded at
+      close if you agree.
+    - [x] **P1.17b1 Early failure over any split and forbidden set**
+      (M1, M3, renames): `prop_earlyFailure` over `genNonEmptySplits`
+      and a random forbidden set (`genForbiddenOver`); `firstForbidden`
+      lifted out of `delimitedFold`; `rejectForbidden` replaces
+      `rejectZ`; `prop_filledInputNonTrivial` renamed and documented;
+      `conj:early-failure` restated over any forbidden set.
+      - Done 2026-12-24 (reviewed). As planned. `genMatch` uses
+        `rejectForbidden forbidZ` until P1.17b2. `genForbiddenOutside`
+        now filters a `genForbiddenOver` draw. The folds definition in
+        the metatheory says the tests draw Z at random, and defines
+        `rejectForbidden`.
+      - Covers (3 runs → minimum): 3+ pieces 87.7–88.0 → 44, unequal
+        pieces 86.4–86.7 → 43, a filling holds a forbidden character
+        83.6 → 42, a delimiter character forbidden 79.5–79.7 → 40,
+        nothing forbidden 5.1–5.2 → 2.5. Runs at 51 200 tests
+        (`checkCoverage` settling).
+      - Mutations, 3 runs each, old against new, `cmp` identical:
+        - Caught by new only: `delimitedFold` naming its forbidden
+          character in the set's order (new 3/3 after 13–16 tests, old
+          0/3).
+        - Dropped as blind spots: a literal dropping a character after
+          a longer piece (missed by both: the property compares two
+          matches that share all piece handling); `delimitedFold`
+          checking held-back text (old caught it too: z occurs in
+          delimiters).
+        - No mutation found that only unequal pieces reach. Two tried in
+          the hole scan (ignore a rejection on a longer, or a shorter,
+          piece) were missed by both: they only delay early failures,
+          which keeps the claim true, since late fails at the filling's
+          end.
+      - `/verify`: stack 340/0 (63.9 s), cabal 340/0 (47.7 s, no
+        warnings), wasm 340/0 PASS (174.6 s), side by side;
+        `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change). One Haddock reflow (comment only)
+        made during the runs.
+    - [ ] **P1.17b2 The match views over pieces** (M2, M3): `genMatch`
+      gives a `MatchCase` fed in pieces, with a random forbidden set,
+      early or late rejection; an experiment first decides whether the
+      views properties and `conj:match-views` widen to every fold, or
+      every reachable schema too.
+    - [ ] **P1.17b3 Any fold after the ambiguous hole** (M4):
+      `AmbiguousCase`'s later folds are `Maybe RandomFold`.
+    - [ ] **P1.17b4 One machine encoding** (M5): `RandomMachine` and its
+      helpers move to `Test.Helpers`; `ScanMachine (RandomMachine Int)`;
+      shared `machineStatesToRejection` and `machineStateRecurs`
+      replace `FillingFoldsSpec`'s two local copies; a cover for a
+      recurring state.
   - [ ] **P1.17c Expression properties** (`HExpSpec`):
     - E1 `forAllPairs`, `prop_pluggedCommit`, `prop_decomposeKinds` use
       `genSomePluggedHExp`; E2 the fill/empty laws,

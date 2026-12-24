@@ -53,6 +53,7 @@ import Test.Helpers           (FoldChoice,
                                changeKind,
                                chunkTexts,
                                delimitedFold,
+                               firstForbidden,
                                foldOf,
                                forbidNothing,
                                forbidZ,
@@ -64,7 +65,7 @@ import Test.Helpers           (FoldChoice,
                                prefixFoldOf,
                                prefixTestTables,
                                randomFoldOf,
-                               rejectZ,
+                               rejectForbidden,
                                rejectingFoldOf,
                                renameIndices,
                                testParseHExp,
@@ -1301,7 +1302,8 @@ genMatch = do
     holeFolds <-
         elements
             [ delimitedFolds forbidNothing schema
-            , validateFold rejectZ . delimitedFolds forbidNothing schema
+            , validateFold (rejectForbidden forbidZ)
+                . delimitedFolds forbidNothing schema
             , delimitedFolds forbidZ schema
             ]
     let result :: IncResult Text Text
@@ -1712,31 +1714,64 @@ genDelimitedInput = do
 -- text it knows to be filling is always a prefix of the filling.
 genForbiddenOutside :: HExp Text Text -> [Text] -> Gen ForbiddenCharacters
 genForbiddenOutside schema fillingTexts =
-    ForbiddenCharacters . DT.pack . filter outsideFillings
-        <$> listOf (genBiasedTo (DT.unpack (emptyFilled schema)))
+    keepOutside <$> genForbiddenOver (DT.unpack (emptyFilled schema))
   where
+    -- The forbidden characters that no filling holds.
+    keepOutside :: ForbiddenCharacters -> ForbiddenCharacters
+    keepOutside (ForbiddenCharacters forbiddenText) =
+        ForbiddenCharacters (DT.filter outsideFillings forbiddenText)
+
     -- Whether no filling holds the character.
     outsideFillings :: Char -> Bool
     outsideFillings character = not (any (DT.elem character) fillingTexts)
 
+-- | Forbidden characters, each drawn by 'genBiasedTo' from the pool, as
+-- many as the size allows; none at all now and then.
+genForbiddenOver :: String -> Gen ForbiddenCharacters
+genForbiddenOver pool =
+    ForbiddenCharacters . DT.pack <$> listOf (genBiasedTo pool)
+
+-- | 'genFilledInput' is non-trivial: it often gives two or more empty
+-- holes, a long filling, a filling that holds its delimiter's first
+-- character, and one that ends in part of its delimiter.
 prop_filledInputNonTrivial :: Property
-prop_filledInputNonTrivial = forAll genFilledInput $ \(e, fs, _) ->
-    let ds :: [(Text, Text)]
-        ds = [(d, f) | (i, f) <- fs, Just d <- [lookup i (delimiters e)]]
-     in checkCoverage
-            . cover 50 (length fs >= 2) "2+ empty holes"
-            . cover 20 (any (\(_, f) -> DT.length f >= 4) ds) "a long filling"
-            . cover 20 (any startsInside ds) "a filling holds a delimiter start"
-            . cover 10 (any heldBack ds) "a filling ends in part of a delimiter"
-            $ property True
+prop_filledInputNonTrivial =
+    forAll genFilledInput $ \(expSchema, fillings, _) ->
+        let
+            -- Each filling, with its hole's delimiter.
+            delimitedFillings :: [(Text, Text)]
+            delimitedFillings =
+                [ (delimiterText, filling)
+                | (hole, filling) <- fillings
+                , Just delimiterText <- [lookup hole (delimiters expSchema)]
+                ]
+         in
+            checkCoverage
+                . cover 50 (length fillings >= 2) "2+ empty holes"
+                . cover
+                    20
+                    (any ((>= 4) . DT.length . snd) delimitedFillings)
+                    "a long filling"
+                . cover
+                    20
+                    (any startsInside delimitedFillings)
+                    "a filling holds a delimiter start"
+                . cover
+                    10
+                    (any heldBack delimitedFillings)
+                    "a filling ends in part of a delimiter"
+                $ property True
   where
     -- The filling holds the delimiter's first character.
     startsInside :: (Text, Text) -> Bool
-    startsInside (d, f) = not (DT.null d) && DT.take 1 d `DT.isInfixOf` f
+    startsInside (delimiterText, filling) =
+        not (DT.null delimiterText)
+            && DT.take 1 delimiterText `DT.isInfixOf` filling
 
     -- The filling ends with a proper prefix of its delimiter.
     heldBack :: (Text, Text) -> Bool
-    heldBack (d, f) = any (`DT.isSuffixOf` f) (prefixes d)
+    heldBack (delimiterText, filling) =
+        any (`DT.isSuffixOf` filling) (prefixes delimiterText)
 
 -- | A case of 'prop_cutEndsAtDelimiter'. A record, so that no two fields
 -- of one type can be swapped.
@@ -2109,31 +2144,73 @@ prop_fedTextsArePieceSuffixes =
                             (hole : seenHoles)
                             laterParts
 
--- | A fold that rejects as soon as it reads a @z@ fails the same way as one
--- that checks its filling only at its end, and no later in the input.
+-- | Early and late rejection fail alike: on a delimited schema matched
+-- against its text with fillings that end where their delimiters start,
+-- cut at random points into non-empty pieces, with any forbidden
+-- characters, the delimited fold that rejects a filling as soon as it
+-- reads a forbidden character fails the match with the same message as
+-- the delimited fold that checks its filling only at its end
+-- ('validateFold' with 'rejectForbidden'), or neither fails; and the
+-- early one fails after no later piece. The forbidden characters are
+-- drawn half the time from the schema's literals and the fillings, so
+-- that fillings and delimiters often hold one.
 prop_earlyFailure :: Property
 prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
-    forAll (choose (1, max 1 (DT.length inputText))) $ \pieceLength ->
-        let pieces :: [Text]
-            pieces = DT.chunksOf pieceLength inputText
+    forAll (genNonEmptySplits inputText) $ \pieces ->
+        forAll (genForbiddenOver (forbiddenPool schema fillings)) $
+            \forbidden ->
+                let
+                    -- Each empty hole read by the fold that rejects early.
+                    early :: HoleIndex -> FillingFold Text
+                    early = delimitedFolds forbidden schema
 
-            early, atItsEnd :: HoleIndex -> FillingFold Text
-            early = delimitedFolds forbidZ schema
-            atItsEnd =
-                validateFold rejectZ . delimitedFolds forbidNothing schema
+                    -- Each empty hole read by the fold that checks its
+                    -- filling at its end.
+                    atItsEnd :: HoleIndex -> FillingFold Text
+                    atItsEnd =
+                        validateFold (rejectForbidden forbidden)
+                            . delimitedFolds forbidNothing schema
 
-            firstFailure :: (HoleIndex -> FillingFold Text) -> Int
-            firstFailure holeFolds =
-                fromMaybe maxBound . findIndex (isJust . failMsg) $
-                    stepResults holeFolds schema pieces
+                    -- The count of results, after each piece and then at
+                    -- the end of input, before the first that fails.
+                    firstFailure :: (HoleIndex -> FillingFold Text) -> Int
+                    firstFailure holeFolds =
+                        fromMaybe maxBound . findIndex (isJust . failMsg) $
+                            stepResults holeFolds schema pieces
 
-            holdsZ :: Bool
-            holdsZ = any (DT.isInfixOf "z" . snd) fillings
-         in checkCoverage
-                . cover 35 holdsZ "a filling holds a z"
-                $ failMsg (feedAll early schema pieces)
-                    === failMsg (feedAll atItsEnd schema pieces)
-                    .&&. firstFailure early <= firstFailure atItsEnd
+                    -- Whether a filling holds a forbidden character.
+                    fillingHoldsForbidden :: Bool
+                    fillingHoldsForbidden =
+                        any (isJust . firstForbidden forbidden . snd) fillings
+                 in
+                    checkCoverage
+                        . cover
+                            42
+                            fillingHoldsForbidden
+                            "a filling holds a forbidden character"
+                        . cover 44 (length pieces >= 3) "3+ pieces"
+                        . cover 43 (unequalPieces pieces) "unequal pieces"
+                        . cover
+                            40
+                            (forbidsDelimiter schema forbidden)
+                            "a delimiter character forbidden"
+                        . cover
+                            2.5
+                            (forbidsNothing forbidden)
+                            "nothing forbidden"
+                        $ failMsg (feedAll early schema pieces)
+                            === failMsg (feedAll atItsEnd schema pieces)
+                            .&&. firstFailure early <= firstFailure atItsEnd
+  where
+    -- The characters the forbidden ones are drawn from half the time: the
+    -- schema's literals and the fillings.
+    forbiddenPool :: HExp Text Text -> [(HoleIndex, Text)] -> String
+    forbiddenPool schema fillings =
+        DT.unpack (emptyFilled schema <> DT.concat (map snd fillings))
+
+    -- Whether no character is forbidden.
+    forbidsNothing :: ForbiddenCharacters -> Bool
+    forbidsNothing (ForbiddenCharacters forbiddenText) = DT.null forbiddenText
 
 -- | A case of 'prop_rejectingFold'. A record, so that no two fields of one
 -- type can be swapped.

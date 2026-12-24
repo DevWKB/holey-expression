@@ -20,12 +20,13 @@ module Test.Helpers (
     observePieces,
     textsMayRead,
     chunksMayRead,
-    rejectZ,
     rejectZFold,
     endsBeforeNonDigits,
     ForbiddenCharacters (..),
     forbidNothing,
     forbidZ,
+    firstForbidden,
+    rejectForbidden,
     delimitedFold,
     guardedFold,
     firstPrefixFold,
@@ -271,14 +272,10 @@ separatorPositions maybeSeparator text =
     , Just character == maybeSeparator
     ]
 
--- | A whole-text parser that accepts any text without a @z@.
-rejectZ :: Text -> Either Text Text
-rejectZ filling =
-    if "z" `DT.isInfixOf` filling then Left "z" else Right filling
-
--- | The fold of 'rejectZ' that rejects the filling for good at its first
--- @z@. Its state is the chunks read so far in reverse, or 'Nothing' once
--- rejected, so it reads a chunk at a time with the internal 'foldChunks'.
+-- | The fold of @'rejectForbidden' 'forbidZ'@ that rejects the filling for
+-- good at its first @z@. Its state is the chunks read so far in reverse, or
+-- 'Nothing' once rejected, so it reads a chunk at a time with the internal
+-- 'foldChunks'.
 rejectZFold :: FillingFold Text
 rejectZFold = foldChunks readChunk result rejection (Just [])
   where
@@ -337,9 +334,24 @@ newtype ForbiddenCharacters = ForbiddenCharacters Text
 forbidNothing :: ForbiddenCharacters
 forbidNothing = ForbiddenCharacters ""
 
--- | The z is forbidden, with the reason @"z"@, the reason 'rejectZ' gives.
+-- | The z is forbidden, with the reason @"z"@.
 forbidZ :: ForbiddenCharacters
 forbidZ = ForbiddenCharacters "z"
+
+-- | The first forbidden character of a text, as the reason a filling
+-- holding it is rejected; 'Nothing' when the text holds none. O(n·m) for a
+-- text of n characters and m forbidden ones.
+firstForbidden :: ForbiddenCharacters -> Text -> Maybe Text
+firstForbidden (ForbiddenCharacters forbiddenText) =
+    fmap DT.singleton . DT.find (`DT.elem` forbiddenText)
+
+-- | A whole-text parser that accepts a text with no forbidden character,
+-- and rejects any other text with its first forbidden character: the
+-- check that the delimited fold forbidding the same characters makes as it
+-- reads.
+rejectForbidden :: ForbiddenCharacters -> Text -> Either Text Text
+rejectForbidden forbidden filling =
+    maybe (Right filling) Left (firstForbidden forbidden filling)
 
 -- | Any text up to the first occurrence of the delimiter, where the fold
 -- ends, handing back the delimiter and what follows it; with the empty
@@ -348,19 +360,14 @@ forbidZ = ForbiddenCharacters "z"
 -- with the first one as the reason. A test fold for schemas whose fillings
 -- stop at their delimiter.
 delimitedFold :: ForbiddenCharacters -> Text -> FillingFold Text
-delimitedFold (ForbiddenCharacters forbiddenText) delimiterText =
+delimitedFold forbidden delimiterText =
     readFrom DT.empty
   where
-    -- The first forbidden character of the text, as the reason it is
-    -- rejected.
-    firstForbidden :: Text -> Maybe Text
-    firstForbidden =
-        fmap DT.singleton . DT.find (`DT.elem` forbiddenText)
-
     -- The fold after reading the given text.
     readFrom :: Text -> FillingFold Text
     readFrom textSoFar
-        | Just reason <- firstForbidden certain = rejectedFold reason
+        | Just reason <- firstForbidden forbidden certain =
+            rejectedFold reason
         | not (DT.null delimiterText)
         , not (DT.null fromDelimiter) =
             endedFold
