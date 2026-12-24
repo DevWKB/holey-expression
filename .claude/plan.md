@@ -1398,6 +1398,10 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   to speed it up. The 300 s watchdog stays.
 - 2026-12-19 (your call): a Rocq proof of `lem:prefix-fold-lawful` is
   taken, as P1.18.
+- 2026-12-24 (your call): `orFold`'s law-6 break (its end can come from
+  the right fold while the left fold's whole reading there is a filling)
+  is split off as P1.17a4e. Until then `orFold` and `eitherFold` are
+  claimed lawful only when the left fold keeps its fillings.
 
 ### Findings (2026-12-16; from reading the code)
 
@@ -3919,13 +3923,85 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         undefined reference, the same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change); fourmolu, 80 columns, names and
         plan references clean.
-    - [ ] **P1.17a4c** (new, same conjecture) `orFold` and `eitherFold`
-      over random lawful folds. Finding by reading: once one side
-      rejects, `orFold` keeps that side's reason
-      (`mapReasons (bothReasons leftReason) rightFold`), so a lawful
-      fold whose reason changes after rejecting breaks law 1 under it.
-      Fix, or require a fixed reason in the laws: your call. Planned on
-      its own after a4b.
+    - **P1.17a4c** (new, same conjecture) `orFold` and `eitherFold`
+      over random lawful folds. Planned 2026-12-24
+      (`~/.claude/plans/ancient-floating-parrot.md`); split into a4c1
+      and a4c2 before any code, since it grew. Two findings, both run
+      against the code before the fix (scratchpad experiment, to be
+      copied into `experiments/` in a4c2):
+      - law 1: once a side rejects, `orFold` freezes that side's reason
+        (`mapReasons (bothReasons leftReason) rightFold`). A left fold
+        whose reason is the text read once it holds a z, against
+        `naturalFold`: `z` then `a` gives `z; unexpected 'z', expecting
+        a digit`, `za` whole gives `za; …`.
+      - law 6, with library folds only: `eitherFold (validateFold
+        atMost100 naturalFold) (keywordFold [("10", ())])` reading
+        `1000,` ends with `(Right (), "00,")`, but `runFold` of `10` is
+        `Right (Left 10)`. Split off as P1.17a4e (your call).
+    - [x] **P1.17a4c1** the generator and its claim: folds by the text
+      read that keep their fillings (once a fold shows a filling it
+      never rejects, nor ends before that filling's text).
+      - Done 2026-12-24 (reviewed by question, committed at your
+        request).
+      - Code (tests only): `Test.Helpers` gains `TextReadFamily`
+        (`EveryLawfulFold`, `FillingsKept`), which `textReadOutputs`
+        and `firstStopOf` take, and `keepingFoldOf` (one body with
+        `lawfulFoldOf`, same O(n²) per output). Spec: `KeepingSource`
+        (`KeepingRandom`, `KeepingMachine`), `foldOfKeeping`,
+        `drawnFoldOf`, `isKeepingRandom`, `genKeepingSource`,
+        `genKeepingSourceCase`, `machineFoldWith` (`machineFold` is
+        `machineFoldWith machineResult`), `keepingResult`,
+        `prop_keepsFillings`, `prop_keepingFoldLaws`,
+        `prop_keepingFoldReadOff`.
+      - Metatheory: `def:keeps-fillings` (also defining κ, the keeping
+        folds by the text read), `lem:keeping-text-read-folds` proved on
+        paper (κ lawful and keeping; reaches every keeping lawful fold;
+        a machine whose rejected states make reasons keeps its
+        fillings, with β as the counterexample without the
+        hypothesis); a claims-table row. Rocq: none.
+      - Delimited folds and raw random machines don't keep their
+        fillings (delimiter `ab`: `Right "xa"`, then ends at `x` after
+        `xab`), so they are left off the left side.
+      - Covers (3 runs, about half → minimum): random 50 → 25, machine
+        49 → 24, ended 67 → 33, rejected 10–12 → 5, reading on 20–22 →
+        10, whole reading a filling 14–15 → 7, drawn rejection made an
+        end 18–19 → 9, drawn filling past the end made a reason 32 →
+        16, > 9 characters 67 → 33; read-off the same families and
+        stops.
+      - Mutations (`Test/Helpers.hs`), 3/3 each, all by the properties
+        (Falsified), not by a cover: ends at the shortest filling;
+        a rejection after a filling stays one; a filling past the end
+        stays a filling; probe, `keepingFoldOf` as every lawful fold.
+        The third passed the read-off 3/3: see the gap below.
+      - Gap (recorded in the lemma's record): in the read-off of part
+        2, the random family is κ itself, so a κ that is wrong agrees
+        with itself; only machines' folds test it. Closed in a4c2 by
+        a third family (your call).
+      - Checks: `make t` 279/0 (92.8 s); `make metatheory` exit 0, no
+        undefined reference, the same 8 overfull boxes; fourmolu,
+        80 columns, names and plan references clean. cabal and wasm at
+        a4c2's `/verify`; `make rocq` skipped (no `rocq/` change).
+    - [ ] **P1.17a4c2** the fix and the laws: `orFold` reads on a
+      rejected side (cheap: one more `foldMore` per chunk, O(1) for
+      library folds); `mapReasons` deleted; laws for `orFold` and
+      `eitherFold` over a keeping left fold and any lawful right fold;
+      `orFold` keeps its fillings when both sides do;
+      `lem:or-fold-lawful` on paper; `conj:folds-lawful` narrowed to a
+      keeping left fold; CHANGELOG; the experiment copied in.
+      - Added (your call, 2026-12-24): `orFold` over two keeping folds
+        becomes a third family of the keeping read-off property, which
+        closes a4c1's gap (independent code, reasons that change after
+        rejecting, the longer of two ends), with a mutation wrong only
+        for that family to show it catches what the other two miss.
+    - [ ] **P1.17a4e** (new, 2026-12-24, your call to split it off)
+      `orFold`'s end where the left fold takes back a filling (law 6;
+      the `validateFold` example above). Options to set out when it is
+      planned: keep the left fold's history (O(text read) extra space
+      until orFold stops; lawful over every lawful fold); keep the
+      restricted claim; or a type for folds that keep their fillings.
+      Also: which ready-made folds keep their fillings (likely every
+      `foldFilling` fold whose rejected states make reasons; not
+      checked).
     - [ ] **P1.17a4d** (new, agreed 2026-12-24, not yet planned) give the
       fmap argument its own metatheory claim. `conj:folds-lawful`'s
       record says, in prose only, that texts stand for any countable
@@ -3944,8 +4020,9 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `validateFold`'s free theorem splits into two testable
         instances that compose to the general one: `g` any with `h =
         id` and `k = k' . g`; `g = id` with `k' = fmap h . k`;
-      - the record's prose points to the new claim; P1.17a4c adds
-        `orFold` and `eitherFold` parts to it;
+      - the record's prose points to the new claim; it gains
+        `orFold` and `eitherFold` parts, under a4c2's hypothesis that the
+        left fold keeps its fillings (`fmap` keeps that too);
       - Rocq: none yet (`fmap` on folds isn't modelled).
   - [ ] **P1.17b Matcher properties** (`HExpSpec`):
     - M1 equal chunks (`DT.chunksOf`) in `prop_earlyFailure`,

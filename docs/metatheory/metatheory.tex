@@ -2469,6 +2469,149 @@ where a claim is over every lawful fold.
   whole readings are $w_\phi(x)$.
 \end{proof}
 
+\begin{definition}[Folds that keep their fillings]\label{def:keeps-fillings}
+  A fold $\phi$ \emph{keeps its fillings} when, for all texts $x$ and
+  $y$ with $\mathit{run}(\phi,x)\in\Phi$: $\mathit{rej}(\phi\langle
+  xy\rangle)=\bot$, and if $\mathit{end}(\phi\langle xy\rangle)=(v,b)$,
+  then $b$ is a suffix of $y$. Once it shows a filling, it never
+  rejects, and never ends before that filling's text.
+
+  Fix a function $\mathit{asReason}:\Phi\to R$; the tests take a
+  filling's text as its reason. For a whole reading $w$ and a stop $\tau$
+  as in \cref{def:text-read-folds}, the \emph{fold by the text read that
+  keeps its fillings} $\kappa_{w,\tau}$ (the test helper
+  \hs{keepingFoldOf} of \hs{Test.Helpers}, with \hs{textReadOutputs} for
+  \hs{FillingsKept}) shows, having read $x$:
+  \begin{itemize}
+    \item if no prefix of $x$ stops $w$ and $\tau$, or if $p$, the
+          shortest prefix that does, has $E(p)$ empty: what
+          $\lambda_{w,\tau}$ shows (in the second case $\tau(p)\in R$,
+          and it has rejected);
+    \item otherwise, with $c$ the longest entry of $E(p)$ and $x=cb$:
+          ended with $(w(c),b)$, not rejected, and with the whole
+          reading $w(x)$ if $b$ is empty or $w(x)\in R$, and
+          $\mathit{asReason}(w(x))$ otherwise.
+  \end{itemize}
+  So the stop is $\tau$'s, except that once a prefix makes a filling, a
+  stop ends at the longest such prefix, and a filling read past the end
+  is shown as a reason.
+\end{definition}
+
+\begin{lemma}[Folds by the text read that keep their fillings]
+  \label{lem:keeping-text-read-folds}
+  \begin{enumerate}
+    \item For every $w$ and $\tau$, $\kappa_{w,\tau}$ is lawful and keeps
+          its fillings.
+    \item For a lawful fold $\phi$ that keeps its fillings, with $w_\phi$
+          and $\tau_\phi$ as in \cref{lem:text-read-folds}, after every
+          text $x$: $\mathit{out}(\kappa_{w_\phi,\tau_\phi}\langle
+          x\rangle)=\mathit{out}(\phi\langle x\rangle)$. By law~1 of
+          both, the same holds after any pieces.
+    \item The fold of a machine $(\sigma,\rho,\zeta,s_0)$
+          (\cref{def:folds}) keeps its fillings when $\rho(s)\in R$ for
+          every state $s$ with $\zeta(s)\ne\bot$.
+  \end{enumerate}
+\end{lemma}
+\record{proved on paper; the proof follows.}{none: neither folds by
+  the text read nor machines' folds are modelled.}{%
+  ``a fold that keeps its fillings keeps them, and is lawful''
+  (\hs{FillingFoldsSpec}), for parts~1 and~3: $\kappa_{w,\tau}$ with $w$
+  and $\tau$ drawn as for ``a random lawful fold'' (the record of
+  \cref{lem:text-read-folds}), and the fold of a random machine over
+  \hs{Int}, drawn as for ``foldFilling over any machine'' but with every
+  rejected state making its reason (the test helper
+  \hs{keepingResult}), its fillings shown as text; each family at least
+  24\%. Over texts drawn as each family's own laws draw them, read whole,
+  in pieces and then further, it checks the fold laws and keeping its
+  fillings, with $x$ the text and $y$ the further text. At least 33\%
+  ended, 5\% rejected, 10\% reading on, 7\% with a whole reading of the
+  text that is a filling, 9\% where the fold drawn without the change
+  ($\lambda_{w,\tau}$, or the machine's fold with $\rho$ as drawn)
+  rejects but this one ends, 16\% where the drawn fold shows a filling
+  past its end but this one shows a reason, and 33\% with more than 9
+  characters. ``a fold that keeps its fillings shows what the fold read
+  off it shows'' (\hs{FillingFoldsSpec}), for part~2: $\phi$ from both
+  families, each at least 24\%, at a text drawn as that family's own
+  laws draw it; at least 33\% ended, 5\% rejected and 10\% neither. The
+  fillings are texts, by the argument in the record of
+  \cref{lem:text-read-folds}. Gap: in part~2, the random family is
+  $\kappa_{w,\tau}$ itself, for which the property is close to
+  immediate, so the machines' folds are the only other folds tested.
+  The tests build the machines' folds with \hs{foldFilling}, which
+  \cref{conj:fold-filling-lawful} ties to the definition.}{%
+  \cref{lem:text-read-folds}.}
+
+Part~3 needs its hypothesis. The fold $\beta$ of the record of
+\cref{conj:folds-lawful} is a machine's fold, built with
+\hs{foldFilling}. Reading ax, it ends at a with the whole reading a!, a
+filling, which its first rejected state makes: at ax it shows a
+filling, yet it has ended before ax.
+
+\begin{proof}
+  Part~1. Let $p$ be the shortest prefix of a text that stops $w$ and
+  $\tau$, as in \cref{def:text-read-folds}. Define a stop $\tau'$ and a
+  whole reading $w'$. For a text $q$, $\tau'(q)=|E(q)|-1$ when no proper
+  prefix of $q$ stops $w$ and $\tau$, $\tau(q)\ne\mathsf{go}$ and
+  $E(q)$ is not empty; otherwise $\tau'(q)=\tau(q)$. And
+  $w'(q)=\mathit{asReason}(w(q))$ when a proper prefix $p$ of $q$ stops
+  $w$ and $\tau$, $E(p)$ is not empty, and $w(q)\in\Phi$; otherwise
+  $w'(q)=w(q)$. Then $\kappa_{w,\tau}=\lambda_{w',\tau'}$, which is
+  lawful by part~1 of \cref{lem:text-read-folds}. Indeed, $w'$ and $w$
+  agree on the prefixes of $p$, so $E'(q)=E(q)$ for them; a prefix
+  shorter than $p$ does not stop $w'$ and $\tau'$ either, since there
+  $\tau'=\tau$; and $p$ stops them, for $\tau'(p)$ is $\tau(p)\in R$ when
+  $E(p)$ is empty, and otherwise the position of the longest entry of
+  $E(p)$. So $p$ is also the shortest prefix that stops $w'$ and
+  $\tau'$. If $E(p)$ is empty, $\lambda_{w',\tau'}$ rejects as
+  $\lambda_{w,\tau}$ does: past $p$, $\tau'=\tau$ and $w'=w$. Otherwise
+  it ends at $c$, the longest entry of $E(p)$, as $\kappa_{w,\tau}$ does,
+  and its whole reading at $x=cb$ is $w'(x)$. If $b$ is empty, $x=p$ and
+  $w'(x)=w(x)$. If $x$ is longer than $c$ but a prefix of $p$, then
+  $w(x)\in R$, as $c$ is the longest entry of $E(p)$, and $w'(x)=w(x)$.
+  If $x$ is longer than $p$, $w'(x)$ is $w(x)$ made a reason. In each
+  case that is $\kappa_{w,\tau}$'s whole reading.
+
+  It keeps its fillings. Let $\mathit{run}(\kappa_{w,\tau},x)\in\Phi$.
+  If $\kappa_{w,\tau}$ has rejected after $x$, its whole reading is in
+  $R$. If it has ended after $x=cb$ with $b$ not empty, its whole
+  reading is in $R$ too. So either it has ended at $x$ itself, and by
+  law~4 it stays ended at $x$, handing back $y$ after $xy$, and not
+  rejected; or no prefix of $x$ stops $w$ and $\tau$, and $w(x)\in\Phi$.
+  In the second case, after $xy$ either no prefix stops them, and it is
+  neither rejected nor ended, or the shortest prefix $p$ that does is
+  longer than $x$. Then $x$ is in $E(p)$, which is not empty, so it ends
+  at the longest entry $c$ of $E(p)$, which is $x$ or longer: $b$ is a
+  suffix of $y$, and it is not rejected.
+
+  Part~2. By part~2 of \cref{lem:text-read-folds},
+  $\lambda=\lambda_{w_\phi,\tau_\phi}$ shows what $\phi$ shows, so it
+  is enough that $\kappa=\kappa_{w_\phi,\tau_\phi}$ shows what $\lambda$
+  shows. They differ only after a text $x$ whose shortest stopping
+  prefix $p$ has $E(p)$ not empty. Some prefix of $p$ then makes a
+  filling, so $\phi\langle p\rangle$ is not rejected, since $\phi$ keeps
+  its fillings; so it has ended, with $(v,b_0)$, $p=c_0b_0$, and
+  $\lambda$ picks $c_0$. That is the longest entry of $E(p)$: an entry
+  $c'$ longer than $c_0$ has $\mathit{run}(\phi,c')\in\Phi$, and then
+  $\phi\langle p\rangle$ would hand back a suffix of the text after $c'$,
+  so it would end at $c'$ or later. So $\kappa$ ends where $\lambda$
+  does. Their whole readings agree too: if $x=c_0b$ with $b$ not empty
+  and $w_\phi(x)\in\Phi$, then $\phi$, which keeps its fillings, could
+  not have ended before $x$; so $w_\phi(x)\in R$, and $\kappa$ shows
+  $w_\phi(x)$ as $\lambda$ does.
+
+  Part~3. Let $\mathit{run}(\phi,x)\in\Phi$ for the fold $\phi$ of the
+  machine. If some prefix $p$ of $x$ has $\zeta(s_p)\ne\bot$, the fold
+  has rejected after $x$, with its reason as its whole reading, or ended
+  with the whole reading $\rho(s_p)$, which is in $R$ by the hypothesis.
+  Neither is a filling, so no prefix of $x$ is rejected by $\zeta$, and
+  the whole reading is $\rho(s_x)\in\Phi$. After $xy$, if no prefix is
+  rejected by $\zeta$, the fold is neither rejected nor ended. Otherwise
+  the shortest prefix $p$ that is rejected is longer than $x$, and $x$
+  is a prefix shorter than $p$ that makes a filling. So the fold ends at
+  the longest such prefix, which is $x$ or longer: it hands back a
+  suffix of $y$, and it is not rejected.
+\end{proof}
+
 \subsubsection{Why one state type stands for every machine}
 \label{sec:fold-filling-one-state-type}
 
@@ -5303,6 +5446,9 @@ proved lemma as closed under the global context.
       & One state type stands for every machine & proved on paper & none\\
     \ref{lem:text-read-folds}
       & Folds by the text read are every lawful fold & proved on paper
+      & none\\
+    \ref{lem:keeping-text-read-folds}
+      & Folds by the text read that keep their fillings & proved on paper
       & none\\
     \bottomrule
   \end{tabular}
