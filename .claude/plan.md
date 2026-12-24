@@ -3241,6 +3241,14 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
 - [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
   the ready-made folds of `FillingFolds` meet the fold laws, on which the
   matcher claims rest. Not in this milestone. Needs P1.10c (done).
+  - Also (added 2026-12-24, an open question from P1.17a4h–a4k): does
+    `pairFold` hold its fillings (`def:holds-fillings`)?
+    `lem:library-folds-hold` lists `listFold`, which need not hold, but
+    says nothing of `pairFold`. My guess: it holds them when its second
+    fold does, like the proved "pairFold keeps its fillings when its
+    second fold does". Settle it with a proof or a counterexample, add
+    it to `lem:library-folds-hold` with its property, and record any
+    counterexample.
 - [x] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
   2026-12-18, from P1.10c's findings. When the inner fold has ended and
   the check rejects its value, `validateFold` becomes
@@ -4841,11 +4849,53 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         warnings), wasm 340/0 PASS (198.1 s), side by side;
         `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change).
-    - [ ] **P1.17b4 One machine encoding** (M5): `RandomMachine` and its
+    - [x] **P1.17b4 One machine encoding** (M5): `RandomMachine` and its
       helpers move to `Test.Helpers`; `ScanMachine (RandomMachine Int)`;
       shared `machineStatesToRejection` and `machineStateRecurs`
       replace `FillingFoldsSpec`'s two local copies; a cover for a
       recurring state.
+      - Done 2026-12-24 (reviewed). Approved plan:
+        `~/.claude/plans/gleaming-twirling-acorn.md`.
+      - Moved unchanged into a "Random machines" export section of
+        `Test.Helpers` (after "Filling folds", so that section isn't
+        split): `RandomMachine (..)` and its instance, `machineFold`,
+        `machineFoldWith`, `machineStepOn`, `machineResult`,
+        `machineRejection`, `machineReadUnlessRejected`,
+        `machinePrefixStates`, `machineTables`. `Test.Helpers` gained
+        `TypeApplications`. `FillingFoldsSpec` keeps `keepingResult`,
+        the numbering and copy helpers, `machineFirstRejection` and
+        `machineExpected`.
+      - Decision: `machineStateRecurs :: Ord state => …`, by a `Set`,
+        O(n log n), in place of the two `nub` copies (O(n²)); every
+        caller's state is `Ord`. `machineStatesToRejection` is a local
+        binding, not an export: nothing else would use it.
+      - Decision: `prop_holeInPieces`'s new cover uses a local `Bool`,
+        `machineStateRecursInBody`, not a `ScanFold -> Text -> Bool`
+        function: the case and input are in scope.
+      - `MachineReading`'s doc no longer mentions the text-read state.
+      - Covers: "a machine's state recurs before it stops" measured
+        8.31% → minimum 4. The other scan covers stayed far above their
+        minimums; `FillingFoldsSpec`'s recurrence covers measured 25.8%
+        (min 12) and 5.9% (min 2.3), unchanged.
+      - Finding: the planned mutation (cache a reading by state in
+        `foldFilling`) can't compile: it needs `Eq state`, and no
+        library fold state derives `Eq` (`keywordFold`'s
+        `KeywordReading value` never could). The text-read machine
+        already reaches every `foldFilling` behaviour, so no mutation
+        separates old from new in principle, only in rate.
+      - Mutations, 3 runs each, old spec against new, all files `cmp`
+        identical after: `foldFilling` stepping a rejected state: old
+        3/3 (8, 17, 8 tests), new 3/3 (35, 14, 30); `latestWithin`
+        keeping the earliest complete state: old 3/3 (30, 18, 20), new
+        3/3 (37, 17, 52). Finding: the new spec takes about 1.5–3× as
+        many tests to catch these; not tuned.
+      - Metatheory: `lem:scan-pieces`'s record describes machines over
+        `Int`, standing for every converging machine
+        (`cor:fold-filling-one-state-type`), and gains the 4% cover.
+      - `/verify`: stack 340/0 (57.3 s), cabal 340/0 (59.0 s, no
+        warnings), wasm 340/0 PASS (227.0 s), side by side;
+        `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change).
     - [ ] **P1.17b5 The matcher views in `genWithViews`** (added
       2026-12-24, your call, from P1.17b2's finding): `genWithViews`
       (`test/Test/Helpers.hs`, used by `NormalFormSpec`, cited in
@@ -4969,6 +5019,21 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - T4 the "however the input is split" claims → also every split of
       short inputs (applied in d3 to `prop_rejectsOnItsStep`).
     - T5 `/mutation-check`'s 3 runs: noted, unchanged.
+    - T6 (added 2026-12-24, from the faster-test-suite task's open
+      question) covers that `checkCoverage` settles only past 1000
+      tests, because the measured rate sits close to its minimum: orFold
+      laws 2.9% against 2.2, the random lawful fold 0.45% against 0.18.
+      Make the generator reach those cases more often, with a biased
+      branch beside the general case, so they settle sooner. The minimum
+      is never lowered, and the domain never narrowed
+      (`general-claims.md`). Measure the time before and after.
+    - T7 (added 2026-12-24, from P1.17a4k's open question)
+      `genKeepingListCase`'s plain cut branch. A probe found that the
+      properties still pass without it (reads on 6.0% against 7.2%),
+      since the rejected-item branch also cuts. You chose on 2026-12-24
+      to keep it, because it is the only branch with more items after the
+      separator. Settle it: keep it as decided, or drop it with a cover
+      that keeps "more items after the separator" reached.
 - [x] **P1.18 The tests' prefix fold is lawful, in Rocq** (~150–250, a
   guess). Added 2026-12-19, at your request, from P1.10e1's notes.
   `lem:prefix-fold-lawful` is proved on paper only; model
@@ -5547,3 +5612,10 @@ in its text.
     counterexamples; the functions themselves stay as drawn.
   - Same tests: no change of domain, size, covers or the 1000-test
     floor.
+  - Also (added 2026-12-24, from the faster-test-suite task's open
+    question): give `RandomFunction` `Text` keys where its arguments are
+    texts. quickcheck-instances already gives `CoArbitrary Text` (no new
+    dependency). The values are the same, without the `DT.pack` and
+    `DT.unpack` on each call (as in `randomFoldOf`). Both changes rework
+    `RandomFunction` in `Test.QuickCheckHelpers`, so they are done
+    together.

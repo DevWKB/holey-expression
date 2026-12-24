@@ -5674,9 +5674,11 @@ Each hypothesis is needed:
   result, so $\kappa(v,b)$ is fixed by $(v,b)$, and this one shows both.
   The folds are three families, each drawn a third of the time: the
   delimited fold $\delta^{\zeta_Z}_d$, with any delimiter $d$ and
-  forbidden set $Z$; the folds of random machines whose state is the
-  text read, with any result and stop of that text (QuickCheck
-  functions), lawful by \cref{conj:fold-filling-lawful}; and the tests'
+  forbidden set $Z$; the folds of random machines over \hs{Int}, with a
+  random step, result and stop (QuickCheck functions) and their
+  fillings shown as text, which stand for every machine whose visited
+  states converge (\cref{cor:fold-filling-one-state-type}), lawful by
+  \cref{conj:fold-filling-lawful}; and the tests'
   prefix fold $\beta_p$ with a random test $p$ (\cref{lem:prefix-fold-lawful}),
   which can end handing back nothing. The opening $o$ is any text, and
   the input after it is drawn from $d$, $Z$ and any character for the
@@ -5692,7 +5694,8 @@ Each hypothesis is needed:
   5\% that hands back nothing, 1.5\% that hands back text from an
   earlier piece, 6\% that rejects after a piece it read on, 20\% where
   the scan starts on nothing, 16\% each with a random machine and with a
-  prefix fold, 47\% with a character outside ASCII, 25\% with 50 or more
+  prefix fold, 4\% with a machine whose state recurs before it stops,
+  47\% with a character outside ASCII, 25\% with 50 or more
   characters, and 6\% checked in every split. Gap: lawful folds outside
   these three families are not drawn.}{%
   nothing in the model. Carried over to the library, it rests on

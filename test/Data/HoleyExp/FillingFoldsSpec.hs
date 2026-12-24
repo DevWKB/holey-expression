@@ -41,12 +41,11 @@ import Data.Word              (Word8)
 import Numeric.Natural        (Natural)
 import Test.Helpers           (ForbiddenCharacters (..),
                                LawfulStop (..),
-                               MachineReading (..),
-                               MachineStop (..),
                                PrefixEnd,
                                RandomChunksFold,
                                RandomFold,
                                RandomLawfulFold,
+                               RandomMachine (..),
                                TextReadFamily (..),
                                UnitTest (..),
                                allPrefixes,
@@ -60,6 +59,15 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                keepingRandomFoldOf,
                                lawfulFoldOf,
                                lawfulFoldTables,
+                               machineFold,
+                               machineFoldWith,
+                               machinePrefixStates,
+                               machineReadUnlessRejected,
+                               machineRejection,
+                               machineResult,
+                               machineStateRecurs,
+                               machineStepOn,
+                               machineTables,
                                observeFold,
                                observePieces,
                                prefixFoldOf,
@@ -76,7 +84,6 @@ import Test.Helpers           (ForbiddenCharacters (..),
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Arbitrary (arbitrary),
-                               CoArbitrary,
                                Gen,
                                Property,
                                arbitraryBoundedIntegral,
@@ -980,87 +987,12 @@ startsAWordOf keywords = startsAKeyword (map fst keywords)
 atMost100 :: Natural -> Either Text Natural
 atMost100 value = if value > 100 then Left "above 100" else Right value
 
--- | A random machine for 'foldFilling'; @state@ is its state type. Its
--- functions are QuickCheck's random functions, so every state it visits
--- converges: evaluating it finishes. The tests of 'foldFilling''s laws use
--- machines over 'Int': one state type stands for every machine whose
--- visited states converge (@cor:fold-filling-one-state-type@ in the
--- metatheory), because a machine's fold depends only on the states it
--- visits. At small sizes the step's values are small, so texts often
--- reach the same state.
-data RandomMachine state = RandomMachine
-    { machineStep :: RandomFunction (state, Char) state
-    -- ^ The step on one character.
-    , machineReading :: RandomFunction state MachineReading
-    -- ^ Whether a state makes a filling (the state itself), or why not.
-    , machineStop :: RandomFunction state MachineStop
-    -- ^ Whether a state is rejected, and why.
-    , machineStart :: state
-    -- ^ The first state.
-    }
-    deriving (Show)
-
--- | Each field drawn by its own 'Arbitrary' instance.
-instance
-    (Arbitrary state, CoArbitrary state)
-    => Arbitrary (RandomMachine state)
-    where
-    arbitrary :: Gen (RandomMachine state)
-    arbitrary =
-        RandomMachine <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
-
--- | The fold of a machine, built by 'foldFilling'. Its filling is the
--- state: by @cor:fold-filling-one-state-type@ in the metatheory, that
--- stands for any filling.
-machineFold :: RandomMachine state -> FillingFold state
-machineFold = machineFoldWith machineResult
-
--- | The fold of a machine, built by 'foldFilling', with what each state
--- makes given by the first argument.
-machineFoldWith
-    :: forall state
-     . (RandomMachine state -> state -> Either Text state)
-    -> RandomMachine state
-    -> FillingFold state
-machineFoldWith resultOf machine =
-    foldFilling @state
-        (machineStepOn machine)
-        (resultOf machine)
-        (machineRejection machine)
-        (machineStart machine)
-
 -- | What a state makes, a rejected state making its reason. A machine's
 -- fold read with it keeps its fillings
 -- (@lem:keeping-text-read-folds@ in the metatheory).
 keepingResult :: RandomMachine state -> state -> Either Text state
 keepingResult machine state =
     maybe (machineResult machine state) Left (machineRejection machine state)
-
--- | The machine's step from a state on a character.
-machineStepOn :: RandomMachine state -> state -> Char -> state
-machineStepOn machine state character =
-    applyRandom (machineStep machine) (state, character)
-
--- | What a state makes: itself, or why not.
-machineResult :: RandomMachine state -> state -> Either Text state
-machineResult machine state = case applyRandom (machineReading machine) state of
-    ReadingComplete -> Right state
-    ReadingIncomplete reason -> Left reason
-
--- | Why a state is rejected, if it is.
-machineRejection :: RandomMachine state -> state -> Maybe Text
-machineRejection machine state = case applyRandom (machineStop machine) state of
-    MachineGoesOn -> Nothing
-    MachineStops reason -> Just reason
-
--- | The model's step: a state that isn't rejected steps on the character,
--- and a rejected one stays as it is. Written apart from 'foldFilling''s
--- own, so that the model doesn't share its code.
-machineReadUnlessRejected
-    :: RandomMachine state -> state -> Char -> state
-machineReadUnlessRejected machine state character
-    | isJust (machineRejection machine state) = state
-    | otherwise = machineStepOn machine state character
 
 -- | The states a machine visits reading a text, numbered from 0 in the
 -- order first visited: the states after each prefix, as the model reads
@@ -1129,18 +1061,6 @@ numberedCopyFold machine machineElsewhere stateNumbers =
         fromMaybe
             (machineStart machineElsewhere)
             (Map.lookup (machineStart machine) stateNumbers)
-
--- | Each prefix of the text, shortest first, with the state after it, by
--- the model: n + 1 of them for n characters.
-machinePrefixStates :: RandomMachine state -> Text -> [(Text, state)]
-machinePrefixStates machine text =
-    zip
-        (DT.inits text)
-        ( scanl
-            (machineReadUnlessRejected machine)
-            (machineStart machine)
-            (DT.unpack text)
-        )
 
 -- | The shortest prefix of a text whose state the machine rejects, if one
 -- is, with that state and the reason.
@@ -3859,7 +3779,10 @@ prop_machineFoldLaws (machine, input@(text, _, _)) =
             30
             rejectionWouldGoAway
             "stepping past the rejection would leave it"
-        . cover 12 stateRecurs "a state recurs before the first rejection"
+        . cover
+            12
+            (machineStateRecurs machine text)
+            "a state recurs before the first rejection"
         . cover
             4.5
             (isJust (machineRejection machine (machineStart machine)))
@@ -3909,20 +3832,6 @@ prop_machineFoldLaws (machine, input@(text, _, _)) =
                     )
                 )
 
-    -- Whether two prefixes, up to the first rejected one, share a state.
-    stateRecurs :: Bool
-    stateRecurs = length (nub statesRead) < length statesRead
-
-    -- The states after each prefix, up to the first rejected one.
-    statesRead :: [Int]
-    statesRead =
-        map snd $
-            maybe
-                id
-                (\(firstRejected, _, _) -> take (DT.length firstRejected + 1))
-                firstRejection
-                (machinePrefixStates machine text)
-
 -- | A machine's fold depends only on the states it visits: after each
 -- piece, and after reading further, the fold of a machine over lists of
 -- numbers shows what its numbered copy over 'Int' shows, once the copy's
@@ -3936,7 +3845,10 @@ prop_numberedCopyFoldsAlike (machine, machineElsewhere, (text, pieces, more)) =
     checkCoverage
         . cover 29 (isJust (fillingEnded afterText)) "ended"
         . cover 5 (isJust (fillingRejected afterText)) "rejected"
-        . cover 2.3 stateRecurs "a state recurs before the first rejection"
+        . cover
+            2.3
+            (machineStateRecurs machine textRead)
+            "a state recurs before the first rejection"
         . cover 47 (length pieces >= 2) "read in pieces"
         . cover
             48
@@ -3968,26 +3880,6 @@ prop_numberedCopyFoldsAlike (machine, machineElsewhere, (text, pieces, more)) =
     -- The state a number stands for, if it stands for one.
     decode :: Int -> Maybe [Int]
     decode number = Map.lookup number (statesByNumber stateNumbers)
-
-    -- The states after each prefix of the text read, up to the first
-    -- rejected one.
-    statesBeforeRejection :: [[Int]]
-    statesBeforeRejection =
-        let
-            -- The states before the first rejected one, and the states
-            -- from it on.
-            unrejected, fromRejection :: [[Int]]
-            (unrejected, fromRejection) =
-                break
-                    (isJust . machineRejection machine)
-                    (map snd (machinePrefixStates machine textRead))
-         in
-            unrejected <> take 1 fromRejection
-
-    -- Whether two prefixes, up to the first rejected one, share a state.
-    stateRecurs :: Bool
-    stateRecurs =
-        length (nub statesBeforeRejection) < length statesBeforeRejection
 
     -- Whether a visited state steps, on a character of the text read, to
     -- a state that isn't visited: there the copy follows the random
@@ -4053,38 +3945,6 @@ fillingTables label randomFunction fillings =
         <> ", by the filling: "
         <> randomTableOn randomFunction (map DT.unpack fillings)
     ]
-
--- | The tables of a machine's random functions where it reads each text
--- given from its first state, as the model reads it: its step from each
--- state on the character after it, and what each state visited makes and
--- whether it is rejected. A rejected state doesn't step, so the step's
--- table may hold entries the fold never uses.
-machineTables
-    :: forall state
-     . (Eq state, Show state)
-    => [Text]
-    -> RandomMachine state
-    -> [String]
-machineTables texts machine =
-    [ "the step, by the state and the character: "
-        <> randomTableOn (machineStep machine) steps
-    , "the reading, by the state: "
-        <> randomTableOn (machineReading machine) visitedStates
-    , "the stop, by the state: "
-        <> randomTableOn (machineStop machine) visitedStates
-    ]
-  where
-    -- The states after each prefix of a text, shortest first.
-    statesAlong :: Text -> [state]
-    statesAlong text = map snd (machinePrefixStates machine text)
-
-    -- Each state visited along the texts.
-    visitedStates :: [state]
-    visitedStates = concatMap statesAlong texts
-
-    -- Each state visited, with the character read after it.
-    steps :: [(state, Char)]
-    steps = concat [zip (statesAlong text) (DT.unpack text) | text <- texts]
 
 -- | The tables of a lawful source's random functions, where its fold may
 -- read the pieces ('textsMayRead'). A delimited fold has none.

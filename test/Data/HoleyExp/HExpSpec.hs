@@ -44,10 +44,9 @@ import Test.QuickCheck.HExp   (genHExp,
                                topBitIndex)
 import Test.Helpers           (ForbiddenCharacters (..),
                                KindChange (..),
-                               MachineReading (..),
-                               MachineStop (..),
                                PrefixEnd,
                                RandomFold,
+                               RandomMachine,
                                UnitTest (..),
                                changeKind,
                                chunkTexts,
@@ -57,6 +56,9 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                forbidZ,
                                guardedFold,
                                hasEmptyRun,
+                               machineFold,
+                               machineStateRecurs,
+                               machineTables,
                                markedOccurrences,
                                occurrences,
                                parseTest,
@@ -2874,57 +2876,29 @@ data ScanFold
     = -- | The tests' delimited fold: the characters it rejects, and its
       -- delimiter.
       ScanDelimited ForbiddenCharacters Text
-    | -- | A fold from a random machine ('foldFilling') whose state is the
-      -- text read: what each text makes, and whether the machine stops
-      -- there.
-      ScanMachine
-        (RandomFunction String MachineReading)
-        (RandomFunction String MachineStop)
+    | -- | A fold from a random machine ('foldFilling') over 'Int' states,
+      -- whose filling is the state, shown as text.
+      ScanMachine (RandomMachine Int)
     | -- | The tests' prefix fold ('prefixFoldOf'): it ends at the first
       -- prefix of the text read that the test accepts, so it can end
       -- handing back nothing.
       ScanPrefix (RandomFunction String PrefixEnd)
     deriving (Show)
 
--- | The fold a 'ScanFold' stands for. A machine's fold steps by appending
--- the character, so its state is the text read; each step costs O(n) in
--- the text read, which the tests' short inputs allow.
+-- | The fold a 'ScanFold' stands for.
 scanFoldOf :: ScanFold -> FillingFold Text
 scanFoldOf (ScanDelimited forbidden delimiterText) =
     delimitedFold forbidden delimiterText
 scanFoldOf (ScanPrefix prefixTest) = prefixFoldOf prefixTest
-scanFoldOf (ScanMachine readingFunction stopFunction) =
-    foldFilling @Text DT.snoc readingOf stopOf ""
-  where
-    -- What the text read makes.
-    readingOf :: Text -> Either Text Text
-    readingOf textRead =
-        case applyRandom readingFunction (DT.unpack textRead) of
-            ReadingComplete -> Right textRead
-            ReadingIncomplete reason -> Left reason
-
-    -- Why the machine stops at the text read, if it does.
-    stopOf :: Text -> Maybe Text
-    stopOf textRead = case applyRandom stopFunction (DT.unpack textRead) of
-        MachineGoesOn -> Nothing
-        MachineStops reason -> Just reason
+scanFoldOf (ScanMachine machine) = DT.show <$> machineFold machine
 
 -- | The tables of a scan case's random functions, at every prefix of the
 -- text its hole reads. A delimited fold has none.
 scanTables :: ScanCase -> Text -> [String]
 scanTables scanCase body = case scanFold scanCase of
     ScanDelimited _ _ -> []
-    ScanMachine readingFunction stopFunction ->
-        [ "the reading, by the text read: "
-            <> randomTableOn readingFunction bodyPrefixes
-        , "the stop, by the text read: "
-            <> randomTableOn stopFunction bodyPrefixes
-        ]
+    ScanMachine machine -> machineTables [body] machine
     ScanPrefix prefixTest -> prefixTestTables [body] prefixTest
-  where
-    -- Every prefix of the text the hole reads.
-    bodyPrefixes :: [String]
-    bodyPrefixes = map DT.unpack (DT.inits body)
 
 -- | The table of a random choice of fold for each hole, at the schema's
 -- empty holes, whose folds the match calls.
@@ -2973,7 +2947,7 @@ genScanCase :: Gen ScanCase
 genScanCase =
     oneof
         [ fromSetting <$> genRejectionSetting
-        , ScanCase <$> genAnyText <*> (ScanMachine <$> arbitrary <*> arbitrary)
+        , ScanCase <$> genAnyText <*> (ScanMachine <$> arbitrary)
         , ScanCase <$> genAnyText <*> (ScanPrefix <$> arbitrary)
         ]
   where
@@ -3007,7 +2981,7 @@ genScanBody scanCase = case scanFold scanCase of
                   | pool <- map DT.unpack [forbidden, delimiterText]
                   , not (null pool)
                   ]
-    ScanMachine _ _ -> genAnyText
+    ScanMachine _ -> genAnyText
     ScanPrefix _ -> genAnyText
 
 -- | Where the hole's fold first rejects or ends.
@@ -3225,6 +3199,10 @@ prop_holeInPieces =
                 "the fold rejects after a piece it read on"
             . cover 5 (any handsBackNothing stops) "the fold hands back nothing"
             . cover 16 (isMachine (scanFold scanCase)) "a random machine"
+            . cover
+                4
+                machineStateRecursInBody
+                "a machine's state recurs before it stops"
             . cover 16 (isPrefixFold (scanFold scanCase)) "a prefix fold"
             . cover
                 47
@@ -3253,6 +3231,15 @@ prop_holeInPieces =
         -- The length of the opening text.
         openingLength :: Int
         openingLength = DT.length (scanOpening scanCase)
+
+        -- Whether the fold is a random machine's that, reading the input
+        -- past the opening text, meets one state twice before it stops.
+        machineStateRecursInBody :: Bool
+        machineStateRecursInBody = case scanFold scanCase of
+            ScanMachine machine ->
+                machineStateRecurs machine (DT.drop openingLength inputText)
+            ScanDelimited{} -> False
+            ScanPrefix{} -> False
 
     -- Whether the fold ends.
     isEnded :: Maybe (Int, ScanStop) -> Bool

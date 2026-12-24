@@ -1,3 +1,5 @@
+{-# LANGUAGE TypeApplications #-}
+
 {- |
 Module      : Helpers
 Description : Helpers shared by the specs
@@ -51,6 +53,18 @@ module Test.Helpers (
     randomChunksFoldOf,
     randomChunksFoldTables,
 
+    -- * Random machines
+    RandomMachine (..),
+    machineFold,
+    machineFoldWith,
+    machineStepOn,
+    machineResult,
+    machineRejection,
+    machineReadUnlessRejected,
+    machinePrefixStates,
+    machineStateRecurs,
+    machineTables,
+
     -- * Matcher views
     ViewKind (..),
     FoldChoice (..),
@@ -97,6 +111,7 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    ambiguousHoles,
                                    emptyHoles,
                                    finishIncremental,
+                                   foldFilling,
                                    hExpParser,
                                    incPrefix,
                                    incSchema,
@@ -115,6 +130,8 @@ import Data.Maybe                 (fromMaybe,
                                    listToMaybe)
 import Data.NatMap                qualified as NatMap
 import Data.NatSet                qualified as NatSet
+import Data.Set                   (Set)
+import Data.Set                   qualified as Set
 import Data.Text                  qualified as DT
 import Data.Tuple.Extra           (fst3,
                                    snd3,
@@ -122,6 +139,7 @@ import Data.Tuple.Extra           (fst3,
 import Numeric.Natural            (Natural)
 import Test.Hspec
 import Test.QuickCheck            (Arbitrary (arbitrary),
+                                   CoArbitrary,
                                    Gen,
                                    choose,
                                    elements,
@@ -498,8 +516,8 @@ prefixTestTables texts prefixTest =
 allPrefixes :: [Text] -> [String]
 allPrefixes = concatMap (map DT.unpack . DT.inits)
 
--- | What a random machine's state makes: a filling (the state itself, or
--- the text read when that is the state), or a reason it makes none yet.
+-- | What a random machine's state makes: a filling (the state itself),
+-- or a reason it makes none yet.
 data MachineReading
     = -- | The state makes a filling.
       ReadingComplete
@@ -532,6 +550,156 @@ instance Arbitrary MachineStop where
             [ (9, pure MachineGoesOn)
             , (1, MachineStops <$> genAnyText)
             ]
+
+-- | A random machine for 'foldFilling'; @state@ is its state type. Its
+-- functions are QuickCheck's random functions, so every state it visits
+-- converges: evaluating it finishes. The tests of 'foldFilling''s laws use
+-- machines over 'Int': one state type stands for every machine whose
+-- visited states converge (@cor:fold-filling-one-state-type@ in the
+-- metatheory), because a machine's fold depends only on the states it
+-- visits. At small sizes the step's values are small, so texts often
+-- reach the same state.
+data RandomMachine state = RandomMachine
+    { machineStep :: RandomFunction (state, Char) state
+    -- ^ The step on one character.
+    , machineReading :: RandomFunction state MachineReading
+    -- ^ Whether a state makes a filling (the state itself), or why not.
+    , machineStop :: RandomFunction state MachineStop
+    -- ^ Whether a state is rejected, and why.
+    , machineStart :: state
+    -- ^ The first state.
+    }
+    deriving (Show)
+
+-- | Each field drawn by its own 'Arbitrary' instance.
+instance
+    (Arbitrary state, CoArbitrary state)
+    => Arbitrary (RandomMachine state)
+    where
+    arbitrary :: Gen (RandomMachine state)
+    arbitrary =
+        RandomMachine <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
+
+-- | The fold of a machine, built by 'foldFilling'. Its filling is the
+-- state: by @cor:fold-filling-one-state-type@ in the metatheory, that
+-- stands for any filling.
+machineFold :: RandomMachine state -> FillingFold state
+machineFold = machineFoldWith machineResult
+
+-- | The fold of a machine, built by 'foldFilling', with what each state
+-- makes given by the first argument.
+machineFoldWith
+    :: forall state
+     . (RandomMachine state -> state -> Either Text state)
+    -> RandomMachine state
+    -> FillingFold state
+machineFoldWith resultOf machine =
+    foldFilling @state
+        (machineStepOn machine)
+        (resultOf machine)
+        (machineRejection machine)
+        (machineStart machine)
+
+-- | The machine's step from a state on a character.
+machineStepOn :: RandomMachine state -> state -> Char -> state
+machineStepOn machine state character =
+    applyRandom (machineStep machine) (state, character)
+
+-- | What a state makes: itself, or why not.
+machineResult :: RandomMachine state -> state -> Either Text state
+machineResult machine state = case applyRandom (machineReading machine) state of
+    ReadingComplete -> Right state
+    ReadingIncomplete reason -> Left reason
+
+-- | Why a state is rejected, if it is.
+machineRejection :: RandomMachine state -> state -> Maybe Text
+machineRejection machine state = case applyRandom (machineStop machine) state of
+    MachineGoesOn -> Nothing
+    MachineStops reason -> Just reason
+
+-- | The model's step: a state that isn't rejected steps on the character,
+-- and a rejected one stays as it is. Written apart from 'foldFilling''s
+-- own, so that the model doesn't share its code.
+machineReadUnlessRejected
+    :: RandomMachine state -> state -> Char -> state
+machineReadUnlessRejected machine state character
+    | isJust (machineRejection machine state) = state
+    | otherwise = machineStepOn machine state character
+
+-- | Each prefix of the text, shortest first, with the state after it, by
+-- the model: n + 1 of them for n characters.
+machinePrefixStates :: RandomMachine state -> Text -> [(Text, state)]
+machinePrefixStates machine text =
+    zip
+        (DT.inits text)
+        ( scanl
+            (machineReadUnlessRejected machine)
+            (machineStart machine)
+            (DT.unpack text)
+        )
+
+-- | Whether two prefixes of the text, up to and including the first one
+-- whose state the machine rejects, reach the same state, by the model: a
+-- machine's fold then meets one state twice. O(n log n) for a text of n
+-- characters, and it stops at the first repeat.
+machineStateRecurs
+    :: forall state. (Ord state) => RandomMachine state -> Text -> Bool
+machineStateRecurs machine text = repeatsAfter Set.empty statesToRejection
+  where
+    -- The states after each prefix, shortest first, up to and including
+    -- the first rejected one.
+    statesToRejection :: [state]
+    statesToRejection =
+        let
+            -- The states before the first rejected one, and the states
+            -- from it on.
+            unrejected, fromRejection :: [state]
+            (unrejected, fromRejection) =
+                break
+                    (isJust . machineRejection machine)
+                    (map snd (machinePrefixStates machine text))
+         in
+            unrejected <> take 1 fromRejection
+
+    -- Whether a state of the list is among the states seen before it, or
+    -- among the earlier states of the list.
+    repeatsAfter :: Set state -> [state] -> Bool
+    repeatsAfter _ [] = False
+    repeatsAfter statesSeen (state : laterStates) =
+        Set.member state statesSeen
+            || repeatsAfter (Set.insert state statesSeen) laterStates
+
+-- | The tables of a machine's random functions where it reads each text
+-- given from its first state, as the model reads it: its step from each
+-- state on the character after it, and what each state visited makes and
+-- whether it is rejected. A rejected state doesn't step, so the step's
+-- table may hold entries the fold never uses.
+machineTables
+    :: forall state
+     . (Eq state, Show state)
+    => [Text]
+    -> RandomMachine state
+    -> [String]
+machineTables texts machine =
+    [ "the step, by the state and the character: "
+        <> randomTableOn (machineStep machine) steps
+    , "the reading, by the state: "
+        <> randomTableOn (machineReading machine) visitedStates
+    , "the stop, by the state: "
+        <> randomTableOn (machineStop machine) visitedStates
+    ]
+  where
+    -- The states after each prefix of a text, shortest first.
+    statesAlong :: Text -> [state]
+    statesAlong text = map snd (machinePrefixStates machine text)
+
+    -- Each state visited along the texts.
+    visitedStates :: [state]
+    visitedStates = concatMap statesAlong texts
+
+    -- Each state visited, with the character read after it.
+    steps :: [(state, Char)]
+    steps = concat [zip (statesAlong text) (DT.unpack text) | text <- texts]
 
 -- | Which view of a match result.
 data ViewKind
