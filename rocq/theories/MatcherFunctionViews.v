@@ -135,15 +135,18 @@ Proof.
                (expectedRelated _ _) laterPieces).
 Qed.
 
-(** Two scans from the same progress on the same input, of the holes
-    [holeFirst] and [holeSecond], relate, when their views relate for
-    every reading, their continuations relate on every filling and text
-    handed back, partial relates to partial, and a rejection of one hole
-    relates to the same rejection of the other. The holes may differ:
-    only the messages name them. Each hypothesis is needed, since each
-    case shows: a fold that reads on is partial, with the views of its
-    reading; a fold that rejects fails with its rejection; and a fold
-    that ends goes on with the continuation. *)
+(** Two scans on the same input, of the holes [holeFirst] and
+    [holeSecond], from the folds [foldFirst] and [foldSecond] that agree
+    until they end, having read the same text [textRead], relate, when
+    their views relate for every reading, their continuations relate on
+    every filling and text handed back, partial relates to partial, and
+    a rejection of one hole relates to the same rejection of the other.
+    The holes may differ: only the messages name them. Each hypothesis is
+    needed, since each case shows: a fold that reads on is partial, with
+    the views of its reading; a fold that rejects fails with its
+    rejection; and a fold that ends goes on with the continuation. The
+    counterexamples of [FoldsAgreeOnPieces] show that the folds must
+    agree until they end. Equal folds do ([foldsAgreeUntilEnded_refl]). *)
 Lemma resultsRelate_scanFrom (holeFirst holeSecond : HoleIndex)
     (viewsOf viewsOfSecond : list Character + Filling
                              -> HExp Text Filling * HExp Text Filling)
@@ -158,34 +161,54 @@ Lemma resultsRelate_scanFrom (holeFirst holeSecond : HoleIndex)
   -> (forall (filling : Filling) (handedBack : list Character),
         ResultsRelate (onFilling filling handedBack)
           (onFillingSecond filling handedBack))
-  -> forall (progress : HoleProgress Character Filling)
-            (inputText : list Character),
-     ResultsRelate (scanFrom holeFirst viewsOf onFilling progress inputText)
-       (scanFrom holeSecond viewsOfSecond onFillingSecond progress
-          inputText).
+  -> forall (foldFirst foldSecond : FillingFold Character Filling)
+            (textRead inputText : list Character),
+     FoldsAgreeUntilEnded foldFirst foldSecond ->
+     ResultsRelate
+       (scanFrom holeFirst viewsOf onFilling
+          (MkHoleProgress foldFirst textRead) inputText)
+       (scanFrom holeSecond viewsOfSecond onFillingSecond
+          (MkHoleProgress foldSecond textRead) inputText).
 Proof.
   intros viewsRelated partialRelated rejectedRelated fillingRelated
-    progress inputText further.
-  revert progress inputText.
+    foldFirst foldSecond textRead inputText foldsAgree further.
+  revert foldFirst foldSecond textRead inputText foldsAgree.
   induction further as [| piece laterPieces laterRelated];
-    intros progress inputText; unfold feedPieces, holeFailure; simpl;
-    destruct (fillingRejected (foldMore (holeFoldNow progress) inputText));
-    [simpl; split; auto |
-    | simpl;
+    intros foldFirst foldSecond textRead inputText foldsAgree;
+    (* The agreement after the input, on any later pieces. *)
+    pose proof (fun laterFoldPieces : list (list Character) =>
+                  foldsAgree (inputText :: laterFoldPieces)) as agreeNow;
+    cbn [FoldsAgreeOnPieces] in agreeNow;
+    unfold feedPieces, holeFailure; simpl;
+    destruct (fillingRejected (foldMore foldFirst inputText))
+      as [reason |] eqn:firstRejected;
+    [rewrite (agreeNow []); simpl; split; auto |
+    | rewrite (agreeNow []); simpl;
       exact (resultsRelate_failed _ _ _ _ _ _ (viewsRelated _)
                (rejectedRelated _ _) laterPieces) |];
-    destruct (fillingEnded (foldMore (holeFoldNow progress) inputText))
-      as [[parsed handedBack] |].
+    destruct (fillingEnded (foldMore foldFirst inputText))
+      as [[parsed handedBack] |] eqn:firstEnded;
+    destruct (agreeNow []) as [agreeOutputs agreeRest];
+    [ rewrite agreeOutputs, agreeRest
+    | (* Both read on, with the same outputs. *)
+      unfold foldOutputs in agreeOutputs;
+      injection agreeOutputs as sameSoFar sameRejected sameEnded;
+      rewrite sameRejected, sameEnded, firstRejected, firstEnded, sameSoFar
+    | rewrite agreeOutputs, agreeRest
+    | unfold foldOutputs in agreeOutputs;
+      injection agreeOutputs as sameSoFar sameRejected sameEnded;
+      rewrite sameRejected, sameEnded, firstRejected, firstEnded, sameSoFar ].
   - exact (fillingRelated parsed handedBack []).
   - simpl. split; auto.
   - exact (fillingRelated parsed handedBack (piece :: laterPieces)).
   - simpl. destruct piece as [| pieceHead pieceRest].
-    + destruct (fillingSoFar (foldMore (holeFoldNow progress) inputText))
+    + destruct (fillingSoFar (foldMore foldFirst inputText))
         as [reason | parsed]; simpl.
       * exact (resultsRelate_failed _ _ _ _ _ _ (viewsRelated _)
                  (rejectedRelated _ _) laterPieces).
       * exact (fillingRelated parsed [] ([] :: laterPieces)).
-    + exact (laterRelated _ _).
+    + apply laterRelated. intros laterFoldPieces.
+      exact (proj2 (agreeNow laterFoldPieces)).
 Qed.
 
 End RelatedResults.
@@ -281,10 +304,12 @@ Lemma everyView_scanFrom (hole : HoleIndex)
             (inputText : list Character),
      EveryView holds (scanFrom hole viewsOf onFilling progress inputText).
 Proof.
-  intros viewsHold fillingHold progress inputText.
+  intros viewsHold fillingHold [foldNow textRead] inputText.
   apply everyView_resultsRelate.
-  apply resultsRelate_scanFrom; try (intros; exact I); [exact viewsHold |].
-  intros filling handedBack. apply everyView_resultsRelate, fillingHold.
+  apply resultsRelate_scanFrom; try (intros; exact I);
+    [ exact viewsHold
+    | intros filling handedBack; apply everyView_resultsRelate, fillingHold
+    | apply foldsAgreeUntilEnded_refl ].
 Qed.
 
 End Builders.

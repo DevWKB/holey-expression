@@ -55,6 +55,7 @@ module Test.Helpers (
     RandomChunksFold (..),
     randomChunksFoldOf,
     randomChunksFoldTables,
+    agreeingUntilEnded,
 
     -- * Random machines
     RandomMachine (..),
@@ -980,6 +981,38 @@ randomChunksFoldTables chunkLists randomFold =
     -- The lists of chunks read, as the functions take them.
     chunksRead :: [[String]]
     chunksRead = map (reverse . map DT.unpack) chunkLists
+
+-- | The hole's fold, read in step with a random fold: after each text read
+-- it shows the hole's fold's outputs, until that fold rejects or ends, and
+-- the random fold's everywhere else: before the first text read, in the
+-- reading and the end of a rejected fold, in the reading of an ended one,
+-- and in every fold after either. A rejection or an end is the hole's
+-- fold's. So the two agree until they end (@FoldsAgreeUntilEnded@ in the
+-- Rocq model), and differ wherever a matcher must not look. Each text read
+-- costs one step of both folds.
+agreeingUntilEnded :: RandomChunksFold -> FillingFold Text -> FillingFold Text
+agreeingUntilEnded randomFold holeFold =
+    otherFold{foldMore = readOn otherFold holeFold}
+  where
+    -- The random fold, before it reads anything.
+    otherFold :: FillingFold Text
+    otherFold = randomChunksFoldOf randomFold
+
+    -- Both folds read the text. While the hole's fold reads on, the result
+    -- is that fold, reading on in step; past its rejection or its end, it is
+    -- the random fold, with the hole's fold's rejection or end.
+    readOn :: FillingFold Text -> FillingFold Text -> Text -> FillingFold Text
+    readOn otherSoFar holeSoFar text =
+        case (fillingRejected holeNow, fillingEnded holeNow) of
+            (Just reason, _) -> otherNow{fillingRejected = Just reason}
+            (Nothing, Just ended) ->
+                otherNow{fillingRejected = Nothing, fillingEnded = Just ended}
+            (Nothing, Nothing) -> holeNow{foldMore = readOn otherNow holeNow}
+      where
+        -- The two folds after the text.
+        otherNow, holeNow :: FillingFold Text
+        otherNow = foldMore otherSoFar text
+        holeNow = foldMore holeSoFar text
 
 -- | A fold whose reason, once it has rejected, is the reason it rejected
 -- with, followed by all the text read. Only its reasons change, and they

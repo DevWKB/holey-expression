@@ -6,13 +6,15 @@
     first with the index of the second that has its label in the normal
     form ([partnerIndex]); it is the map that pairs their hole
     occurrences in reading order. So, with each hole of the second read
-    by the fold of its partner, matching the two gives the same outcome,
-    up to the hole a failure names, and views equal under [==]
-    ([matchIncrementalWith_respectsEq]). With the first-delimiter folds
-    of each schema, the folds correspond by themselves
+    by a fold that agrees with its partner's until they end, matching the
+    two gives the same outcome, up to the hole a failure names, and views
+    equal under [==] ([matchIncrementalWith_respectsEq]). With the
+    first-delimiter folds of each schema, the folds correspond by
+    themselves, whatever reasons each side gives an ended fold
     ([matchIncrementalWith_respectsEq_firstDelimited]), since the first
     delimiter of a renamed index is the index's
-    ([firstDelimiter_renamed]).
+    ([firstDelimiter_renamed]), and a reason shows only once a fold has
+    ended ([readFrom_agreeUntilEnded]).
 
     The proof of [equal_isRenaming]:
     - with no ambiguous hole no run has two adjacent empty holes, since
@@ -642,12 +644,12 @@ Definition RenamedEqualViews (renameIndex : HoleIndex -> HoleIndex)
 
 (** Matching respects equality on schemas with no ambiguous hole. Let
     [expFirst] and [expSecond] be equal, with no ambiguous hole, and let
-    each hole of [expSecond] be read by the fold of the hole of
-    [expFirst] it pairs with. Then from any first input, and after any
-    further pieces, the two matches have the same outcome, up to the
-    hole a failure names, and views that are renamed and equal. The end
-    of input is one more, empty, piece ([finish_feedPieces]), so the
-    finish is covered too. *)
+    each hole of [expSecond] be read by a fold that agrees, until they end,
+    with the fold of the hole of [expFirst] it pairs with. Then from any
+    first input, and after any further pieces, the two matches have the same
+    outcome, up to the hole a failure names, and views that are renamed and
+    equal. The end of input is one more, empty, piece ([finish_feedPieces]),
+    so the finish is covered too. *)
 Theorem matchIncrementalWith_respectsEq
     (expFirst expSecond : HExp Text Filling)
     (holeFold holeFoldSecond : HoleIndex -> FillingFold Character Filling) :
@@ -655,8 +657,8 @@ Theorem matchIncrementalWith_respectsEq
   normalForm expFirst = normalForm expSecond ->
   (forall holeIndex : HoleIndex,
      In holeIndex (holeIndices (structure expFirst)) ->
-     holeFoldSecond (partnerIndex expFirst expSecond holeIndex)
-     = holeFold holeIndex) ->
+     FoldsAgreeUntilEnded (holeFold holeIndex)
+       (holeFoldSecond (partnerIndex expFirst expSecond holeIndex))) ->
   forall inputText : list Character,
   ResultsRelate (RenamedEqualViews (partnerIndex expFirst expSecond))
     (IsRenamedOutcome (partnerIndex expFirst expSecond))
@@ -687,18 +689,14 @@ Context {Text Character : Type} `{TextMonoid Text} `{CharacterEq Character}
     read by the delimited fold up to its first delimiter in that schema,
     with a reason [pastDelimiterOf] and a rejection [rejectionOf], and
     [pastDelimiterOfSecond] and [rejectionOfSecond] on the second side.
-    When each hole's partner has its reason and rejection, the folds
-    correspond, since the first delimiter of a renamed index is the
-    index's.
+    When each hole's partner has its rejection, the folds correspond,
+    since the first delimiter of a renamed index is the index's, and
+    the reasons may differ, since a reason shows only once the fold has
+    ended ([readFrom_agreeUntilEnded]).
 
     The rejections must be shared: on [empty 1 +> "-"] paired with
     itself, a second side whose rejection forbids [x] fails [x-] with a
-    rejection of hole 1, where the first is done. No counterexample is
-    known for the reasons. The delimited fold shows its reason only once
-    it has ended, and [scanFrom] never reads an ended fold, so on
-    [empty 1 +> "-"] the input [x-] is done with any reason. The proof
-    needs the folds to be equal, though, so the hypothesis stays until a
-    proof over folds that agree until they end replaces it. *)
+    rejection of hole 1, where the first is done. *)
 Corollary matchIncrementalWith_respectsEq_firstDelimited
     (expFirst expSecond : HExp Text (list Character))
     (pastDelimiterOf pastDelimiterOfSecond : HoleIndex -> list Character)
@@ -708,10 +706,8 @@ Corollary matchIncrementalWith_respectsEq_firstDelimited
   normalForm expFirst = normalForm expSecond ->
   (forall holeIndex : HoleIndex,
      In holeIndex (holeIndices (structure expFirst)) ->
-     pastDelimiterOfSecond (partnerIndex expFirst expSecond holeIndex)
-     = pastDelimiterOf holeIndex
-     /\ rejectionOfSecond (partnerIndex expFirst expSecond holeIndex)
-        = rejectionOf holeIndex) ->
+     rejectionOfSecond (partnerIndex expFirst expSecond holeIndex)
+     = rejectionOf holeIndex) ->
   forall inputText : list Character,
   ResultsRelate (RenamedEqualViews (partnerIndex expFirst expSecond))
     (IsRenamedOutcome (partnerIndex expFirst expSecond))
@@ -721,18 +717,17 @@ Corollary matchIncrementalWith_respectsEq_firstDelimited
        (firstDelimitedFolds expSecond pastDelimiterOfSecond rejectionOfSecond)
        inputText).
 Proof.
-  intros firstUnambiguous secondUnambiguous sameNormalForms sameReasons.
+  intros firstUnambiguous secondUnambiguous sameNormalForms sameRejections.
   apply matchIncrementalWith_respectsEq;
     [exact firstUnambiguous | exact secondUnambiguous | exact sameNormalForms
     |].
   intros holeIndex holeIn.
-  destruct (sameReasons holeIndex holeIn) as [samePast sameRejection].
   unfold firstDelimitedFolds, firstDelimiterCharacters.
-  rewrite samePast, sameRejection.
+  rewrite (sameRejections holeIndex holeIn).
   rewrite (firstDelimiter_renamed _ _ _ _
              (equal_isRenaming _ _ firstUnambiguous secondUnambiguous
                 sameNormalForms) holeIn).
-  reflexivity.
+  apply readFrom_agreeUntilEnded.
 Qed.
 
 End FirstDelimitedFolds.

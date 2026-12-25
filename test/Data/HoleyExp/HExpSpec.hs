@@ -50,6 +50,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                RandomChunksFold,
                                RandomMachine,
                                UnitTest (..),
+                               agreeingUntilEnded,
                                changeKind,
                                chunkTexts,
                                delimitedFold,
@@ -1255,6 +1256,43 @@ failMsg :: IncResult text filling -> Maybe String
 failMsg (IncFail _ _ _ message) = Just message
 failMsg _ = Nothing
 
+-- | Whether some fold of the match ends before the finish: matching again
+-- with the filling of every end marked changes the result before the
+-- finish, its outcome or its views, since a scan goes on with an end's
+-- filling and every later view holds it. Costs a second match.
+foldEndsBeforeFinish
+    :: (HoleIndex -> FillingFold Text) -> HExp Text Text -> [Text] -> Bool
+foldEndsBeforeFinish holeFolds expSchema pieces =
+    resultShown holeFolds /= resultShown (markEnds . holeFolds)
+  where
+    -- The outcome and the views of the match before the finish.
+    resultShown :: (HoleIndex -> FillingFold Text) -> (Outcome, Text, Text)
+    resultShown matchFolds =
+        ( outcome unfinished
+        , showAST (incSchema unfinished)
+        , showAST (incPrefix unfinished)
+        )
+      where
+        -- The match of the pieces, not finished.
+        unfinished :: IncResult Text Text
+        unfinished = feedPieces matchFolds expSchema pieces
+
+    -- The fold with a mark after the filling of every end.
+    markEnds :: FillingFold Text -> FillingFold Text
+    markEnds holeFold =
+        holeFold
+            { fillingEnded =
+                (\(filling, handedBack) -> (filling <> "\x1", handedBack))
+                    <$> fillingEnded holeFold
+            , foldMore = markEnds . foldMore holeFold
+            }
+
+-- | Whether a match failed at a fold's rejection: only that message starts
+-- with the word @hole@.
+failsAtRejection :: IncResult text filling -> Bool
+failsAtRejection =
+    maybe False (DT.isPrefixOf "hole " . DT.pack) . failMsg
+
 -- | A schema with two holes, each followed by a literal.
 twoHoles :: HExp Text Text
 twoHoles = "a" +> empty 1 +> "b" +> empty 2 +> "c"
@@ -2205,11 +2243,7 @@ prop_fedTextsArePieceSuffixes =
 
             -- The unguarded match fails at a fold's rejection.
             rejectsSomewhere :: Bool
-            rejectsSomewhere =
-                maybe
-                    False
-                    (DT.isPrefixOf "hole " . DT.pack)
-                    (failMsg plainFinished)
+            rejectsSomewhere = failsAtRejection plainFinished
 
     -- The same outcome and views, and the same message.
     alikeWithMessage :: IncResult Text Text -> IncResult Text Text -> Property
@@ -3882,6 +3916,10 @@ data RenamedCase = RenamedCase
     -- ^ The characters the delimited folds forbid.
     , renamedRandomFolds :: RandomFunction HoleIndex (Maybe RandomChunksFold)
     -- ^ The random fold of each index that has one.
+    , renamedAfterEnd :: RandomFunction HoleIndex RandomChunksFold
+    -- ^ For each index, the random fold its renamed index's fold shows where
+    -- it may differ from the index's: before the first text read, and past
+    -- a rejection or an end.
     }
     deriving (Show)
 
@@ -3905,7 +3943,9 @@ renamedCaseTables renamedCase =
 -- empty pieces included; the renaming is one-to-one on the indices of the
 -- structure, onto those indices and fresh ones, and renames the props
 -- exactly ('renameIndices'); each index is read by its delimited fold,
--- forbidding random characters, or by a random fold.
+-- forbidding random characters, or by a random fold, and each renamed index
+-- by a fold that agrees with its index's until they end, and is random
+-- wherever else it may differ ('agreeingUntilEnded').
 prop_matchRenamed :: Property
 prop_matchRenamed =
     checkCoverage
@@ -3940,6 +3980,7 @@ prop_matchRenamed =
             ForbiddenCharacters . DT.pack
                 <$> listOf (genBiasedTo (DT.unpack inputText))
         randomFolds <- arbitrary
+        afterEnd <- arbitrary
         pure
             RenamedCase
                 { expRenamedSchema = expSchema
@@ -3949,6 +3990,7 @@ prop_matchRenamed =
                 , renamedRenaming = renaming
                 , renamedForbidden = forbidden
                 , renamedRandomFolds = randomFolds
+                , renamedAfterEnd = afterEnd
                 }
 
     -- No change half the time. The other half, when the schema has a
@@ -4001,6 +4043,7 @@ prop_matchRenamed =
             , renamedRenaming = renaming
             , renamedForbidden = forbidden
             , renamedRandomFolds = randomFolds
+            , renamedAfterEnd = afterEnd
             } =
             cover 15 (source == FromDelimited) "a delimited schema"
                 . cover 18 (source == FromAmbiguous) "an ambiguous schema"
@@ -4017,6 +4060,14 @@ prop_matchRenamed =
                 . cover 8 leftUndefined "an index left undefined"
                 . cover 14 givenSecondKind "an index with two kinds"
                 . cover 2 failsUndefined "a failure names an undefined hole"
+                . cover
+                    6
+                    (foldEndsBeforeFinish holeFolds expSchema pieces)
+                    "a fold ends before the finish"
+                . cover
+                    25
+                    (failsAtRejection unfinishedResult)
+                    "a fold rejects before the finish"
                 $ conjoin
                     ( zipWith
                         (renamedAlike renaming)
@@ -4028,14 +4079,23 @@ prop_matchRenamed =
             expRenamed :: HExp Text Text
             expRenamed = renameIndices (renamedBy renaming) expSchema
 
-            -- Each renamed index read by the fold of the index it came
-            -- from; no other index is read.
+            -- Each renamed index read by a fold that agrees, until they
+            -- end, with the fold of the index it came from; no other index
+            -- is read.
             renamedFolds :: HoleIndex -> FillingFold Text
             renamedFolds renamedIndex =
                 maybe
                     (delimitedFolds forbidNothing expRenamed renamedIndex)
-                    holeFolds
+                    agreeingWith
                     (lookup renamedIndex (map swap renaming))
+
+            -- The fold of the index, until it ends, and its random fold
+            -- wherever else the two may differ.
+            agreeingWith :: HoleIndex -> FillingFold Text
+            agreeingWith originalIndex =
+                agreeingUntilEnded
+                    (applyRandom afterEnd originalIndex)
+                    (holeFolds originalIndex)
 
             -- Each index read by its delimited fold or its random fold.
             holeFolds :: HoleIndex -> FillingFold Text
@@ -4051,6 +4111,10 @@ prop_matchRenamed =
             -- The result after the finish.
             lastResult :: IncResult Text Text
             lastResult = feedAll holeFolds expSchema pieces
+
+            -- The result before the finish.
+            unfinishedResult :: IncResult Text Text
+            unfinishedResult = feedPieces holeFolds expSchema pieces
 
             -- Whether an empty hole is read by a random fold.
             randomEmptyHole :: Bool
@@ -4136,11 +4200,14 @@ data PairSource
 -- For any pair of schemas: a renaming is '=='; when neither has an
 -- ambiguous hole, '==' holds only between renamings; and then matching the
 -- first schema's rendering, then any text, cut anywhere, with each index
--- read by the delimited fold of its first delimiter, gives the same
--- outcome on both, with the message's hole renamed, and views that are
--- '=='. The pairs are renamings, near misses, small schemas, which are
--- '==' by chance, a schema and its 'normalize', ambiguous ones included,
--- or a schema and itself with a filled hole committed.
+-- of the first read by the delimited fold of its first delimiter, and each
+-- index of the second by its own, made random wherever it may differ from
+-- its partner's until they end ('agreeingUntilEnded'), so with any reason
+-- once ended, gives the same outcome on both, with the message's hole
+-- renamed, and views that are '=='. The pairs are renamings, near misses,
+-- small schemas, which are '==' by chance, a schema and its 'normalize',
+-- ambiguous ones included, or a schema and itself with a filled hole
+-- committed.
 prop_equalIsRenaming :: Property
 prop_equalIsRenaming =
     checkCoverage $
@@ -4148,7 +4215,13 @@ prop_equalIsRenaming =
             \(source, (expFirst, renderedText), expSecond) ->
                 forAll arbitrary $ \textAfter ->
                     forAll (genSplits (renderedText <> textAfter)) $ \pieces ->
-                        equalExactlyWhenRenamed source expFirst expSecond pieces
+                        forAll arbitrary $ \afterEnd ->
+                            equalExactlyWhenRenamed
+                                source
+                                expFirst
+                                expSecond
+                                pieces
+                                afterEnd
   where
     -- A pair of schemas, with the first one's rendering.
     genSchemaPair :: Gen (PairSource, (HExp Text Text, Text), HExp Text Text)
@@ -4222,8 +4295,13 @@ prop_equalIsRenaming =
     -- A renaming is '=='; without ambiguous holes, '==' is a renaming, and
     -- matching the pieces is alike on both, the message renamed.
     equalExactlyWhenRenamed
-        :: PairSource -> HExp Text Text -> HExp Text Text -> [Text] -> Property
-    equalExactlyWhenRenamed source expFirst expSecond pieces =
+        :: PairSource
+        -> HExp Text Text
+        -> HExp Text Text
+        -> [Text]
+        -> RandomFunction HoleIndex RandomChunksFold
+        -> Property
+    equalExactlyWhenRenamed source expFirst expSecond pieces afterEnd =
         cover 9 (source == PairRenamed) "a renaming"
             . cover 9 (source == PairNearMiss) "a near miss"
             . cover 9 (source == PairSmall) "small schemas"
@@ -4246,6 +4324,13 @@ prop_equalIsRenaming =
                 5
                 (unambiguous && isEqual && not (null (repeatedHoles expFirst)))
                 "unambiguous, ==, an index repeated"
+            . cover
+                5
+                ( unambiguous
+                    && isJust renamingFound
+                    && foldEndsBeforeFinish firstFolds expFirst pieces
+                )
+                "unambiguous, a renaming, a fold ends before the finish"
             $ case renamingFound of
                 Just renaming ->
                     counterexample "a renaming that is not ==" isEqual
@@ -4281,10 +4366,19 @@ prop_equalIsRenaming =
                     )
             | otherwise = property True
 
-        -- Each index read by the delimited fold of its first delimiter.
-        firstFolds, secondFolds :: HoleIndex -> FillingFold Text
+        -- Each index of the first read by the delimited fold of its first
+        -- delimiter.
+        firstFolds :: HoleIndex -> FillingFold Text
         firstFolds = delimitedFolds forbidNothing expFirst
-        secondFolds = delimitedFolds forbidNothing expSecond
+
+        -- Each index of the second read by the delimited fold of its first
+        -- delimiter until it ends, and by its random fold wherever else
+        -- the two may differ.
+        secondFolds :: HoleIndex -> FillingFold Text
+        secondFolds index =
+            agreeingUntilEnded
+                (applyRandom afterEnd index)
+                (delimitedFolds forbidNothing expSecond index)
 
     -- The same outcome, the message's hole renamed, and views that are
     -- '=='.

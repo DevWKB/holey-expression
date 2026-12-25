@@ -1,11 +1,12 @@
 (** * Matching commutes with renaming
 
     Rename the hole indices of a schema, one to one on its indices, and
-    read each renamed hole with the fold of the original. Then the
-    matcher function ([HoleyExp.MatcherFunction]) on the renamed schema,
-    from any first input and after any further pieces, shows the views
-    of the match on the original, renamed, and the original's outcome,
-    with the hole its message names renamed.
+    read each renamed hole with a fold that agrees with the original's
+    until they end ([FoldsAgreeUntilEnded]). Then the matcher function
+    ([HoleyExp.MatcherFunction]) on the renamed schema, from any first
+    input and after any further pieces, shows the views of the match on
+    the original, renamed, and the original's outcome, with the hole its
+    message names renamed.
 
     The proof walks the matcher's clauses on both schemas at once, as
     [HoleyExp.MatcherFunctionViews] walks them for the views. The two
@@ -82,11 +83,13 @@ Hypothesis injective : InjectiveOn renameIndex (holeIndices schema).
 Variable holeFold : HoleIndex -> FillingFold Character Filling.
 (** The fold of each hole of the renamed schema. *)
 Variable holeFoldRenamed : HoleIndex -> FillingFold Character Filling.
-(** Each renamed hole is read by the fold of the original hole. *)
+(** Each renamed hole is read by a fold that agrees with the original
+    hole's until they end. *)
 Hypothesis foldsCorrespond :
   forall holeIndex : HoleIndex,
     In holeIndex (holeIndices schema) ->
-    holeFoldRenamed (renameIndex holeIndex) = holeFold holeIndex.
+    FoldsAgreeUntilEnded (holeFold holeIndex)
+      (holeFoldRenamed (renameIndex holeIndex)).
 
 (** From the matched nodes [matchedNodes] and the rest [schemaRest],
     whose indices are the schema's, with the props reached and the
@@ -96,12 +99,12 @@ Hypothesis foldsCorrespond :
     nodes and rest. By induction on [schemaRest], with an inner induction
     on the run's holes for the nested [holes].
 
-    Each hypothesis is needed. Without injectivity or the folds that
-    correspond, the counterexamples of [matchIncrementalWith_renamed]'s
-    examples apply. An index of the rest or of a matched node outside the
-    schema is unconstrained by the other hypotheses. The prefix view
-    shows the props reached, and the schema props pick each hole's
-    case. *)
+    Each hypothesis is needed. Without injectivity, the counterexample of
+    [matchIncrementalWith_renamed]'s examples applies, and without the folds
+    that correspond, those of [FoldsAgreeOnPieces]. An index of the rest or
+    of a matched node outside the schema is unconstrained by the other
+    hypotheses. The prefix view shows the props reached, and the schema
+    props pick each hole's case. *)
 Lemma node_renamed (schemaRest : IHExp Text) :
   forall (matchedNodes : list (Text * NonEmpty HoleIndex))
          (prefixProps prefixPropsRenamed schemaProps schemaPropsRenamed
@@ -219,7 +222,6 @@ Proof.
               | exact runSchemaRelated ]).
         destruct (delimiter runSchemaProps holesAfter afterNode);
           [| apply resultsRelate_failed; [exact hereRelated | reflexivity]].
-        rewrite (foldsCorrespond hole holeIn).
         apply resultsRelate_scanFrom; try (intros; reflexivity).
         -- intros reading. apply tentativeViews_renamed;
              [ exact injective
@@ -233,6 +235,7 @@ Proof.
                         holeIn runPrefixRelated)
              | exact (renamedProps_emptyHole2Filled _ _ _ _ _ _ injective
                         holeIn runSchemaRelated) ].
+        -- exact (foldsCorrespond hole holeIn).
       * (* A filled hole: its filling is read as a literal. *)
         unfold lit. apply resultsRelate_literalFrom;
           try (intros; reflexivity); [intros _; exact hereRelated |].
@@ -264,20 +267,21 @@ Context {Text Filling Character : Type} `{TextMonoid Text}
   `{CharacterEq Character} `{TextLike Text Character}
   `{HoleFilling Text Filling}.
 
-(** Matching commutes with renaming. Let [expRenamed] be a renaming of
-    the schema [expSchema] by [renameIndex], and let each renamed hole be
-    read by the fold of the original. Then from any first input, and
-    after any further pieces, the match on [expRenamed] shows the views
-    of the match on [expSchema], renamed, and its outcome, renamed. The
-    end of input is one more, empty, piece ([finish_feedPieces]), so the
-    finish is covered too. *)
+(** Matching commutes with renaming. Let [expRenamed] be a renaming of the
+    schema [expSchema] by [renameIndex], and let each renamed hole be read
+    by a fold that agrees with the original's until they end. Then from any
+    first input, and after any further pieces, the match on [expRenamed]
+    shows the views of the match on [expSchema], renamed, and its outcome,
+    renamed. The end of input is one more, empty, piece
+    ([finish_feedPieces]), so the finish is covered too. *)
 Theorem matchIncrementalWith_renamed (renameIndex : HoleIndex -> HoleIndex)
     (expSchema expRenamed : HExp Text Filling)
     (holeFold holeFoldRenamed : HoleIndex -> FillingFold Character Filling)
   : IsRenaming renameIndex expSchema expRenamed ->
     (forall holeIndex : HoleIndex,
        In holeIndex (holeIndices (structure expSchema)) ->
-       holeFoldRenamed (renameIndex holeIndex) = holeFold holeIndex) ->
+       FoldsAgreeUntilEnded (holeFold holeIndex)
+         (holeFoldRenamed (renameIndex holeIndex))) ->
     forall inputText : list Character,
     RenamedResult renameIndex
       (matchIncrementalWith expSchema holeFold inputText)

@@ -290,6 +290,72 @@ CoFixpoint mapFold {Mapped : Type} (change : Filling -> Mapped)
     (option_map (mapEnded change) (fillingEnded holeFold))
     (fun chunk => mapFold change (foldMore holeFold chunk)).
 
+(** [foldFirst] and [foldSecond], each fed [pieces] in turn, show what a
+    matcher's scan reads after each piece, until they end. It matches on
+    the first fold's rejection and end, as the scan does: a rejection is
+    shared; an end is shared, with no rejection; and while the first
+    reads on, so does the second, with the same outputs, and the two go
+    on with the next piece. Nothing is compared before the first piece,
+    past a rejection or past an end.
+
+    Each part is needed. On [empty 1 +> "-" +> empty 2], with hole 2
+    read by the delimited fold up to [-] and two folds for hole 1, the
+    two matches differ when the folds differ in one part only:
+    - the rejection: [rejectedFold] with the reasons [a] and [b] fail
+      naming hole 1, with [a] and with [b];
+    - the end: the delimited fold up to [-] against a fold that ends at
+      once with the empty filling, handing back all it reads. On [x-y],
+      finished, the first is done, and the second fails expecting [-]
+      with [x-y] unread;
+    - the outputs while reading: the delimited fold up to [-] against
+      the same fold with every filling mapped to [z]. After the piece
+      [x], the prefix views fill hole 1 with [x] and with [z];
+    - the later pieces: the delimited fold up to [-] against the same
+      fold guarded to reject every piece but [x]. On the pieces [x] and
+      [-y], the first is done and the second fails at hole 1. *)
+Fixpoint FoldsAgreeOnPieces
+    (foldFirst foldSecond : FillingFold Character Filling)
+    (pieces : list (list Character)) : Prop :=
+  match pieces with
+  | [] => True
+  | piece :: laterPieces =>
+      match fillingRejected (foldMore foldFirst piece),
+            fillingEnded (foldMore foldFirst piece) with
+      | Some reason, _ =>
+          fillingRejected (foldMore foldSecond piece) = Some reason
+      | None, Some ended =>
+          fillingRejected (foldMore foldSecond piece) = None
+          /\ fillingEnded (foldMore foldSecond piece) = Some ended
+      | None, None =>
+          foldOutputs (foldMore foldSecond piece)
+            = foldOutputs (foldMore foldFirst piece)
+          /\ FoldsAgreeOnPieces (foldMore foldFirst piece)
+               (foldMore foldSecond piece) laterPieces
+      end
+  end.
+
+(** [foldFirst] and [foldSecond] agree until they end, on any pieces fed
+    in turn. Like [Lawful], a plain [forall] over the pieces, so proofs
+    go by induction. *)
+Definition FoldsAgreeUntilEnded
+    (foldFirst foldSecond : FillingFold Character Filling) : Prop :=
+  forall pieces : list (list Character),
+    FoldsAgreeOnPieces foldFirst foldSecond pieces.
+
+(** Every fold agrees with itself until it ends. *)
+Lemma foldsAgreeUntilEnded_refl (holeFold : FillingFold Character Filling) :
+  FoldsAgreeUntilEnded holeFold holeFold.
+Proof.
+  intros pieces. revert holeFold.
+  induction pieces as [| piece laterPieces laterAgree];
+    intros holeFold; simpl; [exact I |].
+  destruct (fillingRejected (foldMore holeFold piece)) as [reason |];
+    [reflexivity |].
+  destruct (fillingEnded (foldMore holeFold piece)) as [ended |];
+    [split; reflexivity |].
+  split; [reflexivity | apply laterAgree].
+Qed.
+
 End Folds.
 
 (** ** The tests' delimited fold
@@ -1435,6 +1501,58 @@ Proof.
 Qed.
 
 End DelimitedFoldLaws.
+
+(** ** The delimited fold with two reasons *)
+
+Section DelimitedFoldReasons.
+Context {Character : Type} `{CharacterEq Character}.
+
+(** The delimited fold with any two reasons for an ended fold's whole
+    reading, [pastDelimiter] and [pastDelimiterSecond], having read the
+    same text [textSoFar], agrees with itself until it ends: a reason
+    shows only in the whole reading of an ended fold. The rejection
+    [rejection], the delimiter [delimiterText] and the text read are
+    shared, since with any of them different the two differ before they
+    end: forbidding a character rejects a filling the other accepts,
+    another delimiter ends elsewhere, and another text read is another
+    reading. *)
+Lemma readFrom_agreeUntilEnded
+    (pastDelimiter pastDelimiterSecond : list Character)
+    (rejection : list Character -> option (list Character))
+    (delimiterText textSoFar : list Character) :
+  FoldsAgreeUntilEnded
+    (readFrom pastDelimiter rejection delimiterText textSoFar)
+    (readFrom pastDelimiterSecond rejection delimiterText textSoFar).
+Proof.
+  intros pieces. revert textSoFar.
+  induction pieces as [| piece laterPieces laterAgree];
+    intros textSoFar; [exact I |].
+  cbn [FoldsAgreeOnPieces]. rewrite !readFrom_more.
+  destruct (rejection (certainText delimiterText textSoFar)) as [reason |];
+    [reflexivity |].
+  destruct (delimiterRead delimiterText textSoFar); [split; reflexivity |].
+  (* Both read on, from the text read with the piece. *)
+  pose proof (readFrom_outputs pastDelimiter rejection delimiterText
+                (textSoFar ++ piece)) as firstOutputs.
+  pose proof (readFrom_outputs pastDelimiterSecond rejection delimiterText
+                (textSoFar ++ piece)) as secondOutputs.
+  pose proof (f_equal (fun outputs => snd (fst outputs)) firstOutputs)
+    as firstRejected.
+  pose proof (f_equal (fun outputs => snd (fst outputs)) secondOutputs)
+    as secondRejected.
+  pose proof (f_equal snd firstOutputs) as firstEnded.
+  pose proof (f_equal snd secondOutputs) as secondEnded.
+  cbn [fst snd foldOutputs] in firstRejected, secondRejected, firstEnded,
+    secondEnded.
+  rewrite firstRejected, secondRejected, firstEnded, secondEnded.
+  destruct (rejection (certainText delimiterText (textSoFar ++ piece)))
+    as [reasonNow |]; [reflexivity |].
+  destruct (delimiterRead delimiterText (textSoFar ++ piece));
+    [split; reflexivity |].
+  split; [rewrite firstOutputs, secondOutputs; reflexivity | apply laterAgree].
+Qed.
+
+End DelimitedFoldReasons.
 
 (** ** Rejecting forbidden characters *)
 

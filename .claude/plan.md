@@ -5185,7 +5185,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Surprise: `injection` simplifies its equations, unfolding
         `fold_left` on a cons, so it can't take the equations apart
         here; destructing a conjunction keeps their form.
-    - [ ] **P1.17e3 Folds that agree until they end** (added 2026-12-24,
+    - [x] **P1.17e3 Folds that agree until they end** (added 2026-12-24,
       your call in P1.17e2): matches whose folds differ only once they
       have ended give related results. Drops the past-delimiter half of
       `matchIncrementalWith_respectsEq_firstDelimited`'s shared reasons,
@@ -5194,6 +5194,47 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       fold), and widens `matchIncrementalWith_renamed`'s "folds
       correspond". Needs a walk like `node_renamed`'s over folds related
       until they end. Starts at explain.
+      - Done 2026-12-25 (reviewed). Plan:
+        `~/.claude/plans/magical-sprouting-alpaca.md`.
+        - Folds.v: `FoldsAgreeOnPieces` (a `Fixpoint` over pieces,
+          matching on the first fold's rejection and end as `scanFrom`
+          does, `foldOutputs` while reading), `FoldsAgreeUntilEnded`,
+          `foldsAgreeUntilEnded_refl`, and `readFrom_agreeUntilEnded`
+          (any two reasons) in a new section.
+        - `resultsRelate_scanFrom` widened in place: two folds from one
+          shared text read (`MkHoleProgress`), so no text-read
+          hypothesis. The walk in `node_renamed` changed by 2 lines,
+          not the ~150 the handoff feared.
+        - `matchIncrementalWith_renamed` and `_respectsEq` take folds
+          that agree until they end; the corollary takes only shared
+          rejections. The metatheory's "Hypotheses" paragraph no longer
+          names a hypothesis without a counterexample.
+        - Metatheory: the relation as a paragraph of `def:folds`, the
+          delimited fold's reason, both entries, their proofs and test
+          fields.
+        - Tests: `agreeingUntilEnded` (Test.Helpers) reads the second
+          side in `prop_matchRenamed` and `prop_equalIsRenaming`;
+          `foldEndsBeforeFinish` (exact: marks every end's filling and
+          compares) and `failsAtRejection` (lifted from
+          `rejectsSomewhere`) give the covers: renaming 12.75% ends,
+          50.5% rejects (minimums 6, 25); equality 11.06% (minimum 5).
+        - Mutations in `scan` (end read after the empty text, reason
+          from the reading, starting fold's rejection): 0/18 caught
+          before the widening, all caught after, except the reason one
+          by `prop_equalIsRenaming`, whose folds never reject.
+        - `/verify`: stack 335/0 (76.9 s), cabal 335/0 (78.7 s), wasm
+          335/0 PASS (285.0 s), run at once; `make rocq` 223 closed;
+          `make metatheory`; fourmolu, 80 columns, plan references
+          clean.
+      - Decisions:
+        - a `Fixpoint` over pieces, not a `CoInductive`;
+        - `resultsRelate_scanFrom` generalised in place;
+        - counterexamples in prose, checked in ghci;
+        - the first "ends before the finish" measure (done before the
+          finish) reached 0.68%: replaced by an exact one, not a lower
+          minimum.
+      - Finding: `MatcherRoundTrip.v`'s `reachedFold` is also an
+        equality of folds and may widen the same way; not a task yet.
   - [ ] **P1.17f Test volume, with time not a budget:**
     - [x] T1 every property runs QuickCheck's default 100 tests → raise
       suite-wide (e.g. 1000) through an hspec `SpecHook` module (check

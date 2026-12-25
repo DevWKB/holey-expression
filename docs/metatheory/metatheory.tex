@@ -154,9 +154,7 @@ no counterexample: the results of \hs{traverseOption} in
 and in \hs{decompose\_kinds}; the hole of a merged list in
 \hs{merge\_incl}, the run in \hs{normalize\_noAdjacentEmpty} and the
 rendered text in \hs{renderWith\_render}; and the reached state in
-\hs{stateInvariant\_reachable}. One hypothesis has no known
-counterexample, and stays until a proof without it is done: the shared
-reasons of part~3 of \cref{thm:respects-eq}, whose entry says why.
+\hs{stateInvariant\_reachable}.
 
 \paragraph{None and divergence.}
 Throughout, $\bot$ means ``none'': the library's \hs{Nothing}, or the
@@ -698,7 +696,9 @@ use the names of its definitions where they have one.
   longest suffix that is a proper prefix of $d$. If $\zeta(c)$ is
   defined, the fold has rejected with it. Otherwise, if
   $d\ne\langle\rangle$ occurs in $y$, first at $y=cdz$, it has ended with
-  $(c,dz)$; and otherwise its filling so far is $y$.
+  $(c,dz)$, and its filling so far is a reason fixed for the fold (the
+  tests' ``read past the delimiter'', \hs{pastDelimiter} in Rocq); and
+  otherwise its filling so far is $y$.
 
   The tests' rejections forbid characters (the test helper
   \hs{ForbiddenCharacters}): for a set $Z\subseteq C$,
@@ -714,6 +714,26 @@ use the names of its definitions where they have one.
   A rejection $\zeta$ \emph{keeps its reason} when $\zeta(c)=r$ implies
   $\zeta(cc')=r$ for every $c'\in C^*$. Every $\zeta_Z$ keeps its reason
   (\cref{lem:delimited-fold-lawful}).
+
+  Two folds $\phi$ and $\phi'$ \emph{agree until they end}
+  (\hs{FoldsAgreeUntilEnded}) when they show what a scan of the matcher
+  reads, as long as it reads them. For all pieces $x_1,\dots,x_n$
+  ($n\ge1$), let $\psi_j$ and $\psi'_j$ be the folds that $\phi$ and
+  $\phi'$ reach by reading $x_1,\dots,x_j$ in turn, and let
+  $\mathit{rej}(\psi_j)=\mathit{end}(\psi_j)=\bot$ for every $j<n$. Then:
+  \begin{itemize}
+    \item if $\mathit{rej}(\psi_n)\ne\bot$, then
+          $\mathit{rej}(\psi'_n)=\mathit{rej}(\psi_n)$;
+    \item if $\mathit{rej}(\psi_n)=\bot$ and $\mathit{end}(\psi_n)\ne\bot$,
+          then $\mathit{rej}(\psi'_n)=\bot$ and
+          $\mathit{end}(\psi'_n)=\mathit{end}(\psi_n)$;
+    \item otherwise $\mathit{out}(\psi'_n)=\mathit{out}(\psi_n)$.
+  \end{itemize}
+  Nothing is compared before the first piece, past a rejection or past
+  an end. Every fold agrees with itself until it ends, and
+  $\delta^\zeta_d$ with any two reasons for an ended fold agree until
+  they end, since that reason shows only once the fold has ended
+  (\hs{readFrom\_agreeUntilEnded}).
 \end{definition}
 
 \begin{definition}[The matcher as a function]\label{def:matcher-function}
@@ -5356,8 +5376,9 @@ with no ambiguous hole.
 \begin{theorem}[Matching commutes with renaming]
   \label{thm:match-renamed}
   Let $e=(s,\pi)$ be any schema, $e'$ a renaming of it by $\theta$,
-  $\Phi$ any folds, and $\Phi'$ folds with $\Phi'_{\theta(i)}=\Phi_i$ for
-  each $i\in\idx(s)$. Let $x_1,\dots,x_k$ be any pieces, empty ones
+  $\Phi$ any folds, and $\Phi'$ folds such that $\Phi_i$ and
+  $\Phi'_{\theta(i)}$ agree until they end (\cref{def:folds}) for each
+  $i\in\idx(s)$. Let $x_1,\dots,x_k$ be any pieces, empty ones
   included, and $\varrho_j$ and $\varrho'_j$ the results of
   $\mathit{match}_\Phi(e)$ and $\mathit{match}_{\Phi'}(e')$ after the
   first $j$ pieces are fed in turn, with
@@ -5387,7 +5408,18 @@ input x${-}$y, it is $\mathsf{done}$ with 1 filled with x and 2 with y.
   \item folds that do not correspond: with $\theta$ the identity, $e'=e$,
         and hole 1 of $e'$ read by \hs{rejectedFold}~no, the match on
         $e'$ fails with $\mu_{\mathrm{hole}}(1,\mathrm{no})$, x${-}$y
-        unread, while the match on $e$ is $\mathsf{done}$;
+        unread, while the match on $e$ is $\mathsf{done}$. Each part of
+        agreeing is needed, with $\theta$ the identity, $e'=e$, and
+        hole 1 read by two folds that differ in that part only:
+        \hs{rejectedFold}~a and \hs{rejectedFold}~b fail with
+        $\mu_{\mathrm{hole}}(1,\mathrm{a})$ and
+        $\mu_{\mathrm{hole}}(1,\mathrm{b})$; against $\delta_{-}$, a fold
+        that ends at once with the empty filling, handing back all it
+        reads, fails on x${-}$y with $\mu_{\mathrm{expect}}({-})$; the
+        same fold with every filling mapped to z fills hole 1 with z in
+        the prefix view after the piece x; and the same fold guarded to
+        reject every piece but x fails on the pieces x and ${-}$y with a
+        rejection of hole 1;
   \item props that do not rename the kinds: with $\theta$ the identity
         and $e'=\hs{empty}\;1\compose{-}\compose\hs{filled}\;2\;
         \mathrm{z}$, the structure is renamed, but hole 2 is read as the
@@ -5402,14 +5434,16 @@ The model gives the results of the first two (the examples of
   \hs{matchIncrementalWith\_renamed} of \hs{HoleyExp.MatcherRenaming},
   over any text type with no text law, any schema and props (no
   well-formedness), any map $\theta$ one-to-one on $\idx(s)$, any folds
-  $\Phi$ and $\Phi'$ that correspond, any first input and any further
-  pieces. The relation of the two results is an instance of
+  $\Phi$ and $\Phi'$ that agree until they end, any first input and any
+  further pieces. The relation of the two results is an instance of
   \hs{ResultsRelate} (\hs{HoleyExp.MatcherFunctionViews}), whose
   builders cover the literals, the scans, the failures and the end of the
-  match. Its walk over the schema is \hs{node\_renamed}, over the lemmas
-  of \hs{HoleyExp.Renaming} for the case split on a kind, the updates of
-  the props, the delimiter search and the views. Its examples are those
-  above: a renamed done match, a renamed rejection, and the map that is
+  match; \hs{resultsRelate\_scanFrom} relates two scans from folds that
+  agree until they end. Its walk over the schema is \hs{node\_renamed}, over
+  the lemmas of \hs{HoleyExp.Renaming} for the case split on a kind, the
+  updates of the props, the delimiter search and the views. Its examples are
+  those above: a renamed done match, a renamed rejection, and the map that
+  is
   not one-to-one.}{%
   ``matching commutes with renaming'' (\hs{HExpSpec}), over three
   kinds of schema, a third each: those of \hs{genDelimitedInput},
@@ -5425,12 +5459,17 @@ The model gives the results of the first two (the examples of
   the props exactly (\hs{renameIndices}), as \cref{def:renaming} does.
   Each index is read by its delimited fold, forbidding random characters
   drawn from the input's, or by a \hs{randomChunksFoldOf}, whose outputs
-  are random functions of the chunks read. After each piece and
+  are random functions of the chunks read. Each renamed index is read by
+  a fold that agrees with its index's until they end, and shows a random
+  fold's outputs wherever else they may differ: before the first piece,
+  past a rejection and past an end (\hs{agreeingUntilEnded}). After each
+  piece and
   after the finish it compares the views by \hs{showAST}, runs, chunks
   and props alike, and the outcome with the message's hole renamed. At
-  least 15\% of each kind of schema, 40\% with an index moved to a fresh
-  one, 40\% with an empty hole read by a random fold, 38\% with one and
-  two or more pieces, 29\% failing with a
+  least 15\% of each kind of schema, 6\% with a fold that ends before
+  the finish and 25\% with one that rejects before it, 40\% with an
+  index moved to a fresh one, 40\% with an empty hole read by a random
+  fold, 38\% with one and two or more pieces, 29\% failing with a
   message that names a hole, 5\% done, 45\% in three or more pieces, 8\%
   with an index left undefined, 14\% with an index of two kinds, and 2\%
   failing at the undefined index. The tests run at \hs{Data.Text} only;
@@ -5474,10 +5513,12 @@ The model gives the results of the first two (the examples of
   every $a$ and $\kappa$ and $\kappa'$ give renamed results on every
   input: $\mathsf{partial}$, $\mu_{\mathrm{end}}$ and
   $\mu_{\mathrm{expect}}$ name no hole, and $\theta\cdot$ keeps them.
-  Two scans of $i$ and of $\theta(i)$ from the same fold, fed the same
-  pieces, take the same branches. They are renamed when $\tau'$ renames
-  $\tau$ for every reading and the continuations give renamed results on
-  every filling and every text handed back: the message
+  Two scans of $i$ and of $\theta(i)$ from folds that agree until they end,
+  with the same text read, fed the same pieces, take the same branches: they
+  reject alike, end alike, and while they read on show the same outputs, and
+  a scan reads a fold only while it reads on. They are renamed when $\tau'$
+  renames $\tau$ for every reading and the continuations give renamed
+  results on every filling and every text handed back: the message
   $\mu_{\mathrm{hole}}(\theta(i),\varrho)$ is $\theta\cdot
   \mu_{\mathrm{hole}}(i,\varrho)$. A failure stays as it is, so two are
   renamed when their views are and the second's message is the first's
@@ -5508,8 +5549,8 @@ The model gives the results of the first two (the examples of
           one-to-one for it. If it is $\bot$, both fail with
           $\mu_{\mathrm{amb}}(i)$ and $\mu_{\mathrm{amb}}(\theta(i))$.
           Otherwise both scan, from $\Phi_i$ and $\Phi'_{\theta(i)}$,
-          which are the same fold since the folds correspond, and go on
-          past the hole with $\mathit{filledWith}(v)$ on each side.
+          which agree until they end, and go on past the hole with
+          $\mathit{filledWith}(v)$ on each side.
   \end{itemize}
   Each update past a hole changes the props at $i$ on one side and at
   $\theta(i)$ on the other, to related kinds. As $\theta$ is one-to-one
@@ -5517,8 +5558,8 @@ The model gives the results of the first two (the examples of
   the kinds at the other indices stay related. This is where injectivity
   is used: in the first counterexample above, filling 1 on the second
   side fills both occurrences. The folds that correspond are used only at
-  the scan, where they make both sides feed the same texts to the same
-  fold.
+  the scan, where both sides feed the same texts to folds that show the
+  same outputs until they end, and the scan reads no other.
 \end{proof}
 
 \begin{theorem}[A renaming is equal]\label{thm:renaming-equal}
@@ -5611,9 +5652,9 @@ the identity, but is not equal to it, since $\nf$ records each kind.
     \item $e'$ is a renaming of $e$ by $\theta$ (\cref{def:renaming}),
           and $\mathrm{map}\;\theta\;\idx(s)=\idx(s')$: $\theta$ pairs
           the hole occurrences of $e$ and $e'$ in reading order.
-    \item For any folds $\Phi$, and $\Phi'$ with
-          $\Phi'_{\theta(i)}=\Phi_i$ for each $i\in\idx(s)$, and any
-          pieces, the results of $\mathit{match}_\Phi(e)$ and
+    \item For any folds $\Phi$, and $\Phi'$ such that $\Phi_i$ and
+          $\Phi'_{\theta(i)}$ agree until they end for each $i\in\idx(s)$,
+          and any pieces, the results of $\mathit{match}_\Phi(e)$ and
           $\mathit{match}_{\Phi'}(e')$ have pairwise the outcomes of
           \cref{thm:match-renamed}, the same up to the message's hole,
           and views that are renamings by $\theta$, so equal under
@@ -5621,9 +5662,9 @@ the identity, but is not equal to it, since $\nf$ records each kind.
     \item In particular, read each index $i$ of $e$ by
           $\delta^{\zeta_i}_{d_i}$ of its first delimiter $d_i$ in $e$,
           and $\theta(i)$ of $e'$ by $\delta^{\zeta_i}_{d'_{\theta(i)}}$
-          of its own first delimiter in $e'$. Then
-          $d'_{\theta(i)}=d_i$, so the folds correspond, and part~2
-          holds.
+          of its own first delimiter in $e'$, each with any reason for an
+          ended fold. Then $d'_{\theta(i)}=d_i$, so the folds correspond,
+          and part~2 holds.
   \end{enumerate}
 \end{theorem}
 $\nf$ merges only consecutive empty holes in a run, and the first of two
@@ -5658,24 +5699,22 @@ $\hs{empty}\;1\compose{-}$ paired with itself, with $\zeta_\emptyset$ for
 1 on the first side and $\zeta_{\{\mathrm{x}\}}$ on the second, x${-}$ is
 $\mathsf{done}$ on the first, and fails with
 $\mu_{\mathrm{hole}}(1,\mathrm{x})$ on the second, as the library gives.
-No counterexample is known for the reasons an ended fold's whole reading
-gives. $\delta^{\zeta}_d$ shows its reason only once it has ended, and
-the scan never reads a fold that has ended, so the match is the same with
-any reasons. The proof needs the folds to be equal, though, so the
-hypothesis stays until a proof over folds that agree until they end
-replaces it.
+Their reasons for an ended fold need not be shared: $\delta^{\zeta}_d$
+shows its reason only once it has ended, so two such folds with
+different reasons agree until they end.
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.MatcherRespectsEquality}: part~1 as
   \hs{equal\_isRenaming}, with $\theta$ as \hs{partnerIndex}, over any
   text and filling types, any schemas and props (no well-formedness),
   repeated indices included; part~2 as
-  \hs{matchIncrementalWith\_respectsEq}, over any folds that correspond,
-  any first input and any further pieces; part~3 as
+  \hs{matchIncrementalWith\_respectsEq}, over any folds that agree until
+  they end, any first input and any further pieces; part~3 as
   \hs{matchIncrementalWith\_respectsEq\_firstDelimited}, through
-  \hs{firstDelimiter\_renamed}, for any reasons and rejections the
-  partners share. The labels are one-to-one by
-  \hs{labelTable\_injective} of \hs{HoleyExp.NormalFormRenaming}, and the
-  equal views are found by \hs{views\_equal\_renamed}. Its examples: the
+  \hs{firstDelimiter\_renamed} and \hs{readFrom\_agreeUntilEnded}, for
+  the rejections the partners share and any reasons. The labels are
+  one-to-one by \hs{labelTable\_injective} of
+  \hs{HoleyExp.NormalFormRenaming}, and the equal views are found by
+  \hs{views\_equal\_renamed}. Its examples: the
   pairing of $\hs{empty}\;1\compose{-}\compose\hs{empty}\;2$ with
   $\hs{empty}\;5\compose{-}\compose\hs{empty}\;3$, an instance of
   part~1; the repeated index above; and the ambiguous pair above, with
@@ -5693,6 +5732,10 @@ replaces it.
   none, 4\% with none where a filled hole faces a plugged one with the
   same filling, 5\% equal with none and an index repeated, and 3\% equal
   and ambiguous but not a renaming, the region the hypothesis rules out.
+  The second schema's folds agree with their partners' until they end,
+  and are random wherever else they may differ (\hs{agreeingUntilEnded}),
+  so they give any reason once ended; at least 5\% are renamings with no
+  ambiguous hole in which a fold ends before the finish.
   The tests run at \hs{Data.Text} only, and the folds forbid nothing;
   the proofs it rests on need no text law, so it covers \hs{String} as
   well.}{%
@@ -5735,7 +5778,9 @@ replaces it.
   occurrence of $\theta(i)$ among them is that of $i$, since $\theta$ is
   one-to-one on the indices of the occurrences, all in $\idx(s)$. So
   $d'_{\theta(i)}=d_i$, and $\delta^{\zeta_i}_{d'_{\theta(i)}}$ is
-  $\delta^{\zeta_i}_{d_i}$: the folds of part~3 correspond.
+  $\delta^{\zeta_i}_{d_i}$ with perhaps another reason for an ended fold,
+  so the two agree until they end (\cref{def:folds}): the folds of
+  part~3 correspond.
 
   (5) \emph{Matching.} By part~1 and \cref{thm:match-renamed}, the
   outcomes are renamed, and each view of the second result is a renaming

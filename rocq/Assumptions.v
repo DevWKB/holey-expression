@@ -176,6 +176,8 @@ Print Assumptions Folds.delimitedFold_lawful.
 Print Assumptions Folds.FoldExamples.delimitedFold_needs_keepsReason.
 Print Assumptions Folds.forbiddenRejection_keepsReason.
 Print Assumptions Folds.forbiddenDelimitedFold_lawful.
+Print Assumptions Folds.foldsAgreeUntilEnded_refl.
+Print Assumptions Folds.readFrom_agreeUntilEnded.
 Print Assumptions Folds.firstPrefixFold_lawful.
 Print Assumptions Folds.mapFold_reached.
 Print Assumptions Folds.foldOutputs_mapFold.
