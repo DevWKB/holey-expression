@@ -27,11 +27,11 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                listOf,
                                oneof,
                                (===))
-import Test.QuickCheck.HExp   (topBitIndex)
+import Test.QuickCheck.HExp   (genHoleIndex,
+                               topBitIndex)
 import Test.QuickCheckHelpers (atLeast,
                                covering,
-                               genListPair,
-                               genWordKey)
+                               genListPair)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -96,10 +96,10 @@ data MapStep
 genStep :: Gen MapStep
 genStep =
     oneof
-        [ InsertStep <$> genWordKey <*> arbitrary
-        , DeleteStep <$> genWordKey
-        , UnionStep <$> listOf ((,) <$> genWordKey <*> arbitrary)
-        , FilterStep <$> genWordKey
+        [ InsertStep <$> genHoleIndex <*> arbitrary
+        , DeleteStep <$> genHoleIndex
+        , UnionStep <$> listOf ((,) <$> genHoleIndex <*> arbitrary)
+        , FilterStep <$> genHoleIndex
         , FmapStep <$> arbitrary
         ]
 

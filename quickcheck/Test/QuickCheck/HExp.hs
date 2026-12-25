@@ -17,6 +17,8 @@ module Test.QuickCheck.HExp (
     genLinear,
     genLinearDelimited,
     genReachable,
+    genHoleIndex,
+    genInjectiveRenaming,
     genLargeIndex,
     genNearTopBit,
     topBit,
@@ -28,6 +30,7 @@ import Control.Monad                  (join)
 import Data.Bits                      (FiniteBits (finiteBitSize),
                                        bit,
                                        zeroBits)
+import Data.Containers.ListUtils      (nubOrd)
 import Data.HoleyExp.HExp
 import Data.Maybe                     (catMaybes,
                                        fromMaybe)
@@ -37,6 +40,7 @@ import Test.QuickCheck                (Arbitrary (arbitrary),
                                        choose,
                                        elements,
                                        frequency,
+                                       listOf,
                                        oneof,
                                        resize,
                                        shuffle,
@@ -47,25 +51,45 @@ import Test.QuickCheck                (Arbitrary (arbitrary),
 import Test.QuickCheck.Instances.Text ()
 {- FOURMOLU_ENABLE -}
 
--- | A few short, non-empty texts. The chunks of one expression are built
--- from them, so that chunks, fillings and delimiters collide and overlap.
+-- | A count for a pool or for the pool texts of a chunk: 1 to 3 three
+-- times in four, so that one expression's chunks often share texts, and
+-- otherwise up to the size.
+genSmallCount :: Gen Int
+genSmallCount =
+    frequency
+        [ (3, choose (1, 3))
+        , (1, sized (\size -> choose (1, max 1 size)))
+        ]
+
+-- | A few non-empty texts, mostly short. The chunks of one expression are
+-- built from them, so that chunks, fillings and delimiters collide and
+-- overlap. A text is short three times in four, which makes collisions
+-- likely, and of any size otherwise.
 genPool :: (Monoid text, Eq text, Arbitrary text) => Gen [text]
 genPool = do
-    k <- choose (1, 3)
-    catMaybes <$> vectorOf k (resize 2 arbitrary `suchThatMaybe` (/= mempty))
+    poolSize <- genSmallCount
+    catMaybes
+        <$> vectorOf
+            poolSize
+            ( frequency [(3, resize 2 arbitrary), (1, arbitrary)]
+                `suchThatMaybe` (/= mempty)
+            )
 
--- | The text of a chunk: empty, one to three pool texts, or arbitrary.
+-- | The text of a chunk: empty, pool texts ('genSmallCount' of them), or
+-- arbitrary.
 genChunkText
     :: forall text. (Monoid text, Arbitrary text) => [text] -> Gen text
 genChunkText pool =
     frequency $
         [(1, pure mempty), (1, arbitrary)]
-            <> [(2, mconcat <$> (choose (1, 3) >>= atoms)) | not (null pool)]
+            <> [(2, mconcat <$> (genSmallCount >>= atoms)) | not (null pool)]
   where
+    -- The given number of pool texts, each drawn alone.
     atoms :: Int -> Gen [text]
-    atoms k = vectorOf k (elements pool)
+    atoms atomCount = vectorOf atomCount (elements pool)
 
--- | A filling, often short.
+-- | A filling: short two times in three, so that fillings collide with
+-- chunks and delimiters, and of any size otherwise.
 genFilling :: (Arbitrary filling) => Gen filling
 genFilling = frequency [(2, resize 3 arbitrary), (1, arbitrary)]
 
@@ -100,23 +124,49 @@ genNearTopBit =
 genLargeIndex :: Gen HoleIndex
 genLargeIndex = genNearTopBit
 
--- | @n@ holes, each between two chunks.
+-- | A hole index: mostly 0 to 5, so that indices are often shared, now and
+-- then up to the size, and now and then near the top bit
+-- ('genLargeIndex'), where a key conversion that wraps or drops bits
+-- would make two indices collide.
+genHoleIndex :: Gen HoleIndex
+genHoleIndex =
+    frequency
+        [ (6, fromIntegral <$> choose (0 :: Int, 5))
+        , (2, fromIntegral <$> sized (\size -> choose (0, size)))
+        , (2, genLargeIndex)
+        ]
+
+-- | A one-to-one renaming of the indices, as pairs: each index gets a
+-- distinct one, drawn from the indices themselves and from fresh ones
+-- ('genHoleIndex'), so that a renaming both permutes indices and moves
+-- them to new ones. The indices are distinct. O(m log m) for m indices
+-- and fresh ones together.
+genInjectiveRenaming :: [HoleIndex] -> Gen [(HoleIndex, HoleIndex)]
+genInjectiveRenaming indices = do
+    freshIndices <- listOf genHoleIndex
+    targets <- shuffle (nubOrd (indices <> freshIndices))
+    pure (zip indices targets)
+
+-- | The given number of holes, each between two chunks.
 genHExpNat
     :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => [text]
     -> Int
     -> Gen (HExp text filling)
 genHExpNat pool 0 = chunk <$> genChunkText pool
-genHExpNat pool n = do
-    t <- genHExpNat pool $ n - 1
-    holeIndex <- frequency [(9, arbitrarySizedNatural), (1, genLargeIndex)]
-    f <- genHoleFilling
-    c <- genChunkText pool
-    pure $ chunk c <> (maybe (empty holeIndex) (filled holeIndex) f) <> t
+genHExpNat pool holeCount = do
+    expLaterHoles <- genHExpNat pool $ holeCount - 1
+    holeIndex <- genHoleIndex
+    holeFilling <- genHoleFilling
+    chunkText <- genChunkText pool
+    pure $
+        chunk chunkText
+            <> maybe (empty holeIndex) (filled holeIndex) holeFilling
+            <> expLaterHoles
 
 -- | A random expression with empty and filled holes, and no plugged holes.
--- Its chunks come from one small pool, so they repeat and overlap, and its
--- hole indices are mostly small, so they repeat too.
+-- Its chunks come from one pool, so they repeat and overlap, and its hole
+-- indices are mostly small ('genHoleIndex'), so they repeat too.
 genHExp
     :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => Gen (HExp text filling)
@@ -176,7 +226,9 @@ genLinearDelimited
 genLinearDelimited = genSchema True
 
 -- | A linear schema. When @delimit@ is set, a non-empty chunk goes before
--- any empty hole that would otherwise be ambiguous.
+-- any empty hole that would otherwise be ambiguous. Its distinct indices
+-- are @1 .. n@ renamed one-to-one ('genInjectiveRenaming'), so some stay
+-- small and contiguous, and others are 0, sized or near the top bit.
 genSchema
     :: forall text filling
      . (HoleFilling text filling, Arbitrary text, Arbitrary filling)
@@ -184,46 +236,58 @@ genSchema
     -> Gen (HExp text filling)
 genSchema delimit = do
     pool <- genPool
-    n <- sized $ \s -> choose (0, s)
-    is <- shuffle [1 .. fromIntegral n]
-    c <- genChunkText pool
-    (chunk c <>) <$> go pool False is
+    holeCount <- sized $ \size -> choose (0, size)
+    holeIndices <-
+        map snd <$> genInjectiveRenaming [1 .. fromIntegral holeCount]
+    chunkText <- genChunkText pool
+    (chunk chunkText <>) <$> go pool False holeIndices
   where
-    -- The flag: an empty hole is still waiting for a delimiter.
+    -- The holes at the indices, in order, after the first chunk. The flag:
+    -- an empty hole is still waiting for a delimiter.
     go :: [text] -> Bool -> [HoleIndex] -> Gen (HExp text filling)
     go _ _ [] = pure mempty
-    go pool waiting (i : is) =
+    go pool waiting (holeIndex : laterIndices) =
         frequency
-            [ (2, emptyHole pool waiting i is)
-            , (1, literalHole pool waiting (filled i) is)
-            , (1, literalHole pool waiting (plugged i) is)
+            [ (2, emptyHole pool waiting holeIndex laterIndices)
+            , (1, literalHole pool waiting (filled holeIndex) laterIndices)
+            , (1, literalHole pool waiting (plugged holeIndex) laterIndices)
             ]
 
+    -- An empty hole, with a delimiter before it if one is still waiting,
+    -- then a chunk and the later holes.
     emptyHole
         :: [text] -> Bool -> HoleIndex -> [HoleIndex] -> Gen (HExp text filling)
-    emptyHole pool waiting i is = do
-        pre <-
+    emptyHole pool waiting holeIndex laterIndices = do
+        delimiterBefore <-
             if delimit && waiting
                 then chunk <$> genChunkText pool `suchThat` (/= mempty)
                 else pure mempty
-        c <- genChunkText pool
-        rest <- go pool (c == mempty) is
-        pure $ pre <> empty i <> chunk c <> rest
+        chunkText <- genChunkText pool
+        expLater <- go pool (chunkText == mempty) laterIndices
+        pure $ delimiterBefore <> empty holeIndex <> chunk chunkText <> expLater
 
+    -- A filled or plugged hole, made by the given constructor, then a
+    -- chunk and the later holes. It ends the wait for a delimiter only if
+    -- its filling or the chunk is non-empty.
     literalHole
         :: [text]
         -> Bool
         -> (filling -> HExp text filling)
         -> [HoleIndex]
         -> Gen (HExp text filling)
-    literalHole pool waiting mk is = do
-        f <- genFilling
-        c <- genChunkText pool
-        let waiting' :: Bool
-            waiting' =
-                waiting && fillingToText f == (mempty :: text) && c == mempty
-        rest <- go pool waiting' is
-        pure $ mk f <> chunk c <> rest
+    literalHole pool waiting holeOf laterIndices = do
+        holeFilling <- genFilling
+        chunkText <- genChunkText pool
+        let
+            -- Whether an empty hole still waits for a delimiter after
+            -- this hole and its chunk.
+            stillWaiting :: Bool
+            stillWaiting =
+                waiting
+                    && fillingToText holeFilling == (mempty :: text)
+                    && chunkText == mempty
+        expLater <- go pool stillWaiting laterIndices
+        pure $ holeOf holeFilling <> chunk chunkText <> expLater
 
 -- | An expression built by any public operation: composition, updating,
 -- placing, plugging (one, some or all) and committing holes, and the
@@ -257,17 +321,8 @@ genReachable = do
     leaf pool =
         oneof
             [ chunk <$> genChunkText pool
-            , empty <$> index
-            , filled <$> index <*> genFilling
-            ]
-
-    -- Mostly small, so that indices are often shared.
-    index :: Gen HoleIndex
-    index =
-        frequency
-            [ (6, fromIntegral <$> choose (0 :: Int, 5))
-            , (2, fromIntegral <$> sized (\size -> choose (0, size)))
-            , (2, genLargeIndex)
+            , empty <$> genHoleIndex
+            , filled <$> genHoleIndex <*> genFilling
             ]
 
     -- One operation, at an index the expression has.

@@ -73,7 +73,7 @@ module Test.Helpers (
     RandomFold (..),
     randomFoldOf,
     randomFoldTables,
-    rejectingFoldOf,
+    rejectingAlways,
     keepingRandomFoldOf,
     feedPieces,
     feedAll,
@@ -84,6 +84,7 @@ module Test.Helpers (
     MatchInputSource (..),
     MatchRun (..),
     genMatchRun,
+    matchRunFolds,
     matchRunResult,
     matchRunTables,
     runHasRandomFold,
@@ -99,6 +100,7 @@ module Test.Helpers (
     -- * Hole indices and kinds
     Kind (..),
     kindOf,
+    hasPluggedHole,
     renameIndices,
     KindChange (..),
     changeKind,
@@ -136,6 +138,7 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    incSchema,
                                    matchIncrementalWith,
                                    naturalFold,
+                                   pluggedHoles,
                                    renderWith)
 import Data.List                  (find,
                                    inits,
@@ -822,15 +825,15 @@ randomFoldTables texts randomFold =
     textsRead :: [String]
     textsRead = map DT.unpack texts
 
--- | The fold of 'randomFoldOf', except that it rejects with the reason
--- whatever it has read.
-rejectingFoldOf :: Text -> RandomFold -> FillingFold Text
-rejectingFoldOf reason randomFold =
-    foldByTextRead
-        (randomSoFarOf randomFold)
-        (const (Just reason))
-        (randomEndedOf randomFold)
-        ""
+-- | The fold, except that it rejects with the reason whatever it has read.
+-- Its other outputs are the fold's. Each chunk costs O(1) more than it
+-- costs the fold.
+rejectingAlways :: Text -> FillingFold filling -> FillingFold filling
+rejectingAlways reason holeFold =
+    holeFold
+        { fillingRejected = Just reason
+        , foldMore = rejectingAlways reason . foldMore holeFold
+        }
 
 -- | The fold of 'randomFoldOf', made to keep its fillings
 -- (@def:keeps-fillings@ in the metatheory): once a prefix of the text read
@@ -1396,12 +1399,21 @@ matchRunResult
     :: (HoleIndex -> FillingFold Text) -> MatchRun -> IncResult Text Text
 matchRunResult delimitedHoleFolds run =
     (if runFinished run then feedAll else feedPieces)
-        ( delimitedOrRandom
-            delimitedHoleFolds
-            (fmap randomChunksFoldOf <$> runFolds run)
-        )
+        (matchRunFolds delimitedHoleFolds run)
         (expRunSchema run)
         (runPieces run)
+
+-- | The fold of each hole in the run: the delimited folds given, or the
+-- hole's random fold, if the run gives it one.
+matchRunFolds
+    :: (HoleIndex -> FillingFold Text)
+    -> MatchRun
+    -> HoleIndex
+    -> FillingFold Text
+matchRunFolds delimitedHoleFolds run =
+    delimitedOrRandom
+        delimitedHoleFolds
+        (fmap randomChunksFoldOf <$> runFolds run)
 
 -- | The table of a run's choice of fold for each empty hole.
 matchRunTables :: MatchRun -> [String]
@@ -1474,8 +1486,10 @@ genWithViews =
 
     -- Whether the match reads a hole: the schema has an empty hole, and
     -- its first one isn't ambiguous. Only empty holes are read by the
-    -- folds, and a schema whose first empty hole is ambiguous fails before
-    -- reading anything, so its views repeat the schema or hold no hole.
+    -- folds, and a schema whose first empty hole is ambiguous fails there
+    -- before any fold reads, so its views are the schema, or what comes
+    -- before that hole: literals, and filled and plugged holes read as
+    -- literals. "each index has one kind along the way" covers those.
     readsAHole :: HExp Text Text -> Bool
     readsAHole candidate =
         not (null (emptyHoles candidate))
@@ -1592,6 +1606,10 @@ kindOf expression hole
     | Just filling <- fillingInHole expression hole = KFilled filling
     | Just filling <- holePlug expression hole = KPlugged filling
     | otherwise = KUndef
+
+-- | Whether the expression has a plugged hole.
+hasPluggedHole :: HExp Text Text -> Bool
+hasPluggedHole = not . null . pluggedHoles
 
 -- | A change to the kinds the props give one hole, which no public
 -- operation makes. @filling@ is the type of the fillings.

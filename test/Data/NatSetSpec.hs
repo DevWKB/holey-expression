@@ -22,10 +22,10 @@ import Test.QuickCheck        (Gen,
                                listOf,
                                oneof,
                                (===))
-import Test.QuickCheck.HExp   (topBitIndex)
+import Test.QuickCheck.HExp   (genHoleIndex,
+                               topBitIndex)
 import Test.QuickCheckHelpers (atLeast,
-                               covering,
-                               genWordKey)
+                               covering)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -51,10 +51,10 @@ data SetStep
 genStep :: Gen SetStep
 genStep =
     oneof
-        [ InsertStep <$> genWordKey
-        , DeleteStep <$> genWordKey
-        , UnionStep <$> listOf genWordKey
-        , FilterStep <$> genWordKey
+        [ InsertStep <$> genHoleIndex
+        , DeleteStep <$> genHoleIndex
+        , UnionStep <$> listOf genHoleIndex
+        , FilterStep <$> genHoleIndex
         ]
 
 stepSet :: NatSet -> SetStep -> NatSet

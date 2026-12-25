@@ -25,12 +25,12 @@ module Test.QuickCheckHelpers (
     allNonEmptySplits,
     genShortText,
     genTextCharacter,
+    isSurrogate,
     genAnyText,
     genBiasedTo,
 
     -- * Numbers
     genExponentScale,
-    genWordKey,
 
     -- * Random functions
     RandomFunction,
@@ -41,27 +41,26 @@ module Test.QuickCheckHelpers (
 ) where
 
 {- FOURMOLU_DISABLE -}
-import Data.List            (intercalate,
-                             nub,
-                             sort)
-import Data.Text            (Text)
-import Data.Text            qualified as DT
-import Test.QuickCheck      (Arbitrary (arbitrary),
-                             CoArbitrary,
-                             Gen,
-                             Property,
-                             Testable (property),
-                             checkCoverage,
-                             choose,
-                             cover,
-                             elements,
-                             forAll,
-                             frequency,
-                             listOf,
-                             sublistOf,
-                             suchThat,
-                             vectorOf)
-import Test.QuickCheck.HExp (genLargeIndex)
+import Data.List       (intercalate,
+                        nub,
+                        sort)
+import Data.Text       (Text)
+import Data.Text       qualified as DT
+import Test.QuickCheck (Arbitrary (arbitrary),
+                        CoArbitrary,
+                        Gen,
+                        Property,
+                        Testable (property),
+                        checkCoverage,
+                        choose,
+                        cover,
+                        elements,
+                        forAll,
+                        frequency,
+                        listOf,
+                        sublistOf,
+                        suchThat,
+                        vectorOf)
 {- FOURMOLU_ENABLE -}
 
 -- | A minimum percentage, a label, and the case it measures.
@@ -146,10 +145,11 @@ genShortText alphabet = do
 -- U+FFFD, and so make two distinct characters equal.
 genTextCharacter :: Gen Char
 genTextCharacter = arbitrary `suchThat` (not . isSurrogate)
-  where
-    -- Whether a character is a surrogate code point.
-    isSurrogate :: Char -> Bool
-    isSurrogate character = character >= '\xD800' && character <= '\xDFFF'
+
+-- | Whether a character is a surrogate code point, which is no Unicode
+-- scalar value: 'DT.pack' replaces it with U+FFFD.
+isSurrogate :: Char -> Bool
+isSurrogate character = character >= '\xD800' && character <= '\xDFFF'
 
 -- | A text of any characters ('genTextCharacter'), as long as the size
 -- allows.
@@ -167,12 +167,6 @@ genBiasedTo pool
 -- exponent, a negative exponent or a positive one.
 genExponentScale :: (Fractional number) => Gen number
 genExponentScale = elements [1, 1e-5, 1e9]
-
--- | A key for a map or set of `Word`s: a small one most of the time, so that
--- the steps of a test meet on the same keys, or one just at or above the top
--- bit or just below @maxBound@.
-genWordKey :: Gen Word
-genWordKey = frequency [(3, choose (0, 9)), (1, genLargeIndex)]
 
 -- | A random function, drawn as QuickCheck draws the function under a
 -- 'Test.QuickCheck.Fun' (each argument moves the generator by

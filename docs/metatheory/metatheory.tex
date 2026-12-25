@@ -208,12 +208,13 @@ use the names of its definitions where they have one.
   ``agrees with Data.Map'' (\hs{NatMapSpec}) and ``agrees with Data.Set''
   (\hs{NatSetSpec}): random sequences of operations, applied to the
   structure and to \hs{Data.Map} or \hs{Data.Set}, with keys that include
-  values at and above the top bit. Natively at $n=64$, and at $n=32$ on
-  wasm32. Its union steps build their right map with \hs{fromList}; in
-  10\,000 generated cases, measured at QuickCheck's sizes 0 to 99, 77\% hold
-  a union whose list repeats a key. The unit test ``fromList keeps a
-  repeated key's last value'' (\hs{NatMapSpec}) checks that behaviour of
-  the linked \hs{containers} directly \cite{containers-src}.}{nothing.}
+  values at and above the top bit (\hs{genHoleIndex}). Natively at
+  $n=64$, and at $n=32$ on wasm32. Its union steps build their right map
+  with \hs{fromList}; in 10\,000 generated cases, measured at QuickCheck's
+  sizes 0 to 99, 78\% hold a union whose list repeats a key. The unit
+  test ``fromList keeps a repeated key's last value'' (\hs{NatMapSpec})
+  checks that behaviour of the linked \hs{containers} directly
+  \cite{containers-src}.}{nothing.}
 
 \begin{definition}[Structure]\label{def:structure}
   $\IHExp$ is the least set such that $\chunkS(c)\in\IHExp$ for every
@@ -573,6 +574,23 @@ use the names of its definitions where they have one.
   \hs{singleton}, and through the properties of
   \cref{lem:whole-fold-shows-parser}, whose fold joins its chunks with
   \hs{concat}.}{nothing.}
+
+\begin{conjecture}[The text laws hold at String]
+  \label{conj:string-text-laws}
+  At the text type \hs{String}, whose \hs{toText} is \hs{DT.pack}, the
+  three text laws hold: for all $t,t'$,
+  $\mathit{toText}(t\cdot t')=\mathit{toText}(t)\,\mathit{toText}(t')$,
+  $\mathit{toText}(\unit)=\langle\rangle$, and $\isUnit(t)$ exactly when
+  $\mathit{toText}(t)=\langle\rangle$. A \hs{Char} that is not a Unicode
+  scalar value (a surrogate code point) becomes U+FFFD
+  \cite{text-docs-sequences}, so $\mathit{toText}$ is not one-to-one at
+  \hs{String}; no law needs it to be.
+\end{conjecture}
+\record{conjecture.}{not expressible in Rocq: it is about Haskell
+  instances.}{%
+  ``the text laws hold at String'' (\hs{HExpSpec}), over any
+  \hs{String}s, surrogate code points included; and, as a check of the
+  property, ``the text laws hold at Text''.}{nothing.}
 
 \begin{axiom}[seq is the Report's]\label{ax:haskell-seq}
   GHC's \hs{seq} is the one the Haskell Report defines: in this
@@ -1685,17 +1703,26 @@ public expression, under composition, and when a hole is committed.
   in \hs{HExpSpec}, under ``hole kinds'':
   \begin{itemize}
     \item part~1: ``each index has exactly one kind'', over pairs from
-          \hs{genSomePluggedHExp}, at least 10\% of them sharing an index,
-          checked before and after $\compose$; and, for the matcher's
-          views, ``each index has one kind along the way'', over
-          \hs{genHExp};
+          \hs{genReachable}, at least 22\% of them sharing an index and
+          12\% with a plugged hole on both sides, checked before and
+          after $\compose$; and, for the matcher's views, ``each index
+          has one kind along the way'', on both views of every result
+          after each piece and after the finish, over any
+          \hs{genReachable} schema (at least 11\% whose first empty hole
+          is ambiguous), the input a prefix of its rendering then any
+          text or, at least 12\%, any text, cut at random points into
+          non-empty pieces (40\% with three or more), each hole read by
+          its delimited fold or by a random fold of the chunks read
+          (\hs{randomChunksFoldOf}, at least 13\%);
     \item part~2: ``the right side decides a shared index'' and ``the
           left side keeps an index the right lacks'', over the same
           pairs;
     \item part~3: ``a plugged hole is a committed filled hole'', over
-          \hs{genSomePluggedHExp}, with an index from the expression's
-          holes or from 0 to 3, at least 20\% of them an index the
-          expression has;
+          \hs{genReachable}, with an index from the expression's holes
+          or any index (\hs{genHoleIndex}: small, up to the size, or
+          near the top bit), at least 24\% of them an index the
+          expression has, 22\% a fresh one and 10\% one with the top bit
+          set;
     \item part~4: ``emptyHoles ascends'', over \hs{genReachable}, at
           least 22\% with two or more empty holes.
   \end{itemize}
@@ -1795,8 +1822,9 @@ expression after the first run keeps.
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.HoleQueries}: \hs{update\_fillThenEmpty}.}{%
   ``filling then emptying a hole changes nothing''
-  (\hs{HExpSpec}), over \hs{genHExp}, which builds only with
-  public operations, at least 10\% with an empty hole. Gap: the test
+  (\hs{HExpSpec}), over \hs{genReachable}, which builds only with
+  public operations, at least 10\% with an empty hole and 23\% with a
+  plugged hole. Gap: the test
   compares with \hs{==}, while Rocq proves the two expressions equal.}{%
   \cref{lem:update-restore,lem:reachable}.}
 
@@ -1808,9 +1836,9 @@ expression after the first run keeps.
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.HoleQueries}: \hs{update\_emptyThenRefill}.}{%
   ``emptying then refilling a hole changes nothing''
-  (\hs{HExpSpec}), over \hs{genHExp}, at least 45\% with a filled
-  hole. Gap: the test compares with \hs{==}, while Rocq proves the two
-  expressions equal.}{%
+  (\hs{HExpSpec}), over \hs{genReachable}, at least 29\% with a filled
+  hole and 23\% with a plugged hole. Gap: the test compares with \hs{==},
+  while Rocq proves the two expressions equal.}{%
   \cref{lem:update-restore,lem:reachable}.}
 
 \begin{proof}[Proof of \cref{lem:update-restore} and its corollaries]
@@ -1852,8 +1880,9 @@ expression after the first run keeps.
   \hs{HoleyExp.HoleQueries}: \hs{decompose\_kinds}, for every expression,
   with no invariant.}{%
   ``the expression after the first run keeps its hole kinds''
-  (\hs{HExpSpec}), over \hs{genSomePluggedHExp}, reading kinds
-  through the public API. Gap: expressions that only
+  (\hs{HExpSpec}), over \hs{genReachable}, reading kinds through the
+  public API, at least 22\% with holes after the first run and 23\%
+  with a plugged hole. Gap: expressions that only
   \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq.}{%
   \cref{lem:map-model}, and \cref{ax:word-keyed-maps} for the step from
   the model to the library.}
@@ -1948,8 +1977,9 @@ def:folds,def:matcher-function}).
   \hs{repeatedHoles\_spec}, the translation lists, strictly ascending,
   exactly the indices that occur at least twice in $\idx(s)$.}{%
   ``repeatedHoles agrees with the hole occurrences''
-  (\hs{HExpSpec}), over \hs{genHExp}, at least 10\% with a
-  repeat, against the hole occurrences the test reads through the public
+  (\hs{HExpSpec}), over \hs{genReachable}, at least 10\% with a
+  repeat and 6\% with a repeated plugged index, against the hole
+  occurrences the test reads through the public
   API.}{nothing.}
 
 \begin{lemma}[Repeated holes of a composition]\label{lem:repeated-compose}
@@ -1962,7 +1992,7 @@ def:folds,def:matcher-function}).
   \hs{HoleyExp.RenderingAndSchemas}: \hs{repeatedHoles\_compose}; for
   public expressions, \hs{reachable\_repeatedHoles\_compose}.}{%
   ``repeated holes of a composition'' (\hs{HExpSpec}): pairs
-  of expressions, each from \hs{genSomePluggedHExp}, at least 10\% of
+  of expressions, each from \hs{genReachable}, at least 22\% of
   them sharing an index.}{\cref{thm:hole-listing}, \cref{lem:reachable} and
   \cref{lem:composition}.}
 
@@ -4112,12 +4142,15 @@ $\mathsf{partial}$ until the input ends.
   generator's minimums: 50\% with two or more empty holes, 20\% with a
   filling of four or more characters, 20\% with a filling that holds the
   first character of its delimiter, and 10\% with a filling that ends in
-  part of its delimiter. Gap: the text type is only \hs{Data.Text},
-  where the laws hold by \cref{ax:text-sequences}.}{%
+  part of its delimiter. The tests run at
+  \hs{Data.Text}, where the laws hold by \cref{ax:text-sequences}; at
+  \hs{String}, the other text type the library ships, the laws are
+  \cref{conj:string-text-laws}, so the claim holds there once that
+  conjecture does.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation,fact:fold-translation} and
   on \cref{ax:text-sequences}, which gives the text laws for
-  \hs{Data.Text}.}
+  \hs{Data.Text}, and at \hs{String} on \cref{conj:string-text-laws}.}
 
 \begin{proof}
   Write $\pi_S$ for $\pi$ with each index of the list $S$ filled with its
@@ -4244,13 +4277,15 @@ input. Each hypothesis is needed:
   \hs{HoleyExp.MatcherRoundTrip}), where every such $\zeta_i$ is
   undefined; so all of them act alike on every input the property
   reaches, and a forbidden set checks what could differ: that the fold
-  hands its rejection no other text. Gap: the text type is only
-  \hs{Data.Text}, where the laws hold by
-  \cref{ax:text-sequences}.}{%
+  hands its rejection no other text. The tests run at
+  \hs{Data.Text}, where the laws hold by \cref{ax:text-sequences}; at
+  \hs{String}, the other text type the library ships, the laws are
+  \cref{conj:string-text-laws}, so the claim holds there once that
+  conjecture does.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation,fact:fold-translation} and
   on \cref{ax:text-sequences}, which gives the text laws for
-  \hs{Data.Text}.}
+  \hs{Data.Text}, and at \hs{String} on \cref{conj:string-text-laws}.}
 
 \begin{proof}
   As for \cref{thm:round-trip}, the claim is shown at every position of
@@ -4319,7 +4354,8 @@ where any delimiter starts.
   hole, 15\% with a repeated index, and 45\% forbidding a character of a
   literal. It also checks that $\mathit{ambiguous}(e)$ is empty, and
   that \hs{isLinearDelimited} holds when no index repeats. Gap: the
-  text type is only \hs{Data.Text}, as for \cref{thm:round-trip}.}{%
+  text type of the tests is only \hs{Data.Text}, and \hs{String} rests
+  on \cref{conj:string-text-laws}, as for \cref{thm:round-trip}.}{%
   \cref{thm:round-trip}.}
 
 \begin{theorem}[ambiguousHoles agrees with the matcher]
@@ -4407,8 +4443,9 @@ $i$, as in \cref{thm:round-trip}.
   (\hs{genNonEmptySplits}); the delimited folds forbid random characters
   held by no filling, half of them drawn from the schema's literals.
   Every hole other than the empty holes before $i$ is read by the
-  delimited fold or by a random fold (\hs{randomFoldOf}), whose outputs
-  are random functions of the text it has read, lawful or not: the
+  delimited fold or by a random fold (\hs{randomChunksFoldOf}), whose
+  outputs are random functions of the chunks it has read, so that they
+  may also depend on how the input was cut, lawful or not: the
   domain of the Rocq lemma, any folds for $i$ and the holes after it. It
   checks
   the failure message before and after the finish. At least 20\% with a
@@ -4416,14 +4453,17 @@ $i$, as in \cref{thm:round-trip}.
   before the last whose length differs from the first's, 35\% with a
   non-empty filling, 35\% with an empty hole before $i$, 45\% with
   $z$ not empty, 35\% forbidding a character of a delimiter, 35\% with
-  $i$ read by a random fold, and 28\% with $i$'s random fold ended
+  $i$ read by a random fold, 34\% with $i$ read by a random fold and the
+  input in two or more pieces, and 28\% with $i$'s random fold ended
   before it reads anything. The
   other half is tested with \cref{cor:delimited-matches}. Forbidden
   characters stand for every $\zeta_j$
   undefined on the prefixes of $f_j$, for the reason given for
-  \cref{thm:prefix-partial}. Gap: the text type is only
-  \hs{Data.Text}, where the laws hold by \cref{ax:text-sequences}. Gap:
-  every index is defined, after $i$ too, since the public API never
+  \cref{thm:prefix-partial}. The tests run at
+  \hs{Data.Text}, where the laws hold by \cref{ax:text-sequences}; at
+  \hs{String} the laws are \cref{conj:string-text-laws}, so the claim
+  holds there once that conjecture does. Gap: every index is defined,
+  after $i$ too, since the public API never
   builds an undefined index, and the spec uses only the public API.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation,fact:fold-translation} and
@@ -4692,23 +4732,28 @@ characters.
   text, the split is random (\hs{genNonEmptySplits}), the reason
   $\varrho$ is any text, and the forbidden characters are random
   characters held by no filling before $i$. The fold of $i$ is
-  \hs{rejectedFold}~$\varrho$, or half the time \hs{rejectingFoldOf}
-  (\hs{Test.Helpers}), whose other outputs are random functions of the
-  text read; every other hole is read by its delimited fold or by a
-  \hs{randomFoldOf}, all of whose outputs are random functions of the
-  text read, lawful or not. It checks the message before and after the
+  \hs{rejectedFold}~$\varrho$, or half the time a random fold of the
+  chunks read made to reject with $\varrho$ (\hs{rejectingAlways} of
+  \hs{Test.Helpers}, on a \hs{randomChunksFoldOf}), whose other outputs
+  are random functions of the chunks read; every other hole is read by
+  its delimited fold or by a \hs{randomChunksFoldOf}, all of whose
+  outputs are random functions of the chunks read, lawful or not. It
+  checks the message before and after the
   finish. At least 10\% with a repeated empty index, 22\% with an
   ambiguous hole after $i$, 30\% with an empty hole before $i$, 45\%
   with text after $x_{<i}$, 40\% in three or more pieces, 40\% with a
   piece before the last whose length differs from the first's, 40\% with
   a random fold at a later empty hole, 25\% with a random rejecting fold,
-  2\% with an empty reason and 45\% with a reason of two or more
-  characters, and 40\% forbidding a character of a delimiter. Gap: the
-  text type is only \hs{Data.Text}.}{%
+  23\% with a random rejecting fold and two or more pieces, 2\% with an
+  empty reason and 45\% with a reason of two or more
+  characters, and 40\% forbidding a character of a delimiter. The tests
+  run at \hs{Data.Text}; at \hs{String} the laws are
+  \cref{conj:string-text-laws}, so the claim holds there once that
+  conjecture does.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation,fact:fold-translation} and
   on \cref{ax:text-sequences}, which gives the text laws for
-  \hs{Data.Text}.}
+  \hs{Data.Text}, and at \hs{String} on \cref{conj:string-text-laws}.}
 
 \begin{proof}
   As for \cref{thm:ambiguous-matcher}, the claim is shown at every
@@ -5039,7 +5084,8 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
   delimiter that spans a cut, 14\% with an empty piece, 28\% that fail
   at a rejection, 8\% done, and 45\% in three or more pieces. The guard
   allows $P$ itself, the narrowest guard the theorem allows: a wider one
-  only rejects less. Gap: the text type is only \hs{Data.Text}.}{%
+  only rejects less. The tests run at \hs{Data.Text} only; the proof
+  needs no text law, so it covers \hs{String} as well.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation,fact:fold-translation} and
   on \cref{ax:text-sequences}.}
@@ -5196,15 +5242,17 @@ The model gives each result here (the examples of
   onto them and fresh ones, and renames the structure and every key of
   the props exactly (\hs{renameIndices}), as \cref{def:renaming} does.
   Each index is read by its delimited fold, forbidding random characters
-  drawn from the input's, or by a \hs{randomFoldOf}. After each piece and
+  drawn from the input's, or by a \hs{randomChunksFoldOf}, whose outputs
+  are random functions of the chunks read. After each piece and
   after the finish it compares the views by \hs{showAST}, runs, chunks
   and props alike, and the outcome with the message's hole renamed. At
   least 15\% of each kind of schema, 40\% with an index moved to a fresh
-  one, 40\% with an empty hole read by a random fold, 29\% failing with a
+  one, 40\% with an empty hole read by a random fold, 38\% with one and
+  two or more pieces, 29\% failing with a
   message that names a hole, 5\% done, 45\% in three or more pieces, 8\%
   with an index left undefined, 14\% with an index of two kinds, and 2\%
-  failing at the undefined index. Gap: the text type is only
-  \hs{Data.Text}.}{%
+  failing at the undefined index. The tests run at \hs{Data.Text} only;
+  the proof needs no text law, so it covers \hs{String} as well.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation,fact:fold-translation} and on
   \cref{ax:text-sequences}.}
@@ -5321,8 +5369,8 @@ sharing an index matters.
   kinds above with a one-to-one renaming onto its own indices and fresh
   ones; a near miss, with some indices merged first, or with one filled
   hole plugged by \hs{commit}; or a schema and its \hs{normalize}. At
-  least 9\% of each kind of pair. Gap: the text type is only
-  \hs{Data.Text}.}{%
+  least 9\% of each kind of pair. The tests run at \hs{Data.Text} only;
+  the proof needs no text law, so it covers \hs{String} as well.}{%
   \cref{lem:merge}, and \cref{lem:normalize-inline} for the library's
   normal form. Carried over to the library, it rests on
   \cref{fact:equality}.}
@@ -5448,8 +5496,9 @@ examples of \hs{HoleyExp.MatcherRespectsEquality}).
   none, 4\% with none where a filled hole faces a plugged one with the
   same filling, 5\% equal with none and an index repeated, and 3\% equal
   and ambiguous but not a renaming, the region the hypothesis rules out.
-  Gap: the text type is only \hs{Data.Text}, and the folds forbid
-  nothing.}{%
+  The tests run at \hs{Data.Text} only, and the folds forbid nothing;
+  the proofs it rests on need no text law, so it covers \hs{String} as
+  well.}{%
   \cref{thm:match-renamed,thm:renaming-equal}. Carried over to the
   library, it rests on what those two rest on.}
 
@@ -6497,6 +6546,8 @@ proved lemma as closed under the global context.
     \midrule
     \ref{ax:text-sequences} & Text is a sequence of characters & axiom
       & none\\
+    \ref{conj:string-text-laws} & The text laws hold at String
+      & conjecture & none\\
     \ref{ax:haskell-seq} & seq is the Report's & axiom & none\\
     \ref{fact:matcher-function-translation}
       & The matcher function follows the library & design fact
@@ -6811,9 +6862,10 @@ fold case; the last question was aimed at the guess. It describes each
 function on characters, a \hs{Text} as a sequence of Unicode scalar
 values, and code units nowhere \cite{text-docs-sequences}. Its one
 caveat is that a \hs{Char} that is not a scalar value is replaced by
-U+FFFD when it enters a \hs{Text}; that happens only in $\mathit{fromText}$'s
-\hs{unpack} and \hs{fromString} for a text type built from
-\hs{String}s, not to the matcher's input. The examples of
+U+FFFD when it enters a \hs{Text}. That never happens to the matcher's
+input, which is a \hs{Text} already. It happens in $\mathit{toText}$ at
+\hs{String} (\hs{DT.pack}), so $\mathit{toText}$ is not one-to-one there;
+the text laws still hold (\cref{conj:string-text-laws}). The examples of
 \hs{stripPrefix} were not in the fetched page.
 
 For \hs{concatTexts} in \cref{fact:rendering-translation}, the guess

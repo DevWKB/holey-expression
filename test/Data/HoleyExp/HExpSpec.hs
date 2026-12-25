@@ -33,7 +33,8 @@ import Data.Maybe             (fromMaybe,
 import Data.Text              qualified as DT
 import Data.Tuple             (swap)
 import Numeric.Natural        (Natural)
-import Test.QuickCheck.HExp   (genHExp,
+import Test.QuickCheck.HExp   (genHoleIndex,
+                               genInjectiveRenaming,
                                genLinear,
                                genLinearDelimited,
                                genPluggedHExp,
@@ -46,7 +47,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                MatchInputSource (..),
                                MatchRun (..),
                                PrefixEnd,
-                               RandomFold,
+                               RandomChunksFold,
                                RandomMachine,
                                UnitTest (..),
                                changeKind,
@@ -58,6 +59,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                describeRandomFold,
                                feedAll,
                                feedPieces,
+                               firstEmptyAmbiguous,
                                firstForbidden,
                                forbidNothing,
                                forbidZ,
@@ -65,21 +67,23 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                genReachableRendering,
                                guardedFold,
                                hasEmptyRun,
+                               hasPluggedHole,
                                holeChoiceTables,
                                kindOf,
                                machineFold,
                                machineStateRecurs,
                                machineTables,
                                markedOccurrences,
+                               matchRunFolds,
                                matchRunResult,
                                matchRunTables,
                                occurrences,
                                parseTest,
                                prefixFoldOf,
                                prefixTestTables,
-                               randomFoldOf,
+                               randomChunksFoldOf,
                                rejectForbidden,
-                               rejectingFoldOf,
+                               rejectingAlways,
                                renameIndices,
                                runHasRandomFold,
                                schemaPieces,
@@ -107,14 +111,14 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                property,
                                resize,
                                scale,
-                               shuffle,
                                sublistOf,
                                suchThat,
                                suchThatMap,
                                total,
                                (.&&.),
                                (===))
-import Test.QuickCheckHelpers (RandomFunction,
+import Test.QuickCheckHelpers (Check,
+                               RandomFunction,
                                allNonEmptySplits,
                                applyRandom,
                                atLeast,
@@ -125,6 +129,7 @@ import Test.QuickCheckHelpers (RandomFunction,
                                genShortText,
                                genSplits,
                                genTextCharacter,
+                               isSurrogate,
                                showWithTables,
                                unequalPieces)
 {- FOURMOLU_ENABLE -}
@@ -166,9 +171,9 @@ spec = do
                 forAll genReachable prop_emptyHolesAscend
         describe "equality" $ do
             prop "filling then emptying a hole changes nothing" $
-                forAll genHExp prop_fillThenEmpty
+                forAll genReachable prop_fillThenEmpty
             prop "emptying then refilling a hole changes nothing" $
-                forAll genHExp prop_emptyThenRefill
+                forAll genReachable prop_emptyThenRefill
         describe "normalize" $ do
             prop "normalize keeps the expression equal" $
                 forAll genReachable prop_normalizeEqual
@@ -182,7 +187,7 @@ spec = do
                 forAll genNormalizeAmbiguityInput prop_normalizeAmbiguity
         describe "decompose" $ do
             prop "the expression after the first run keeps its hole kinds" $
-                forAll genSomePluggedHExp prop_decomposeKinds
+                forAll genReachable prop_decomposeKinds
         describe "plugging" $ do
             prop "plugSome plugs exactly the empty holes its function fills" $
                 forAll genReachable prop_plugSomePlugsChosen
@@ -194,7 +199,7 @@ spec = do
                 forAll genReachable prop_commitAllPlugsFilled
         describe "incremental matching" $ do
             prop "each index has one kind along the way" $
-                forAll genHExp prop_matchKindsDisjoint
+                prop_matchKindsDisjoint
             prop "the schema view is the schema with holes filled" $
                 prop_schemaViewShape
             prop "the schema view agrees with the prefix view" $
@@ -210,7 +215,7 @@ spec = do
             prop "an empty hole read in pieces" prop_holeInPieces
         describe "schemas" $ do
             prop "repeatedHoles agrees with the hole occurrences" $
-                forAll genHExp prop_repeatedOracle
+                forAll genReachable prop_repeatedOracle
             prop "genLinear is linear" $
                 forAll genLinear prop_genLinear
             prop
@@ -233,6 +238,18 @@ spec = do
             prop
                 "a cut filling ends where its delimiter starts"
                 prop_cutEndsAtDelimiter
+        describe "text types" $ do
+            prop "the text laws hold at Text" $
+                prop_textLaws
+                    (arbitrary :: Gen Text)
+                    [atLeast 45 "two non-empty texts" bothNonEmpty]
+            prop "the text laws hold at String" $
+                prop_textLaws
+                    genStringWithSurrogates
+                    [ atLeast 45 "two non-empty texts" bothNonEmpty
+                    , atLeast 32 "holds a surrogate" holdsSurrogate
+                    , atLeast 17 "holds no surrogate" (not . holdsSurrogate)
+                    ]
         describe "showAST" $ do
             prop "showAST is total" $
                 forAll genReachable prop_showASTTotal
@@ -353,13 +370,9 @@ prop_associativeCompose (first, second, third) =
 -- | 'mempty' is a unit of composition on both sides, up to '=='.
 prop_identityCompose :: HExp Text Text -> Property
 prop_identityCompose expression =
-    cover 25 hasPluggedHole "has a plugged hole" $
+    cover 25 (hasPluggedHole expression) "has a plugged hole" $
         (mempty +> expression === expression)
             .&&. (expression +> mempty === expression)
-  where
-    -- Whether the expression has a plugged hole.
-    hasPluggedHole :: Bool
-    hasPluggedHole = not (null (pluggedHoles expression))
 
 prop_renderShow :: HExp Text Text -> Property
 prop_renderShow e =
@@ -459,14 +472,24 @@ test_renderWithAcrossRuns =
     acrossRuns =
         "a" +> empty 1 +> filled 2 "f" +> "b" +> plugged 3 "p" +> empty 4
 
--- | Runs a property over two expressions that often share an index.
+-- | Runs a property over two reachable expressions, which often share an
+-- index.
 forAllPairs :: (HExp Text Text -> HExp Text Text -> Property) -> Property
-forAllPairs p =
-    forAll genSomePluggedHExp $ \e1 ->
-        forAll genSomePluggedHExp $ \e2 ->
+forAllPairs pairProperty =
+    forAll genReachable $ \expLeft ->
+        forAll genReachable $ \expRight ->
             checkCoverage
-                . cover 10 (any (`elem` allHoles e1) (allHoles e2)) "shared"
-                $ p e1 e2
+                . cover 22 (sharesIndex expLeft expRight) "shared"
+                . cover
+                    12
+                    (hasPluggedHole expLeft && hasPluggedHole expRight)
+                    "both plugged"
+                $ pairProperty expLeft expRight
+  where
+    -- Whether the two expressions have an index in common.
+    sharesIndex :: HExp Text Text -> HExp Text Text -> Bool
+    sharesIndex expLeft expRight =
+        any (`elem` allHoles expLeft) (allHoles expRight)
 
 prop_kindsDisjoint :: HExp Text Text -> HExp Text Text -> Property
 prop_kindsDisjoint e1 e2 =
@@ -484,16 +507,36 @@ prop_leftSurvives e1 e2 =
         , i `notElem` allHoles e2
         ]
 
--- | A plugged hole is a committed filled hole, also after an expression
--- that may share its index.
+-- | A plugged hole is a committed filled hole, also after a reachable
+-- expression that may share its index. The index is one of the
+-- expression's, or any index ('genHoleIndex'): small, sized or near the
+-- top bit.
 prop_pluggedCommit :: Property
 prop_pluggedCommit =
-    forAll (genSomePluggedHExp :: Gen (HExp Text Text)) $ \e ->
-        forAll (elements (allHoles e <> [0 .. 3])) $ \i ->
-            forAll (arbitrary :: Gen Text) $ \f ->
+    forAll genReachable $ \expression ->
+        forAll (genIndexFor expression) $ \holeIndex ->
+            forAll (arbitrary :: Gen Text) $ \filling ->
                 checkCoverage
-                    . cover 20 (i `elem` allHoles e) "shared index"
-                    $ commit (e +> filled i f) i === Just (e +> plugged i f)
+                    . indexCovers expression holeIndex
+                    $ commit (expression +> filled holeIndex filling) holeIndex
+                        === Just (expression +> plugged holeIndex filling)
+  where
+    -- The minimums for the index: one the expression has, a fresh one, and
+    -- one with its top bit set.
+    indexCovers :: HExp Text Text -> HoleIndex -> Property -> Property
+    indexCovers expression holeIndex =
+        cover 24 (holeIndex `elem` allHoles expression) "an index it has"
+            . cover 22 (holeIndex `notElem` allHoles expression) "a fresh index"
+            . cover 10 (holeIndex >= topBitIndex) "a large index"
+
+    -- One of the expression's indices, if it has one, or any index.
+    genIndexFor :: HExp Text Text -> Gen HoleIndex
+    genIndexFor expression =
+        oneof (genHoleIndex : [elements holeIndices | not (null holeIndices)])
+      where
+        -- The expression's indices.
+        holeIndices :: [HoleIndex]
+        holeIndices = allHoles expression
 
 -- | Every index in the structure, each once.
 prop_allHoles :: HExp Text Text -> Property
@@ -758,6 +801,7 @@ prop_fillThenEmpty expression =
     forAll arbitrary $ \filling ->
         checkCoverage
             . cover 10 (not (null (emptyHoles expression))) "has empty holes"
+            . cover 23 (hasPluggedHole expression) "has a plugged hole"
             $ conjoin
                 [ ( update expression holeIndex (Just filling)
                         >>= \expFilled -> update expFilled holeIndex Nothing
@@ -771,7 +815,8 @@ prop_fillThenEmpty expression =
 prop_emptyThenRefill :: HExp Text Text -> Property
 prop_emptyThenRefill expression =
     checkCoverage
-        . cover 45 (not (null (filledHoles expression))) "has filled holes"
+        . cover 29 (not (null (filledHoles expression))) "has filled holes"
+        . cover 23 (hasPluggedHole expression) "has a plugged hole"
         $ conjoin
             [ ( update expression holeIndex Nothing
                     >>= \expEmptied ->
@@ -951,13 +996,24 @@ prop_normalizeAmbiguity expression =
 -- | Each hole of the expression after the first run has the kind it has in
 -- the whole expression.
 prop_decomposeKinds :: HExp Text Text -> Property
-prop_decomposeKinds expression = case expression of
-    Compose _ _ expAfterFirstRun ->
-        conjoin
-            [ kindOf expAfterFirstRun holeIndex === kindOf expression holeIndex
-            | holeIndex <- allHoles expAfterFirstRun
-            ]
-    _ -> property True
+prop_decomposeKinds expression =
+    checkCoverage
+        . cover 22 laterHoles "holes after the first run"
+        . cover 23 (hasPluggedHole expression) "has a plugged hole"
+        $ case expression of
+            Compose _ _ expAfterFirstRun ->
+                conjoin
+                    [ kindOf expAfterFirstRun holeIndex
+                        === kindOf expression holeIndex
+                    | holeIndex <- allHoles expAfterFirstRun
+                    ]
+            _ -> property True
+  where
+    -- Whether the expression has holes after its first run.
+    laterHoles :: Bool
+    laterHoles = case expression of
+        Compose _ _ expAfterFirstRun -> not (null (allHoles expAfterFirstRun))
+        _ -> False
 
 -- | Each result of feeding the pieces in turn, then ending the input.
 results :: IncResult Text Text -> [Text] -> [IncResult Text Text]
@@ -980,36 +1036,55 @@ isDone :: IncResult Text Text -> Bool
 isDone (IncDone _ _) = True
 isDone _ = False
 
--- | Matches the schema against a consistent input, one filling per index,
--- fed in pieces.
-prop_matchKindsDisjoint :: HExp Text Text -> Property
-prop_matchKindsDisjoint schema = forAll genInput $ \inputText ->
-    forAll (choose (1, max 1 (DT.length inputText))) $ \pieceLength ->
-        let matchResults :: [IncResult Text Text]
+-- | Each index has one kind in both views of every result along a match:
+-- after each piece, and after the finish. The schema is any reachable one,
+-- its first empty hole ambiguous or not. The input, its pieces and the
+-- folds are 'genMatchRun''s: a prefix of the schema's rendering then any
+-- text, or any text, cut at random points into non-empty pieces, each
+-- hole read by its delimited fold or by any fold. Every result is checked,
+-- so the run's own choice of finishing is not used.
+prop_matchKindsDisjoint :: Property
+prop_matchKindsDisjoint =
+    forAllShow genKindsRun (showWithTables matchRunTables) $ \run ->
+        let
+            -- The schema matched.
+            expSchema :: HExp Text Text
+            expSchema = expRunSchema run
+
+            -- The results after each piece, then after the finish.
+            matchResults :: [IncResult Text Text]
             matchResults =
                 stepResults
-                    (const textFold)
-                    schema
-                    (DT.chunksOf pieceLength inputText)
-         in checkCoverage
+                    (matchRunFolds (delimitedFolds forbidNothing expSchema) run)
+                    expSchema
+                    (runPieces run)
+         in
+            checkCoverage
                 . cover 10 (any isDone matchResults) "matched"
+                . cover
+                    11
+                    (firstEmptyAmbiguous expSchema)
+                    "the first empty hole is ambiguous"
+                . cover 40 (length (runPieces run) >= 3) "3+ pieces"
+                . cover
+                    13
+                    (runHasRandomFold run)
+                    "an empty hole has a random fold"
+                . cover
+                    12
+                    (runInputSource run == InputAnyText)
+                    "the input is any text"
                 $ conjoin
                     [ disjointKinds (view result)
                     | result <- matchResults
-                    , view <- views
+                    , view <- [incSchema, incPrefix]
                     ]
   where
-    views :: [IncResult Text Text -> HExp Text Text]
-    views = [incSchema, incPrefix]
-
-    genInput :: Gen Text
-    genInput = do
-        fillings <-
-            traverse (\index -> (,) index <$> arbitrary) (emptyHoles schema)
-        let pluggedSchema :: Maybe (HExp Text Text)
-            pluggedSchema =
-                plugAll (commitAll schema) (\_ index -> lookup index fillings)
-        pure $ fromMaybe "" (pluggedSchema >>= render FilledAsPlugged)
+    -- A reachable schema, and a match on it.
+    genKindsRun :: Gen MatchRun
+    genKindsRun = do
+        (expSchema, _, renderedText) <- genReachableRendering
+        genMatchRun expSchema renderedText
 
 test_eqOrder :: UnitTest Bool
 test_eqOrder =
@@ -2264,9 +2339,9 @@ data RejectingCase = RejectingCase
     -- ^ The empty hole whose fold rejects, at its first occurrence.
     , rejectionReason :: Text
     -- ^ The reason that hole's fold rejects with.
-    , rejectingFold :: Maybe RandomFold
-    -- ^ That hole's fold: 'rejectedFold' ('Nothing'), or 'rejectingFoldOf'
-    -- with random other outputs.
+    , rejectingFold :: Maybe RandomChunksFold
+    -- ^ That hole's fold: 'rejectedFold' ('Nothing'), or a random fold of
+    -- the chunks read made to reject ('rejectingAlways').
     , rejectingFillings :: [(HoleIndex, Text)]
     -- ^ The filling of each empty index before the rejected hole.
     , rejectingTextAfter :: Text
@@ -2275,7 +2350,7 @@ data RejectingCase = RejectingCase
     -- ^ All of the input, cut at random points into non-empty pieces.
     , rejectingForbidden :: ForbiddenCharacters
     -- ^ The characters the delimited folds before the hole forbid.
-    , rejectingLaterFolds :: RandomFunction HoleIndex (Maybe RandomFold)
+    , rejectingLaterFolds :: RandomFunction HoleIndex (Maybe RandomChunksFold)
     -- ^ The fold of every other index: the delimited one ('Nothing'), or a
     -- random fold.
     }
@@ -2393,6 +2468,10 @@ prop_rejectingFold =
                 . cover 40 (unequalPieces pieces) "unequal pieces"
                 . cover 40 randomLater "a random fold at a later empty hole"
                 . cover 25 (isJust holeFold) "a random rejecting fold"
+                . cover
+                    23
+                    (isJust holeFold && length pieces >= 2)
+                    "a random rejecting fold and 2+ pieces"
                 . cover 2 (DT.null reason) "an empty reason"
                 . cover 45 (DT.length reason >= 2) "a reason of 2+ characters"
                 . cover
@@ -2416,12 +2495,12 @@ prop_rejectingFold =
                 | index == hole =
                     maybe
                         (rejectedFold reason)
-                        (rejectingFoldOf reason)
+                        (rejectingAlways reason . randomChunksFoldOf)
                         holeFold
                 | otherwise =
                     delimitedOrRandom
                         (delimitedFolds forbidden expSchema)
-                        (fmap randomFoldOf <$> laterFolds)
+                        (fmap randomChunksFoldOf <$> laterFolds)
                         index
               where
                 -- The index's delimited fold.
@@ -3264,14 +3343,25 @@ test_matchRejectsAtOnce =
     afterDigit = matchIncremental numberSchema "n=1"
     afterLetter = feedIncremental afterDigit "x"
 
+-- | 'repeatedHoles' is every index that occurs more than once, in
+-- ascending order.
 prop_repeatedOracle :: HExp Text Text -> Property
-prop_repeatedOracle e =
+prop_repeatedOracle expression =
     checkCoverage
         . cover 10 (not (null repeatedIndices)) "has a repeat"
-        $ repeatedIndices === [i | (i : _ : _) <- group (sort (occurrences e))]
+        . cover 6 repeatedPlugged "a plugged index repeats"
+        $ repeatedIndices
+            === [ holeIndex
+                | (holeIndex : _ : _) <- group (sort (occurrences expression))
+                ]
   where
+    -- The repeated indices, as 'repeatedHoles' gives them.
     repeatedIndices :: [HoleIndex]
-    repeatedIndices = repeatedHoles e
+    repeatedIndices = repeatedHoles expression
+
+    -- Whether a plugged index occurs more than once.
+    repeatedPlugged :: Bool
+    repeatedPlugged = any (`elem` repeatedIndices) (pluggedHoles expression)
 
 prop_genLinear :: HExp Text Text -> Property
 prop_genLinear e = nub holesInOrder === holesInOrder .&&. repeatedHoles e === []
@@ -3291,7 +3381,7 @@ type AmbiguousCase =
     , Text
     , [Text]
     , ForbiddenCharacters
-    , RandomFunction HoleIndex (Maybe RandomFold)
+    , RandomFunction HoleIndex (Maybe RandomChunksFold)
     )
 
 -- | The table of an ambiguous case's choice of fold for each hole.
@@ -3368,8 +3458,12 @@ prop_ambiguousMatcher =
                     "forbids a delimiter"
                 . cover
                     35
-                    (isJust (applyRandom laterFolds ambiguousHole))
+                    ambiguousRandom
                     "the ambiguous hole's fold isn't delimited"
+                . cover
+                    34
+                    (ambiguousRandom && length pieces >= 2)
+                    "the ambiguous hole's fold isn't delimited, 2+ pieces"
                 . cover
                     28
                     endedBeforeReading
@@ -3391,7 +3485,7 @@ prop_ambiguousMatcher =
                 | otherwise =
                     delimitedOrRandom
                         delimitedHoleFolds
-                        (fmap randomFoldOf <$> laterFolds)
+                        (fmap randomChunksFoldOf <$> laterFolds)
                         hole
               where
                 -- The hole's delimited fold.
@@ -3402,13 +3496,17 @@ prop_ambiguousMatcher =
             delimitedHoleFolds :: HoleIndex -> FillingFold Text
             delimitedHoleFolds = delimitedFolds forbidden expSchema
 
+            -- Whether the ambiguous hole's fold is a random one.
+            ambiguousRandom :: Bool
+            ambiguousRandom = isJust (applyRandom laterFolds ambiguousHole)
+
             -- Whether the ambiguous hole's fold is a random one that has
             -- ended before reading anything.
             endedBeforeReading :: Bool
             endedBeforeReading =
                 maybe
                     False
-                    (isJust . fillingEnded . randomFoldOf)
+                    (isJust . fillingEnded . randomChunksFoldOf)
                     (applyRandom laterFolds ambiguousHole)
 
             -- The matcher's message for the first ambiguous hole.
@@ -3438,7 +3536,7 @@ prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
             checkCoverage
                 . cover 40 (length (emptyHoles schema) >= 2) "2+ empty holes"
                 . cover 40 (not (null (filledHoles schema))) "a filled hole"
-                . cover 40 (not (null (pluggedHoles schema))) "a plugged hole"
+                . cover 40 (hasPluggedHole schema) "a plugged hole"
                 . cover 15 holeRepeated "a repeated empty hole"
                 . cover 45 (forbidsLiteral schema forbidden) "forbids a literal"
                 $ ambiguousHoles schema
@@ -3717,16 +3815,6 @@ alike leftResult rightResult =
             && incSchema leftResult == incSchema rightResult
             && incPrefix leftResult == incPrefix rightResult
 
--- | A one-to-one renaming of the indices, as pairs: each index gets a
--- distinct one, drawn from the indices themselves and from fresh ones, so
--- that a renaming both permutes indices and moves them to new ones. The
--- indices are distinct.
-genInjectiveRenaming :: [HoleIndex] -> Gen [(HoleIndex, HoleIndex)]
-genInjectiveRenaming indices = do
-    freshIndices <- listOf arbitrary
-    targets <- shuffle (nub (indices <> freshIndices))
-    pure (zip indices targets)
-
 -- | The index the renaming gives, or the index itself if it gives none.
 renamedBy :: [(HoleIndex, HoleIndex)] -> HoleIndex -> HoleIndex
 renamedBy renaming index = fromMaybe index (lookup index renaming)
@@ -3792,7 +3880,7 @@ data RenamedCase = RenamedCase
     -- ^ The one-to-one renaming of the schema's indices.
     , renamedForbidden :: ForbiddenCharacters
     -- ^ The characters the delimited folds forbid.
-    , renamedRandomFolds :: RandomFunction HoleIndex (Maybe RandomFold)
+    , renamedRandomFolds :: RandomFunction HoleIndex (Maybe RandomChunksFold)
     -- ^ The random fold of each index that has one.
     }
     deriving (Show)
@@ -3918,13 +4006,11 @@ prop_matchRenamed =
                 . cover 18 (source == FromAmbiguous) "an ambiguous schema"
                 . cover 16 (source == FromReachable) "a reachable schema"
                 . cover 40 movedToFresh "an index moved to a fresh one"
+                . cover 40 randomEmptyHole "an empty hole with a random fold"
                 . cover
-                    40
-                    ( any
-                        (isJust . applyRandom randomFolds)
-                        (emptyHoles expSchema)
-                    )
-                    "an empty hole with a random fold"
+                    38
+                    (randomEmptyHole && length pieces >= 2)
+                    "an empty hole with a random fold, 2+ pieces"
                 . cover 29 namesHole "a failure names a hole"
                 . cover 5 (isDone lastResult) "the match is done"
                 . cover 45 (length pieces >= 3) "3+ pieces"
@@ -3956,7 +4042,7 @@ prop_matchRenamed =
             holeFolds =
                 delimitedOrRandom
                     (delimitedFolds forbidden expSchema)
-                    (fmap randomFoldOf <$> randomFolds)
+                    (fmap randomChunksFoldOf <$> randomFolds)
 
             -- The results on the original schema.
             originalResults :: [IncResult Text Text]
@@ -3965,6 +4051,11 @@ prop_matchRenamed =
             -- The result after the finish.
             lastResult :: IncResult Text Text
             lastResult = feedAll holeFolds expSchema pieces
+
+            -- Whether an empty hole is read by a random fold.
+            randomEmptyHole :: Bool
+            randomEmptyHole =
+                any (isJust . applyRandom randomFolds) (emptyHoles expSchema)
 
             -- Some index is renamed to one the structure doesn't have.
             movedToFresh :: Bool
@@ -4316,6 +4407,43 @@ test_parseFail7 =
         { test_result = parseTest testParseUnitHExp "foo$1(aa)bar"
         , test_output = Nothing
         }
+
+-- | The three text laws at a text type: 'toText' maps '<>' to '<>' and
+-- 'mempty' to the empty text, and a text is 'mempty' exactly when its
+-- 'toText' is empty. @text@ is the text type, as the matcher takes it; the
+-- texts come from the generator, and each pair of them must reach the
+-- checks' minimums.
+prop_textLaws
+    :: forall text
+     . (TextLike text, Monoid text, Eq text, Show text)
+    => Gen text
+    -> [Check (text, text)]
+    -> Property
+prop_textLaws genText checks =
+    forAll ((,) <$> genText <*> genText) $ \texts@(front, back) ->
+        covering checks texts $
+            toText (front <> back) === toText front <> toText back
+                .&&. toText (mempty :: text) === DT.empty
+                .&&. (front == mempty) === DT.null (toText front)
+
+-- | Whether either string of a pair holds a surrogate code point.
+holdsSurrogate :: (String, String) -> Bool
+holdsSurrogate (front, back) = any isSurrogate (front <> back)
+
+-- | Whether both texts of a pair are non-empty, so that the first law
+-- joins two texts.
+bothNonEmpty :: (Monoid text, Eq text) => (text, text) -> Bool
+bothNonEmpty (front, back) = front /= mempty && back /= mempty
+
+-- | A string: half the time one 'arbitrary' draws, which never holds a
+-- surrogate code point, and otherwise one in which a quarter of the
+-- characters are surrogate code points, which 'toText' turns into U+FFFD.
+genStringWithSurrogates :: Gen String
+genStringWithSurrogates =
+    oneof
+        [ arbitrary
+        , listOf (frequency [(3, arbitrary), (1, choose ('\xD800', '\xDFFF'))])
+        ]
 
 prop_showASTTotal :: HExp Text Text -> Property
 prop_showASTTotal e =

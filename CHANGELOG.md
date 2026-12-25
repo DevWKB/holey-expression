@@ -55,6 +55,12 @@ and this project adheres to the
 - `normalize`: merges each stretch of consecutive empty holes in a run
   into its first, keeping the indices. `normalize e == e`, and matching
   `normalize schema` reads such a stretch as one hole.
+- `genHoleIndex` (`Test.QuickCheck.HExp`): a hole index, mostly 0 to 5 so
+  that indices are shared, now and then up to the size, and now and then
+  near the top bit, where a key conversion that wraps would collide. Every
+  generator of the module draws its indices with it.
+- `genInjectiveRenaming` (`Test.QuickCheck.HExp`): a one-to-one renaming of
+  the given distinct indices, onto those indices and fresh ones.
 
 ### Changed
 - `ambiguousHoles`' documentation: it is exact whenever no empty index
@@ -66,6 +72,17 @@ and this project adheres to the
 - `genReachable` (`Test.QuickCheck.HExp`) gives a bare chunk one time in
   eight, at any size, so that a law over several expressions sees the
   chunks of its operands join. Its type is unchanged.
+- The generators of `Test.QuickCheck.HExp` draw wider values; their types
+  are unchanged, so tests that use them see new distributions:
+  - `genLinear` and `genLinearDelimited` number their holes with any
+    distinct indices, 0 and indices near the top bit included, instead of
+    always `1` to `n`;
+  - the pool that one expression's chunks share, and the number of pool
+    texts in a chunk, are 1 to 3 most of the time and up to the size
+    otherwise, and a pool text is short most of the time and of any size
+    otherwise, instead of at most 3 texts of size 2;
+  - `genHExp` draws its indices with `genHoleIndex`, so a fifth of them are
+    near the top bit, instead of a tenth.
 - **Breaking:** `plugSome` returns `HExp text filling`, not
   `Maybe (HExp text filling)`. It never failed, so the `Nothing` case its
   callers handled could not happen.

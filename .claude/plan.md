@@ -4955,7 +4955,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         warnings), wasm 340/0 PASS (148.2 s), side by side;
         `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change).
-  - [ ] **P1.17c Expression properties** (`HExpSpec`):
+  - [x] **P1.17c Expression properties** (`HExpSpec`; done 2026-12-24):
     - E1 `forAllPairs`, `prop_pluggedCommit`, `prop_decomposeKinds` use
       `genSomePluggedHExp`; E2 the fill/empty laws,
       `prop_matchKindsDisjoint`, `prop_repeatedOracle` use `genHExp` →
@@ -4971,8 +4971,89 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       tests change.
     - Check whether another `TextLike` instance ships; if one does,
       test at it too.
+    - E5 (added 2026-12-24, your call, from P1.17b5's finding)
+      `RejectingCase`, `AmbiguousCase` and the renaming case draw
+      `RandomFold`, whose outputs see only the whole text read → any
+      fold (`RandomChunksFold`, as `MatchRun` does), with each record in
+      the metatheory updated.
+    - Done 2026-12-24 (reviewed). One task, not split (your call), in
+      five parts c1–c5; approved plan
+      `~/.claude/plans/noble-orbiting-coral.md`, rechecked for
+      duplication at your request before approval.
+      - c1 (E4, your call through the plan): one index generator,
+        `genHoleIndex` (exported; was `genReachable`'s local `index`),
+        used by `genReachable`, `genHExpNat`, NatMapSpec and NatSetSpec;
+        `genWordKey` deleted. `genInjectiveRenaming` moved from `HExpSpec`
+        to `Test.QuickCheck.HExp` (exported), fresh targets from
+        `genHoleIndex`, `nubOrd` (O(m log m)). `genSchema` renames
+        `[1 .. n]` with it. `genSmallCount` (1–3 three times in four,
+        else up to the size) for pool size and atoms; pool texts short
+        three times in four. CHANGELOG: Added (two exports), Changed
+        (distributions). New `GeneratorsSpec` covers for both linear
+        generators: large index 68.2 → 34, index 0 48.0 → 24, indices
+        other than 1..n 82.5 → 41.
+      - c2 (E1, E2 laws, E3): `forAllPairs`, `prop_pluggedCommit` (index
+        from the holes or `genHoleIndex`), decompose, fill/empty laws,
+        `prop_repeatedOracle` over `genReachable`; all held at 10 000
+        cases first (ghci), so no hypothesis. `hasPluggedHole` shared in
+        `Test.Helpers`, and all five inline copies replaced (your call,
+        after review). Covers (2 runs → minimum): shared 44–46 → 22,
+        both plugged 25–26 → 12; an index it has 49–55 → 24, fresh 45–51
+        → 22, large 22 → 10; plugged hole 47–49 → 23 (fill/empty,
+        decompose); holes after the first run 46–49 → 22; repeated
+        plugged index 11.5–13 → 6; "has filled holes" 45 → 29 (57–61%
+        on `genReachable`).
+      - c3: the deletion recommended in the plan failed its check. A
+        schema whose first empty hole is ambiguous fails with a prefix
+        view holding the filled and plugged holes read before it, and
+        `genWithViews` leaves those schemas out (its `readsAHole`
+        comment said they "hold no hole"; corrected). So, as the plan's
+        fallback said, `prop_matchKindsDisjoint` stays, widened: any
+        `genReachable` schema with `genMatchRun`'s input, pieces and
+        folds, every result checked. `matchRunFolds` lifted out of
+        `matchRunResult`. Covers: ambiguous first empty hole 22–23 →
+        11, 3+ pieces 79–81 → 40, random fold 26–27 → 13, any text
+        25–28 → 12, matched 20 → 10.
+      - c4 (E5): the three cases draw `RandomChunksFold`;
+        `rejectingAlways` (any fold) replaces `rejectingFoldOf`. Covers
+        "random fold and 2+ pieces": rejecting 47–48 → 23, ambiguous
+        69–70 → 34, renaming 78–79 → 38.
+      - c5 (`TextLike`): `String` is the one other shipped text type
+        the matcher takes. "the text laws hold at Text/String"
+        (`prop_textLaws`); `arbitrary :: Gen String` drew no surrogate
+        in 10 000, so `genStringWithSurrogates` adds a branch (surrogate
+        64–66 → 32, none 34–36 → 17). `isSurrogate` lifted to
+        `Test.QuickCheckHelpers`. Metatheory: `conj:string-text-laws`;
+        the nine text-type gaps restated (six rest on the conjecture,
+        three need no law); the references note on U+FFFD corrected
+        (it happens in `toText` at `String`, not in `fromText`).
+      - Mutations, 3 runs each, files restored (`filecmp`): `update`
+        dropping plugged holes and `repeatedHoles` skipping plugged
+        indices (old 0/3, new 3/3); a plugged literal also recorded as
+        filled (kinds along the way, old 0/3, new 3/3); key conversion
+        dropping the top bit (round trip, new 3/3; old unreachable by
+        construction); `TextLike String` dropping its last character
+        (new 3/3). Not caught: the matcher joining pieces for a fold, in
+        the three c4 properties (new 0/3): their later folds are never
+        called, the rejecting fold rejects anything, and the renaming
+        property compares one matcher with itself. Old runs for c1, c4,
+        c5 were impossible (HEAD's spec doesn't compile against the new
+        helpers).
+      - Slower suite, measured alone with `--print-slow-items`: HEAD
+        59.9 s, this tree 80.4 s; "matching commutes with renaming" 7.0
+        → 21.1 s, "every text fed to a fold is a suffix" 2.3 → 9.8 s,
+        the linear-schema properties +1–1.5 s each. Attributed, not
+        measured apart, to longer pool chunks (c1) and the chunks folds
+        (c4). The plan's "chunks folds are cheaper" was wrong: each
+        output is a random function of all chunks read, O(n) as before.
+      - Also: the NatMap union statistic re-measured, 77% → 78%.
+      - `/verify` (after the dedup): stack 342/0 (69.3 s), cabal 342/0
+        (66.2 s, no warnings), wasm 342/0 PASS (337.3 s), side by side;
+        `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
+        skipped (no `rocq/` change); fourmolu, columns, names and plan
+        references clean.
   - [ ] **P1.17d Support modules:** N1 `genNatPair` uses keys 0..9 →
-    `genWordKey`.
+    `genHoleIndex` (`genWordKey` was replaced by it in P1.17c).
   - [ ] **P1.17e Rocq hypotheses:** try `WellFormed` for `Reachable` in
     `reachable_render_defined`, `reachable_repeatedHoles_compose`,
     `matchIncrementalWith_reachable`; record counterexamples for
@@ -5067,6 +5148,11 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         - `make rocq` skipped (no `rocq/` change).
     - T3 `genWordKey`/`genLargeIndex`: nothing between 9 and the top
       bit → add any `Word` (`genLargeIndex` is public: you decide).
+      Since P1.17c the keys come from `genHoleIndex`, so the gap now
+      runs from the size (about 99) to the top bit. Proposed 2026-12-24:
+      add a branch for any `Word` and one near a random power of two,
+      at small weights, with covers and a `wordToKey`-drops-bit-40
+      mutation.
     - T4 the "however the input is split" claims → also every split of
       short inputs (applied in d3 to `prop_rejectsOnItsStep`).
     - T5 `/mutation-check`'s 3 runs: noted, unchanged.

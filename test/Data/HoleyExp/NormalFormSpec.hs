@@ -28,6 +28,7 @@ import Test.Helpers               (MatchInputSource (InputAnyText),
                                    ViewOrigin,
                                    genWithViews,
                                    hasEmptyRun,
+                                   hasPluggedHole,
                                    matchedViewOf,
                                    runHasRandomFold,
                                    test_case,
@@ -73,7 +74,7 @@ covered
 covered property (origin, expression) =
     checkCoverage
         . cover 5 (hasEmptyRun expression) "an empty run in the structure"
-        . cover 10 (not (null (pluggedHoles expression))) "has a plugged hole"
+        . cover 10 (hasPluggedHole expression) "has a plugged hole"
         . cover 10 fromMatcher "from the matcher"
         . cover 3 prefixWithEmptyHole "a prefix view with an empty hole"
         . cover 4 foldRejected "a fold rejected a filling"
