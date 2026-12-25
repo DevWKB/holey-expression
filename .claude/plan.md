@@ -5081,7 +5081,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       warnings), wasm 335/0 PASS (288.4 s), side by side; `make
       metatheory` and `make rocq` skipped (no `docs/` or `rocq/`
       change); fourmolu, columns, names and plan references clean.
-  - [ ] **P1.17e Rocq hypotheses:** try `WellFormed` for `Reachable` in
+  - [x] **P1.17e Rocq hypotheses** (closed 2026-12-25, every subtask
+    done): try `WellFormed` for `Reachable` in
     `reachable_render_defined`, `reachable_repeatedHoles_compose`,
     `matchIncrementalWith_reachable`; record counterexamples for
     `compose_emptyExp_r`'s `RunsMaximal` and `delimitedFold_lawful`'s
@@ -5382,6 +5383,73 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       to keep it, because it is the only branch with more items after the
       separator. Settle it: keep it as decided, or drop it with a cover
       that keeps "more items after the separator" reached.
+    - [x] T8 (added 2026-12-25, from T3's findings) widen every fixed
+      small range in the generators, and share the top-bit test. Plan:
+      `~/.claude/plans/tranquil-tinkering-cherny.md`. One task, reviewed
+      once (you: no splitting). Steps: `hasTopBitSet` (public, your OK);
+      `genTextOver` and `genAlphabetOrAnyText` replace `genShortText`,
+      and `prop_literalInPieces` takes any literal; the number and clock
+      texts grow with the size; `atRandomSize` (public, your OK) replaces
+      the fixed sizes of `genSmallCount`, `genPool`, `genFilling`,
+      `genShortPieces` and `PairSmall`. Boundary offsets (±2, ±3) stay,
+      with a reason written (you). Baseline, all three at once: stack
+      336/0 (73.0 s), cabal 336/0 (93.4 s), wasm 336/0 PASS (321.2 s).
+      - Done 2026-12-25 (reviewed). Decisions:
+        - Global rule first: `general-claims.md` gains "a bias reweights
+          the whole domain; it never shrinks it" (you), after you
+          rejected a plan with a `resize 3` short branch.
+        - Shared code: `genTextOver`, `genAlphabetOrAnyText` and
+          `genBiasedText` (`Test.QuickCheckHelpers`) replace
+          `genShortText`, `genShortOrAnyText`, `genDigits` and seven
+          inline copies of `listOf (genBiasedTo pool)`; `genFiniteFloat`
+          replaces the fixed three-scale `genExponentScale`; `widthChecks`
+          and `integerBounds` write the width checks once.
+        - `atRandomSize` is log-uniform (the size's binary magnitude
+          uniform, then a size within it): a uniform size left
+          `genReachable`'s "a chunk of 1-3 characters" at 6.8–17%
+          against 20. At size 99, a size of at most 3 has chance 3/8.
+        - Pool texts are drawn only by `atRandomSize` (it reaches every
+          size), and a chunk is sometimes one pool text.
+        - Index pools (`genIndexPool`, `genPooledIndex`): the holes of
+          one expression share indices half the time. Without them
+          "a plugged index repeats" fell to 4.3% against 6, and the
+          equality property's repeated-index cover ran 102,400 tests
+          (4.93% against 5); with them 12.3% and 8.88% at 1600.
+        - `genHoleIndex`'s small branch, `choose (0, 5)`, missed by the
+          first search, now grows with the size.
+        - `HExpSpec`'s fillings hold any characters (`xyz` dropped);
+          `genLiteralInput` breaks a literal now and then with its own
+          character in another case: the caseless mutant was caught
+          only 2/3 before (cover 11.0%, minimum 5.5).
+        - `charFold` texts draw the fold's own fillings
+          (`genCharFoldText`), and keyword input an extended word
+          followed by part of its extension (`genOnIntoLonger`): both
+          covers fell after the widening (4.3% against 6; 1.5–1.9%
+          against 7, now 30.4%).
+        - `genNumberText` gains an all-character branch without the
+          characters that `read` would accept (`isReadOnly`: spaces,
+          parentheses, hex, octal, `Infinity` and `NaN` letters).
+        - Mutants substituted: `value >= topBit` doesn't compile (no
+          `Ord`), so an off-by-one `|| testBit (n-2)`; an 18-digit block
+          is an equivalent mutant, so `blockDigits = 20` (overflow) and
+          digits beyond the 57th lost.
+        - `conj:top-bit-set` stays a conjecture: the signed bit layout
+          is undocumented. A Rocq proof is your open question.
+      - Mutations (3 runs each; before = HEAD's full suite): first 6
+        literal characters, caseless literal, clock first field at 3
+        digits, digits past 57 lost: missed 3/3 before, caught 3/3
+        after. 20-digit block, fillings parsed from 3 characters,
+        partial pieces up to 2: caught before and after. `genTextOver`
+        at 3, `atRandomSize` at 3, three `hasTopBitSet` mutants: caught
+        3/3.
+      - `/verify`, all three at once: stack 350/0 (67.4 s), cabal 350/0
+        (72.2 s, no warnings), wasm 350/0 PASS (310.8 s); `make
+        metatheory` exit 0 (16 overfull boxes, as at HEAD); fourmolu,
+        columns, imports, names, docs and plan references clean; `make
+        rocq` skipped (no `rocq/` change).
+      - Watch: `genReachable`'s chunk cover sits at 21–23% against 20,
+        as at baseline (22.97%). "matching commutes with renaming"
+        takes about 70 s at 1600 tests: larger inputs, not more tests.
 - [x] **P1.18 The tests' prefix fold is lawful, in Rocq** (~150–250, a
   guess). Added 2026-12-19, at your request, from P1.10e1's notes.
   `lem:prefix-fold-lawful` is proved on paper only; model

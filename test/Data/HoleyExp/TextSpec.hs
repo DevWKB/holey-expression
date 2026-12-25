@@ -26,11 +26,12 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                forAll,
                                frequency,
                                listOf,
+                               oneof,
                                (===))
 import Test.QuickCheck.HExp   (genHExp)
 import Test.QuickCheckHelpers (atLeast,
                                covering,
-                               genExponentScale)
+                               genFiniteFloat)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -41,7 +42,7 @@ spec = do
         prop "Int fillings round-trip" $
             forAll genHExp prop_intRoundTrip
         prop "Double fillings round-trip" $
-            forAll genScaledDoubles prop_doubleRoundTrip
+            forAll genAnyDoubles prop_doubleRoundTrip
     describe "Unit Tests:" $ do
         describe "Chunk escapes:" $ do
             test_case "\\$ is $" $ parses "a\\$b" (Just "a$b")
@@ -186,12 +187,20 @@ prop_intRoundTrip e =
         e
         (roundTrips e)
 
--- | Doubles, all scaled by one factor, so that 'show' prints both positive and
--- negative exponents.
-genScaledDoubles :: Gen (HExp Text Double)
-genScaledDoubles = do
-    scale <- genExponentScale
-    fmap (* scale) <$> genHExp
+-- | A double that is any finite one half the time ('genFiniteFloat'), so
+-- that 'show' prints both positive and negative exponents and every
+-- magnitude, and QuickCheck's own otherwise.
+newtype AnyDouble = AnyDouble Double
+
+-- | Draws half the time from 'genFiniteFloat', and otherwise from
+-- QuickCheck's 'Double'.
+instance Arbitrary AnyDouble where
+    arbitrary = AnyDouble <$> oneof [genFiniteFloat, arbitrary]
+
+-- | Expressions whose fillings are doubles of every magnitude
+-- ('AnyDouble').
+genAnyDoubles :: Gen (HExp Text Double)
+genAnyDoubles = fmap (\(AnyDouble value) -> value) <$> genHExp
 
 prop_doubleRoundTrip :: HExp Text Double -> Property
 prop_doubleRoundTrip e =

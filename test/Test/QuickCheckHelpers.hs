@@ -20,14 +20,16 @@ module Test.QuickCheckHelpers (
     genNonEmptySplits,
     unequalPieces,
     allNonEmptySplits,
-    genShortText,
+    genTextOver,
+    genAlphabetOrAnyText,
+    genBiasedText,
     genTextCharacter,
     isSurrogate,
     genAnyText,
     genBiasedTo,
 
     -- * Numbers
-    genExponentScale,
+    genFiniteFloat,
 
     -- * Random functions
     RandomFunction,
@@ -55,8 +57,8 @@ import Test.QuickCheck (Arbitrary (arbitrary),
                         forAll,
                         frequency,
                         listOf,
-                        suchThat,
-                        vectorOf)
+                        oneof,
+                        suchThat)
 {- FOURMOLU_ENABLE -}
 
 -- | A minimum percentage, a label, and the case it measures.
@@ -116,11 +118,26 @@ allNonEmptySplits text
         , laterPieces <- allNonEmptySplits (DT.drop pieceLength text)
         ]
 
--- | Up to 3 characters of the alphabet.
-genShortText :: String -> Gen Text
-genShortText alphabet = do
-    count <- choose (0, 3)
-    DT.pack <$> vectorOf count (elements alphabet)
+-- | A text of the alphabet's characters, as long as the size allows. With
+-- an empty alphabet only the empty text can be drawn, since 'elements'
+-- needs a non-empty list. The alphabet is a 'Text', so it holds no
+-- surrogate that 'DT.pack' would turn into U+FFFD.
+genTextOver :: Text -> Gen Text
+genTextOver alphabet
+    | DT.null alphabet = pure ""
+    | otherwise = DT.pack <$> listOf (elements (DT.unpack alphabet))
+
+-- | A text over the alphabet ('genTextOver') half the time, so that its
+-- characters often meet, and otherwise any text ('genAnyText'). Both
+-- grow with the size.
+genAlphabetOrAnyText :: Text -> Gen Text
+genAlphabetOrAnyText alphabet = oneof [genTextOver alphabet, genAnyText]
+
+-- | A text of any characters, as long as the size allows, each drawn from
+-- the pool half the time ('genBiasedTo'), so that the pool's characters
+-- often meet.
+genBiasedText :: Text -> Gen Text
+genBiasedText pool = DT.pack <$> listOf (genBiasedTo (DT.unpack pool))
 
 -- | Any character that 'Text' keeps as it is: a Unicode scalar value. A
 -- surrogate code point is left out: 'DT.pack' would replace it with
@@ -145,10 +162,33 @@ genBiasedTo pool
     | null pool = genTextCharacter
     | otherwise = frequency [(1, elements pool), (1, genTextCharacter)]
 
--- | A factor for floating-point numbers, so that 'show' prints them with no
--- exponent, a negative exponent or a positive one.
-genExponentScale :: (Fractional number) => Gen number
-genExponentScale = elements [1, 1e-5, 1e9]
+-- | Any finite value of a floating-point type: a mantissa of any value the
+-- type's precision holds, and an exponent of any value its range allows,
+-- so that every magnitude is reached, subnormal numbers and the largest
+-- finite values included, and 'show' prints them with no exponent, a
+-- negative one or a positive one. It never gives an infinity or a NaN:
+-- the mantissa is below 2^d for d binary digits of precision, and the
+-- exponent at most the greatest one less d. @number@ is the floating-point
+-- type.
+genFiniteFloat :: forall number. (RealFloat number) => Gen number
+genFiniteFloat = do
+    mantissa <- choose (negate largestMantissa, largestMantissa)
+    exponentValue <-
+        choose (lowestExponent - digitCount, highestExponent - digitCount)
+    pure (encodeFloat mantissa exponentValue)
+  where
+    -- The number of binary digits of the type's mantissa.
+    digitCount :: Int
+    digitCount = floatDigits (0 :: number)
+
+    -- The least and the greatest exponent of the type.
+    lowestExponent :: Int
+    highestExponent :: Int
+    (lowestExponent, highestExponent) = floatRange (0 :: number)
+
+    -- The greatest mantissa: one less than 2^d.
+    largestMantissa :: Integer
+    largestMantissa = 2 ^ digitCount - 1
 
 -- | A random function, drawn as QuickCheck draws the function under a
 -- 'Test.QuickCheck.Fun' (each argument moves the generator by

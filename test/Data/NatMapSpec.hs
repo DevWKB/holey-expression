@@ -24,6 +24,7 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                oneof,
                                (===))
 import Test.QuickCheck.HExp   (genHoleIndex,
+                               hasTopBitSet,
                                topBitIndex)
 import Test.QuickCheckHelpers (atLeast,
                                covering)
@@ -112,7 +113,7 @@ prop_model steps =
         [ atLeast
             24
             "a key with its top bit set"
-            (any (>= topBitIndex) . Map.keys)
+            (any hasTopBitSet . Map.keys)
         , atLeast 35 "3+ entries" ((>= 3) . Map.size)
         ]
         model

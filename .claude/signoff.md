@@ -1,47 +1,45 @@
-# Sign-off, 2026-12-24
+# Sign-off, 2026-12-25
 
 ## Where we are
-- Branch `claude-dev` (confirmed at sign-on, 2026-12-24).
-- Last commit: P1.17a4d (mapping over a fold's fillings), on top of
-  `1b601b0`, made at the user's request.
-- Last closed task: P1.17a4d, ticked with its Done notes in
-  `.claude/plan.md` and committed.
+- Branch `claude-dev` (confirmed at sign-on, 2026-12-25).
+- Last commit: `f82ca17` (P1.17f T3: large hole indices from the whole
+  word range).
+- Last closed task: P1.17f T3 (reviewed, ticked, committed).
+- P1.17e closed 2026-12-25 (e1–e3 done; e1 and e2 cover every module
+  `Assumptions.v` lists). Uncommitted.
 
 ## Uncommitted
-- Nothing. The P1.17a4d commit also holds the session before's setup
-  changes: P1.17a4f added to `.claude/plan.md`, and
-  `.claude/skills/verify/SKILL.md` pointing to the global background
-  rule.
-
-## In progress
-- Nothing. P1.17a4d was planned, approved, implemented, closed and
-  committed at the user's request; the user has not yet reviewed the diff
-  line by line.
+- `.claude/signoff.md`: this handoff.
+- `.claude/plan.md`: P1.17e ticked.
 
 ## Open questions
-- Rocq follow-up for P1.17a4d (your call): model `fmap` on folds in
-  `HoleyExp.Folds` and prove `lem:fold-map` parts 1–2. Not yet a task.
+- Deferred (your call): Tooling "Shrink the cases that carry random
+  functions".
+- Finding from P1.17e3, not a task yet: `MatcherRoundTrip.v`'s
+  `reachedFold` (`givenFold hole = holeFold hole`) is an equality of
+  folds that may widen to `FoldsAgreeUntilEnded` the same way.
+- Findings from P1.17f T3 (recorded under T3, not tasks yet):
+  `genShortText`'s fixed `choose (0, 3)` length has no written reason;
+  "has an index with its top bit set" is written three times
+  (NatSetSpec, NatMapSpec, GeneratorsSpec).
 
 ## Next
-- P1.17a4f: a metatheory claim, with properties, for which ready-made
-  folds keep their fillings (`def:keeps-fillings`). Read its entry in
-  `.claude/plan.md`, just before P1.17a4d. Starts at explain, in plan
-  mode. Then P1.17b (matcher properties).
-- `AnyFoldSource` and `genMapping` (FillingFoldsSpec) may serve a4f's
-  properties.
+- P1.17f T4: the "however the input is split" claims → also every
+  split of short inputs (as d3 did for `prop_rejectsOnItsStep`). Starts
+  at "explain", in plan mode. Read `.claude/plan.md` under P1.17f first.
+  The other open P1.17f items are T6 and T7.
 
 ## Notes
-- `/verify` on the current tree: stack 290/0 (383.4 s, beside the
-  others; was 136.0 s at 281 tests); cabal 290/0 (436.9 s, no
-  warnings); wasm 290/0 PASS (1041.7 s; was 503.8 s);
-  `make metatheory` exit 0, no undefined reference, the same 8 overfull
-  boxes; `make rocq` skipped (no `rocq/` change); fourmolu, 80 columns,
-  imports, names, modules and plan references clean.
-- The suite is much slower: the nine new properties take about 150 s
-  alone (listFold 41 s, pairFold 31 s). Measured, not tuned; worth a
-  look if the time matters (an efficiency finding, not fixed).
-- The combinators are parametric in their fillings, so only mutants of
-  `fmap`, or ones that add a constraint, can break the commutation
-  properties; all seven planned mutants were caught 3/3.
-- Mutation logs and scripts are in the session scratchpad; nothing there
-  is needed (no experiment was cited).
+- Last full check: `/verify` on the tree committed as `f82ca17` (only
+  `.claude/plan.md` changed after it):
+  - stack 336/0 (74.4 s), cabal 336/0 (79.0 s, no warnings), wasm 336/0
+    PASS (276.8 s), all three run at once;
+  - `make metatheory` exit 0 (13 overfull boxes, none in edited lines);
+  - `make rocq` not run (no `rocq/` change since 40f811c, 223 entries).
+- T6 overlap: T3's weight change (2 → 4) moved part 3's "a large index"
+  cover from 13% (needed 3200 tests) to 19–24% (settles at 1000). T6's
+  orFold and random-lawful-fold covers are untouched.
+- Mutation script (scratchpad, gone after a reboot) ran each mutant 3×
+  per property with a `finally` restore; the before/after pattern (miss
+  before the generator change, catch after) worked well as evidence.
+- No background tasks are running.

@@ -16,7 +16,9 @@ import Control.Monad          (foldM)
 import Data.Char              (isAlpha,
                                isAscii,
                                isDigit,
-                               isSpace)
+                               isSpace,
+                               toLower,
+                               toUpper)
 import Data.HoleyExp.Text
 import Data.List              (find,
                                findIndex,
@@ -33,13 +35,15 @@ import Data.Maybe             (fromMaybe,
 import Data.Text              qualified as DT
 import Data.Tuple             (swap)
 import Numeric.Natural        (Natural)
-import Test.QuickCheck.HExp   (genHoleIndex,
+import Test.QuickCheck.HExp   (atRandomSize,
+                               genHoleIndex,
                                genInjectiveRenaming,
                                genLinear,
                                genLinearDelimited,
                                genPluggedHExp,
                                genReachable,
                                genSomePluggedHExp,
+                               hasTopBitSet,
                                topBitIndex)
 import Test.Helpers           (ForbiddenCharacters (..),
                                Kind (..),
@@ -110,8 +114,8 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                listOf,
                                oneof,
                                property,
-                               resize,
                                scale,
+                               sized,
                                sublistOf,
                                suchThat,
                                suchThatMap,
@@ -124,10 +128,10 @@ import Test.QuickCheckHelpers (Check,
                                applyRandom,
                                atLeast,
                                covering,
+                               genAlphabetOrAnyText,
                                genAnyText,
-                               genBiasedTo,
+                               genBiasedText,
                                genNonEmptySplits,
-                               genShortText,
                                genSplits,
                                genTextCharacter,
                                isSurrogate,
@@ -528,7 +532,7 @@ prop_pluggedCommit =
     indexCovers expression holeIndex =
         cover 24 (holeIndex `elem` allHoles expression) "an index it has"
             . cover 22 (holeIndex `notElem` allHoles expression) "a fresh index"
-            . cover 10 (holeIndex >= topBitIndex) "a large index"
+            . cover 10 (hasTopBitSet holeIndex) "a large index"
 
     -- One of the expression's indices, if it has one, or any index.
     genIndexFor :: HExp Text Text -> Gen HoleIndex
@@ -1665,10 +1669,10 @@ endsAt d f =
 prefixes :: Text -> [Text]
 prefixes d = [DT.take k d | k <- [1 .. DT.length d - 1]]
 
--- | The characters fillings are drawn from: the schema's literals' own,
--- so that a filling may hold part of a delimiter, and a few others.
-fillingAlphabet :: HExp Text Text -> [Char]
-fillingAlphabet expSchema = nub (DT.unpack (emptyFilled expSchema)) <> "xyz"
+-- | The characters fillings favour: the schema's literals' own, each
+-- once, so that a filling may hold part of a delimiter.
+fillingAlphabet :: HExp Text Text -> Text
+fillingAlphabet expSchema = DT.pack (nub (DT.unpack (emptyFilled expSchema)))
 
 -- | Draws a text and cuts it before the first occurrence of the delimiter
 -- in the text followed by the delimiter. The result is a prefix of the
@@ -1690,19 +1694,19 @@ genEndingBefore delimiterText genCandidate = cutBefore <$> genCandidate
         | otherwise =
             fst (DT.breakOn delimiterText (candidateText <> delimiterText))
 
--- | A filling, from the characters given, that ends where the delimiter
--- given starts ('genEndingBefore'). It sometimes ends in part of the
--- delimiter, which the matcher must hold back and then give back to the
--- filling.
-genFillingEndingAt :: [Char] -> Text -> Gen Text
-genFillingEndingAt alphabet delimiterText =
+-- | A filling of any characters, half of them drawn from the pool given
+-- ('genBiasedText'), that ends where the delimiter given starts
+-- ('genEndingBefore'). It sometimes ends in part of the delimiter, which
+-- the matcher must hold back and then give back to the filling.
+genFillingEndingAt :: Text -> Text -> Gen Text
+genFillingEndingAt characterPool delimiterText =
     genEndingBefore delimiterText candidate
   where
-    -- Characters of the alphabet, now and then followed by part of the
-    -- delimiter.
+    -- Characters of any kind, half of them the pool's, now and then
+    -- followed by part of the delimiter.
     candidate :: Gen Text
     candidate = do
-        base <- DT.pack <$> listOf (elements alphabet)
+        base <- genBiasedText characterPool
         end <-
             frequency $
                 (2, pure "") : [(1, part) | DT.length delimiterText > 1]
@@ -1914,7 +1918,7 @@ genForbiddenOutside schema fillingTexts =
 -- many as the size allows; none at all now and then.
 genForbiddenOver :: String -> Gen ForbiddenCharacters
 genForbiddenOver pool =
-    ForbiddenCharacters . DT.pack <$> listOf (genBiasedTo pool)
+    ForbiddenCharacters <$> genBiasedText (DT.pack pool)
 
 -- | The characters forbidden sets are drawn from half the time: the
 -- schema's literals and the fillings, so that fillings often hold a
@@ -1987,9 +1991,8 @@ data CutCase = CutCase
 -- the empty text are included.
 genCutCase :: Gen CutCase
 genCutCase = do
-    delimiterText <-
-        oneof [DT.pack <$> listOf (elements "ab"), genAnyText]
-    baseText <- DT.pack <$> listOf (genBiasedTo (DT.unpack delimiterText))
+    delimiterText <- genAlphabetOrAnyText "ab"
+    baseText <- genBiasedText delimiterText
     endText <-
         frequency $
             (1, pure "")
@@ -2126,8 +2129,7 @@ prop_fedTextsArePieceSuffixes =
             frequency
                 [(1, genSplits inputText), (1, genShortPieces inputText)]
         forbidden <-
-            ForbiddenCharacters . DT.pack
-                <$> listOf (genBiasedTo (DT.unpack inputText))
+            ForbiddenCharacters <$> genBiasedText inputText
         pure
             FedSuffixCase
                 { expFedSuffixSchema = expSchema
@@ -2138,13 +2140,15 @@ prop_fedTextsArePieceSuffixes =
                 , fedSuffixForbidden = forbidden
                 }
 
-    -- The text cut into pieces of one or two characters, each length drawn
-    -- anew: short pieces, so that fillings and delimiters span several.
+    -- The text cut into non-empty pieces, each length drawn anew at a
+    -- random size ('atRandomSize'): mostly short pieces, so that fillings
+    -- and delimiters span several, but any length up to the size.
     genShortPieces :: Text -> Gen [Text]
     genShortPieces text
         | DT.null text = pure []
         | otherwise = do
-            pieceLength <- choose (1, 2)
+            pieceLength <-
+                atRandomSize (sized (\size -> choose (1, max 1 size)))
             (DT.take pieceLength text :)
                 <$> genShortPieces (DT.drop pieceLength text)
 
@@ -2617,15 +2621,15 @@ genRejectionSetting :: Gen RejectionSetting
 genRejectionSetting = do
     forbiddenText <- genAnyText
     closing <-
-        DT.pack
-            <$> oneof
-                [ listOf
+        oneof
+            [ DT.pack
+                <$> listOf
                     ( genTextCharacter
                         `suchThat` (`notElemText` forbiddenText)
                     )
-                , listOf (genBiasedTo (DT.unpack forbiddenText))
-                ]
-    opening <- DT.pack <$> listOf (genBiasedTo (DT.unpack forbiddenText))
+            , genBiasedText forbiddenText
+            ]
+    opening <- genBiasedText forbiddenText
     pure (RejectionSetting opening closing (ForbiddenCharacters forbiddenText))
   where
     -- Whether a character is not in a text.
@@ -3312,32 +3316,65 @@ prop_literalInPieces = forAll genLiteralInput $ \(literal, inputText) ->
             -- The result once the input ends.
             finished :: IncResult Text Text
             finished = finishIncremental matchResult
+
+            -- Whether the input first differs from the literal at the
+            -- literal's own character in another case.
+            breaksByCase :: Bool
+            breaksByCase =
+                case find (uncurry (/=)) (DT.zip literal inputText) of
+                    Just (literalCharacter, inputCharacter) ->
+                        toLower literalCharacter == toLower inputCharacter
+                    Nothing -> False
          in
             covering
-                [ atLeast 20 "the literal is read" fst
-                , atLeast 8 "partial" $ \(isRead, breakingAt) ->
+                [ atLeast 38 "a literal longer than 6 characters" $
+                    \(literalText, _, _, _) -> DT.length literalText > 6
+                , atLeast 24 "a literal character other than a and b" $
+                    \(literalText, _, _, _) ->
+                        DT.any (`notElem` ['a', 'b']) literalText
+                , atLeast 5.5 "broken by a character in another case" $
+                    \(_, _, _, isByCase) -> isByCase
+                , atLeast 20 "the literal is read" $
+                    \(_, isRead, _, _) -> isRead
+                , atLeast 8 "partial" $ \(_, isRead, breakingAt, _) ->
                     not isRead && isNothing breakingAt
                 , atLeast 6 "failed at the first piece" $
-                    (== Just "") . fmap fst . snd
+                    \(_, _, breakingAt, _) -> fmap fst breakingAt == Just ""
                 , atLeast 6 "failed at a later piece" $
-                    maybe False (not . DT.null . fst) . snd
+                    \(_, _, breakingAt, _) ->
+                        maybe False (not . DT.null . fst) breakingAt
                 ]
-                (literalRead, breaking)
+                (literal, literalRead, breaking, breaksByCase)
                 expected
   where
-    -- Up to 6 characters over @ab@, and input that reads all of it with
-    -- more text after, stops inside it, or breaks it with a wrong character
-    -- followed by more text.
+    -- A literal of any characters, over @ab@ half the time so that its
+    -- characters repeat, and input that reads all of it with more text
+    -- after, stops inside it, or breaks it with a wrong character, now and
+    -- then the literal's own in another case, followed by more text.
+    -- Every length grows with the size.
     genLiteralInput :: Gen (Text, Text)
     genLiteralInput = do
-        literal <- (<>) <$> genShortText "ab" <*> genShortText "ab"
+        literal <- genAlphabetOrAnyText "ab"
         cutAt <- choose (0, DT.length literal)
-        moreText <- genShortText "ab"
+        moreText <- genAlphabetOrAnyText "ab"
         -- Not the literal's character at the cut, so that a cut inside the
         -- literal breaks it there.
         wrongCharacter <- case DT.uncons (DT.drop cutAt literal) of
-            Just (atCut, _) -> elements (filter (/= atCut) "abx")
-            Nothing -> elements "abx"
+            Just (atCut, _) ->
+                let
+                    -- The character at the cut in another case, when it
+                    -- has one: a matcher that ignored case would read it,
+                    -- and a random character is one only by rare chance.
+                    otherCases :: String
+                    otherCases =
+                        filter (/= atCut) [toUpper atCut, toLower atCut]
+                 in
+                    oneof $
+                        [ elements (filter (/= atCut) "abx")
+                        , genTextCharacter `suchThat` (/= atCut)
+                        ]
+                            <> [elements otherCases | not (null otherCases)]
+            Nothing -> oneof [elements "abx", genTextCharacter]
         let
             -- The literal up to the cut.
             beforeCut :: Text
@@ -3977,8 +4014,7 @@ prop_matchRenamed =
         pieces <- genSplits inputText
         renaming <- genInjectiveRenaming (nub (occurrences expSchema))
         forbidden <-
-            ForbiddenCharacters . DT.pack
-                <$> listOf (genBiasedTo (DT.unpack inputText))
+            ForbiddenCharacters <$> genBiasedText inputText
         randomFolds <- arbitrary
         afterEnd <- arbitrary
         pure
@@ -4249,8 +4285,9 @@ prop_equalIsRenaming =
                     , rename (renamedBy renaming) expMerged
                     )
             , do
-                (expFirst, _, renderedText) <- resize 4 genReachableRendering
-                expSecond <- resize 4 genReachable
+                (expFirst, _, renderedText) <-
+                    atRandomSize genReachableRendering
+                expSecond <- atRandomSize genReachable
                 pure (PairSmall, (expFirst, renderedText), expSecond)
             , do
                 (expFirst, _, renderedText) <- genReachableRendering

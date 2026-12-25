@@ -20,7 +20,8 @@ import Control.Monad          (guard)
 import Data.Bifunctor         (bimap,
                                first)
 import Data.Char              (isAlpha,
-                               isDigit)
+                               isDigit,
+                               isSpace)
 import Data.Either            (isLeft,
                                isRight)
 import Data.Either.Extra      (eitherToMaybe)
@@ -105,21 +106,25 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                shuffle,
                                sized,
                                sublistOf,
+                               suchThat,
                                suchThatMaybe,
                                vectorOf,
                                (.&&.),
                                (===))
+import Test.QuickCheck.HExp   (atRandomSize)
 import Test.QuickCheckHelpers (Check,
                                RandomFunction,
                                applyRandom,
                                atLeast,
                                covering,
+                               genAlphabetOrAnyText,
                                genAnyText,
+                               genBiasedText,
                                genBiasedTo,
-                               genExponentScale,
-                               genShortText,
+                               genFiniteFloat,
                                genSplits,
                                genTextCharacter,
+                               genTextOver,
                                labelTables,
                                randomTableOn,
                                showWithTables)
@@ -405,7 +410,7 @@ spec = do
             "charFold"
             PromisesHolding
             (pure ())
-            (const (genShortOrAnyText "ab"))
+            (const genCharFoldText)
             noTables
             (const charFold)
             (const expectedChar)
@@ -501,17 +506,17 @@ spec = do
             (separatorChecks <> [manyItemsCheck])
         describe "nonEmptyFold" $ do
             prop "the fold laws" $
-                forAll (genFoldInput (genShortOrAnyText "ab")) $
+                forAll (genFoldInput (genAlphabetOrAnyText "ab")) $
                     \input@(text, _, _) ->
                         covering nonEmptyChecks text $
                             prop_foldLaws nonEmptyFold input
             prop "keeps its fillings" $
-                forAll (genFoldInput (genShortOrAnyText "ab")) $
+                forAll (genFoldInput (genAlphabetOrAnyText "ab")) $
                     \input@(text, _, _) ->
                         covering nonEmptyChecks text $
                             prop_keepsFillingsCovered 42 nonEmptyFold input
             prop "holds its fillings" $
-                forAll (genFoldInput (genShortOrAnyText "ab")) $
+                forAll (genFoldInput (genAlphabetOrAnyText "ab")) $
                     \input@(text, _, _) ->
                         covering nonEmptyChecks text $
                             prop_holdsFillingsCovered 42 nonEmptyFold input
@@ -537,8 +542,9 @@ spec = do
             prop "Integer" $
                 forAll genWideInteger $ \integer ->
                     coversLongNumbers integer (prop_instanceRoundTrip integer)
-            prop "Double" $ forAll genScaled (prop_instanceRoundTrip @Double)
-            prop "Float" $ forAll genScaled (prop_instanceRoundTrip @Float)
+            prop "Double" $
+                forAll genAnyFloat (prop_instanceRoundTrip @Double)
+            prop "Float" $ forAll genAnyFloat (prop_instanceRoundTrip @Float)
             prop "Bool" $
                 forAll (arbitrary :: Gen Bool) (prop_instanceRoundTrip @Bool)
     describe "Unit Tests:" $ do
@@ -1608,7 +1614,8 @@ genDelimitedSource :: Gen (ForbiddenCharacters, Text, Gen Text)
 genDelimitedSource = do
     characterPool <-
         frequency [(1, pure "abz"), (1, listOf1 genTextCharacter)]
-    forbiddenText <- frequency [(1, pure ""), (3, textOver characterPool)]
+    forbiddenText <-
+        frequency [(1, pure ""), (3, genBiasedText (DT.pack characterPool))]
     delimiterText <-
         frequency [(1, pure ""), (3, nonEmptyTextOver characterPool)]
     pure
@@ -1617,10 +1624,6 @@ genDelimitedSource = do
         , genDelimitedText characterPool delimiterText
         )
   where
-    -- A text of characters drawn by 'genBiasedTo', as long as the size.
-    textOver :: String -> Gen Text
-    textOver pool = DT.pack <$> listOf (genBiasedTo pool)
-
     -- A text of characters drawn by 'genBiasedTo', with at least one.
     nonEmptyTextOver :: String -> Gen Text
     nonEmptyTextOver pool = DT.pack <$> listOf1 (genBiasedTo pool)
@@ -2248,7 +2251,7 @@ genMachineInput = genFoldInput genMachineText
 -- half of them drawn from a and b, so that a state meets the same
 -- character again.
 genMachineText :: Gen Text
-genMachineText = DT.pack <$> listOf (genBiasedTo "ab")
+genMachineText = genBiasedText "ab"
 
 -- | A machine over lists of numbers, the random 'Int' machine its
 -- numbered copy follows off the machine's visited states, and fold input
@@ -2259,36 +2262,50 @@ genNumberedCopyCase
     :: Gen (RandomMachine [Int], RandomMachine Int, (Text, [Text], Text))
 genNumberedCopyCase = (,,) <$> arbitrary <*> arbitrary <*> genMachineInput
 
--- | Decimals of up to 25 digits on each side of the point, some with no
--- point or no digits after it, and some with a near miss at the end.
+-- | Decimals with as many digits on each side of the point as the size
+-- allows, some with no point or no digits after it, and some with a near
+-- miss at the end.
 genDecimalText :: Gen Text
 genDecimalText = do
     sign <- elements ["", "-"]
-    wholePart <- genDigits 0 25
+    wholePart <- genTextOver "0123456789"
     point <- frequency [(3, pure "."), (1, pure "")]
-    fraction <- genDigits 0 25
+    fraction <- genTextOver "0123456789"
     ending <- frequency [(4, pure ""), (1, elements ["e5", ".", "-", "x"])]
     pure (sign <> wholePart <> point <> fraction <> ending)
 
--- | Clock texts: fields of 1 to 3 digits, mostly two after the first, with
--- tens digits above 5 now and then; the same cut short by 1 or 2
--- characters, so that the last field is incomplete; and short texts over
--- clock characters.
+-- | Clock texts: a first field of as many digits as the size allows, and
+-- later fields of two digits, with tens digits above 5 now and then and
+-- now and then a near miss of any number of digits; the same cut at any
+-- point, so that a field is incomplete; and texts over clock characters or
+-- of any characters. The number of later fields is drawn at a random size
+-- ('atRandomSize'), so that the counts the fold reads (none, one or two)
+-- are common, and every count is reached.
 genClockText :: Gen Text
 genClockText =
     frequency
-        [ (3, DT.intercalate ":" <$> fields)
-        , (2, DT.dropEnd <$> choose (1, 2) <*> (DT.intercalate ":" <$> fields))
-        , (1, genShortText "059:x")
+        [ (3, clockText)
+        , (2, clockText >>= cutShort)
+        , (1, genAlphabetOrAnyText "059:x")
         ]
   where
+    -- The fields, joined by colons.
+    clockText :: Gen Text
+    clockText = DT.intercalate ":" <$> fields
+
+    -- The text with at least one character dropped from its end, and any
+    -- number of them.
+    cutShort :: Text -> Gen Text
+    cutShort text = (`DT.dropEnd` text) <$> choose (1, max 1 (DT.length text))
+
+    -- The first field and the later ones.
     fields :: Gen [Text]
     fields = do
-        firstField <- genDigits 1 3
-        count <- choose (0, 3)
-        laterFields <- vectorOf count laterField
+        firstField <- genTextOver "0123456789"
+        laterFields <- atRandomSize (listOf laterField)
         pure (firstField : laterFields)
 
+    -- A later field: two digits below 70, or digits of any number.
     laterField :: Gen Text
     laterField =
         frequency
@@ -2298,24 +2315,18 @@ genClockText =
                     <$> elements ['0' .. '6']
                     <*> elements ['0' .. '9']
                 )
-            , (1, genDigits 0 3)
+            , (1, genTextOver "0123456789")
             ]
-
--- | Between the given numbers of digits.
-genDigits :: Int -> Int -> Gen Text
-genDigits fewest most = do
-    count <- choose (fewest, most)
-    DT.pack <$> vectorOf count (elements ['0' .. '9'])
 
 -- | One part of a filling: numbers, words, near misses of both, and whole
 -- parts with text after them, where a fold ends.
 genPartText :: Gen Text
 genPartText =
     frequency
-        [ (2, genShortText "0129")
+        [ (2, genTextOver "0129")
         , (2, elements ["day", "week", "one", "two", "1"])
         , (1, genKeywordText "adewkyont" ["day", "week", "one", "two"])
-        , (1, genShortText "1x-")
+        , (1, genTextOver "1x-")
         , (1, (<>) <$> elements ["12", "day", "one"] <*> genTrailing)
         ]
 
@@ -2326,7 +2337,7 @@ genTrailing = elements ["x", " ", "x1", "-"]
 -- | Two parts, mostly a number and a unit with the separator between them.
 genPairText :: Char -> Gen Text
 genPairText separator = do
-    firstPart <- frequency [(3, genShortText "0129"), (1, genPartText)]
+    firstPart <- frequency [(3, genTextOver "0129"), (1, genPartText)]
     separatorText <-
         frequency [(3, pure (DT.singleton separator)), (1, pure "")]
     secondPart <- frequency [(3, elements (map fst units)), (1, genPartText)]
@@ -2349,16 +2360,10 @@ genListText separator =
 genPartSeparator :: Gen Char
 genPartSeparator = genBiasedTo " ,0129adewkyontx-"
 
--- | Texts of which a third are empty, a third short over @ab@, and a third
--- of any characters, as long as the size allows.
+-- | Texts of which a third are empty, a third over @ab@, and a third of
+-- any characters, each as long as the size allows.
 genMaybeEmpty :: Gen Text
-genMaybeEmpty = oneof [pure "", genShortText "ab", genAnyText]
-
--- | A short text over the alphabet ('genShortText') half the time, so that
--- the fold's own characters often meet; otherwise any text ('genAnyText'),
--- as long as the size allows.
-genShortOrAnyText :: String -> Gen Text
-genShortOrAnyText alphabet = oneof [genShortText alphabet, genAnyText]
+genMaybeEmpty = oneof [pure "", genTextOver "ab", genAnyText]
 
 -- | A random description of any characters, and a random test.
 genSpanCase :: Gen SpanCase
@@ -2385,22 +2390,54 @@ genSpanText spanCase = DT.pack <$> listOf spanCharacter
         (genTextCharacter `suchThatMaybe` spanAccepts spanCase)
             >>= maybe genTextCharacter pure
 
--- | As many words as the size allows, each short over @ab@ half the time,
--- so that words are often a prefix of another, and otherwise of any
--- characters; then a random sublist of them again, so that words of
--- either kind repeat; all in a random order, each with its position as its
--- value. With them, fold input of those words, of words with more text
--- after them, and of other text. 'keywordFold' is parametric in its
+-- | As many words as the size allows, each over @ab@ half the time and
+-- otherwise of any characters; then a random sublist of them, each
+-- extended by more such text, so that a word is often a proper prefix of
+-- another; then a random sublist of the first words again, so that words
+-- of either kind repeat; all in a random order, each with its position as
+-- its value. Every length grows with the size. With them, fold input of
+-- those words, of words with more text after them, and of other text; and
+-- a third of the time, when a word was extended, that word followed by
+-- part of its extension. 'keywordFold' is parametric in its
 -- values, and distinct positions tell every word apart, so one type of
 -- values stands for all.
 genKeywordInput :: Gen ([(Text, Int)], (Text, [Text], Text))
 genKeywordInput = do
     count <- sized $ \size -> choose (0, size)
-    firstTexts <- vectorOf count (genShortOrAnyText "ab")
+    firstTexts <- vectorOf count (genAlphabetOrAnyText "ab")
+    extensions <- traverse withSuffix =<< sublistOf firstTexts
     repeatedTexts <- sublistOf firstTexts
-    keywordTexts <- shuffle (firstTexts <> repeatedTexts)
-    input <- genFoldInput (genKeywordText "abx" keywordTexts)
+    keywordTexts <-
+        shuffle
+            (firstTexts <> map (uncurry (<>)) extensions <> repeatedTexts)
+    input <-
+        frequency $
+            (2, genFoldInput (genKeywordText "abx" keywordTexts))
+                : [(1, genOnIntoLonger extensions) | not (null extensions)]
     pure (zip keywordTexts [0 ..], input)
+  where
+    -- The word, with more text over @ab@ or of any characters to extend it.
+    withSuffix :: Text -> Gen (Text, Text)
+    withSuffix wordText = (,) wordText <$> genAlphabetOrAnyText "ab"
+
+    -- Fold input that reads a word, then a prefix of the suffix that
+    -- extends it into a longer word, so that the fold reads on after a
+    -- filling.
+    genOnIntoLonger :: [(Text, Text)] -> Gen (Text, [Text], Text)
+    genOnIntoLonger extensions = do
+        (wordText, suffix) <- elements extensions
+        pieces <- genSplits wordText
+        suffixLength <- choose (0, DT.length suffix)
+        pure (wordText, pieces, DT.take suffixLength suffix)
+
+-- | Texts for 'charFold', drawn as 'genKeywordText' draws them with words
+-- of one character each: the fold's own fillings, alone or followed by
+-- more text, so that the fold ends with text after it, and otherwise texts
+-- over @ab@ or of any characters. The characters are @a@ or @b@ half the
+-- time ('genBiasedTo'), and as many as the size allows.
+genCharFoldText :: Gen Text
+genCharFoldText =
+    genKeywordText "ab" . map DT.singleton =<< listOf1 (genBiasedTo "ab")
 
 -- | The words, with every text between two of them added as a word, each
 -- numbered after the last: so that every text that begins with a word and
@@ -2436,33 +2473,49 @@ withWordsBetween keywords =
         prefixIsWord :: [Bool]
         prefixIsWord = map (`Set.member` wordSet) prefixes
 
--- | The words, the words with more text after them, short texts of the
--- alphabet, and texts of any characters.
-genKeywordText :: String -> [Text] -> Gen Text
-genKeywordText alphabet [] = genShortOrAnyText alphabet
+-- | The words, the words with more text after them, texts of the
+-- alphabet, and texts of any characters, each as long as the size allows.
+genKeywordText :: Text -> [Text] -> Gen Text
+genKeywordText alphabet [] = genAlphabetOrAnyText alphabet
 genKeywordText alphabet keywordTexts =
     frequency
         [ (2, elements keywordTexts)
-        , (1, (<>) <$> elements keywordTexts <*> genShortText alphabet)
-        , (2, genShortText alphabet)
+        , (1, (<>) <$> elements keywordTexts <*> genTextOver alphabet)
+        , (2, genTextOver alphabet)
         , (1, genAnyText)
         ]
 
 -- | Texts for the number folds: valid numbers, numbers at the edge of the
--- bounded types, long numbers, and texts over number characters. It leaves
--- out what 'read' alone accepts (spaces, parentheses, hex), so 'readMaybe' is
--- an oracle.
+-- bounded types, long numbers, texts over number characters, and texts of
+-- any characters but those that only 'read' accepts. 'read' also reads
+-- spaces, parentheses, hex and octal (@0x@, @0o@), @Infinity@ and @NaN@,
+-- which the folds reject, so leaving out the characters they need
+-- ('isReadOnly') keeps 'readMaybe' an oracle.
 genNumberText :: Gen Text
 genNumberText =
     frequency
-        [ (3, DT.pack <$> listOf (elements "0189-.eE+az"))
+        [ (3, genTextOver "0189-.eE+az")
+        ,
+            ( 1
+            , DT.pack
+                <$> listOf (genTextCharacter `suchThat` (not . isReadOnly))
+            )
         , (1, DT.show <$> (arbitrary :: Gen Int))
-        , (1, DT.show <$> (genScaled :: Gen Double))
+        , (1, DT.show <$> (genAnyFloat :: Gen Double))
         , (1, DT.show <$> nearBounds)
         , (1, longDigits)
         ]
   where
-    -- Within 3 of a bound of a type, on either side.
+    -- Whether 'read' needs the character for a number the folds reject: a
+    -- space, a parenthesis, the letter of a hex or octal prefix, or the
+    -- first letter of Infinity or NaN.
+    isReadOnly :: Char -> Bool
+    isReadOnly character =
+        isSpace character || character `elem` ("()xXoOIN" :: String)
+
+    -- Within 3 of a bound of a type, on either side: the bound and the
+    -- values next to it, where a range check off by one fails. A boundary,
+    -- not a cap: the other branches reach every magnitude.
     nearBounds :: Gen Integer
     nearBounds = do
         bound <-
@@ -2478,31 +2531,38 @@ genNumberText =
         offset <- choose (-3, 3)
         pure (bound + offset)
 
-    -- 15 to 45 digits, so a number fills more than one block, maybe after
-    -- leading zeros.
+    -- At least 15 digits, so a number nears or passes a block of 19, and up
+    -- to 15 more than the size, so it may fill many blocks, after leading
+    -- zeros as many as the size allows.
     longDigits :: Gen Text
     longDigits = do
         sign <- elements ["", "-"]
-        zeros <- elements ["", "000"]
-        count <- choose (15, 45)
+        zeros <- genTextOver "0"
+        count <- sized (\size -> choose (15, 15 + size))
         digits <- vectorOf count (elements ['0' .. '9'])
         pure (sign <> zeros <> DT.pack digits)
 
--- | Integers of up to 46 digits, and small ones.
+-- | Integers of up to one digit more than the size, and small ones.
 genWideInteger :: Gen Integer
 genWideInteger =
     frequency
         [ (1, arbitrary)
-        , (2, chooseInteger (negate (10 ^ (45 :: Int)), 10 ^ (45 :: Int)))
+        ,
+            ( 2
+            , sized (\size -> chooseInteger (negate (10 ^ size), 10 ^ size))
+            )
         ]
 
 -- | The magnitude of an integer.
 naturalOf :: Integer -> Natural
 naturalOf = fromInteger . abs
 
--- | Numbers scaled so that 'show' prints both signs of exponent.
-genScaled :: (Arbitrary number, Fractional number) => Gen number
-genScaled = (*) <$> arbitrary <*> genExponentScale
+-- | A floating-point number: half the time any finite value of the type
+-- ('genFiniteFloat'), so that 'show' prints both signs of exponent and
+-- every magnitude is read, and otherwise QuickCheck's own, which favours
+-- small values, integers and simple fractions.
+genAnyFloat :: (Arbitrary number, RealFloat number) => Gen number
+genAnyFloat = oneof [genFiniteFloat, arbitrary]
 
 --------------------------------------------------------------------------------
 -- Properties

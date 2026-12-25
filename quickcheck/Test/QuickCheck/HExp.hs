@@ -23,12 +23,16 @@ module Test.QuickCheck.HExp (
     genNearTopBit,
     topBit,
     topBitIndex,
+    hasTopBitSet,
+    atRandomSize,
 ) where
 
 {- FOURMOLU_DISABLE -}
 import Control.Monad                  (join)
-import Data.Bits                      (FiniteBits (finiteBitSize),
+import Data.Bits                      (FiniteBits (countLeadingZeros,
+                                                   finiteBitSize),
                                        bit,
+                                       testBit,
                                        zeroBits)
 import Data.Containers.ListUtils      (nubOrd)
 import Data.HoleyExp.HExp
@@ -51,47 +55,77 @@ import Test.QuickCheck                (Arbitrary (arbitrary),
 import Test.QuickCheck.Instances.Text ()
 {- FOURMOLU_ENABLE -}
 
--- | A count for a pool or for the pool texts of a chunk: 1 to 3 three
--- times in four, so that one expression's chunks often share texts, and
--- otherwise up to the size.
+-- | Runs a generator at a size of random magnitude: the binary magnitude
+-- of the size (0, 1, 2 to 3, 4 to 7, and so on, up to the current size) is
+-- drawn uniformly, then a size within it. Small sizes come often (at size
+-- 99, a size of at most 3 has chance 3 / 8), so the short values that make
+-- collisions likely are common, and every size up to the current one is
+-- reached, so the domain still grows with the size. O(1) beside the
+-- generator itself. @value@ is the type of the generated value.
+atRandomSize :: Gen value -> Gen value
+atRandomSize generator =
+    sized $ \size -> do
+        magnitude <- choose (0, bitLength size)
+        drawnSize <- choose (lowestOf magnitude, min size (2 ^ magnitude - 1))
+        resize drawnSize generator
+  where
+    -- The number of binary digits of a size: 0 for 0, and k for a size of
+    -- at least 2^(k-1) and below 2^k.
+    bitLength :: Int -> Int
+    bitLength size = finiteBitSize size - countLeadingZeros (max 0 size)
+
+    -- The least size of a magnitude: 0 for magnitude 0, and 2^(k-1) for
+    -- magnitude k.
+    lowestOf :: Int -> Int
+    lowestOf 0 = 0
+    lowestOf magnitude = 2 ^ (magnitude - 1)
+
+-- | A count for a pool or for the pool texts of a chunk, from 1 up to the
+-- size: three times in four at a random size ('atRandomSize'), so that
+-- small counts, and with them chunks that share texts, are common.
 genSmallCount :: Gen Int
 genSmallCount =
     frequency
-        [ (3, choose (1, 3))
-        , (1, sized (\size -> choose (1, max 1 size)))
+        [ (3, atRandomSize countUpToSize)
+        , (1, countUpToSize)
         ]
+  where
+    -- A count from 1 up to the size.
+    countUpToSize :: Gen Int
+    countUpToSize = sized (\size -> choose (1, max 1 size))
 
 -- | A few non-empty texts, mostly short. The chunks of one expression are
 -- built from them, so that chunks, fillings and delimiters collide and
--- overlap. A text is short three times in four, which makes collisions
--- likely, and of any size otherwise.
+-- overlap. Each text is drawn at a random size ('atRandomSize'), which
+-- makes short texts and collisions likely and still reaches every size.
 genPool :: (Monoid text, Eq text, Arbitrary text) => Gen [text]
 genPool = do
     poolSize <- genSmallCount
     catMaybes
         <$> vectorOf
             poolSize
-            ( frequency [(3, resize 2 arbitrary), (1, arbitrary)]
-                `suchThatMaybe` (/= mempty)
-            )
+            (atRandomSize arbitrary `suchThatMaybe` (/= mempty))
 
--- | The text of a chunk: empty, pool texts ('genSmallCount' of them), or
--- arbitrary.
+-- | The text of a chunk: empty, one pool text, several pool texts
+-- ('genSmallCount' of them), or arbitrary. A single pool text is often
+-- short, so short chunks, which collide with fillings, stay common.
 genChunkText
     :: forall text. (Monoid text, Arbitrary text) => [text] -> Gen text
 genChunkText pool =
     frequency $
         [(1, pure mempty), (1, arbitrary)]
+            <> [(1, elements pool) | not (null pool)]
             <> [(2, mconcat <$> (genSmallCount >>= atoms)) | not (null pool)]
   where
     -- The given number of pool texts, each drawn alone.
     atoms :: Int -> Gen [text]
     atoms atomCount = vectorOf atomCount (elements pool)
 
--- | A filling: short two times in three, so that fillings collide with
--- chunks and delimiters, and of any size otherwise.
+-- | A filling: at a random size ('atRandomSize') two times in three, so
+-- that short fillings, which collide with chunks and delimiters, are
+-- common, and at the size otherwise.
 genFilling :: (Arbitrary filling) => Gen filling
-genFilling = frequency [(2, resize 3 arbitrary), (1, arbitrary)]
+genFilling = frequency [(2, atRandomSize arbitrary), (1, arbitrary)]
 
 -- | An empty hole ('Nothing') a third of the time, whatever the size.
 genHoleFilling :: (Arbitrary filling) => Gen (Maybe filling)
@@ -109,8 +143,19 @@ topBit = bit (finiteBitSize (zeroBits :: word) - 1)
 topBitIndex :: HoleIndex
 topBitIndex = topBit
 
--- | A value at most 2 above 'topBit', or at most 2 below @maxBound@.
+-- | Whether a value's top bit is set: for an unsigned type, whether it is
+-- at least 'topBit'; for a signed one, whether it is negative. O(1).
 -- @word@ is the fixed-width type, signed or unsigned.
+hasTopBitSet :: (FiniteBits word) => word -> Bool
+hasTopBitSet value = testBit value (finiteBitSize value - 1)
+
+-- | A value at most 2 above 'topBit', or at most 2 below @maxBound@. The
+-- offsets are a boundary, not a cap: these two edges and the values just
+-- inside them are where a conversion that wraps, or a comparison off by
+-- one, fails, and a uniform draw reaches these 6 values with chance
+-- 6 / 2^n at n bits. Use it beside a draw from the whole range, as
+-- 'genLargeIndex' does. @word@ is the fixed-width type, signed or
+-- unsigned.
 genNearTopBit :: (FiniteBits word, Bounded word, Num word) => Gen word
 genNearTopBit =
     oneof
@@ -132,7 +177,9 @@ genLargeIndex =
         , (1, choose (minBound, maxBound))
         ]
   where
-    -- Within 2 of a power of two, at any exponent below the width.
+    -- Within 2 of a power of two, at any exponent below the width: the
+    -- power itself and its neighbours, where a conversion that drops that
+    -- bit or carries into it fails. The uniform branch covers the rest.
     genNearPowerOfTwo :: Gen HoleIndex
     genNearPowerOfTwo = do
         powerExponent <- choose (0, finiteBitSize topBitIndex - 1)
@@ -140,18 +187,22 @@ genLargeIndex =
         -- Word arithmetic wraps, so 2^0 - 2 is maxBound: still an index.
         pure (bit powerExponent + fromIntegral offset)
 
--- | A hole index: half the time 0 to 5, so that indices are often shared,
--- now and then up to the size, and a third of the time large
--- ('genLargeIndex'): near the top bit or @maxBound@, where a key
--- conversion that wraps or drops bits would make two indices collide,
--- near a power of two, or any index.
+-- | A hole index: half the time up to a random size ('atRandomSize'), so
+-- that small indices are common; now and then up to the size; and a third
+-- of the time large ('genLargeIndex'): near the top bit or @maxBound@,
+-- where a key conversion that wraps or drops bits would make two indices
+-- collide, near a power of two, or any index.
 genHoleIndex :: Gen HoleIndex
 genHoleIndex =
     frequency
-        [ (6, fromIntegral <$> choose (0 :: Int, 5))
-        , (2, fromIntegral <$> sized (\size -> choose (0, size)))
+        [ (6, atRandomSize indexUpToSize)
+        , (2, indexUpToSize)
         , (4, genLargeIndex)
         ]
+  where
+    -- An index from 0 up to the size.
+    indexUpToSize :: Gen HoleIndex
+    indexUpToSize = fromIntegral <$> sized (\size -> choose (0, size))
 
 -- | A one-to-one renaming of the indices, as pairs: each index gets a
 -- distinct one, drawn from the indices themselves and from fresh ones
@@ -164,16 +215,33 @@ genInjectiveRenaming indices = do
     targets <- shuffle (nubOrd (indices <> freshIndices))
     pure (zip indices targets)
 
--- | The given number of holes, each between two chunks.
+-- | A few hole indices ('genHoleIndex'), 'genSmallCount' of them, for the
+-- holes of one expression to draw from ('genPooledIndex').
+genIndexPool :: Gen [HoleIndex]
+genIndexPool = do
+    poolSize <- genSmallCount
+    vectorOf poolSize genHoleIndex
+
+-- | A hole index: from the pool half the time, so that the holes of one
+-- expression share indices at every magnitude, large ones included, and
+-- otherwise any ('genHoleIndex').
+genPooledIndex :: [HoleIndex] -> Gen HoleIndex
+genPooledIndex indexPool =
+    frequency $
+        (1, genHoleIndex) : [(1, elements indexPool) | not (null indexPool)]
+
+-- | The given number of holes, each between two chunks, with chunks from
+-- the text pool and indices from the index pool.
 genHExpNat
     :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => [text]
+    -> [HoleIndex]
     -> Int
     -> Gen (HExp text filling)
-genHExpNat pool 0 = chunk <$> genChunkText pool
-genHExpNat pool holeCount = do
-    expLaterHoles <- genHExpNat pool $ holeCount - 1
-    holeIndex <- genHoleIndex
+genHExpNat pool _ 0 = chunk <$> genChunkText pool
+genHExpNat pool indexPool holeCount = do
+    expLaterHoles <- genHExpNat pool indexPool $ holeCount - 1
+    holeIndex <- genPooledIndex indexPool
     holeFilling <- genHoleFilling
     chunkText <- genChunkText pool
     pure $
@@ -183,13 +251,14 @@ genHExpNat pool holeCount = do
 
 -- | A random expression with empty and filled holes, and no plugged holes.
 -- Its chunks come from one pool, so they repeat and overlap, and its hole
--- indices are mostly small ('genHoleIndex'), so they repeat too.
+-- indices from another ('genIndexPool'), so they repeat too.
 genHExp
     :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => Gen (HExp text filling)
 genHExp = do
     pool <- genPool
-    arbitrarySizedNatural >>= genHExpNat pool
+    indexPool <- genIndexPool
+    arbitrarySizedNatural >>= genHExpNat pool indexPool
 
 -- | Optionally commits every filled hole, then plugs each empty hole that
 -- the generator gives a filling for.
@@ -316,30 +385,36 @@ genReachable
     => Gen (HExp text filling)
 genReachable = do
     pool <- genPool
+    indexPool <- genIndexPool
     -- A bare chunk at any size, so that composing it with its neighbours
     -- joins their chunks. Only at the top: inside, it would shrink the
     -- large expressions.
-    frequency [(1, chunk <$> genChunkText pool), (7, sized (go pool))]
+    frequency
+        [(1, chunk <$> genChunkText pool), (7, sized (go pool indexPool))]
   where
-    go :: [text] -> Int -> Gen (HExp text filling)
-    go pool n
-        | n <= 1 = leaf pool
+    -- An expression of about the given size, with chunks from the text
+    -- pool and indices from the index pool.
+    go :: [text] -> [HoleIndex] -> Int -> Gen (HExp text filling)
+    go pool indexPool targetSize
+        | targetSize <= 1 = leaf pool indexPool
         | otherwise =
             frequency
-                [ (if n > 8 then 0 else 1, leaf pool)
+                [ (if targetSize > 8 then 0 else 1, leaf pool indexPool)
                 , (4, (+>) <$> sub <*> sub)
                 , (3, sub >>= step)
                 ]
       where
+        -- An expression of half the size.
         sub :: Gen (HExp text filling)
-        sub = go pool (n `div` 2)
+        sub = go pool indexPool (targetSize `div` 2)
 
-    leaf :: [text] -> Gen (HExp text filling)
-    leaf pool =
+    -- A chunk, an empty hole or a filled one.
+    leaf :: [text] -> [HoleIndex] -> Gen (HExp text filling)
+    leaf pool indexPool =
         oneof
             [ chunk <$> genChunkText pool
-            , empty <$> genHoleIndex
-            , filled <$> genHoleIndex <*> genFilling
+            , empty <$> genPooledIndex indexPool
+            , filled <$> genPooledIndex indexPool <*> genFilling
             ]
 
     -- One operation, at an index the expression has.

@@ -23,6 +23,7 @@ import Test.QuickCheck        (Gen,
                                oneof,
                                (===))
 import Test.QuickCheck.HExp   (genHoleIndex,
+                               hasTopBitSet,
                                topBitIndex)
 import Test.QuickCheckHelpers (atLeast,
                                covering)
@@ -82,7 +83,7 @@ stepIndices = \case
 prop_model :: [SetStep] -> Property
 prop_model steps =
     covering
-        [ atLeast 25 "an index with its top bit set" (any (>= topBitIndex))
+        [ atLeast 25 "an index with its top bit set" (any hasTopBitSet)
         , atLeast 35 "3+ elements" ((>= 3) . Set.size)
         ]
         model

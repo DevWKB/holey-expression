@@ -46,11 +46,15 @@ and this project adheres to the
   most 2 above the least index with its top bit set, or at most 2 below
   `maxBound`; otherwise it is within 2 of a power of two, or any index, so
   that every magnitude is reached.
-- `topBit`, `topBitIndex` and `genNearTopBit` in `Test.QuickCheck.HExp`:
-  the value of a fixed-width type whose only set bit is its top bit
-  (`minBound` for a signed type), that value for hole indices, and a
-  generator of values near it or near `maxBound` for any fixed-width
-  type.
+- `topBit`, `topBitIndex`, `hasTopBitSet` and `genNearTopBit` in
+  `Test.QuickCheck.HExp`: the value of a fixed-width type whose only set
+  bit is its top bit (`minBound` for a signed type), that value for hole
+  indices, whether a value's top bit is set (for a signed type, whether
+  it is negative), and a generator of values near it or near `maxBound`
+  for any fixed-width type.
+- `atRandomSize` in `Test.QuickCheck.HExp`: runs a generator at a size
+  of random magnitude, up to the current size, so that short values are
+  common and every size is still reached.
 - `Show`, `Eq` and `Functor` instances for `NatMap`. `show` lists the
   `Word` keys in ascending order, as `Data.Map` does:
   `fromList [(0,"a")]`.
@@ -80,13 +84,19 @@ and this project adheres to the
   - `genLinear` and `genLinearDelimited` number their holes with any
     distinct indices, 0 and indices near the top bit included, instead of
     always `1` to `n`;
-  - the pool that one expression's chunks share, and the number of pool
-    texts in a chunk, are 1 to 3 most of the time and up to the size
-    otherwise, and a pool text is short most of the time and of any size
-    otherwise, instead of at most 3 texts of size 2;
+  - the pool that one expression's chunks share, the number of pool
+    texts in a chunk, each pool text and each filling are drawn at a size
+    of random magnitude (`atRandomSize`) most of the time, so that they
+    are often short and still grow with the size, instead of at most 3
+    texts of size 2 and fillings of size 3; a chunk is sometimes a single
+    pool text;
   - `genHExp` draws its indices with `genHoleIndex`, so a third of them are
     large: a sixth near the top bit or `maxBound`, instead of a tenth, and a
-    sixth near a power of two or anywhere in the range.
+    sixth near a power of two or anywhere in the range; the small ones
+    grow with the size, instead of lying in 0 to 5;
+  - the holes of one expression (`genHExp`, `genReachable` and their
+    family) take their indices from a shared pool half the time, so that
+    indices repeat at every magnitude, large ones included.
 - **Breaking:** `plugSome` returns `HExp text filling`, not
   `Maybe (HExp text filling)`. It never failed, so the `Nothing` case its
   callers handled could not happen.

@@ -2587,10 +2587,11 @@ folds meet both.
   ``stops as soon as no text can complete it''; for \hs{nonEmptyFold},
   ``agrees with its oracle'' and ``never rejects or ends''; for
   \hs{keywordFold}, ``agrees with lookup'' and ``stops as soon as no word
-  can follow'' (all in \hs{FillingFoldsSpec}). Texts are short texts
-  (up to 3 characters) over the fold's own characters half the time, and
-  otherwise of any characters, every length growing with QuickCheck's
-  size; at least 19\% and 14\% of \hs{charFold}'s and
+  can follow'' (all in \hs{FillingFoldsSpec}). Texts are over the fold's
+  own characters half the time, and otherwise of any characters, every
+  length growing with QuickCheck's size; for \hs{charFold}, the
+  fold's own fillings, alone or followed by more text, beside them; at
+  least 19\% and 14\% of \hs{charFold}'s and
   \hs{nonEmptyFold}'s texts are longer than 3 characters, and 22\% and
   16\% hold a character other than a and b. For \hs{spanFold}, $d$ is a
   text of any characters and $p$ a random function (QuickCheck's,
@@ -2598,19 +2599,20 @@ folds meet both.
   in four, and otherwise any character; at least 4.9\% accepted with
   more than 3 characters, 47\% with a character other than a, b and x,
   and 43\% with a $p$ that rejects a or b or accepts x. For
-  \hs{keywordFold}, as many words as the size allows, each short over a
-  and b half the time
-  and otherwise of any characters, then a random sublist of them again,
-  in a random order, with their positions as values; texts are the
-  words, words with more text after them, short texts over a, b and x,
-  and texts of any characters; at least 34\% with a word holding a
+  \hs{keywordFold}, as many words as the size allows, each over a and b
+  half the time and otherwise of any characters; then a random sublist
+  of them, each extended by more such text, so that a word is often a
+  proper prefix of another; then a random sublist of the first words
+  again; all in a random order, with their positions as values. Texts
+  are the words, words with more text after them, texts over a, b and
+  x, texts of any characters, and an extended word followed by part of
+  its extension; at least 34\% with a word holding a
   character other than a and b, and 19\% with a text holding a
   character other than a, b and x. \hs{keywordFold} is parametric in its
   values, and distinct positions tell every word apart, so one type of
   values stands for all. The value of a word in $\mathit{ws}$ twice is the
-  first: ``agrees with lookup'' covers a repeated word. Gap: texts in
-  the short branch longer than 3 characters (a fixed size cap, still to
-  be made to grow with the size).}{nothing.}
+  first: ``agrees with lookup'' covers a repeated word. No
+  gap.}{nothing.}
 
 \begin{conjecture}[Every fold of a machine is lawful]
   \label{conj:fold-filling-lawful}
@@ -4309,8 +4311,9 @@ $\mathsf{partial}$ until the input ends.
   renamed to earlier empty indices (\hs{genRepeatedEmpty}). The split is
   random (\hs{genNonEmptySplits}, its length growing with QuickCheck's
   size), and the forbidden characters are random characters held by no
-  filling, half of them drawn from the schema's literals. It checks the
-  whole result: done, nothing left over, and an expression equal to
+  filling, half of them drawn from the schema's literals. Each filling
+  is of any characters, half of them drawn from the schema's literals,
+  so that it may hold part of a delimiter. It checks the whole result: done, nothing left over, and an expression equal to
   $e$ with the fillings placed, every hole of $e$ of the same kind. At
   least 40\% with two or more empty holes, 45\% with a non-empty
   filling, 15\% with a repeated index, 40\% in three or more pieces,
@@ -5859,14 +5862,19 @@ Each hypothesis is needed:
   Rocq.}{%
   ``a literal read in pieces'' (\hs{HExpSpec}), on the schema
   $\hs{chunk}\;l$, so with $\omega$ its \hs{chunkView} and $\kappa$ its
-  $\mathsf{done}$: a literal of up to 6 characters of a and b, and input
-  that reads all of it followed by up to 3 more characters, stops inside
-  it, or breaks it with a wrong character among a, b and x followed by up
-  to 3 more; split into non-empty pieces. It checks the outcome, the
+  $\mathsf{done}$: a literal over a and b half the time and of any
+  characters otherwise, and input that reads all of it followed by more
+  text, stops inside it, or breaks it with a wrong character (one of a,
+  b and x, any character, or the literal's own at that point in another
+  case, never that character itself) followed by more text; every length
+  growing with QuickCheck's size; split into non-empty pieces. It checks the outcome, the
   input left over or unread, the prefix view, the schema view of a done
   result, the message, and in case~2 the finish. At least 20\% read the
   literal, 8\% stop inside it, 6\% fail at the first piece and 6\% at a
-  later piece. Gap: $\kappa$ is only a $\mathsf{done}$.}{%
+  later piece, 38\% have a literal of more than 6 characters, 24\% a
+  literal with a character other than a and b, and 5.5\% are broken by
+  the literal's character in another case. Gap: $\kappa$ is only a
+  $\mathsf{done}$.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation} and on
   \cref{ax:text-sequences}.}
@@ -6103,7 +6111,9 @@ width \hs{Word} has. These claims say that nothing depends on that width.
 \record{proved on paper; that the block has type \hs{Word64} and at most
   19 digits is a design fact.}{none.}{%
   the oracle checks of the number folds (\hs{FillingFoldsSpec}), at both
-  widths.}{nothing.}
+  widths, whose texts include runs of at least 15 digits, longer as
+  QuickCheck's size grows, so that a number fills one block or
+  spans many.}{nothing.}
 
 \begin{proof}
   A block that holds $k$ digits is less than $10^k$. Reading one more
@@ -6125,6 +6135,37 @@ width \hs{Word} has. These claims say that nothing depends on that width.
   index up to maxBound'' (\hs{HExpSpec}), which parses a hole at
   index $2^n-1$ and rejects one at $2^n$. Natively at $n=64$, and at
   $n=32$ on wasm32.}{\cref{lem:digit-block}.}
+
+The tests ask of an index, a key or any fixed-width value whether its top
+bit is set, through \hs{hasTopBitSet} of \hs{Test.QuickCheck.HExp}, which
+tests the bit at offset $n-1$ (\hs{testBit} at \hs{finiteBitSize} less
+one \cite{ghc-internal-bits}).
+
+\begin{conjecture}[The top-bit test]\label{conj:top-bit-set}
+  Let $T$ be a fixed-width integral type of $n$ bits (an instance of
+  \hs{FiniteBits}, \hs{Bounded} and \hs{Integral} with
+  $\hs{finiteBitSize}=n$), so that $T$ has $2^n$ values. For every
+  $v\in T$, \hs{hasTopBitSet}~$v$ holds if and only if
+  $v\bmod2^n\ge2^{n-1}$. So for an unsigned $T$ it holds if and only if
+  $v\ge\hs{topBit}=2^{n-1}$, and for a signed $T$, whose values run from
+  $-2^{n-1}$ to $2^{n-1}-1$, if and only if $v<0$.
+\end{conjecture}
+The type must have a fixed width: \hs{Integer} has no
+\hs{finiteBitSize}, and its values have no top bit. The claim rests on
+the bit at offset $i$ of $v$ being digit $i$ of $v\bmod2^n$ in base~2,
+which the documentation of \hs{testBit} does not state for signed
+types \cite{ghc-internal-bits}; it is tested, not proved.
+\record{conjecture.}{none.}{%
+  ``hasTopBitSet at Word8'', ``at Word16'', ``at Word32'', ``at
+  HoleIndex'', ``at Int8'' and ``at Int'' (\hs{GeneratorsSpec}), which
+  compare \hs{hasTopBitSet} with $v\bmod2^n\ge2^{n-1}$, computed from
+  \hs{minBound} and \hs{maxBound} as integers, with neither
+  \hs{testBit} nor \hs{topBit}. The values are any of the type, at most
+  2 above \hs{topBit} or below \hs{maxBound}, or 1 or 2 below
+  \hs{topBit}, where a test off by one fails; at least 16\% with the top
+  bit set, 24\% with it clear and 16\% just below it. Four unit tests,
+  under ``top bit''. Natively, \hs{HoleIndex} and \hs{Int} at $n=64$, and
+  at $n=32$ on wasm32.}{nothing.}
 
 \section{Cost}\label{sec:cost}
 
@@ -6949,6 +6990,7 @@ proved lemma as closed under the global context.
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\
     \ref{conj:index-reading} & Index reading is exact & conjecture & none\\
+    \ref{conj:top-bit-set} & The top-bit test & conjecture & none\\
     \ref{fact:linear-output} & Showing and rendering are linear
       & design fact & none\\
     \ref{fact:show-undefined} & Showing an undefined index & design fact
@@ -7107,6 +7149,17 @@ fetched or checked on 2026-12-23.
     ``$\hs{seq}~a~b=b$, if $a\ne\divergent$''; and says ``the existence
     of \hs{seq} weakens Haskell's parametricity properties''. No DOI.
     \url{https://www.haskell.org/onlinereport/haskell2010/haskellch6.html}.
+  \bibitem{ghc-internal-bits} The source of \hs{GHC.Internal.Bits},
+    \hs{ghc-internal} 9.1003.0 (GHC 9.10.3) and 9.1401.0 (GHC 9.14.1),
+    in the same words: \hs{testBit}: ``x `testBit` i is the same as
+    x .\&. bit n /= 0. In other words it returns True if the bit at
+    offset n is set''; \hs{finiteBitSize}: ``Return the number of bits
+    in the type of the argument''. The instances for \hs{Int} and
+    \hs{Word} define \hs{testBit} as \hs{testBitDefault}. Neither
+    version, nor the documentation of \hs{Data.Bits} in \hs{base} 4.20,
+    states how a signed value is laid out in bits. No DOI.
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1003.0/docs/src/GHC.Internal.Bits.html},
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1401.0/docs/src/GHC.Internal.Bits.html}.
 \end{thebibliography}
 
 \paragraph{How the sources were checked.}
@@ -7212,5 +7265,11 @@ section~6.2 quoted. For \hs{foldl'}, \hs{uncons} and \hs{singleton},
 the documentation and source of \hs{text} 2.1.3 (the version both
 builds use) were fetched and asked for those functions' text, with no
 web search \cite{text-docs-sequences,text-src}.
+For \cite{ghc-internal-bits}, fetched on 2026-12-25 with no web search,
+the source of \hs{GHC.Internal.Bits} at the two versions the builds use
+was asked to quote the documentation of \hs{testBit} and
+\hs{finiteBitSize}, and any statement that signed types use two's
+complement; the documentation of \hs{Data.Bits} in \hs{base} 4.20 was
+asked the same, and gave no such statement.
 
 \end{document}

@@ -1,3 +1,6 @@
+{-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE TypeApplications #-}
+
 {- |
 Module      : GeneratorsSpec
 Description : The generators make non-trivial expressions
@@ -11,6 +14,7 @@ drifts towards trivial data fails the test run.
 module Data.HoleyExp.GeneratorsSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
+import Data.Bits              (FiniteBits)
 import Data.HoleyExp.Text
 import Data.Int               (Int8)
 import Data.List              (nub)
@@ -31,8 +35,15 @@ import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Gen,
                                Property,
-                               forAll)
-import Test.QuickCheck.HExp   (genHExp,
+                               arbitraryBoundedIntegral,
+                               choose,
+                               forAll,
+                               getSize,
+                               oneof,
+                               sized,
+                               (===))
+import Test.QuickCheck.HExp   (atRandomSize,
+                               genHExp,
                                genLargeIndex,
                                genLinear,
                                genLinearDelimited,
@@ -40,16 +51,21 @@ import Test.QuickCheck.HExp   (genHExp,
                                genPluggedHExp,
                                genReachable,
                                genSomePluggedHExp,
+                               hasTopBitSet,
                                topBit,
                                topBitIndex)
 import Test.QuickCheckHelpers (Check,
                                atLeast,
                                covering,
+                               genAlphabetOrAnyText,
+                               genAnyText,
+                               genBiasedText,
+                               genTextOver,
                                nonTrivial)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
-spec = generators >> topBits >> firstEmptyAmbiguities
+spec = generators >> textGenerators >> topBits >> firstEmptyAmbiguities
 
 generators :: Spec
 generators = describe "QuickCheck properties:" $ describe "generators" $ do
@@ -111,6 +127,19 @@ generators = describe "QuickCheck properties:" $ describe "generators" $ do
             , adjacent 40
             , largeIndex 27
             ]
+    prop "atRandomSize" $
+        forAll (sized (\size -> (,) size <$> atRandomSize getSize)) $
+            \sizeAndDrawn@(size, drawnSize) ->
+                covering
+                    [ atLeast 24 "at most 3" ((<= 3) . snd)
+                    , atLeast 11 "above half the size" $ \(fullSize, drawn) ->
+                        drawn > fullSize `div` 2
+                    , atLeast 15 "between 4 and half the size" $
+                        \(fullSize, drawn) ->
+                            drawn > 3 && drawn <= fullSize `div` 2
+                    ]
+                    sizeAndDrawn
+                    (drawnSize >= 0 && drawnSize <= size)
     prop "genWithViews" $
         forAll genWithViews $ \originAndView ->
             covering
@@ -119,6 +148,58 @@ generators = describe "QuickCheck properties:" $ describe "generators" $ do
                 ( not
                     (any startsAmbiguous (matchedViewOf (fst originAndView)))
                 )
+
+-- | The text generators of 'Test.QuickCheckHelpers', each on an alphabet
+-- or pool of any characters ('genAnyText'), the empty one included.
+textGenerators :: Spec
+textGenerators =
+    describe "QuickCheck properties:" $ describe "text generators" $ do
+        prop "genTextOver" $
+            forAll (withAlphabet genTextOver) $ \alphabetAndText ->
+                covering
+                    [ atLeast 40 "longer than 3 characters" (longerThan 3)
+                    , atLeast 2.5 "the empty alphabet" (DT.null . fst)
+                    , atLeast 1.4 "the empty text of a non-empty alphabet" $
+                        \(alphabet, text) ->
+                            not (DT.null alphabet) && DT.null text
+                    ]
+                    alphabetAndText
+                    ( all
+                        (`DT.elem` fst alphabetAndText)
+                        (DT.unpack (snd alphabetAndText))
+                    )
+        prop "genAlphabetOrAnyText" $
+            nonTrivial
+                (withAlphabet genAlphabetOrAnyText)
+                [ atLeast 40 "longer than 3 characters" (longerThan 3)
+                , atLeast 22 "a non-empty text of the alphabet only" $
+                    \(alphabet, text) ->
+                        not (DT.null text) && DT.all (`DT.elem` alphabet) text
+                , atLeast 23 "a character outside the alphabet" outsideAlphabet
+                ]
+        prop "genBiasedText" $
+            nonTrivial
+                (withAlphabet genBiasedText)
+                [ atLeast 40 "longer than 3 characters" (longerThan 3)
+                , atLeast 43 "a character of the pool" $ \(pool, text) ->
+                    DT.any (`DT.elem` pool) text
+                , atLeast 45 "a character outside the pool" outsideAlphabet
+                ]
+  where
+    -- An alphabet of any characters, and a text drawn over it.
+    withAlphabet :: (Text -> Gen Text) -> Gen (Text, Text)
+    withAlphabet genText = do
+        alphabet <- genAnyText
+        (,) alphabet <$> genText alphabet
+
+    -- Whether the text is longer than the given number of characters.
+    longerThan :: Int -> (Text, Text) -> Bool
+    longerThan count (_, text) = DT.length text > count
+
+    -- Whether the text holds a character the alphabet doesn't.
+    outsideAlphabet :: (Text, Text) -> Bool
+    outsideAlphabet (alphabet, text) =
+        DT.any (`notElem` DT.unpack alphabet) text
 
 -- | Whether a match's schema has an ambiguous first empty hole, which
 -- 'genWithViews' never gives.
@@ -156,9 +237,10 @@ largeIndex minimumRate =
     , both . occurrences
     )
   where
+    -- Whether one index has its top bit set and another hasn't.
     both :: [HoleIndex] -> Bool
     both indices =
-        any (>= topBitIndex) indices && any (< topBitIndex) indices
+        any hasTopBitSet indices && not (all hasTopBitSet indices)
 
 -- | A hole at index 0, which the smallest key conversion maps to its
 -- smallest key.
@@ -176,28 +258,109 @@ nonContiguous minimumRate =
     notCounted indices =
         not (all (`elem` indices) [1 .. fromIntegral (length indices)])
 
--- | 'genNearTopBit' at each width, and 'topBit' at the fixed widths.
+-- | 'genNearTopBit' and 'hasTopBitSet' at each width, and 'topBit' and
+-- 'hasTopBitSet' at the fixed widths.
 topBits :: Spec
 topBits = describe "top bit" $ do
     describe "QuickCheck properties:" $ do
-        prop "genNearTopBit at Word8" $
-            nearTopBit (genNearTopBit :: Gen Word8)
-        prop "genNearTopBit at Word16" $
-            nearTopBit (genNearTopBit :: Gen Word16)
-        prop "genNearTopBit at Word32" $
-            nearTopBit (genNearTopBit :: Gen Word32)
-        prop "genNearTopBit at HoleIndex" $
-            nearTopBit (genNearTopBit :: Gen HoleIndex)
-        prop "genNearTopBit at Int8" $
-            nearTopBit (genNearTopBit :: Gen Int8)
-        prop "genNearTopBit at Int" $
-            nearTopBit (genNearTopBit :: Gen Int)
+        widthChecks "Word8" (genNearTopBit :: Gen Word8)
+        widthChecks "Word16" (genNearTopBit :: Gen Word16)
+        widthChecks "Word32" (genNearTopBit :: Gen Word32)
+        widthChecks "HoleIndex" (genNearTopBit :: Gen HoleIndex)
+        widthChecks "Int8" (genNearTopBit :: Gen Int8)
+        widthChecks "Int" (genNearTopBit :: Gen Int)
         prop "genLargeIndex" $ nonTrivial genLargeIndex largeIndexRegions
     describe "Unit Tests:" $ do
         it "topBit at Word8" $ topBit `shouldBe` (128 :: Word8)
         it "topBit at Word16" $ topBit `shouldBe` (32768 :: Word16)
         it "topBit at Word32" $ topBit `shouldBe` (2147483648 :: Word32)
         it "topBit at Int8 is minBound" $ topBit `shouldBe` (minBound :: Int8)
+        it "hasTopBitSet is false just below the top bit" $
+            hasTopBitSet (topBitIndex - 1) `shouldBe` False
+        it "hasTopBitSet is true at the top bit" $
+            hasTopBitSet topBitIndex `shouldBe` True
+        it "hasTopBitSet is true at Int8 -1" $
+            hasTopBitSet (-1 :: Int8) `shouldBe` True
+        it "hasTopBitSet is false at Int8 0" $
+            hasTopBitSet (0 :: Int8) `shouldBe` False
+
+-- | The checks at one width: 'genNearTopBit' stays near the top bit and
+-- @maxBound@ ('nearTopBit'), and 'hasTopBitSet' agrees with its oracle
+-- ('topBitSetAgrees'). The name of the width labels both properties.
+-- @word@ is the fixed-width type, signed or unsigned.
+widthChecks
+    :: forall word
+     . (FiniteBits word, Bounded word, Integral word, Show word)
+    => String
+    -> Gen word
+    -> Spec
+widthChecks widthName nearGenerator = do
+    prop ("genNearTopBit at " <> widthName) $ nearTopBit nearGenerator
+    prop ("hasTopBitSet at " <> widthName) $ topBitSetAgrees nearGenerator
+
+-- | The least and the greatest value of a fixed-width type, as integers.
+-- @word@ is the fixed-width type, signed or unsigned.
+integerBounds
+    :: forall word. (Bounded word, Integral word) => (Integer, Integer)
+integerBounds = (toInteger (minBound :: word), toInteger (maxBound :: word))
+
+-- | 'hasTopBitSet' agrees with an oracle that uses neither 'testBit' nor
+-- 'topBit': the type has 2^n values, a value's bit pattern is its
+-- remainder modulo 2^n, and the top bit is set when that remainder is at
+-- least 2^(n-1). The values are any of the type, near the top bit or
+-- @maxBound@ (the given generator), or 1 or 2 below the top bit: the edge
+-- where a test off by one fails, which a uniform draw reaches with chance
+-- 2 / 2^n. @word@ is the fixed-width type, signed or unsigned.
+topBitSetAgrees
+    :: forall word
+     . (FiniteBits word, Bounded word, Integral word, Show word)
+    => Gen word
+    -> Property
+topBitSetAgrees nearGenerator =
+    forAll genValue $ \value ->
+        covering
+            [ atLeast 16 "top bit set" hasTopBitSet
+            , atLeast 24 "top bit clear" (not . hasTopBitSet)
+            , atLeast 16 "1 or 2 below the top bit" justBelowTopBit
+            ]
+            value
+            (hasTopBitSet value === remainderInTopHalf value)
+  where
+    -- Any value of the type, one near the top bit or maxBound, or one just
+    -- below the top bit.
+    genValue :: Gen word
+    genValue =
+        oneof
+            [ arbitraryBoundedIntegral
+            , nearGenerator
+            , (topBit -) . fromIntegral <$> choose (1, 2 :: Int)
+            ]
+
+    -- The least and the greatest value of the type, as integers.
+    smallest :: Integer
+    largest :: Integer
+    (smallest, largest) = integerBounds @word
+
+    -- The number of values of the type: 2^n.
+    valueCount :: Integer
+    valueCount = largest - smallest + 1
+
+    -- The value's bit pattern, as a natural number below 2^n.
+    remainderOf :: word -> Integer
+    remainderOf value = toInteger value `mod` valueCount
+
+    -- Whether the value's bit pattern is in the upper half: the oracle.
+    remainderInTopHalf :: word -> Bool
+    remainderInTopHalf value = remainderOf value >= halfCount
+
+    -- Whether the value's bit pattern is 1 or 2 below the upper half.
+    justBelowTopBit :: word -> Bool
+    justBelowTopBit value =
+        remainderOf value `elem` [halfCount - 2, halfCount - 1]
+
+    -- Half the number of values: the bit pattern of the top bit alone.
+    halfCount :: Integer
+    halfCount = valueCount `div` 2
 
 -- | The regions of the index range that 'genLargeIndex' must reach: near
 -- either end of the indices with the top bit set, and the two gaps around
@@ -211,12 +374,12 @@ largeIndexRegions =
   where
     -- At most 2 above the top bit, or at most 2 below @maxBound@.
     nearAnEnd :: HoleIndex -> Bool
-    nearAnEnd index = index >= topBitIndex && not (inUpperGap index)
+    nearAnEnd index = hasTopBitSet index && not (inUpperGap index)
 
     -- Above 100, just past the largest size QuickCheck draws by default,
     -- so that only 'genLargeIndex' reaches it, and below the top bit.
     inLowerGap :: HoleIndex -> Bool
-    inLowerGap index = index > 100 && index < topBitIndex
+    inLowerGap index = index > 100 && not (hasTopBitSet index)
 
     -- Above the top bit by more than 2, and below @maxBound@ by more
     -- than 2.
@@ -242,23 +405,27 @@ nearTopBit generator =
             value
             (aboveTopBit value || belowMaxBound value)
   where
+    -- The least and the greatest value of the type, as integers.
     smallest :: Integer
-    smallest = toInteger (minBound :: word)
-
     largest :: Integer
-    largest = toInteger (maxBound :: word)
+    (smallest, largest) = integerBounds @word
 
+    -- The value whose only set bit is the top bit: the least value of a
+    -- signed type, and half the greatest, plus one, of an unsigned one.
     onlyTopBitSet :: Integer
     onlyTopBitSet
         | smallest < 0 = smallest
         | otherwise = largest `div` 2 + 1
 
+    -- Whether the value is at most 2 above the top bit.
     aboveTopBit :: word -> Bool
     aboveTopBit = withinTwoAbove onlyTopBitSet . toInteger
 
+    -- Whether the value is at most 2 below the greatest value.
     belowMaxBound :: word -> Bool
     belowMaxBound = withinTwoAbove (largest - 2) . toInteger
 
+    -- Whether the candidate is the lowest value or at most 2 above it.
     withinTwoAbove :: Integer -> Integer -> Bool
     withinTwoAbove lowest candidate =
         candidate >= lowest && candidate <= lowest + 2
