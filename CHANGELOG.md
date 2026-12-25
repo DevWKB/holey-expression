@@ -41,9 +41,11 @@ and this project adheres to the
   and the text it read past its end.
 - `HoleIndex`, the type of hole indices.
 - The module `Data.NatSet`: a set of `Word`s backed by `Data.IntSet`.
-- `genLargeIndex` in `Test.QuickCheck.HExp`: a hole index at most 2 above
-  the least index with its top bit set, or at most 2 below `maxBound`, on
-  any word width (64-bit, or 32-bit such as wasm32).
+- `genLargeIndex` in `Test.QuickCheck.HExp`: a large hole index, on any
+  word width (64-bit, or 32-bit such as wasm32). Half the time it is at
+  most 2 above the least index with its top bit set, or at most 2 below
+  `maxBound`; otherwise it is within 2 of a power of two, or any index, so
+  that every magnitude is reached.
 - `topBit`, `topBitIndex` and `genNearTopBit` in `Test.QuickCheck.HExp`:
   the value of a fixed-width type whose only set bit is its top bit
   (`minBound` for a signed type), that value for hole indices, and a
@@ -55,10 +57,11 @@ and this project adheres to the
 - `normalize`: merges each stretch of consecutive empty holes in a run
   into its first, keeping the indices. `normalize e == e`, and matching
   `normalize schema` reads such a stretch as one hole.
-- `genHoleIndex` (`Test.QuickCheck.HExp`): a hole index, mostly 0 to 5 so
-  that indices are shared, now and then up to the size, and now and then
-  near the top bit, where a key conversion that wraps would collide. Every
-  generator of the module draws its indices with it.
+- `genHoleIndex` (`Test.QuickCheck.HExp`): a hole index, half the time 0
+  to 5 so that indices are shared, now and then up to the size, and a third
+  of the time large (`genLargeIndex`): near the top bit, where a key conversion that
+  wraps would collide, near a power of two, or any index. Every generator
+  of the module draws its indices with it.
 - `genInjectiveRenaming` (`Test.QuickCheck.HExp`): a one-to-one renaming of
   the given distinct indices, onto those indices and fresh ones.
 
@@ -81,8 +84,9 @@ and this project adheres to the
     texts in a chunk, are 1 to 3 most of the time and up to the size
     otherwise, and a pool text is short most of the time and of any size
     otherwise, instead of at most 3 texts of size 2;
-  - `genHExp` draws its indices with `genHoleIndex`, so a fifth of them are
-    near the top bit, instead of a tenth.
+  - `genHExp` draws its indices with `genHoleIndex`, so a third of them are
+    large: a sixth near the top bit or `maxBound`, instead of a tenth, and a
+    sixth near a power of two or anywhere in the range.
 - **Breaking:** `plugSome` returns `HExp text filling`, not
   `Maybe (HExp text filling)`. It never failed, so the `Nothing` case its
   callers handled could not happen.

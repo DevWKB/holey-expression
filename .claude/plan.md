@@ -1429,7 +1429,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
    - Fixed by R2.10 (indices are `Word`, with a bijective key).
 2. `genReachable`'s indices are ≤ `size`, so tests never reach 2^63.
    R2.10 added `genLargeIndex` (2^63 + k, maxBound − k); the range
-   between is P1.17f's T3.
+   between was filled by P1.17f's T3 (2026-12-25).
 3. `>+>`'s `HoleProps` argument was unused; removed in R2.10.
 4. `HExpInternal` is exposed (hidden from Haddock only); the theorem covers
    users of `HExp`/`Text` only. Since P1.16 it is hidden, so users can't
@@ -5321,13 +5321,49 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         - `make metatheory` exit 0, 8 overfull boxes (unchanged);
         - fourmolu, columns, names and plan references clean;
         - `make rocq` skipped (no `rocq/` change).
-    - T3 `genWordKey`/`genLargeIndex`: nothing between 9 and the top
+    - [x] T3 `genWordKey`/`genLargeIndex`: nothing between 9 and the top
       bit → add any `Word` (`genLargeIndex` is public: you decide).
       Since P1.17c the keys come from `genHoleIndex`, so the gap now
       runs from the size (about 99) to the top bit. Proposed 2026-12-24:
       add a branch for any `Word` and one near a random power of two,
       at small weights, with covers and a `wordToKey`-drops-bit-40
       mutation.
+      - Done 2026-12-25 (reviewed). Plan:
+        `~/.claude/plans/misty-stargazing-turing.md`.
+        `genLargeIndex` is `frequency [(2, genNearTopBit), (1,
+        genNearPowerOfTwo), (1, choose (minBound, maxBound))]`, with
+        `genNearPowerOfTwo` local (2^k ± 2, k below `finiteBitSize`).
+        New `prop "genLargeIndex"` (GeneratorsSpec, `largeIndexRegions`):
+        near an end 25 (measured 49.7%), lower gap above 100 and below
+        the top bit 17 (33.5%), upper gap 7 (13.9%). CHANGELOG and the
+        metatheory records (model axiom, plugged-hole part 3,
+        `conj:word-keys`) say the keys come from the whole range.
+      - Decisions:
+        - Widen the public `genLargeIndex` itself (you), not a branch in
+          `genHoleIndex` only and not a new export. Both are unreleased.
+        - Raise `genLargeIndex`'s weight in `genHoleIndex` from 2 to 4
+          (you): at 2, part 3's "a large index" sat at 13% against 10
+          and needed 3200 tests to settle; at 4 it measures 19–24% and
+          settles at 1000. Top-bit share is back to about 21%.
+        - The near-power-of-two branch stays beside the uniform one: a
+          uniform `Word` falls below 2^40 with chance 2^-24, so 2^31 and
+          2^32 would never be reached.
+        - Plan rechecked for duplication (your call): `nearTopBit`'s
+          helpers not lifted, no `popCount` cover; the lower-gap cover
+          also guards the power-of-two branch.
+      - Mutations of `wordToKey` (stack, 3 runs each on "agrees with
+        Data.Map" and "agrees with Data.Set"): `word - 1` for words in
+        (1000, top bit), and for words more than 2 from the top bit and
+        `maxBound`. Before: missed 12/12. After: caught 12/12, all
+        falsified within 3–17 tests.
+      - `/verify` (weight 4, all three at once): stack 336/0 (74.4 s),
+        cabal 336/0 (79.0 s, no warnings), wasm 336/0 PASS (276.8 s);
+        `make metatheory` exit 0 (13 overfull boxes, none in the edited
+        lines); fourmolu, columns, names and plan references clean;
+        `make rocq` skipped (no `rocq/` change).
+      - Findings, not tasks yet: `genShortText`'s fixed `choose (0, 3)`
+        length (no reason written); "has an index with its top bit set"
+        written three times (NatSetSpec, NatMapSpec, GeneratorsSpec).
     - T4 the "however the input is split" claims → also every split of
       short inputs (applied in d3 to `prop_rejectsOnItsStep`).
     - T5 `/mutation-check`'s 3 runs: noted, unchanged.

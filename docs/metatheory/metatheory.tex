@@ -225,8 +225,13 @@ use the names of its definitions where they have one.
   the model.}{%
   ``agrees with Data.Map'' (\hs{NatMapSpec}) and ``agrees with Data.Set''
   (\hs{NatSetSpec}): random sequences of operations, applied to the
-  structure and to \hs{Data.Map} or \hs{Data.Set}, with keys that include
-  values at and above the top bit (\hs{genHoleIndex}). Natively at
+  structure and to \hs{Data.Map} or \hs{Data.Set}, with keys from the
+  whole range (\hs{genHoleIndex}): small, up to the size, near the top bit
+  or the largest value, within 2 of a power of two, or any value. The
+  property ``genLargeIndex'' (\hs{GeneratorsSpec}) checks that the large
+  keys reach both ends and the two gaps beside them: above 100 and below
+  the top bit, and above the top bit by more than 2 and below the largest
+  value by more than 2. Natively at
   $n=64$, and at $n=32$ on wasm32. Its union steps build their right map
   with \hs{fromList}; in 10\,000 generated cases, measured at QuickCheck's
   sizes 0 to 99, 78\% hold a union whose list repeats a key. The unit
@@ -1819,8 +1824,9 @@ public expression, under composition, and when a hole is committed.
           pairs;
     \item part~3: ``a plugged hole is a committed filled hole'', over
           \hs{genReachable}, with an index from the expression's holes
-          or any index (\hs{genHoleIndex}: small, up to the size, or
-          near the top bit), at least 24\% of them an index the
+          or any index (\hs{genHoleIndex}: small, up to the size, near
+          the top bit, near a power of two, or any value), at least
+          24\% of them an index the
           expression has, 22\% a fresh one and 10\% one with the top bit
           set;
     \item part~4: ``emptyHoles ascends'', over \hs{genReachable}, at
@@ -6084,8 +6090,10 @@ width \hs{Word} has. These claims say that nothing depends on that width.
 \record{conjecture.}{none.}{%
   ``agrees with Data.Map'' (\hs{NatMapSpec}), ``agrees with Data.Set''
   and ``toAscList ascends past the top bit'' (\hs{NatSetSpec}), with keys
-  at and above the top bit. Natively at $n=64$, and at $n=32$ on
-  wasm32.}{nothing.}
+  from the whole range of $\Idx$, both sides of the top bit and the gaps
+  between its ends (\hs{genHoleIndex}, through \hs{genLargeIndex}; the
+  property ``genLargeIndex'' in \hs{GeneratorsSpec} checks each region is
+  reached). Natively at $n=64$, and at $n=32$ on wasm32.}{nothing.}
 
 \begin{lemma}[A digit block fits a 64-bit word]\label{lem:digit-block}
   The number folds read digits into a block of type \hs{Word64}, which

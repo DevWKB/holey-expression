@@ -118,22 +118,39 @@ genNearTopBit =
         , (maxBound -) . fromIntegral <$> choose (0, 2 :: Int)
         ]
 
--- | A hole index at most 2 above the top bit ('topBitIndex'), or at most 2
--- below @maxBound@, where a key conversion that wraps or drops bits would
--- make two indices collide.
+-- | A large hole index, where a key conversion that wraps, drops bits or
+-- loses the order would fail. Half the time it is at most 2 above the top
+-- bit ('topBitIndex') or at most 2 below @maxBound@ ('genNearTopBit'),
+-- where such a conversion makes two indices collide. Otherwise it is
+-- within 2 of a power of two of any exponent the width has, so that every
+-- magnitude is reached (now and then a small one), or any index.
 genLargeIndex :: Gen HoleIndex
-genLargeIndex = genNearTopBit
+genLargeIndex =
+    frequency
+        [ (2, genNearTopBit)
+        , (1, genNearPowerOfTwo)
+        , (1, choose (minBound, maxBound))
+        ]
+  where
+    -- Within 2 of a power of two, at any exponent below the width.
+    genNearPowerOfTwo :: Gen HoleIndex
+    genNearPowerOfTwo = do
+        powerExponent <- choose (0, finiteBitSize topBitIndex - 1)
+        offset <- choose (-2, 2 :: Int)
+        -- Word arithmetic wraps, so 2^0 - 2 is maxBound: still an index.
+        pure (bit powerExponent + fromIntegral offset)
 
--- | A hole index: mostly 0 to 5, so that indices are often shared, now and
--- then up to the size, and now and then near the top bit
--- ('genLargeIndex'), where a key conversion that wraps or drops bits
--- would make two indices collide.
+-- | A hole index: half the time 0 to 5, so that indices are often shared,
+-- now and then up to the size, and a third of the time large
+-- ('genLargeIndex'): near the top bit or @maxBound@, where a key
+-- conversion that wraps or drops bits would make two indices collide,
+-- near a power of two, or any index.
 genHoleIndex :: Gen HoleIndex
 genHoleIndex =
     frequency
         [ (6, fromIntegral <$> choose (0 :: Int, 5))
         , (2, fromIntegral <$> sized (\size -> choose (0, size)))
-        , (2, genLargeIndex)
+        , (4, genLargeIndex)
         ]
 
 -- | A one-to-one renaming of the indices, as pairs: each index gets a

@@ -33,6 +33,7 @@ import Test.QuickCheck        (Gen,
                                Property,
                                forAll)
 import Test.QuickCheck.HExp   (genHExp,
+                               genLargeIndex,
                                genLinear,
                                genLinearDelimited,
                                genNearTopBit,
@@ -191,11 +192,36 @@ topBits = describe "top bit" $ do
             nearTopBit (genNearTopBit :: Gen Int8)
         prop "genNearTopBit at Int" $
             nearTopBit (genNearTopBit :: Gen Int)
+        prop "genLargeIndex" $ nonTrivial genLargeIndex largeIndexRegions
     describe "Unit Tests:" $ do
         it "topBit at Word8" $ topBit `shouldBe` (128 :: Word8)
         it "topBit at Word16" $ topBit `shouldBe` (32768 :: Word16)
         it "topBit at Word32" $ topBit `shouldBe` (2147483648 :: Word32)
         it "topBit at Int8 is minBound" $ topBit `shouldBe` (minBound :: Int8)
+
+-- | The regions of the index range that 'genLargeIndex' must reach: near
+-- either end of the indices with the top bit set, and the two gaps around
+-- them, so that every magnitude of index is tested.
+largeIndexRegions :: [Check HoleIndex]
+largeIndexRegions =
+    [ atLeast 25 "at most 2 from the top bit or maxBound" nearAnEnd
+    , atLeast 17 "above 100 and below the top bit" inLowerGap
+    , atLeast 7 "more than 2 from the top bit and maxBound" inUpperGap
+    ]
+  where
+    -- At most 2 above the top bit, or at most 2 below @maxBound@.
+    nearAnEnd :: HoleIndex -> Bool
+    nearAnEnd index = index >= topBitIndex && not (inUpperGap index)
+
+    -- Above 100, just past the largest size QuickCheck draws by default,
+    -- so that only 'genLargeIndex' reaches it, and below the top bit.
+    inLowerGap :: HoleIndex -> Bool
+    inLowerGap index = index > 100 && index < topBitIndex
+
+    -- Above the top bit by more than 2, and below @maxBound@ by more
+    -- than 2.
+    inUpperGap :: HoleIndex -> Bool
+    inUpperGap index = index > topBitIndex + 2 && index < maxBound - 2
 
 -- | Each value of a generator is at most 2 above the value whose only set
 -- bit is the top bit, or at most 2 below @maxBound@, and both happen often.
