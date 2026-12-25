@@ -113,7 +113,10 @@ matcher's results. The module \hs{Data.HoleyExp.HExpInternal} is hidden:
 only the library and its tests can import it, so a user can't build an
 expression with its raw constructor, or a fold with its internal
 builders. Its expressions that the public modules can't build are
-outside the scope of every claim here.
+outside the scope of every claim here. Some claims are stated, and
+proved in Rocq, for wider sets than the public expressions, as their
+hypotheses say; the tests reach only the public part, and the record of
+each such claim names that gap.
 
 \paragraph{Records.}
 Every claim is followed by a record of four parts.
@@ -137,6 +140,21 @@ A claim holds only when its own proof is done and every claim it rests
 on, transitively, is proved or is an axiom listed in
 \cref{sec:assumptions}. A conjecture may stand in for a result still to
 be proved; whatever rests on it holds only once it does.
+
+\paragraph{Hypotheses.}
+Every hypothesis of a claim is needed: the claim, or the documentation
+of its Rocq lemma, gives a counterexample without it, and a
+counterexample that needs computing to believe is proved in Rocq, as an
+\hs{Example} the record names. Some premises only name the value a
+lemma speaks of, and without them that value is arbitrary, so they have
+no counterexample: the results of \hs{traverseOption} in
+\hs{traverseOption\_some}; the branch \hs{caseHole} takes, in
+\hs{caseHole\_cases}; that an operation gives a result, in the
+\hs{wellFormed\_} lemmas of \cref{lem:composition,lem:hole-operations}
+and in \hs{decompose\_kinds}; the hole of a merged list in
+\hs{merge\_incl}, the run in \hs{normalize\_noAdjacentEmpty} and the
+rendered text in \hs{renderWith\_render}; and the reached state in
+\hs{stateInvariant\_reachable}.
 
 \paragraph{None and divergence.}
 Throughout, $\bot$ means ``none'': the library's \hs{Nothing}, or the
@@ -850,7 +868,9 @@ use the names of its definitions where they have one.
     \item \pred{HPropsOk}$(\pi)$: $E$, $\dom F$ and $\dom P$ are
           pairwise disjoint.
     \item \pred{PropsAgree}$(s,\pi)$:
-          $\mathrm{set}(\idx(s))=\defd(\pi)$.
+          $\mathrm{set}(\idx(s))=\defd(\pi)$. One half of it,
+          \pred{IndicesDefined}$(s,\pi)$, is
+          $\mathrm{set}(\idx(s))\subseteq\defd(\pi)$.
     \item \pred{WellFormed}$(s,\pi)$: all three.
   \end{itemize}
 \end{definition}
@@ -1048,12 +1068,16 @@ use the names of its definitions where they have one.
           and the filled map still defines it, so it is defined but no
           longer occurs.
   \end{itemize}
+  A hole that only the props define doesn't serve for the third: when it
+  is empty, $\normalize$ drops it from the empty set.
 \end{lemma}
 \record{proved in Rocq; the proofs on paper follow.}{proved, in
   \hs{HoleyExp.NormalizeLaws}: \hs{normalize\_equal} (part~1),
   \hs{normalize\_idempotent} (part~2), and \hs{normalize\_runsMaximal},
   \hs{normalize\_hPropsOk}, \hs{normalize\_propsAgree} and
-  \hs{normalize\_wellFormed} (part~3).}{%
+  \hs{normalize\_wellFormed} (part~3). The last counterexample is proved,
+  with the prefixes $\unit$ in place of $a$ and $b$:
+  \hs{normalize\_needs\_consistent\_props}.}{%
   in \hs{HExpSpec}, each over \hs{genReachable}, with at least
   14\% having two empty holes adjacent in a run and 36\% none:
   ``normalize keeps the expression equal'' (part~1); ``normalize is
@@ -1148,14 +1172,24 @@ use the names of its definitions where they have one.
 \end{proof}
 
 \begin{lemma}[Well-formed expressions are sound]\label{lem:well-formed-sound}
-  If \pred{RunsMaximal}$(s)$ and \pred{PropsAgree}$(s,\pi)$, then
-  $(s,\pi)$ is \pred{Sound}. Neither \pred{HPropsOk} nor any law of
-  $\cdot$ or $\unit$ is needed.
+  If \pred{RunsMaximal}$(s)$ and \pred{IndicesDefined}$(s,\pi)$, then
+  $(s,\pi)$ is \pred{Sound}. Neither \pred{HPropsOk}, nor the other half
+  of \pred{PropsAgree}, nor any law of $\cdot$ or $\unit$ is needed. Both
+  hypotheses are needed, and only \hs{Data.HoleyExp.HExpInternal} can
+  build the counterexamples. If $\isUnit(\unit)$, then
+  $(\composeS(a,[1],\composeS(\unit,[2],\chunkS(b))),
+  (\{1,2\},\emptyset,\emptyset))$ defines its indices, but its two empty
+  holes give the tokens $[\Sep,\TE,\TE,\Sep]$; and
+  $(\composeS(\unit,[1],\chunkS(\unit)),\varnothing)$ has maximal runs,
+  but its hole gives $\TU$.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.Soundness}: \hs{wellFormed\_sound}, by way of the lemma
-  \hs{normalized\_sound} of \cref{fact:rocq-soundness}.}{covered only
-  through \cref{thm:soundness}'s test.}{\cref{lem:merge}; for the
+  \hs{normalized\_sound} of \cref{fact:rocq-soundness}; the
+  counterexamples, over strings, by \hs{soundness\_needs\_invariants}.}{%
+  covered only through \cref{thm:soundness}'s test. Gap: expressions that
+  only \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq;
+  the tests draw from \hs{genReachable}.}{\cref{lem:merge}; for the
   library's normal form, \cref{lem:normalize-inline}.}
 
 \begin{proof}
@@ -1172,8 +1206,8 @@ use the names of its definitions where they have one.
   \end{multline*}
   writing $\tok(M_j)$ for $\mathrm{map}\;\tok\;M_j$.
 
-  \emph{No $\TU$.} Every index of every $\vec h_j$ is in $\idx(s)$, which
-  is $\defd(\pi)$ by \pred{PropsAgree}, so $\kind_\pi$ gives no
+  \emph{No $\TU$.} Every index of every $\vec h_j$ is in $\idx(s)$, so in
+  $\defd(\pi)$ by \pred{IndicesDefined}, so $\kind_\pi$ gives no
   $\hUndef$. By \cref{lem:merge}, part 3, $\merge$ adds no element, and
   $\relabel$ changes no constructor, so no $M_j$ holds an undefined hole.
 
@@ -1193,7 +1227,15 @@ use the names of its definitions where they have one.
   \pred{WellFormed}, then so is every mapping of $e$, and so is
   $\mathit{expAfterFirstRun}(e)$ when $e$'s structure is a $\composeS$.
   No law of
-  $\cdot$ or $\unit$ is needed.
+  $\cdot$ or $\unit$ is needed. Each hypothesis is needed. Write
+  $e_a=(\chunkS(a),(\{1\},\emptyset,\emptyset))$, whose props define a
+  hole its structure lacks. Then $e_a\compose\hs{chunk}\;\unit$ and
+  $\hs{chunk}\;\unit\compose e_a$ still do. A mapping keeps the
+  structure, so it keeps runs that are not maximal. And if $\isUnit(\unit)$,
+  the part after the first run of
+  $\composeS(x,[1],\composeS(a,[2],\composeS(\unit,[3],\chunkS(b))))$,
+  with props that define its three indices, keeps the unit prefix after
+  its own first run.
 \end{lemma}
 \record{proved in Rocq, over the invariants of
   \cref{fact:rocq-invariants}.}{proved, in \hs{HoleyExp.Reachable}:
@@ -1203,7 +1245,9 @@ use the names of its definitions where they have one.
   are three lemmas of the same module:\newline
   \hs{holeIndices\_composeStructure}:
   $\idx(s_1\oplus s_2)=\idx(s_1)\append\idx(s_2)$;\newline
-  \hs{runsMaximal\_composeStructure}: $\oplus$ keeps runs maximal;\newline
+  \hs{runsMaximal\_composeStructure}: $\oplus$ keeps runs maximal, and
+  needs them maximal on each side, since a unit prefix after the first
+  run of either side stays;\newline
   \hs{isDefined\_union}: an index is defined in $\pi_1\sqcup\pi_2$
   exactly when it is defined in $\pi_1$ or in $\pi_2$.}{%
   ``each index has exactly one kind'' (\hs{HExpSpec}): pairs of
@@ -1219,6 +1263,10 @@ use the names of its definitions where they have one.
   If $e$ is \pred{WellFormed} and an operation of
   \cref{def:hole-operations} gives the expression $e'$ from $e$, then
   $e'$ is \pred{WellFormed}. No law of $\cdot$ or $\unit$ is needed.
+  \pred{WellFormed}$(e)$ is needed: every operation keeps the structure,
+  so if $\isUnit(\unit)$, the structure
+  $\composeS(a,[1],\composeS(\unit,[2],\chunkS(b)))$, with props on which
+  the operation gives a result, keeps runs that are not maximal.
 \end{lemma}
 \record{proved in Rocq, over the invariants of
   \cref{fact:rocq-invariants}.}{proved, in \hs{HoleyExp.Reachable}, by
@@ -1229,14 +1277,20 @@ use the names of its definitions where they have one.
   \begin{itemize}
     \item \hs{wellFormed\_sameIndices}: since every operation keeps the
           structure, new props that are consistent and define the same
-          indices keep the expression well formed;
+          indices keep the expression well formed, when its runs are
+          maximal and the old props agree with it. The old props need
+          not be consistent. New props with a hole of two kinds, or that
+          define an extra index, break it;
     \item \hs{caseHole\_cases}: the branch \hs{caseHole} takes, with the
           hole's kind behind it;
     \item for each move between kinds, a pair of lemmas: it keeps the
           props consistent, given that the hole is not plugged (filling,
           emptying), pluggable (plugging) or filled (giving a filled hole
           a new filling), and it keeps the defined indices, given that
-          the hole is defined;
+          the hole is defined. Each condition is needed: filling or
+          emptying a plugged hole, plugging a filled one, and refilling
+          an empty one each give a hole two kinds; on an undefined hole,
+          a move defines it;
     \item \hs{plugEach\_keeps}: plugging pluggable holes one at a time,
           as \hs{plugSome} does, keeps both.
   \end{itemize}
@@ -1251,10 +1305,15 @@ use the names of its definitions where they have one.
 
 \begin{lemma}[Matcher views are well formed]\label{lem:matcher-views}
   If $e_0=(s_0,\pi_0)$ is \pred{WellFormed}, so is every
-  $v\in\mathrm{View}(e_0)$ (\cref{def:matcher-views}).
+  $v\in\mathrm{View}(e_0)$ (\cref{def:matcher-views}). Each invariant of
+  $e_0$ is needed: before any input, the schema view of a schema that
+  breaks one invariant breaks the same one.
 \end{lemma}
 \record{proved in Rocq.}{proved: \hs{matcherView\_wellFormed} of
-  \hs{HoleyExp.MatcherInvariants}.}{%
+  \hs{HoleyExp.MatcherInvariants}. The counterexamples, one per
+  invariant, through the matcher function:
+  \hs{matcher\_views\_need\_wellFormed\_schema}, in
+  \hs{HoleyExp.MatcherFunctionViews}.}{%
   the properties of \cref{lem:reachable} over the matcher's views that
   \hs{genWithViews} builds, with its coverage.}{%
   \cref{lem:hole-operations}.}
@@ -1323,7 +1382,10 @@ use the names of its definitions where they have one.
   $\mathit{feed}$ (so by $\mathit{finish}$ too), are a pair that a state
   the match reaches shows (\cref{def:matcher-views}). Both are in
   $\mathrm{View}(e)$. If $e\in\Reachable$, both are in $\Reachable$, so
-  they are \pred{WellFormed} (\cref{lem:reachable}).
+  they are \pred{WellFormed} (\cref{lem:reachable}). That needs
+  $e\in\Reachable$: the counterexamples of \cref{lem:matcher-views} are
+  not well formed, so not in $\Reachable$, and neither are their schema
+  views.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.MatcherFunctionViews}: \hs{matchIncrementalWith\_views},
@@ -1364,7 +1426,9 @@ use the names of its definitions where they have one.
 \end{proof}
 
 \begin{lemma}[Public expressions are well-formed]\label{lem:reachable}
-  Every $e\in\Reachable$ is \pred{WellFormed}.
+  Every $e\in\Reachable$ is \pred{WellFormed}. Only
+  \hs{Data.HoleyExp.HExpInternal} can build an expression that is not,
+  such as the counterexamples of \cref{lem:well-formed-sound}.
 \end{lemma}
 \record{proved in Rocq.}{proved: \hs{reachable\_wellFormed} of
   \hs{HoleyExp.PublicExpressions}, by induction over \hs{Reachable}, with
@@ -1398,7 +1462,9 @@ use the names of its definitions where they have one.
 
 \begin{theorem}[Soundness]\label{thm:soundness}
   Every $e\in\Reachable$ is \pred{Sound}: its normal form has no
-  undefined index and no two adjacent empty holes.
+  undefined index and no two adjacent empty holes. The counterexamples
+  of \cref{lem:well-formed-sound}, which are not in $\Reachable$, are not
+  \pred{Sound}.
 \end{theorem}
 \record{proved in Rocq.}{proved, in \hs{HoleyExp.Soundness}:
   \hs{reachable\_sound}.}{%
@@ -1436,7 +1502,9 @@ use the names of its definitions where they have one.
   lemma \hs{plugSome\_props}; for the three cases of \hs{plugAll}, the
   lemmas \hs{plugAll\_plugSome}, \hs{plugAll\_filled} and
   \hs{plugAll\_missing}; for \hs{commitAll}, the lemma
-  \hs{commitAll\_props}. The equalities are equalities of expressions, since two
+  \hs{commitAll\_props}. Each case of \hs{plugAll} needs its condition:
+  under the others' conditions, \hs{plugAll} gives the other result.
+  The equalities are equalities of expressions, since two
   props with the same lookups are equal in the model
   (\cref{lem:map-model}).}{%
   In \hs{HExpSpec}, over expressions from \hs{genReachable}:
@@ -1528,7 +1596,9 @@ equality, under the monoid laws of the text type.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.MonoidLaws}: \hs{holeKind\_union}, with
-  \hs{holeKind\_undefined}; \hs{holeKind\_union\_assoc},
+  \hs{holeKind\_undefined}, whose hypothesis that the index is undefined
+  is needed, since a defined index's kind is not $\hUndef$;
+  \hs{holeKind\_union\_assoc},
   \hs{holeKind\_union\_empty\_l} and \hs{holeKind\_union\_empty\_r}.}{%
   ``the right side decides a shared index'' and ``the left side keeps an
   index the right lacks'' (\hs{HExpSpec}), over pairs from
@@ -1553,7 +1623,9 @@ equality, under the monoid laws of the text type.
 
 \begin{lemma}[Normal forms read only kinds]\label{lem:nf-kinds}
   If $\kind_{\pi_1}(i)=\kind_{\pi_2}(i)$ for every index $i$, then
-  $\nf(s,\pi_1)=\nf(s,\pi_2)$ for every structure $s$.
+  $\nf(s,\pi_1)=\nf(s,\pi_2)$ for every structure $s$. The kinds must be
+  equal: hole~1 empty in $\pi_1$ and filled in $\pi_2$ gives two normal
+  forms of $\composeS(\unit,[1],\chunkS(\unit))$.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.MonoidLaws}: \hs{normalForm\_ext}. The proof uses no
@@ -1588,7 +1660,11 @@ equality, under the monoid laws of the text type.
     s\oplus\chunkS(\unit)=\composeS(a,[1,2],\chunkS(b)),
   \]
   whose normal form differs from $s$'s. No part needs any property of
-  $\isUnit$.
+  $\isUnit$. The laws of $\cdot$ are needed: for strings with
+  $x\cdot y=\texttt{(}xy\texttt{)}$ and $\unit$ the empty string, chunks
+  alone break all three parts, since $\chunkS(x)\oplus\chunkS(y)=
+  \chunkS(x\cdot y)$; for instance, $\chunkS(\unit)\oplus\chunkS(t)=
+  \chunkS(\texttt{(}t\texttt{)})$.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.MonoidLaws}: \hs{composeStructure\_assoc} (part~1, with
@@ -1635,7 +1711,9 @@ equality, under the monoid laws of the text type.
   and $e\compose\hs{mempty}$ \hs{==} $e$ when the runs of $e$ are
   maximal, so for every $e\in\Reachable$. An expression whose runs are not
   maximal, which only \hs{Data.HoleyExp.HExpInternal} can build, can fail
-  the last law (\cref{lem:structure-monoid}).
+  the last law (\cref{lem:structure-monoid}). The laws of $\cdot$ are
+  needed too: the text of \cref{lem:structure-monoid} that breaks them
+  breaks all three laws here, since a chunk's normal form is the chunk.
 \end{theorem}
 \record{proved in Rocq.}{proved, in \hs{HoleyExp.MonoidLaws}:
   \hs{compose\_assoc}, \hs{compose\_emptyExp\_l},
@@ -1771,17 +1849,24 @@ what updating a hole and then restoring it gives, and which kinds the
 expression after the first run keeps.
 
 \begin{theorem}[Hole listing]\label{thm:hole-listing}
-  For every \pred{WellFormed} expression $e=(s,\pi)$, and so for every
-  $e\in\Reachable$, $\hs{allHoles}\;e$ lists exactly the indices that
-  occur in $\idx(s)$, each once.
+  For every expression $e=(s,\pi)$: if \pred{PropsAgree}$(s,\pi)$, then
+  $\hs{allHoles}\;e$ lists exactly the indices that occur in $\idx(s)$;
+  and if \pred{HPropsOk}$(\pi)$, it lists each index once. So for every
+  \pred{WellFormed} $e$, and every $e\in\Reachable$, both hold. Each
+  hypothesis is needed, since \hs{allHoles} lists what the props define:
+  $(\chunkS(a),(\{1\},\emptyset,\emptyset))$ lists~1, which its structure
+  lacks, and $(\composeS(a,[1],\chunkS(\unit)),(\{1\},\{1\mapsto
+  x\},\emptyset))$ lists~1 twice.
 \end{theorem}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
-  \hs{HoleyExp.HoleQueries}: \hs{allHoles\_structure}; for public
-  expressions, \hs{reachable\_allHoles}.}{%
+  \hs{HoleyExp.HoleQueries}: \hs{allHoles\_holeIndices} and
+  \hs{allHoles\_noDup}; for public expressions, \hs{reachable\_allHoles};
+  the counterexamples, by \hs{allHoles\_needs\_invariants}.}{%
   ``allHoles is every index in the structure, each once''
   (\hs{HExpSpec}), over \hs{genReachable}, at least 20\% with
-  three or more holes. Gap: well-formed expressions that only
-  \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq.}{%
+  three or more holes. Gap: expressions that only
+  \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq; the
+  tests draw from \hs{genReachable}.}{%
   \cref{lem:reachable,lem:map-model}, and \cref{ax:word-keyed-maps} for
   the step from the model to the library.}
 
@@ -1792,7 +1877,7 @@ expression after the first run keeps.
   of the three lists strictly ascends (\cref{lem:map-model}), so none
   repeats an index, and \pred{HPropsOk} makes $E$, $\dom F$ and $\dom P$
   disjoint, so no index is in two of them. A public expression is
-  \pred{WellFormed} by \cref{lem:reachable}.
+  \pred{WellFormed} by \cref{lem:reachable}, so both hold.
 \end{proof}
 
 \begin{lemma}[Update restore]\label{lem:update-restore}
@@ -1802,11 +1887,18 @@ expression after the first run keeps.
   $\hs{Just}\,f$ for a filling $f$, there is an $e'$ with
   $\hs{update}\;e\;i\;v=\hs{Just}\,e'$, and
   $\hs{update}\;e'\;i\;\mathrm{held}_\pi(i)=\hs{Just}\,e$, as equal
-  expressions.
+  expressions. Both hypotheses are needed. What is written back must be
+  what $i$ held: emptying a hole filled with $x$, then writing back
+  $\hs{Just}\,y$, leaves it filled with $y$. And the props must be
+  consistent: if $i$ is both empty and filled with $x$, filling it then
+  emptying it loses $x$, and emptying it then refilling it with $x$
+  leaves it no longer empty.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.HoleQueries}: \hs{update\_restore}, with
-  \hs{HoldsForUpdate} for $\mathrm{held}$.}{%
+  \hs{HoldsForUpdate} for $\mathrm{held}$; the counterexample without
+  \pred{HPropsOk}, by
+  \hs{update\_round\_trips\_need\_consistent\_props}.}{%
   through its two corollaries, \cref{cor:fill-then-empty} and
   \cref{cor:empty-then-refill}. Gap: its other two cases, refilling a
   filled hole and then giving back its filling, and emptying an empty
@@ -1815,30 +1907,44 @@ expression after the first run keeps.
   the model to the library.}
 
 \begin{corollary}[Fill then empty]\label{cor:fill-then-empty}
-  For every $e\in\Reachable$, empty hole $i$ of $e$ and filling $f$,
+  For every $e=(s,\pi)$ with \pred{HPropsOk}$(\pi)$, so for every
+  $e\in\Reachable$, every empty hole $i$ of $e$ and every filling $f$,
   $\hs{update}\;e\;i\;(\hs{Just}\,f)=\hs{Just}\,e'$ for some $e'$, and
-  $\hs{update}\;e'\;i\;\hs{Nothing}=\hs{Just}\,e$.
+  $\hs{update}\;e'\;i\;\hs{Nothing}=\hs{Just}\,e$. Without
+  \pred{HPropsOk}, a hole both empty and filled loses its filling
+  (\cref{lem:update-restore}).
 \end{corollary}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
-  \hs{HoleyExp.HoleQueries}: \hs{update\_fillThenEmpty}.}{%
+  \hs{HoleyExp.HoleQueries}: \hs{update\_fillThenEmpty}; the
+  counterexample, by
+  \hs{update\_round\_trips\_need\_consistent\_props}.}{%
   ``filling then emptying a hole changes nothing''
   (\hs{HExpSpec}), over \hs{genReachable}, which builds only with
   public operations, at least 10\% with an empty hole and 23\% with a
   plugged hole. Gap: the test
-  compares with \hs{==}, while Rocq proves the two expressions equal.}{%
+  compares with \hs{==}, while Rocq proves the two expressions equal.
+  Gap: expressions that only \hs{Data.HoleyExp.HExpInternal} can build
+  reach it only in Rocq; the tests draw from \hs{genReachable}.}{%
   \cref{lem:update-restore,lem:reachable}.}
 
 \begin{corollary}[Empty then refill]\label{cor:empty-then-refill}
-  For every $e=(s,(E,F,P))\in\Reachable$ and $i\in\dom F$,
+  For every $e=(s,(E,F,P))$ with \pred{HPropsOk}$(E,F,P)$, so for every
+  $e\in\Reachable$, and every $i\in\dom F$,
   $\hs{update}\;e\;i\;\hs{Nothing}=\hs{Just}\,e'$ for some $e'$, and
-  $\hs{update}\;e'\;i\;(\hs{Just}\,F(i))=\hs{Just}\,e$.
+  $\hs{update}\;e'\;i\;(\hs{Just}\,F(i))=\hs{Just}\,e$. Without
+  \pred{HPropsOk}, a hole both empty and filled ends no longer empty
+  (\cref{lem:update-restore}).
 \end{corollary}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
-  \hs{HoleyExp.HoleQueries}: \hs{update\_emptyThenRefill}.}{%
+  \hs{HoleyExp.HoleQueries}: \hs{update\_emptyThenRefill}; the
+  counterexample, by
+  \hs{update\_round\_trips\_need\_consistent\_props}.}{%
   ``emptying then refilling a hole changes nothing''
   (\hs{HExpSpec}), over \hs{genReachable}, at least 29\% with a filled
   hole and 23\% with a plugged hole. Gap: the test compares with \hs{==},
-  while Rocq proves the two expressions equal.}{%
+  while Rocq proves the two expressions equal. Gap: expressions that only
+  \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq; the
+  tests draw from \hs{genReachable}.}{%
   \cref{lem:update-restore,lem:reachable}.}
 
 \begin{proof}[Proof of \cref{lem:update-restore} and its corollaries]
@@ -1864,7 +1970,8 @@ expression after the first run keeps.
   \end{itemize}
   Each equation of sets and maps holds by \cref{lem:map-model}, and the
   structure never changes, so the expressions are equal. For the
-  corollaries, \cref{lem:reachable} gives \pred{HPropsOk}. An empty hole
+  corollaries of a public expression, \cref{lem:reachable} gives
+  \pred{HPropsOk}. An empty hole
   holds \hs{Nothing}. A hole $i\in\dom F$ is not in $E$, by
   \pred{HPropsOk}, so it holds $\hs{Just}\,F(i)$.
 \end{proof}
@@ -1874,7 +1981,9 @@ expression after the first run keeps.
   $(r,\pi')=\mathit{expAfterFirstRun}(e)$
   (\cref{def:exp-after-first-run-and-mapping}). Every index
   $i\in\defd(\pi')$ has $\kind_{\pi'}(i)=\kind_\pi(i)$, where $\pi$ is
-  the props of $e$.
+  the props of $e$. The index must be defined in $\pi'$: a hole that
+  only the first run holds is defined in $\pi$, if $e$ is well formed,
+  but its kind in $\pi'$ is $\hUndef(i)$.
 \end{theorem}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.HoleQueries}: \hs{decompose\_kinds}, for every expression,
@@ -1905,32 +2014,39 @@ def:folds,def:matcher-function}).
 \subsection{Rendering}
 
 \begin{lemma}[When rendering gives text]\label{lem:render-defined}
-  For every \pred{WellFormed} expression $e=(s,(E,F,P))$, and so for
-  every $e\in\Reachable$: $\mathit{render}_{\mathsf{hole}}(e)\ne\bot$
-  exactly when $E=F=\emptyset$, and
-  $\mathit{render}_{\mathsf{plugged}}(e)\ne\bot$ exactly when
-  $E=\emptyset$.
+  For every expression $e=(s,(E,F,P))$ with
+  \pred{PropsAgree}$(s,(E,F,P))$, and so for every $e\in\Reachable$:
+  $\mathit{render}_{\mathsf{hole}}(e)\ne\bot$ exactly when
+  $E=F=\emptyset$, and $\mathit{render}_{\mathsf{plugged}}(e)\ne\bot$
+  exactly when $E=\emptyset$. \pred{HPropsOk} is not needed;
+  \pred{PropsAgree} is: $(\chunkS(a),(\{1\},\emptyset,\emptyset))$
+  renders to $a$ with an empty hole, and
+  $(\composeS(\unit,[1],\chunkS(\unit)),\varnothing)$ doesn't render,
+  though it has no empty or filled hole.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.RenderingAndSchemas}: \hs{render\_defined}; for public
-  expressions, \hs{reachable\_render\_defined}.}{%
+  expressions, \hs{reachable\_render\_defined}; the counterexamples, by
+  \hs{render\_needs\_agreeing\_props}.}{%
   ``FilledAsHole: Just iff no empty or filled holes'' and
   ``FilledAsPlugged: Just iff no empty holes'' (\hs{HExpSpec}),
   over \hs{genSomePluggedHExp}, each with at least 20\% that render and
-  20\% that don't.}{\cref{lem:reachable}.}
+  20\% that don't. Gap: expressions that only
+  \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq; the
+  tests draw from \hs{genSomePluggedHExp}.}{\cref{lem:reachable}.}
 
 \begin{proof}
   Let $\pi=(E,F,P)$. The holes among the pieces of $e$ are
   $\kind_\pi(i)$ for the indices $i$ of $\idx(s)$, which
   \pred{PropsAgree} makes exactly those of $\defd(\pi)$. So no piece is
   $\hUndef$, and every index of $E$, $\dom F$ and $\dom P$ gives a piece.
-  By \pred{HPropsOk} and \cref{def:kind}, $\kind_\pi(i)=\hEmpty(i)$
-  exactly when $i\in E$, and $\kind_\pi(i)=\hFilled(i,F(i))$ exactly when
-  $i\in\dom F$. In mode $\mathsf{hole}$, a piece has no text exactly when
-  it is empty or filled, so every piece has a text exactly when
-  $E=F=\emptyset$; in mode $\mathsf{plugged}$, exactly when
-  $E=\emptyset$. A public expression is \pred{WellFormed} by
-  \cref{lem:reachable}.
+  \Cref{def:kind} tests $E$ first and $\dom F$ next, so
+  $\kind_\pi(i)=\hEmpty(i)$ exactly when $i\in E$, and $\kind_\pi(i)$ is
+  $\hEmpty(i)$ or $\hFilled(i,F(i))$ exactly when $i\in E\cup\dom F$. In
+  mode $\mathsf{hole}$, a piece has no text exactly when it is empty or
+  filled, so every piece has a text exactly when $E=F=\emptyset$; in mode
+  $\mathsf{plugged}$, exactly when $E=\emptyset$. A public expression is
+  \pred{WellFormed} by \cref{lem:reachable}.
 \end{proof}
 
 \begin{lemma}[renderWith agrees with render]\label{lem:render-with}
@@ -1983,18 +2099,30 @@ def:folds,def:matcher-function}).
   API.}{nothing.}
 
 \begin{lemma}[Repeated holes of a composition]\label{lem:repeated-compose}
-  For all $e_1,e_2\in\Reachable$, $\mathit{repeated}(e_1\compose e_2)$
-  is the ascending list, without repeats, of the indices that are in
-  $\mathit{repeated}(e_1)$, in $\mathit{repeated}(e_2)$, or in both
-  $\hs{allHoles}\;e_1$ and $\hs{allHoles}\;e_2$.
+  For all $e_1=(s_1,\pi_1)$ and $e_2=(s_2,\pi_2)$ with
+  \pred{PropsAgree}$(s_1,\pi_1)$ and \pred{PropsAgree}$(s_2,\pi_2)$, and
+  so for all $e_1,e_2\in\Reachable$,
+  $\mathit{repeated}(e_1\compose e_2)$ is the ascending list, without
+  repeats, of the indices that are in $\mathit{repeated}(e_1)$, in
+  $\mathit{repeated}(e_2)$, or in both $\hs{allHoles}\;e_1$ and
+  $\hs{allHoles}\;e_2$. Without \pred{PropsAgree} it fails both ways.
+  With $(\chunkS(a),(\{1\},\emptyset,\emptyset))$ on the left of
+  $\hs{empty}\;1$, index~1 is in both sides' \hs{allHoles}, yet nothing
+  repeats. With $(\composeS(\unit,[1],\chunkS(\unit)),\varnothing)$ on
+  the left, index~1 repeats, though neither side repeats it and the left
+  side's \hs{allHoles} is empty.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.RenderingAndSchemas}: \hs{repeatedHoles\_compose}; for
-  public expressions, \hs{reachable\_repeatedHoles\_compose}.}{%
+  public expressions, \hs{reachable\_repeatedHoles\_compose}; the
+  counterexamples, by
+  \hs{repeatedHoles\_compose\_needs\_agreeing\_props}.}{%
   ``repeated holes of a composition'' (\hs{HExpSpec}): pairs
   of expressions, each from \hs{genReachable}, at least 22\% of
-  them sharing an index.}{\cref{thm:hole-listing}, \cref{lem:reachable} and
-  \cref{lem:composition}.}
+  them sharing an index. Gap: expressions that only
+  \hs{Data.HoleyExp.HExpInternal} can build reach it only in Rocq; the
+  tests draw from \hs{genReachable}.}{\cref{thm:hole-listing},
+  \cref{lem:reachable} and \cref{lem:composition}.}
 
 \begin{proof}
   Let $e_j=(s_j,\pi_j)$. The structure of $e_1\compose e_2$ is
@@ -2002,9 +2130,10 @@ def:folds,def:matcher-function}).
   (\hs{holeIndices\_composeStructure}, in the record of
   \cref{lem:composition}). An index occurs at least twice in that list
   exactly when it occurs twice in $\idx(s_1)$, twice in $\idx(s_2)$, or
-  once in each. Each $e_j$ is \pred{WellFormed} (\cref{lem:reachable}),
-  so an index occurs in $\idx(s_j)$ exactly when it is in
-  $\hs{allHoles}\;e_j$ (\cref{thm:hole-listing}).
+  once in each. The structure and props of each $e_j$ agree, by
+  hypothesis or, for a public $e_j$, by \cref{lem:reachable}, so an index
+  occurs in $\idx(s_j)$ exactly when it is in $\hs{allHoles}\;e_j$
+  (\cref{thm:hole-listing}).
 \end{proof}
 
 \subsection{Folds}
@@ -2496,14 +2625,19 @@ abcd.
   its reason (\cref{def:folds}), the delimited fold $\delta^\zeta_d$ is
   lawful. Every forbidden-character rejection $\zeta_Z$ keeps its reason,
   so $\delta^{\zeta_Z}_d$ is lawful for every $Z\subseteq C$ and every
-  $d$. In particular, $\delta_d$ is lawful.
+  $d$. In particular, $\delta_d$ is lawful. The rejection must keep its
+  reason: one that rejects a text ending in $a$, with the reason $a$,
+  rejects after reading $a$ and then $b$, but not after reading $ab$ at
+  once, so with the delimiter $.$ chunking matters.
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
   \hs{HoleyExp.Folds}: \hs{delimitedFold\_lawful}, with the reason an
   ended fold's whole reading gives as an argument
   (\cref{fact:fold-translation}); for $\zeta_Z$,
   \hs{forbiddenRejection\_keepsReason} and
-  \hs{forbiddenDelimitedFold\_lawful}.}{%
+  \hs{forbiddenDelimitedFold\_lawful}; the counterexample, by
+  \hs{delimitedFold\_needs\_keepsReason}, which has no twin in the tests,
+  whose delimited fold takes only forbidden characters.}{%
   ``the tests' delimited fold'' (\hs{FillingFoldsSpec}), under ``the
   fold laws'': $\delta^{\zeta_Z}_d$ for any $Z$ and any $d$, over
   texts of any characters, every length growing with QuickCheck's
@@ -5977,7 +6111,11 @@ behind a proved lemma.
   $\mathit{insert}(k,v,\mathit{delete}(k,m))=m$ and
   $\mathit{insert}(k,v,\mathit{insert}(k,w,m))=m$ for every $w$; when
   $\mathit{lookup}(k,m)=\mathsf{None}$,
-  $\mathit{delete}(k,\mathit{insert}(k,v,m))=m$.
+  $\mathit{delete}(k,\mathit{insert}(k,v,m))=m$. These conditions are
+  needed: with $m=\mathit{empty}$, the first two equations give a map
+  with the key $k$, and with $m$ holding $k$, the third gives one
+  without it. Two maps with different lookups, such as $\mathit{empty}$
+  and a map with one key, differ.
   Sets satisfy the same equations through
   \hs{member}, with $\mathit{member}(k,\mathit{fromList}(l))$ exactly when
   $k$ is in $l$, and $\mathit{toAscList}$ in the place of
@@ -6077,7 +6215,9 @@ behind a proved lemma.
   $\merge([])=[]$;
   $\merge(\hEmpty(i):\hEmpty(j):xs)=\merge(\hEmpty(i):xs)$; and
   $\merge(x:xs)=x:\merge(xs)$ unless $x$ and the head of $xs$ are both
-  empty holes. These are the equations of \cref{def:normal-form}.
+  empty holes. These are the equations of \cref{def:normal-form}. The
+  third needs its condition: for two empty holes, the second equation
+  drops the second hole.
 \end{lemma}
 \record{proved in Rocq.}{proved, in \hs{HoleyExp.HExp}:
   \hs{merge\_nil}, \hs{merge\_emptyEmpty}, \hs{merge\_otherwise}.}{covered only through \cref{thm:soundness}'s
@@ -6268,7 +6408,8 @@ behind a proved lemma.
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
   over the model. \pred{RunsMaximal}, \pred{HPropsOk},
-  \pred{PropsAgree} and \pred{WellFormed} keep their names. For props
+  \pred{PropsAgree}, \pred{IndicesDefined} and \pred{WellFormed} keep
+  their names. For props
   $\pi=(E,F,P)$ and $\pi'$, and an index $i$, these notions get names of
   their own:
   \begin{center}
@@ -6303,7 +6444,14 @@ behind a proved lemma.
   changes it. The state invariant is stated in
   \hs{HoleyExp.MatcherInvariants}, with agreement index by index: the
   same membership in the empty set and the same lookups in the two
-  maps.
+  maps. The last section of \hs{HoleyExp.Reachable} defines four
+  expressions over strings that each break one invariant, which the
+  counterexamples of other modules share: \hs{expSplitRuns}, empty
+  holes~1 and~2 in two runs split by a unit prefix;
+  \hs{expEmptyOnlyInProps}, the text $a$ with an empty hole~1 only in
+  its props; \hs{expHoleOnlyInStructure}, hole~1 with no props; and
+  \hs{expEmptyAndFilled}, the text $a$ and hole~1, both empty and
+  filled.
 \end{designfact}
 \record{design fact.}{none.}{none needed.}{nothing.}
 

@@ -13,7 +13,7 @@
     Type parameters: [Text] is the type of the text between holes, and
     [Filling] the type of the fillings. *)
 
-From Stdlib Require Import List Bool.
+From Stdlib Require Import List Bool String NArith.
 From HoleyExp Require NatMap NatSet.
 From HoleyExp Require Import HExp Reachable Normalize Soundness.
 Import ListNotations.
@@ -235,7 +235,9 @@ Proof.
   split; [exact prefixNotUnit | exact (restKept restNoUnit)].
 Qed.
 
-(** [normalize] keeps the runs maximal. *)
+(** [normalize] keeps the runs maximal. It only merges runs, so without
+    maximal runs to begin with it keeps a split: the unit prefix of
+    [expSplitRuns] stays. *)
 Theorem normalize_runsMaximal (expression : HExp Text Filling) :
   RunsMaximal (structure expression) ->
   RunsMaximal (structure (normalize expression)).
@@ -247,7 +249,7 @@ Proof.
 Qed.
 
 (** [normalize] keeps the props consistent: it only removes empty
-    holes. *)
+    holes. For the same reason, a hole filled and plugged stays so. *)
 Theorem normalize_hPropsOk (expression : HExp Text Filling) :
   HPropsOk (props expression) -> HPropsOk (props (normalize expression)).
 Proof.
@@ -263,7 +265,11 @@ Proof.
 Qed.
 
 (** [normalize] keeps the structure and the props agreeing, when the
-    props are consistent. *)
+    props are consistent. Each hypothesis is needed. Without consistent
+    props, an empty hole that is also filled leaves the structure but
+    stays defined ([normalize_needs_consistent_props]). Without agreement,
+    a hole only in the structure stays there, undefined. A hole only in
+    the props doesn't serve: when empty, [normalize] drops it. *)
 Theorem normalize_propsAgree (expression : HExp Text Filling) :
   HPropsOk (props expression) ->
   PropsAgree (structure expression) (props expression) ->
@@ -322,3 +328,42 @@ Proof.
 Qed.
 
 End NormalizeLaws.
+
+(** ** The hypotheses are needed *)
+
+Local Open Scope string_scope.
+Local Open Scope N_scope.
+
+(** Holes 1 and 2 in one run, as [empty 1 +> empty 2] has them, both
+    empty, and hole 2 also filled with [x]: its structure and props
+    agree, but its props are not consistent. *)
+Definition expMergedAndFilled : StringExp :=
+  MkHExp (structure (empty 1 +> empty 2 : StringExp))
+    (MkHProps (emptyHolesHP (props (empty 1 +> empty 2 : StringExp)))
+       (filledHolesHP (props (filled 2 "x" : StringExp))) NatMap.empty).
+
+(** [normalize] merges hole 2, as an empty hole, into hole 1, and drops it
+    from the structure; but hole 2 stays filled, so the structure and the
+    props no longer agree. *)
+Example normalize_needs_consistent_props :
+  PropsAgree (structure expMergedAndFilled) (props expMergedAndFilled)
+  /\ ~ HPropsOk (props expMergedAndFilled)
+  /\ holeIndices (structure (normalize expMergedAndFilled)) = [1]
+  /\ IsDefined 2 (props (normalize expMergedAndFilled))
+  /\ ~ PropsAgree (structure (normalize expMergedAndFilled))
+         (props (normalize expMergedAndFilled)).
+Proof.
+  split; [| split; [| split; [| split]]].
+  - intros holeIndex. unfold IsDefined, isDefined.
+    rewrite !orb_true_iff, <- NatSet.toAscList_member,
+      <- !NatMap.keys_member.
+    vm_compute. tauto.
+  - intros consistent.
+    apply (proj1 (proj1 (consistent 2) eq_refl)). reflexivity.
+  - vm_compute. reflexivity.
+  - vm_compute. reflexivity.
+  - intros agree.
+    pose proof (proj2 (agree 2) eq_refl) as inStructure.
+    vm_compute in inStructure. destruct inStructure as [isOne | []].
+    discriminate isOne.
+Qed.

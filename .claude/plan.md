@@ -5087,6 +5087,62 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     `compose_emptyExp_r`'s `RunsMaximal` and `delimitedFold_lawful`'s
     `KeepsReason`; the same check over the lemmas `Assumptions.v`
     lists. Types need no change: every section is over abstract types.
+    Split 2026-12-24 (your call): `Assumptions.v` lists 210 lemmas,
+    about 120 with hypotheses.
+    - [x] **P1.17e1** the five named lemmas; NatMap, NatSet and HExp
+      support; the invariant, normal-form, monoid, hole-kind, hole-query
+      and soundness lemmas.
+      - Done 2026-12-24 (reviewed). Plan:
+        `~/.claude/plans/steady-conjuring-metcalfe.md`.
+        - Seven weakenings, in place, under the same names:
+          `render_defined` and `repeatedHoles_compose` (`PropsAgree`);
+          `allHoles_structure` split into `allHoles_holeIndices`
+          (`PropsAgree`) and `allHoles_noDup` (`HPropsOk`);
+          `update_fillThenEmpty` and `update_emptyThenRefill`
+          (`HPropsOk`); `wellFormed_sound` (`IndicesDefined`);
+          `wellFormed_sameIndices` (`RunsMaximal` and `PropsAgree`);
+          `wellFormed_agreeing` (`HPropsOk` and `IndicesDefined` of the
+          schema).
+        - `Reachable.v`: `IndicesDefined`, which also replaces
+          `MatcherRoundTrip`'s two `allDefined` copies and
+          `normalized_sound`'s inline one (beyond the plan);
+          `propsAgree_indicesDefined` (beyond the plan: saves the same
+          proof at four callers); four shared counterexample expressions.
+        - Eight proved Examples, listed in `Assumptions.v` (now 219
+          entries, all closed): `delimitedFold_needs_keepsReason`,
+          `render_needs_agreeing_props`,
+          `repeatedHoles_compose_needs_agreeing_props`,
+          `allHoles_needs_invariants`,
+          `update_round_trips_need_consistent_props`,
+          `soundness_needs_invariants`, `normalize_needs_consistent_props`,
+          `matcher_views_need_wellFormed_schema` (module `ViewExamples`,
+          so its name fits 80 columns).
+        - Metatheory: a "Hypotheses" paragraph, the "Scope" sentence,
+          `IndicesDefined` in `def:invariants`, prose counterexamples in
+          each entry, and a gap note on every widened record.
+        - Checks: `make rocq` and `make metatheory` pass; the ghci
+          cross-check of every Example with a Haskell twin matches;
+          Haskell suites skipped (no `.hs` change).
+      - Decisions:
+        - weakened in place, under the same names;
+        - `IndicesDefined` shared with `MatcherRoundTrip`;
+        - no new matcher corollary: `matchIncrementalWith_views` and
+          `matcherView_wellFormed` already give it, and
+          `matchIncrementalWith_reachable` concludes `Reachable`;
+        - counterexamples in prose, with proved Examples only where they
+          need computing;
+        - test gaps recorded, not widened.
+      - Surprises: `RenderingAndSchemas.v` must import `String` before
+        `List`, or `String.length` shadows `List.length`; `auto` can't
+        close a conjunction of seven (depth 5), so the Examples use
+        `repeat split`.
+    - [ ] **P1.17e2** folds and the matcher (`Folds` beyond
+      `delimitedFold_lawful`, `MatcherFunction`, `MatcherRejection`,
+      `MatcherRoundTrip`, `MatcherFedSuffixes`, `resultsRelate_*`) and
+      renaming (`Renaming`, `MatcherRenaming`, `NormalFormRenaming`,
+      `MatcherRespectsEquality`, with
+      `matchIncrementalWith_respectsEq_firstDelimited`). Starts at
+      explain, in plan mode, after P1.17e1.
   - [ ] **P1.17f Test volume, with time not a budget:**
     - [x] T1 every property runs QuickCheck's default 100 tests → raise
       suite-wide (e.g. 1000) through an hspec `SpecHook` module (check

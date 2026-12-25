@@ -11,7 +11,7 @@
     Type parameters: [Text] is the type of the text between holes, and
     [Filling] the type of the fillings. *)
 
-From Stdlib Require Import NArith List Bool.
+From Stdlib Require Import NArith List Bool String.
 From HoleyExp Require NatMap NatSet.
 From HoleyExp Require Import HExp Reachable PublicExpressions.
 Import ListNotations.
@@ -21,39 +21,50 @@ Context {Text : Type} `{TextMonoid Text} {Filling : Type}.
 
 (** ** Hole listing *)
 
-(** [allHoles] lists every index in the structure of a well-formed
-    expression, and no other, each once. *)
-Lemma allHoles_structure (expression : HExp Text Filling) :
-  WellFormed expression ->
-  (forall holeIndex : HoleIndex,
-     In holeIndex (allHoles expression)
-     <-> In holeIndex (holeIndices (structure expression)))
-  /\ NoDup (allHoles expression).
+(** [allHoles] lists every index in the structure, and no other, when the
+    structure and the props agree. Without that, [allHoles] lists what the
+    props define, so a hole only in the props is listed
+    ([allHoles_needs_invariants]). *)
+Lemma allHoles_holeIndices (expression : HExp Text Filling) :
+  PropsAgree (structure expression) (props expression) ->
+  forall holeIndex : HoleIndex,
+    In holeIndex (allHoles expression)
+    <-> In holeIndex (holeIndices (structure expression)).
 Proof.
-  intros [_ [consistent agree]].
+  intros agree holeIndex.
   unfold PropsAgree in agree.
   unfold allHoles, emptyHoles, filledHoles, pluggedHoles.
-  split.
-  - intros holeIndex. rewrite agree. unfold IsDefined, isDefined.
-    rewrite !in_app_iff, NatSet.toAscList_member, !NatMap.keys_member,
-      !orb_true_iff.
-    tauto.
-  - apply NoDup_app.
-    + apply NatSet.toAscList_noDup.
-    + apply NoDup_app; [apply NatMap.keys_noDup | apply NatMap.keys_noDup |].
-      intros holeIndex inFilled inPlugged.
-      rewrite NatMap.keys_member in inFilled, inPlugged.
-      exact (proj2 (consistent holeIndex) inFilled inPlugged).
-    + intros holeIndex inEmpty inLater.
-      rewrite NatSet.toAscList_member in inEmpty.
-      rewrite in_app_iff, !NatMap.keys_member in inLater.
-      destruct (proj1 (consistent holeIndex) inEmpty)
-        as [notFilled notPlugged].
-      destruct inLater as [inFilled | inPlugged];
-        [exact (notFilled inFilled) | exact (notPlugged inPlugged)].
+  rewrite agree. unfold IsDefined, isDefined.
+  rewrite !in_app_iff, NatSet.toAscList_member, !NatMap.keys_member,
+    !orb_true_iff.
+  tauto.
 Qed.
 
-(** [allHoles_structure] for every expression the public API builds. *)
+(** [allHoles] lists each index once when the props are consistent.
+    Without that, a hole with two kinds is listed twice
+    ([allHoles_needs_invariants]). *)
+Lemma allHoles_noDup (expression : HExp Text Filling) :
+  HPropsOk (props expression) -> NoDup (allHoles expression).
+Proof.
+  intros consistent.
+  unfold allHoles, emptyHoles, filledHoles, pluggedHoles.
+  apply NoDup_app.
+  - apply NatSet.toAscList_noDup.
+  - apply NoDup_app; [apply NatMap.keys_noDup | apply NatMap.keys_noDup |].
+    intros holeIndex inFilled inPlugged.
+    rewrite NatMap.keys_member in inFilled, inPlugged.
+    exact (proj2 (consistent holeIndex) inFilled inPlugged).
+  - intros holeIndex inEmpty inLater.
+    rewrite NatSet.toAscList_member in inEmpty.
+    rewrite in_app_iff, !NatMap.keys_member in inLater.
+    destruct (proj1 (consistent holeIndex) inEmpty)
+      as [notFilled notPlugged].
+    destruct inLater as [inFilled | inPlugged];
+      [exact (notFilled inFilled) | exact (notPlugged inPlugged)].
+Qed.
+
+(** [allHoles] lists every index in the structure of an expression the
+    public API builds, and no other, each once. *)
 Corollary reachable_allHoles (expression : HExp Text Filling) :
   Reachable Filling expression ->
   (forall holeIndex : HoleIndex,
@@ -62,7 +73,10 @@ Corollary reachable_allHoles (expression : HExp Text Filling) :
   /\ NoDup (allHoles expression).
 Proof.
   intros reachable.
-  apply allHoles_structure, (reachable_wellFormed Filling), reachable.
+  destruct (reachable_wellFormed Filling expression reachable)
+    as [_ [consistent agree]].
+  split; [apply allHoles_holeIndices, agree |].
+  apply allHoles_noDup, consistent.
 Qed.
 
 (** ** Updating and restoring a hole *)
@@ -130,39 +144,40 @@ Proof.
         intros holdsNothing; contradiction.
 Qed.
 
-(** Filling an empty hole of a public expression, then emptying it, gives
-    back the expression. *)
+(** Filling an empty hole, then emptying it, gives back the expression,
+    when its props are consistent; every public expression's are, by
+    [reachable_wellFormed]. Without that, a hole that is also filled loses
+    its filling ([update_round_trips_need_consistent_props]). *)
 Corollary update_fillThenEmpty (expression : HExp Text Filling)
     (holeIndex : HoleIndex) (filling : Filling) :
-  Reachable Filling expression ->
+  HPropsOk (props expression) ->
   IsEmpty holeIndex (props expression) ->
   match update expression holeIndex (Some filling) with
   | Some expFilled => update expFilled holeIndex None
   | None => None
   end = Some expression.
 Proof.
-  intros reachable isEmpty.
-  destruct (reachable_wellFormed Filling expression reachable)
-    as [_ [consistent _]].
+  intros consistent isEmpty.
   apply update_restore; [exact consistent |].
   unfold HoldsForUpdate, caseHole. unfold IsEmpty in isEmpty.
   rewrite isEmpty. reflexivity.
 Qed.
 
-(** Emptying a filled hole of a public expression, then refilling it with
-    its filling, gives back the expression. *)
+(** Emptying a filled hole, then refilling it with its filling, gives back
+    the expression, when its props are consistent; every public
+    expression's are, by [reachable_wellFormed]. Without that, a hole
+    that is also empty stays filled and is no longer empty
+    ([update_round_trips_need_consistent_props]). *)
 Corollary update_emptyThenRefill (expression : HExp Text Filling)
     (holeIndex : HoleIndex) (filling : Filling) :
-  Reachable Filling expression ->
+  HPropsOk (props expression) ->
   NatMap.lookup holeIndex (filledHolesHP (props expression)) = Some filling ->
   match update expression holeIndex None with
   | Some expEmptied => update expEmptied holeIndex (Some filling)
   | None => None
   end = Some expression.
 Proof.
-  intros reachable isFilled.
-  destruct (reachable_wellFormed Filling expression reachable)
-    as [_ [consistent _]].
+  intros consistent isFilled.
   apply update_restore; [exact consistent |].
   unfold HoldsForUpdate, caseHole.
   destruct (NatSet.member holeIndex (emptyHolesHP (props expression)))
@@ -203,3 +218,38 @@ Proof.
 Qed.
 
 End HoleQueries.
+
+(** ** The hypotheses are needed *)
+
+Local Open Scope string_scope.
+Local Open Scope N_scope.
+
+(** [allHoles] lists what the props define. With a hole only in the props
+    it lists an index the structure lacks, and with a hole of two kinds it
+    lists that index twice. *)
+Example allHoles_needs_invariants :
+  allHoles (expEmptyOnlyInProps : StringExp) = [1]
+  /\ holeIndices (structure (expEmptyOnlyInProps : StringExp)) = []
+  /\ allHoles (expEmptyAndFilled "x" : StringExp) = [1; 1].
+Proof. vm_compute. repeat split. Qed.
+
+(** Hole 1 of [expEmptyAndFilled "x"] is empty and filled with [x]. Filling
+    it then emptying it loses the filling [x], and emptying it then
+    refilling it with [x] leaves it no longer empty: neither round trip
+    gives back the props. The same case breaks [update_restore] without
+    its [HPropsOk]. *)
+Example update_round_trips_need_consistent_props :
+  propsView (expEmptyAndFilled "x") = ([1], [(1, "x")], [])
+  /\ option_map propsView
+       match update (expEmptyAndFilled "x") 1 (Some "y") with
+       | Some expFilled => update expFilled 1 None
+       | None => None
+       end
+     = Some ([1], [], [])
+  /\ option_map propsView
+       match update (expEmptyAndFilled "x") 1 None with
+       | Some expEmptied => update expEmptied 1 (Some "x")
+       | None => None
+       end
+     = Some ([], [(1, "x")], []).
+Proof. vm_compute. repeat split. Qed.

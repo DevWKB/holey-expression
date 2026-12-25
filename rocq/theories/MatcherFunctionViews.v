@@ -23,7 +23,7 @@
 
 From Stdlib Require Import NArith List Bool.
 From HoleyExp Require NatMap NatSet.
-From HoleyExp Require Import HExp Matcher PublicExpressions Folds
+From HoleyExp Require Import HExp Reachable Matcher PublicExpressions Folds
   MatcherFunction.
 Import ListNotations.
 
@@ -419,3 +419,42 @@ Proof.
 Qed.
 
 End MatcherViews.
+
+(** ** The schema must be well formed
+
+    Over [string] text and fillings that are lists of characters. *)
+
+Module ViewExamples.
+Import FoldExamples MatcherFunctionExamples Ascii String.
+Local Open Scope string_scope.
+Local Open Scope N_scope.
+
+(** The schema view of a match on [expSchema], before any input. *)
+Definition firstSchemaView (expSchema : HExp string (list ascii))
+  : HExp string (list ascii) :=
+  fst (resultViews (matchIncrementalWith expSchema dotFold [])).
+
+(** [matcherView_wellFormed] needs a well-formed schema, and each of its
+    invariants: before any input, the schema view of a schema that breaks
+    one invariant breaks the same one. [expEmptyOnlyInProps]'s props name
+    a hole its structure lacks, [expEmptyAndFilled]'s hole 1 has two
+    kinds, and [expSplitRuns]'s runs are not maximal. By
+    [reachable_wellFormed], this covers
+    [matchIncrementalWith_reachable]'s [Reachable] too. *)
+Example matcher_views_need_wellFormed_schema :
+  ~ PropsAgree (structure (firstSchemaView expEmptyOnlyInProps))
+      (props (firstSchemaView expEmptyOnlyInProps))
+  /\ ~ HPropsOk (props (firstSchemaView (expEmptyAndFilled (textOf "x"))))
+  /\ ~ RunsMaximal (structure (firstSchemaView expSplitRuns)).
+Proof.
+  split; [| split].
+  - intros agree.
+    pose proof (proj2 (agree 1) eq_refl) as inStructure.
+    vm_compute in inStructure. exact inStructure.
+  - intros consistent.
+    apply (proj1 (proj1 (consistent 1) eq_refl)). reflexivity.
+  - intros maximal. vm_compute in maximal.
+    destruct maximal as [notUnit _]. discriminate notUnit.
+Qed.
+
+End ViewExamples.

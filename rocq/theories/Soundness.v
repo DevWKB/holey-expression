@@ -17,7 +17,7 @@
     Type parameters: [Text] is the type of the text between holes, and
     [Filling] the type of the fillings. *)
 
-From Stdlib Require Import List Bool.
+From Stdlib Require Import List Bool String NArith.
 From HoleyExp Require Import HExp Reachable PublicExpressions Normalize.
 Import ListNotations.
 
@@ -247,10 +247,7 @@ Qed.
     props define, hold no undefined hole and no two adjacent empty
     holes. *)
 Lemma normalized_sound (subStructure : IHExp Text) :
-  RunsMaximal subStructure ->
-  (forall holeIndex : HoleIndex,
-     In holeIndex (holeIndices subStructure) ->
-     IsDefined holeIndex hprops) ->
+  RunsMaximal subStructure -> IndicesDefined subStructure hprops ->
   ~ In TUndef (tokens (structureNormalForm subStructure))
   /\ NoAdjacentEmpty (tokens (structureNormalForm subStructure)).
 Proof.
@@ -292,14 +289,15 @@ Qed.
 
 End Normalized.
 
-(** Well-formed expressions are sound: only maximal runs and agreeing
-    props are needed. *)
+(** Well-formed expressions are sound: only maximal runs, and props that
+    define every index of the structure, are needed. Each of the two is
+    needed ([soundness_needs_invariants]). *)
 Lemma wellFormed_sound (expression : HExp Text Filling) :
   RunsMaximal (structure expression) ->
-  PropsAgree (structure expression) (props expression) ->
+  IndicesDefined (structure expression) (props expression) ->
   Sound expression.
 Proof.
-  intros runsMaximal propsAgree.
+  intros runsMaximal indicesDefined.
   unfold Sound. rewrite normalForm_inline. unfold normalFormInline.
   cbv zeta.
   (* normalFormInline's structure function is local, so it is taken from
@@ -323,8 +321,7 @@ Proof.
     + rewrite chosenIs. discriminate.
     + rewrite chosenIs. discriminate.
   - exact runsMaximal.
-  - intros holeIndex inStructure.
-    exact (proj1 (propsAgree holeIndex) inStructure).
+  - exact indicesDefined.
 Qed.
 
 (** Every expression the public API builds is sound. *)
@@ -334,7 +331,8 @@ Proof.
   intros reachable.
   destruct (reachable_wellFormed Filling expression reachable)
     as [runsMaximal [_ propsAgree]].
-  exact (wellFormed_sound expression runsMaximal propsAgree).
+  exact (wellFormed_sound expression runsMaximal
+           (propsAgree_indicesDefined _ _ propsAgree)).
 Qed.
 
 (** No two adjacent holes of a run of [normalize expression] are both
@@ -364,3 +362,34 @@ Proof.
 Qed.
 
 End SoundExpressions.
+
+(** ** The hypotheses are needed *)
+
+Local Open Scope string_scope.
+Local Open Scope N_scope.
+
+(** [expSplitRuns] defines every index of its structure, but its runs
+    are not maximal: its two empty holes are adjacent tokens.
+    [expHoleOnlyInStructure] has maximal runs, but its hole is undefined.
+    Neither is sound. *)
+Example soundness_needs_invariants :
+  IndicesDefined (structure (expSplitRuns : StringExp))
+    (props (expSplitRuns : StringExp))
+  /\ tokens (normalForm (expSplitRuns : StringExp))
+     = [TSep; TEmpty; TEmpty; TSep]
+  /\ ~ Sound (expSplitRuns : StringExp)
+  /\ RunsMaximal (structure (expHoleOnlyInStructure : StringExp))
+  /\ tokens (normalForm (expHoleOnlyInStructure : StringExp)) = [TUndef]
+  /\ ~ Sound (expHoleOnlyInStructure : StringExp).
+Proof.
+  split; [| split; [| split; [| split; [| split]]]].
+  - intros holeIndex inStructure. vm_compute in inStructure.
+    destruct inStructure as [<- | [<- | []]]; reflexivity.
+  - vm_compute. reflexivity.
+  - intros [_ noAdjacentEmpty]. vm_compute in noAdjacentEmpty.
+    exact noAdjacentEmpty.
+  - vm_compute. exact I.
+  - vm_compute. reflexivity.
+  - intros [noUndefined _]. apply noUndefined. vm_compute. left.
+    reflexivity.
+Qed.

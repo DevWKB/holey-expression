@@ -8,7 +8,9 @@
     Type parameters: [Text] is the type of the text between holes, and
     [Filling] the type of the fillings. *)
 
-From Stdlib Require Import NArith List Bool Sorted Permutation Lia.
+(* [String] is imported first, so that [List]'s [length] shadows its
+   own. *)
+From Stdlib Require Import String NArith List Bool Sorted Permutation Lia.
 From HoleyExp Require NatMap NatSet.
 From HoleyExp Require Import HExp Reachable PublicExpressions HoleQueries.
 Import ListNotations.
@@ -133,16 +135,19 @@ Proof.
     simpl; intros defined; intuition congruence.
 Qed.
 
-(** In a well-formed expression, [render] gives text exactly when no hole
-    is empty, nor filled when filled holes count as holes. *)
+(** When the structure and the props agree, [render] gives text exactly
+    when no hole is empty, nor filled when filled holes count as holes.
+    Without that, an empty hole only in the props doesn't stop [render],
+    and a hole only in the structure stops it though no hole is empty or
+    filled ([render_needs_agreeing_props]). *)
 Lemma render_defined (expression : HExp Text Filling) :
-  WellFormed expression ->
+  PropsAgree (structure expression) (props expression) ->
   (render FilledAsHole expression <> None
    <-> emptyHoles expression = [] /\ filledHoles expression = [])
   /\ (render FilledAsPlugged expression <> None
       <-> emptyHoles expression = []).
 Proof.
-  intros [_ [_ agree]].
+  intros agree.
   unfold emptyHoles, filledHoles.
   rewrite !nil_notIn.
   (* An empty or a filled hole is defined, so it is in the structure. *)
@@ -473,10 +478,14 @@ Proof.
   reflexivity.
 Qed.
 
-(** The repeated holes of a composition of well-formed expressions:
-    ascending, each once, and those of either side or in both. *)
+(** The repeated holes of a composition of expressions whose structure
+    and props agree: ascending, each once, and those of either side or in
+    both. Without that, [allHoles] names the wrong holes of a side, and the
+    law fails in both directions
+    ([repeatedHoles_compose_needs_agreeing_props]). *)
 Lemma repeatedHoles_compose (expression1 expression2 : HExp Text Filling) :
-  WellFormed expression1 -> WellFormed expression2 ->
+  PropsAgree (structure expression1) (props expression1) ->
+  PropsAgree (structure expression2) (props expression2) ->
   StronglySorted N.lt (repeatedHoles (expression1 +> expression2))
   /\ forall holeIndex : HoleIndex,
        In holeIndex (repeatedHoles (expression1 +> expression2))
@@ -485,14 +494,14 @@ Lemma repeatedHoles_compose (expression1 expression2 : HExp Text Filling) :
            \/ (In holeIndex (allHoles expression1)
                /\ In holeIndex (allHoles expression2)).
 Proof.
-  intros wellFormed1 wellFormed2.
+  intros agree1 agree2.
   destruct (repeatedHoles_spec (expression1 +> expression2))
     as [ascending composedRepeated].
   split; [exact ascending |]. intros holeIndex.
   rewrite composedRepeated, (proj2 (repeatedHoles_spec expression1)),
     (proj2 (repeatedHoles_spec expression2)),
-    (proj1 (allHoles_structure _ wellFormed1)),
-    (proj1 (allHoles_structure _ wellFormed2)), !(count_occ_In N.eq_dec).
+    (allHoles_holeIndices _ agree1), (allHoles_holeIndices _ agree2),
+    !(count_occ_In N.eq_dec).
   unfold compose. simpl structure.
   rewrite holeIndices_composeStructure, count_occ_app.
   (* The counts above were elaborated at [N] and at its name [HoleIndex];
@@ -520,3 +529,36 @@ Proof.
 Qed.
 
 End RepeatedHoles.
+
+(** ** The hypotheses are needed *)
+
+Local Open Scope string_scope.
+Local Open Scope N_scope.
+
+(** [render] reads the kinds from the props. An empty hole only in the
+    props doesn't stop it: [expEmptyOnlyInProps] renders, though it has an
+    empty hole. A hole only in the structure stops it:
+    [expHoleOnlyInStructure] doesn't render, though no hole is empty or
+    filled. *)
+Example render_needs_agreeing_props :
+  render FilledAsPlugged (expEmptyOnlyInProps : StringExp) = Some "a"
+  /\ emptyHoles (expEmptyOnlyInProps : StringExp) = [1]
+  /\ render FilledAsHole (expHoleOnlyInStructure : StringExp) = None
+  /\ emptyHoles (expHoleOnlyInStructure : StringExp) = []
+  /\ filledHoles (expHoleOnlyInStructure : StringExp) = [].
+Proof. vm_compute. repeat split. Qed.
+
+(** With [expEmptyOnlyInProps] on the left, hole 1 is in both sides'
+    [allHoles], yet the composition repeats nothing. With
+    [expHoleOnlyInStructure] on the left, the composition repeats hole 1,
+    yet neither side repeats it, and the left side's [allHoles] is
+    empty. *)
+Example repeatedHoles_compose_needs_agreeing_props :
+  repeatedHoles (expEmptyOnlyInProps +> empty 1 : StringExp) = []
+  /\ allHoles (expEmptyOnlyInProps : StringExp) = [1]
+  /\ allHoles (empty 1 : StringExp) = [1]
+  /\ repeatedHoles (expHoleOnlyInStructure +> empty 1 : StringExp) = [1]
+  /\ repeatedHoles (expHoleOnlyInStructure : StringExp) = []
+  /\ repeatedHoles (empty 1 : StringExp) = []
+  /\ allHoles (expHoleOnlyInStructure : StringExp) = [].
+Proof. vm_compute. repeat split. Qed.

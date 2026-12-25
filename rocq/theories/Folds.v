@@ -1352,7 +1352,8 @@ Proof.
 Qed.
 
 (** The tests' delimited fold is lawful, for every delimiter, when its
-    rejection keeps its reason. *)
+    rejection keeps its reason. Without that, chunking can matter
+    ([FoldExamples.delimitedFold_needs_keepsReason]). *)
 Theorem delimitedFold_lawful :
   Lawful (delimitedFold pastDelimiter rejection delimiterText).
 Proof.
@@ -1783,8 +1784,10 @@ End PrefixFoldLaws.
 
 (** ** Worked examples
 
-    Over [ascii] characters. Each is also evaluated against the tests'
-    [delimitedFold] or [firstPrefixFold], with the same expected value. *)
+    Over [ascii] characters. Each but the last is also evaluated against
+    the tests' [delimitedFold] or [firstPrefixFold], with the same
+    expected value. The last, [delimitedFold_needs_keepsReason], has a
+    rejection the tests' fold can't take. *)
 
 Module FoldExamples.
 Import Ascii String.
@@ -1871,5 +1874,26 @@ Example prefix_ends_at_piece_end :
    fillingEnded (foldMore (foldMore abFold (textOf "a")) (textOf "b")))
   = (None, Some (textOf "ab", [])).
 Proof. reflexivity. Qed.
+
+(** The rejection of a text that ends in [a], with [a] as the reason. It
+    doesn't keep its reason: [a] is rejected, and [ab] is not. *)
+Definition rejectTrailingA (text : list ascii) : option (list ascii) :=
+  match rev text with
+  | "a" :: _ => Some ["a"]
+  | _ => None
+  end.
+
+(** [delimitedFold_lawful] needs its rejection to keep its reason. With
+    [rejectTrailingA], reading [a] then [b] rejects, while reading [ab] at
+    once doesn't, so chunking matters. This one has no twin in the tests:
+    their delimited fold takes only forbidden characters, whose rejection
+    always keeps its reason ([forbiddenRejection_keepsReason]). *)
+Example delimitedFold_needs_keepsReason :
+  ~ Lawful (delimitedFold pastDelimiterReason rejectTrailingA (textOf ".")).
+Proof.
+  intros lawful.
+  destruct (lawful [["a"]] ["b"]) as [chunking _].
+  vm_compute in chunking. discriminate chunking.
+Qed.
 
 End FoldExamples.

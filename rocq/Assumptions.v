@@ -121,12 +121,14 @@ Print Assumptions Soundness.merge_head.
 Print Assumptions Soundness.merge_incl.
 Print Assumptions Soundness.wellFormed_sound.
 Print Assumptions Soundness.reachable_sound.
+Print Assumptions Soundness.soundness_needs_invariants.
 Print Assumptions Soundness.normalize_noAdjacentEmpty.
 Print Assumptions NormalizeLaws.normalize_idempotent.
 Print Assumptions NormalizeLaws.normalize_equal.
 Print Assumptions NormalizeLaws.normalize_runsMaximal.
 Print Assumptions NormalizeLaws.normalize_hPropsOk.
 Print Assumptions NormalizeLaws.normalize_propsAgree.
+Print Assumptions NormalizeLaws.normalize_needs_consistent_props.
 Print Assumptions NormalizeLaws.normalize_wellFormed.
 Print Assumptions NormalizeAmbiguity.normalize_ambiguousHoles.
 Print Assumptions MonoidLaws.holeKind_undefined.
@@ -149,22 +151,29 @@ Print Assumptions HoleKindLaws.plugAll_plugSome.
 Print Assumptions HoleKindLaws.plugAll_filled.
 Print Assumptions HoleKindLaws.plugAll_missing.
 Print Assumptions HoleKindLaws.commitAll_props.
-Print Assumptions HoleQueries.allHoles_structure.
+Print Assumptions HoleQueries.allHoles_holeIndices.
+Print Assumptions HoleQueries.allHoles_noDup.
+Print Assumptions HoleQueries.allHoles_needs_invariants.
 Print Assumptions HoleQueries.reachable_allHoles.
 Print Assumptions HoleQueries.update_restore.
 Print Assumptions HoleQueries.update_fillThenEmpty.
 Print Assumptions HoleQueries.update_emptyThenRefill.
+Print Assumptions HoleQueries.update_round_trips_need_consistent_props.
 Print Assumptions HoleQueries.decompose_kinds.
 Print Assumptions RenderingAndSchemas.render_defined.
 Print Assumptions RenderingAndSchemas.reachable_render_defined.
+Print Assumptions RenderingAndSchemas.render_needs_agreeing_props.
 Print Assumptions RenderingAndSchemas.renderWith_render.
 Print Assumptions RenderingAndSchemas.repeatedHoles_spec.
 Print Assumptions RenderingAndSchemas.repeatedHoles_compose.
 Print Assumptions RenderingAndSchemas.reachable_repeatedHoles_compose.
+Print Assumptions
+  RenderingAndSchemas.repeatedHoles_compose_needs_agreeing_props.
 Print Assumptions Folds.rejectedFold_lawful.
 Print Assumptions Folds.rejectedFold_keepsFillings.
 Print Assumptions Folds.rejectedFold_holdsFillings.
 Print Assumptions Folds.delimitedFold_lawful.
+Print Assumptions Folds.FoldExamples.delimitedFold_needs_keepsReason.
 Print Assumptions Folds.forbiddenRejection_keepsReason.
 Print Assumptions Folds.forbiddenDelimitedFold_lawful.
 Print Assumptions Folds.firstPrefixFold_lawful.
@@ -180,6 +189,8 @@ Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.
 Print Assumptions MatcherFunctionViews.matchIncrementalWith_views.
 Print Assumptions MatcherFunctionViews.matchIncrementalWith_reachable.
+Print Assumptions
+  MatcherFunctionViews.ViewExamples.matcher_views_need_wellFormed_schema.
 Print Assumptions MatcherFunctionViews.resultsRelate_failed.
 Print Assumptions MatcherFunctionViews.resultsRelate_done.
 Print Assumptions MatcherFunctionViews.resultsRelate_literalFrom.

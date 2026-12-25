@@ -2938,9 +2938,8 @@ Section RoundTrip.
 (** No empty hole is ambiguous. *)
 Hypothesis noAmbiguous : ambiguousHoles expSchema = [].
 (** Every index of the structure is defined. *)
-Hypothesis allDefined : forall hole : HoleIndex,
-  In hole (holeIndices (structure expSchema)) ->
-  IsDefined hole (props expSchema).
+Hypothesis allDefined :
+  IndicesDefined (structure expSchema) (props expSchema).
 (** Each empty hole's filling ends where its delimiter first occurs. *)
 Hypothesis fillingsEnd : forall hole : HoleIndex,
   IsEmptyOccurrence expSchema hole ->
@@ -3377,9 +3376,8 @@ Context (expSchema : HExp Text (list Character))
 (** No empty hole is ambiguous. *)
 Hypothesis noAmbiguous : ambiguousHoles expSchema = [].
 (** Every index of the structure is defined. *)
-Hypothesis allDefined : forall hole : HoleIndex,
-  In hole (holeIndices (structure expSchema)) ->
-  IsDefined hole (props expSchema).
+Hypothesis allDefined :
+  IndicesDefined (structure expSchema) (props expSchema).
 (** Each empty hole's rejection accepts the empty filling. *)
 Hypothesis emptyAccepted : forall hole : HoleIndex,
   IsEmptyOccurrence expSchema hole -> rejectionOf hole [] = None.

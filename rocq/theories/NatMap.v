@@ -537,7 +537,8 @@ Lemma size_keys (natMap : NatMap Value) :
   size natMap = length (keys natMap).
 Proof. unfold size, keys. rewrite length_map. reflexivity. Qed.
 
-(** Inserting a key that is not there adds one entry. *)
+(** Inserting a key that is not there adds one entry. A key already there
+    keeps the size: its value is replaced. *)
 Lemma size_insert_new (key : N) (value : Value) (natMap : NatMap Value) :
   member key natMap = false ->
   size (insert key value natMap) = S (size natMap).

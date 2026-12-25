@@ -149,18 +149,27 @@ Qed.
 
 (** ** Cuts of a well-formed schema *)
 
-(** A structure whose indices are the schema's, and whose props agree
-    with the schema props on them, is well formed when the schema is and
-    its runs are maximal. *)
+(** A structure whose indices are among the schema's, and whose props
+    agree with the schema props on them, is well formed when its runs are
+    maximal, and the schema props are consistent and define every index
+    of the schema. The schema's own runs, and whether the schema props
+    define more than the schema's indices, play no part. Each hypothesis
+    is needed. The structure of [expSplitRuns] as the prefix breaks
+    maximal runs. A prefix index the schema lacks may be undefined in the
+    schema props, and so in the prefix props, which agree with them on it.
+    Prefix props that differ from the schema props on a prefix hole may
+    leave it undefined. Schema props that leave a schema index undefined,
+    or give a hole two kinds, pass that on to agreeing prefix props. *)
 Lemma wellFormed_agreeing (schema prefix : IHExp Text)
     (prefixProps schemaProps : HoleProps Filling) :
-  WellFormed (MkHExp schema schemaProps) -> RunsMaximal prefix ->
+  HPropsOk schemaProps -> IndicesDefined schema schemaProps ->
+  RunsMaximal prefix ->
   (forall holeIndex : HoleIndex,
      In holeIndex (holeIndices prefix) -> In holeIndex (holeIndices schema)) ->
   AgreesOn (holeIndices prefix) prefixProps schemaProps ->
   WellFormed (MkHExp prefix prefixProps).
 Proof.
-  intros [_ [consistent agree]] maximal within agreeing.
+  intros consistent indicesDefined maximal within agreeing.
   unfold WellFormed. cbn [structure props] in *.
   split; [exact maximal | split]; intros holeIndex;
     destruct (agreeing holeIndex) as [whenReached whenNot];
@@ -176,7 +185,7 @@ Proof.
   - split; [intros _ |].
     + apply (isDefined_sameAt holeIndex prefixProps schemaProps
                (whenReached inPrefix)).
-      apply agree, within, inPrefix.
+      apply indicesDefined, within, inPrefix.
     + intros _. exact inPrefix.
   - split; [intros reached; contradiction |].
     intros defined. exfalso. exact (whenNot notInPrefix defined).
@@ -543,7 +552,8 @@ Proof.
 Qed.
 
 (** Every state a match on a well-formed schema reaches keeps the
-    invariant. *)
+    invariant. The schema must be well formed: at the first state, the
+    invariant states that it is. *)
 Lemma stateInvariant_reachable (schemaExpression : HExp Text Filling)
     (state : MatchState Text Filling) :
   WellFormed schemaExpression -> ReachableState schemaExpression state ->
@@ -576,7 +586,9 @@ Proof.
   split; [exact wellFormed |].
   pose proof wellFormed as [maximal _]. cbn [structure] in maximal.
   apply wellFormed_agreeing with schema schemaProps;
-    [exact wellFormed | | |].
+    [exact (proj1 (proj2 wellFormed))
+    | exact (propsAgree_indicesDefined _ _ (proj2 (proj2 wellFormed)))
+    | | |].
   - rewrite schemaIs in maximal. exact (runsMaximal_cutAtChunk _ _ _ maximal).
   - intros holeIndex. rewrite schemaIs, !holeIndices_inContext.
     cbn [holeIndices holeRuns]. rewrite !in_app_iff. cbn. tauto.
@@ -623,7 +635,9 @@ Proof.
       cbn; [tauto |].
     rewrite app_nil_r. reflexivity. }
   apply wellFormed_agreeing with schema schemaProps;
-    [exact wellFormed | | |].
+    [exact (proj1 (proj2 wellFormed))
+    | exact (propsAgree_indicesDefined _ _ (proj2 (proj2 wellFormed)))
+    | | |].
   - destruct (rev doneHoles) as [| firstHole laterRunHoles].
     + exact (runsMaximal_cutAtChunk _ _ _ maximal).
     + exact (runsMaximal_cutInRun _ _ _ _ _ _ maximal).

@@ -14,7 +14,7 @@
     [Filling] the type of the fillings, and [Result] the type of the
     fillings after mapping. *)
 
-From Stdlib Require Import NArith List Bool.
+From Stdlib Require Import NArith List Bool String.
 From HoleyExp Require NatMap NatSet.
 From HoleyExp Require Import HExp.
 Import ListNotations.
@@ -85,6 +85,13 @@ Definition PropsAgree (subStructure : IHExp Text)
   forall holeIndex : HoleIndex,
     In holeIndex (holeIndices subStructure) <-> IsDefined holeIndex hprops.
 
+(** Every index in the structure is defined in the props: one half of
+    [PropsAgree]. *)
+Definition IndicesDefined (subStructure : IHExp Text)
+    (hprops : HoleProps Filling) : Prop :=
+  forall holeIndex : HoleIndex,
+    In holeIndex (holeIndices subStructure) -> IsDefined holeIndex hprops.
+
 (** All three invariants. *)
 Definition WellFormed (expression : HExp Text Filling) : Prop :=
   RunsMaximal (structure expression)
@@ -130,7 +137,8 @@ Proof.
       * reflexivity.
 Qed.
 
-(** A structure with no unit prefix at all has maximal runs. *)
+(** A structure with no unit prefix at all has maximal runs. Without
+    that, the unit prefix of [expSplitRuns]'s second run breaks them. *)
 Lemma noUnitPrefixes_runsMaximal (subStructure : IHExp Text) :
   noUnitPrefixes subStructure -> RunsMaximal subStructure.
 Proof.
@@ -186,7 +194,9 @@ Proof.
     reflexivity.
 Qed.
 
-(** A union of props whose kinds are disjoint has disjoint kinds. *)
+(** A union of props whose kinds are disjoint has disjoint kinds. Each
+    side's are needed: a hole with two kinds on the right is kept by the
+    union, and so is one on the left that the right doesn't define. *)
 Lemma hPropsOk_union (hprops1 hprops2 : HoleProps Filling) :
   HPropsOk hprops1 -> HPropsOk hprops2 ->
   HPropsOk (union hprops1 hprops2).
@@ -220,7 +230,9 @@ Proof.
   destruct (keep holeIndex); reflexivity.
 Qed.
 
-(** Restricting props whose kinds are disjoint keeps them disjoint. *)
+(** Restricting props whose kinds are disjoint keeps them disjoint.
+    Without that, a filter that keeps every index keeps a hole with two
+    kinds. *)
 Lemma hPropsOk_restrictHP (keep : HoleIndex -> bool)
     (hprops : HoleProps Filling) :
   HPropsOk hprops -> HPropsOk (restrictHP keep hprops).
@@ -229,6 +241,15 @@ Proof.
   intros disjoint holeIndex. specialize (disjoint holeIndex). simpl.
   rewrite NatSet.member_filter, !NatMap.member_filterKeys.
   destruct (keep holeIndex); simpl; intuition discriminate.
+Qed.
+
+(** Props that agree with a structure define every index in it. [Text] is
+    the type of the text between holes. *)
+Lemma propsAgree_indicesDefined {Text : Type} `{TextMonoid Text}
+    (subStructure : IHExp Text) (hprops : HoleProps Filling) :
+  PropsAgree subStructure hprops -> IndicesDefined subStructure hprops.
+Proof.
+  intros agree holeIndex. exact (proj1 (agree holeIndex)).
 Qed.
 
 End PropsLemmas.
@@ -410,7 +431,9 @@ Proof.
   rewrite !orb_true_iff. tauto.
 Qed.
 
-(** In consistent props, an empty hole is pluggable. *)
+(** In consistent props, an empty hole is pluggable. Each hypothesis is
+    needed: a hole both empty and filled is not pluggable, nor is a hole
+    the props don't define. *)
 Lemma isEmpty_pluggable (holeIndex : HoleIndex) (hprops : HoleProps Filling) :
   HPropsOk hprops -> IsEmpty holeIndex hprops -> Pluggable holeIndex hprops.
 Proof.
@@ -534,7 +557,8 @@ Proof.
   byChangedIndex otherIndex holeIndex.
 Qed.
 
-(** Plugging any hole leaves every pluggable hole pluggable. *)
+(** Plugging any hole leaves every pluggable hole pluggable. Without
+    that, a filled hole stays filled, so unpluggable. *)
 Lemma pluggable_emptyHole2Plugged (hprops : HoleProps Filling)
     (holeIndex otherIndex : HoleIndex) (filling : Filling) :
   Pluggable otherIndex hprops ->
@@ -616,7 +640,9 @@ Qed.
 
 (** Plugging holes one at a time, each pluggable, keeps the props
     consistent and the defined indices. [chooseFilling] gives each
-    hole's filling, or [None] to skip it. *)
+    hole's filling, or [None] to skip it. Each hypothesis is needed:
+    with no holes to plug, a hole with two kinds stays, and plugging a
+    filled hole makes it filled and plugged. *)
 Lemma plugEach_keeps (chooseFilling : HoleIndex -> option Filling)
     (indices : list HoleIndex) (hprops : HoleProps Filling) :
   HPropsOk hprops ->
@@ -653,7 +679,8 @@ Proof.
 Qed.
 
 (** Plugging every filled hole with its filling keeps the props
-    consistent. *)
+    consistent. Without that, a hole both empty and filled becomes empty
+    and plugged. *)
 Lemma hPropsOk_commitAll (hprops : HoleProps Filling) :
   HPropsOk hprops ->
   HPropsOk (MkHProps (emptyHolesHP hprops) NatMap.empty
@@ -689,14 +716,18 @@ Context {Text : Type} `{TextMonoid Text} {Filling : Type}.
 
 (** New props that keep the kinds disjoint and define the same indices
     keep an expression well formed, since the hole operations keep the
-    structure. *)
+    structure. Whether the old props' kinds are disjoint plays no part.
+    Each hypothesis is needed: runs that are not maximal stay so, old props
+    that disagree with the structure pass that on to new props with the
+    same indices, new props with a hole of two kinds break [HPropsOk], and
+    new props that define an extra index break [PropsAgree]. *)
 Lemma wellFormed_sameIndices (subStructure : IHExp Text)
     (hprops newProps : HoleProps Filling) :
-  WellFormed (MkHExp subStructure hprops) ->
+  RunsMaximal subStructure -> PropsAgree subStructure hprops ->
   HPropsOk newProps -> SameIndices newProps hprops ->
   WellFormed (MkHExp subStructure newProps).
 Proof.
-  intros [maximal [_ agree]] consistent sameIndices.
+  intros maximal agree consistent sameIndices.
   split; [exact maximal | split; [exact consistent |]].
   intros holeIndex. cbn [structure props] in *.
   pose proof (agree holeIndex). pose proof (sameIndices holeIndex).
@@ -723,17 +754,20 @@ Proof.
              | [oldFilling [_ [_ [_ chosen]]]]]]];
     try discriminate chosen;
     injection chosen as resultIs; subst result.
-  - apply wellFormed_sameIndices with hprops; [exact wellFormed | |].
+  - apply wellFormed_sameIndices with hprops;
+      [exact (proj1 wellFormed) | exact (proj2 (proj2 wellFormed)) | |].
     + apply hPropsOk_emptyHole2Filled; [exact consistent |].
       exact (proj2 (proj1 (consistent holeIndex) isEmpty)).
     + apply sameIndices_emptyHole2Filled, isDefined_kinds.
       left. exact isEmpty.
-  - apply wellFormed_sameIndices with hprops; [exact wellFormed | |].
+  - apply wellFormed_sameIndices with hprops;
+      [exact (proj1 wellFormed) | exact (proj2 (proj2 wellFormed)) | |].
     + apply hPropsOk_refill; assumption.
     + apply sameIndices_refill, isDefined_kinds.
       right; left. exact isFilled.
   - exact wellFormed.
-  - apply wellFormed_sameIndices with hprops; [exact wellFormed | |].
+  - apply wellFormed_sameIndices with hprops;
+      [exact (proj1 wellFormed) | exact (proj2 (proj2 wellFormed)) | |].
     + apply hPropsOk_filledHole2Empty; [exact consistent |].
       exact (proj2 (consistent holeIndex) isFilled).
     + apply sameIndices_filledHole2Empty, isDefined_kinds.
@@ -759,7 +793,8 @@ Proof.
            | [oldFilling [_ [_ [_ chosen]]]]]]];
     try discriminate chosen;
     injection chosen as resultIs; subst result.
-  - apply wellFormed_sameIndices with hprops; [exact wellFormed | |].
+  - apply wellFormed_sameIndices with hprops;
+      [exact (proj1 wellFormed) | exact (proj2 (proj2 wellFormed)) | |].
     + apply hPropsOk_emptyHole2Filled; [exact consistent |].
       exact (proj2 (proj1 (consistent holeIndex) isEmpty)).
     + apply sameIndices_emptyHole2Filled, isDefined_kinds.
@@ -786,7 +821,8 @@ Proof.
            | [oldFilling [_ [_ [_ chosen]]]]]]];
     try discriminate chosen;
     injection chosen as resultIs; subst result.
-  apply wellFormed_sameIndices with hprops; [exact wellFormed | |].
+  apply wellFormed_sameIndices with hprops;
+    [exact (proj1 wellFormed) | exact (proj2 (proj2 wellFormed)) | |].
   - apply hPropsOk_emptyHole2Plugged; [exact consistent |].
     apply isEmpty_pluggable; assumption.
   - apply sameIndices_emptyHole2Plugged, isDefined_kinds.
@@ -812,7 +848,8 @@ Proof.
            | [oldFilling [_ [_ [_ chosen]]]]]]];
     try discriminate chosen;
     injection chosen as resultIs; subst result.
-  apply wellFormed_sameIndices with hprops; [exact wellFormed | |].
+  apply wellFormed_sameIndices with hprops;
+    [exact (proj1 wellFormed) | exact (proj2 (proj2 wellFormed)) | |].
   - apply hPropsOk_filledHole2Plugged. exact consistent.
   - apply sameIndices_filledHole2Plugged.
 Qed.
@@ -876,7 +913,8 @@ Proof.
       apply N.eqb_eq in isSame. subst sameIndex. exact inList.
     - intros inList. exists holeIndex.
       split; [exact inList | apply N.eqb_refl]. }
-  apply wellFormed_sameIndices with hprops; [exact wellFormed | |].
+  apply wellFormed_sameIndices with hprops;
+    [exact (proj1 wellFormed) | exact (proj2 (proj2 wellFormed)) | |].
   - unfold HPropsOk, IsEmpty, IsFilled, IsPlugged. intros holeIndex.
     cbn [emptyHolesHP filledHolesHP pluggedHolesHP].
     rewrite noneFilled, NatSet.member_empty, NatMap.member_empty.
@@ -907,7 +945,9 @@ Proof.
   - apply Forall_forall. intros holeIndex inList.
     apply isEmpty_pluggable; [exact consistent |].
     apply NatSet.toAscList_member. exact inList.
-  - apply wellFormed_sameIndices with hprops; assumption.
+  - apply wellFormed_sameIndices with hprops;
+      [exact (proj1 wellFormed) | exact (proj2 (proj2 wellFormed))
+      | assumption | assumption].
 Qed.
 
 (** Committing every filled hole of a well-formed expression gives a
@@ -919,9 +959,47 @@ Proof.
   intros wellFormed.
   pose proof wellFormed as [_ [consistent _]]. cbn [props] in consistent.
   unfold commitAll. cbn [props structure].
-  apply wellFormed_sameIndices with hprops; [exact wellFormed | |].
+  apply wellFormed_sameIndices with hprops;
+    [exact (proj1 wellFormed) | exact (proj2 (proj2 wellFormed)) | |].
   - apply hPropsOk_commitAll. exact consistent.
   - apply sameIndices_commitAll.
 Qed.
 
 End HoleOperationPreservation.
+
+(** ** Counterexample expressions
+
+    Expressions that break one invariant each, over strings. Other files
+    use them to show that a lemma needs its hypotheses. Their props are
+    taken from the leaves'. They are polymorphic in the filling type, so
+    that a matcher over any fillings can use them. *)
+
+Section CounterexampleExpressions.
+Local Open Scope string_scope.
+Local Open Scope N_scope.
+Context {Filling : Type}.
+
+(** Empty holes 1 and 2 in two runs, the second after a unit prefix: its
+    runs are not maximal. *)
+Definition expSplitRuns : HExp string Filling :=
+  MkHExp (ICompose "a" (1, []) (ICompose "" (2, []) (IChunk "b")))
+    (props (empty 1 +> empty 2 : HExp string Filling)).
+
+(** The text [a], with the props of an empty hole 1: the props name a
+    hole the structure lacks. *)
+Definition expEmptyOnlyInProps : HExp string Filling :=
+  MkHExp (IChunk "a") (props (empty 1 : HExp string Filling)).
+
+(** Hole 1, with no props: the structure names a hole the props lack. *)
+Definition expHoleOnlyInStructure : HExp string Filling :=
+  MkHExp (singleHole 1) emptyHoleProps.
+
+(** The text [a], then hole 1, which the props make both empty and filled
+    with [filling]: an index with two kinds. *)
+Definition expEmptyAndFilled (filling : Filling) : HExp string Filling :=
+  MkHExp (ICompose "a" (1, []) (IChunk ""))
+    (MkHProps (emptyHolesHP (props (empty 1 : HExp string Filling)))
+       (filledHolesHP (props (filled 1 filling : HExp string Filling)))
+       NatMap.empty).
+
+End CounterexampleExpressions.
