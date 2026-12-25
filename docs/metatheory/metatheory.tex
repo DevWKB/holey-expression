@@ -4308,9 +4308,10 @@ $\mathsf{partial}$ until the input ends.
   ``the matcher recovers fillings, however input is split''
   (\hs{HExpSpec}), over \hs{genDelimitedInput}: half its
   schemas from \hs{genFilledInput}, half the same with later empty holes
-  renamed to earlier empty indices (\hs{genRepeatedEmpty}). The split is
-  random (\hs{genNonEmptySplits}, its length growing with QuickCheck's
-  size), and the forbidden characters are random characters held by no
+  renamed to earlier empty indices (\hs{genRepeatedEmpty}). An input of
+  at most 18 characters is checked in every split into non-empty pieces,
+  a longer one in one random split (\hs{genNonEmptySplits}, its length
+  growing with QuickCheck's size), and the forbidden characters are random characters held by no
   filling, half of them drawn from the schema's literals. Each filling
   is of any characters, half of them drawn from the schema's literals,
   so that it may hold part of a delimiter. It checks the whole result: done, nothing left over, and an expression equal to
@@ -4318,8 +4319,9 @@ $\mathsf{partial}$ until the input ends.
   least 40\% with two or more empty holes, 45\% with a non-empty
   filling, 15\% with a repeated index, 40\% in three or more pieces,
   40\% with a piece before the last whose length differs from the
-  first's (which equal pieces never give), and 25\% forbidding a
-  character of a delimiter. ``genFilledInput is non-trivial'' sets the
+  first's (which equal pieces never give), 25\% forbidding a
+  character of a delimiter, and 3\% checked in every split.
+  ``genFilledInput is non-trivial'' sets the
   generator's minimums: 50\% with two or more empty holes, 20\% with a
   filling of four or more characters, 20\% with a filling that holds the
   first character of its delimiter, and 10\% with a filling that ends in
@@ -4446,16 +4448,17 @@ input. Each hypothesis is needed:
   ``every proper prefix of an input is partial''
   (\hs{HExpSpec}), over \hs{genDelimitedInput}, as for
   \cref{thm:round-trip}: repeated indices, the fillings, and the input
-  $x$. The prefix $y$ is drawn over every length below $|x|$, cut at
-  random points into non-empty pieces (\hs{genNonEmptySplits}), and
+  $x$. The prefix $y$ is drawn over every length below $|x|$; a prefix of
+  at most 18 characters is checked in every split into non-empty pieces,
+  a longer one in one random split (\hs{genNonEmptySplits}); it is
   matched with no finish. Each hole is read by the delimited fold of
   the delimiter at its first occurrence, its rejection forbidding random
   characters held by no filling, half of them drawn from the schema's
   literals. At least 20\% with a repeated index, 40\% in three or more
   pieces, 40\% with a piece before the last whose length differs from
-  the first's, 25\% forbidding a character of a delimiter, and 12\%
+  the first's, 25\% forbidding a character of a delimiter, 12\%
   with $y$ ending in a non-empty proper prefix of a delimiter, where
-  the fold must hold that text back. An empty $x$ has no proper prefix,
+  the fold must hold that text back, and 4\% checked in every split. An empty $x$ has no proper prefix,
   and passes. Forbidden characters stand for every $\zeta_i$ undefined
   on the prefixes of $f_i$: the fold hands its rejection only text it
   knows to be filling, which on this domain is a prefix of $f_i$
@@ -4544,12 +4547,13 @@ $\mu_{\mathrm{end}}(\mathrm{z})$.
   ``a delimited schema matches with no ambiguous hole''
   (\hs{HExpSpec}), over \hs{genDelimitedSchema}: half from
   \hs{genLinearDelimited}, half the same with later empty holes renamed
-  to earlier empty indices; the input cut at random points
-  (\hs{genNonEmptySplits}), the folds forbidding random characters,
+  to earlier empty indices; an input of at most 18 characters checked in
+  every split into non-empty pieces, a longer one in one random split
+  (\hs{genNonEmptySplits}); the folds forbidding random characters,
   half drawn from the schema's literals. At least 40\% each
   with two or more empty holes, with a filled hole, and with a plugged
-  hole, 15\% with a repeated index, and 45\% forbidding a character of a
-  literal. It also checks that $\mathit{ambiguous}(e)$ is empty, and
+  hole, 15\% with a repeated index, 45\% forbidding a character of a
+  literal, and 3\% checked in every split. It also checks that $\mathit{ambiguous}(e)$ is empty, and
   that \hs{isLinearDelimited} holds when no index repeats. Gap: the
   text type of the tests is only \hs{Data.Text}, and \hs{String} rests
   on \cref{conj:string-text-laws}, as for \cref{thm:round-trip}.}{%
@@ -4640,7 +4644,8 @@ $i$, as in \cref{thm:round-trip}.
   them with later filled and plugged holes renamed to earlier indices
   of the same kind (\hs{genRepeatedLiteral}). The input is $x_{<i}$,
   with each empty hole's filling ending where its delimiter starts, then
-  any text $z$, cut at random points into non-empty pieces
+  any text $z$; an input of at most 18 characters is checked in every
+  split into non-empty pieces, a longer one in one random split
   (\hs{genNonEmptySplits}); the delimited folds forbid random characters
   held by no filling, half of them drawn from the schema's literals.
   Every hole other than the empty holes before $i$ is read by the
@@ -4655,8 +4660,8 @@ $i$, as in \cref{thm:round-trip}.
   non-empty filling, 35\% with an empty hole before $i$, 45\% with
   $z$ not empty, 35\% forbidding a character of a delimiter, 35\% with
   $i$ read by a random fold, 34\% with $i$ read by a random fold and the
-  input in two or more pieces, and 28\% with $i$'s random fold ended
-  before it reads anything. The
+  input in two or more pieces, 28\% with $i$'s random fold ended
+  before it reads anything, and 4\% checked in every split. The
   other half is tested with \cref{cor:delimited-matches}. Forbidden
   characters stand for every $\zeta_j$
   undefined on the prefixes of $f_j$, for the reason given for
@@ -4933,7 +4938,9 @@ characters.
   \hs{genDelimitedInput}, delimited and with empty indices repeated or
   not, and those of \hs{genAmbiguousInput}, with ambiguous holes after
   $i$. The index $i$ is any empty index that may stand there, $z$ is any
-  text, the split is random (\hs{genNonEmptySplits}), the reason
+  text, an input of at most 18 characters is checked in every split into
+  non-empty pieces and a longer one in one random split
+  (\hs{genNonEmptySplits}), the reason
   $\varrho$ is any text, and the forbidden characters are random
   characters held by no filling before $i$. The fold of $i$ is
   \hs{rejectedFold}~$\varrho$, or half the time a random fold of the
@@ -4950,7 +4957,8 @@ characters.
   a random fold at a later empty hole, 25\% with a random rejecting fold,
   23\% with a random rejecting fold and two or more pieces, 2\% with an
   empty reason and 45\% with a reason of two or more
-  characters, and 40\% forbidding a character of a delimiter. The tests
+  characters, 40\% forbidding a character of a delimiter, and 5\%
+  checked in every split. The tests
   run at \hs{Data.Text}; at \hs{String} the laws are
   \cref{conj:string-text-laws}, so the claim holds there once that
   conjecture does.}{%
@@ -5357,14 +5365,15 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
 \record{conjecture.}{none.}{%
   ``early failure agrees with a whole-text parse'' (\hs{HExpSpec}),
   over \hs{genFilledInput}: linear delimited schemas, each empty hole's
-  filling ending where its delimiter starts. The input is cut at random
-  points into non-empty pieces (\hs{genNonEmptySplits}), and $Z$ is
+  filling ending where its delimiter starts. An input of at most 18
+  characters is checked in every split into non-empty pieces, a longer
+  one in one random split (\hs{genNonEmptySplits}), and $Z$ is
   drawn at random, each character half the time from the schema's
   literals and the fillings; every length grows with QuickCheck's size.
   At least 42\% with a filling that holds a character of $Z$, 44\% in
   three or more pieces, 43\% with a piece before the last whose length
-  differs from the first's, 40\% with a delimiter character in $Z$, and
-  2.5\% with $Z$ empty.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
+  differs from the first's, 40\% with a delimiter character in $Z$,
+  2.5\% with $Z$ empty, and 3\% checked in every split.}{\cref{ax:text-sequences,lem:delimited-fold-lawful}.}
 
 The next three claims are about renaming indices, and hold outside the
 delimited setting: the first two on any schema, the third on any schema
@@ -5867,11 +5876,14 @@ Each hypothesis is needed:
   text, stops inside it, or breaks it with a wrong character (one of a,
   b and x, any character, or the literal's own at that point in another
   case, never that character itself) followed by more text; every length
-  growing with QuickCheck's size; split into non-empty pieces. It checks the outcome, the
+  growing with QuickCheck's size; an input of at most 18 characters is
+  checked in every split into non-empty pieces, a longer one in one random
+  split. It checks the outcome, the
   input left over or unread, the prefix view, the schema view of a done
   result, the message, and in case~2 the finish. At least 20\% read the
-  literal, 8\% stop inside it, 6\% fail at the first piece and 6\% at a
-  later piece, 38\% have a literal of more than 6 characters, 24\% a
+  literal, 8\% stop inside it, 9\% fail at the first piece and 18\% at a
+  later piece (on some split checked), 15\% are checked in every split,
+  38\% have a literal of more than 6 characters, 24\% a
   literal with a character other than a and b, and 5.5\% are broken by
   the literal's character in another case. Gap: $\kappa$ is only a
   $\mathsf{done}$.}{%

@@ -5366,7 +5366,73 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         length (no reason written); "has an index with its top bit set"
         written three times (NatSetSpec, NatMapSpec, GeneratorsSpec).
     - T4 the "however the input is split" claims → also every split of
-      short inputs (applied in d3 to `prop_rejectsOnItsStep`).
+      short inputs (applied in d3 to `prop_rejectsOnItsStep`). Split
+      2026-12-25, before any code (approved plan:
+      `~/.claude/plans/silly-hugging-robin.md`), into T4a and one joint
+      task for T4b and T4c (your call: one plan for both).
+      - [x] T4a the seven matcher properties over non-empty splits
+        (`HExpSpec`): `prop_earlyFailure`, `prop_rejectingFold`,
+        `prop_literalInPieces`, `prop_ambiguousMatcher`,
+        `prop_delimitedMatches`, `prop_roundTrip`, `prop_prefixPartial`.
+        - Done 2026-12-25 (reviewed). `forSplitsToCheck` in
+          `Test.QuickCheckHelpers` (every split up to the bound, one
+          random split beyond; split covers as `Check [[Text]]` through
+          `covering`; drawn with `forAllBlind`, a failure shows only its
+          split), with `everySplitChecked`, `inThreeOrMorePieces` and
+          `inUnequalPieces`. `prop_rejectsOnItsStep` and
+          `prop_holeInPieces` moved to it. `genSplitsToCheck` and
+          `genForbiddenAndSplit` deleted; `RejectingCase` and
+          `AmbiguousCase` lose their pieces (input rebuilt with
+          `renderedBefore`). Metatheory: the seven test records.
+        - Decisions:
+          - Reuse rechecked (you rejected the first draft): one
+            combinator on `Check`/`covering`, no new type, no new bound
+            constant.
+          - Bound: `allSplitsLength` (18) for all seven, each alone
+            natively under 30 s (literal about 20 s, 30% of its inputs
+            short; the others 2–9 s). Only 18 was timed: all fit, so 14
+            and 16 would not have changed the choice.
+          - Finding: `forAll (genSplitsToCheck …)` printed every split
+            (up to 131,072) on failure; fixed by `forAllBlind`.
+          - `prop_holeInPieces`'s covers each recompute `firstScanStop`;
+            its time is within the noise of `checkCoverage`'s run length
+            (3.9–15.7 s on either tree), so they stay separate checks.
+        - Covers ("every split checked", measured → minimum): early
+          failure 5.9 → 3, rejecting fold 10.3 → 5, literal 30.0 → 15,
+          ambiguous 7.7 → 4, delimited matches 6.6 → 3, round trip 5.9 →
+          3, proper prefix 8.5 → 4. Literal "failed at the first piece"
+          18.0 → 9 (was 6), "at a later piece" 36.8 → 18 (was 6).
+        - Mutations (`lit` in `HExpInternal`, full stack suite, 3 runs;
+          before = HEAD exported with `git archive` to the scratchpad):
+          - pieces of 1 then 2 characters at a literal's start: caught
+            3/3 before too (8 properties): random splits reach local
+            patterns.
+          - four 2-character pieces from a literal's start: delimited
+            matches, round trip, proper prefix 0/3 → 3/3; ambiguous 1/3
+            → 3/3; rejecting fold 2/3 → 3/3; literal 3/3 → 3/3; early
+            failure 0/3 → 0/3 (it compares two matches that share all
+            piece handling, as found in P1.17b1). `cmp` identical.
+        - `/verify`, all three at once: stack 350/0 (120.3 s; 85.2 s at
+          HEAD), cabal 350/0 (155.8 s; 74.5 s, no warnings), wasm 350/0
+          PASS (505.1 s; 282.3 s); `make metatheory` exit 0 (16 overfull
+          boxes, as at HEAD); fourmolu, columns, names, imports and plan
+          references clean; `make rocq` skipped (no `rocq/` change).
+      - T4b+c (one task, one plan, next): the splits with empty pieces.
+        First decision: what "every split" means once empty pieces are
+        allowed (infinitely many splits). Then:
+        - matcher properties over `genSplits`:
+          `prop_fedTextsArePieceSuffixes`, `prop_matchRenamed` (about
+          70 s already), `prop_equalIsRenaming`; and the `MatchRun`
+          users of `genMatchRun` (`prop_matchKindsDisjoint`, the views
+          properties through `genMatch`, `NormalFormSpec`'s
+          `genWithViews`);
+        - the fold laws in `FillingFoldsSpec` (`genFoldInput`,
+          `genCutFoldInput`, `genAnyKeepingSource`, `genKeywordInput`);
+        - the "3+ pieces" and "unequal pieces" covers left inline there
+          move to the shared checks;
+        - `forSplitsToCheck`'s random split is fixed to
+          `genNonEmptySplits`: generalize it if the decision needs to,
+          and move `allSplitsLength` where `FillingFoldsSpec` can use it.
     - T5 `/mutation-check`'s 3 runs: noted, unchanged.
     - T6 (added 2026-12-24, from the faster-test-suite task's open
       question) covers that `checkCoverage` settles only past 1000

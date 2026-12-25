@@ -20,6 +20,10 @@ module Test.QuickCheckHelpers (
     genNonEmptySplits,
     unequalPieces,
     allNonEmptySplits,
+    forSplitsToCheck,
+    everySplitChecked,
+    inThreeOrMorePieces,
+    inUnequalPieces,
     genTextOver,
     genAlphabetOrAnyText,
     genBiasedText,
@@ -52,9 +56,12 @@ import Test.QuickCheck (Arbitrary (arbitrary),
                         Testable (property),
                         checkCoverage,
                         choose,
+                        conjoin,
+                        counterexample,
                         cover,
                         elements,
                         forAll,
+                        forAllBlind,
                         frequency,
                         listOf,
                         oneof,
@@ -117,6 +124,56 @@ allNonEmptySplits text
         | pieceLength <- [1 .. DT.length text]
         , laterPieces <- allNonEmptySplits (DT.drop pieceLength text)
         ]
+
+-- | A claim about reading a text in pieces, checked on the splits of the
+-- text: every split into non-empty pieces when the text has at most the
+-- given number of characters ('allNonEmptySplits'), one random split
+-- ('genNonEmptySplits') when it is longer. Each check over the splits
+-- must reach its minimum ('covering'). The splits are drawn blind, and a
+-- failure shows only the split it fails on: a text of 18 characters has
+-- 131,072 splits. Checking stops at the first split that fails. A
+-- non-empty text no longer than the bound costs one check for each of its
+-- splits, 2 to the power of its length less one.
+forSplitsToCheck
+    :: (Testable claim)
+    => Int
+    -> Text
+    -> [Check [[Text]]]
+    -> ([Text] -> claim)
+    -> Property
+forSplitsToCheck longestChecked text splitChecks claimOnSplit =
+    forAllBlind genSplitsToCheck $ \splitsToCheck ->
+        covering splitChecks splitsToCheck $
+            conjoin
+                [ counterexample
+                    ("pieces: " <> show pieces)
+                    (claimOnSplit pieces)
+                | pieces <- splitsToCheck
+                ]
+  where
+    -- Every split of a text no longer than the bound, or one random split
+    -- of a longer one.
+    genSplitsToCheck :: Gen [[Text]]
+    genSplitsToCheck
+        | DT.length text <= longestChecked = pure (allNonEmptySplits text)
+        | otherwise = (: []) <$> genNonEmptySplits text
+
+-- | A check that every split of a text of 3 or more characters was
+-- checked ('forSplitsToCheck'): only such a text gives 4 or more splits,
+-- and a random split is one.
+everySplitChecked :: Double -> Check [[Text]]
+everySplitChecked minimumPercent =
+    atLeast minimumPercent "every split checked" ((>= 4) . length)
+
+-- | A check that some split checked has 3 or more pieces.
+inThreeOrMorePieces :: Double -> Check [[Text]]
+inThreeOrMorePieces minimumPercent =
+    atLeast minimumPercent "3+ pieces" (any ((>= 3) . length))
+
+-- | A check that some split checked has unequal pieces ('unequalPieces').
+inUnequalPieces :: Double -> Check [[Text]]
+inUnequalPieces minimumPercent =
+    atLeast minimumPercent "unequal pieces" (any unequalPieces)
 
 -- | A text of the alphabet's characters, as long as the size allows. With
 -- an empty alphabet only the empty text can be drawn, since 'elements'

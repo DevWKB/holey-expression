@@ -124,16 +124,18 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                (===))
 import Test.QuickCheckHelpers (Check,
                                RandomFunction,
-                               allNonEmptySplits,
                                applyRandom,
                                atLeast,
                                covering,
+                               everySplitChecked,
+                               forSplitsToCheck,
                                genAlphabetOrAnyText,
                                genAnyText,
                                genBiasedText,
-                               genNonEmptySplits,
                                genSplits,
                                genTextCharacter,
+                               inThreeOrMorePieces,
+                               inUnequalPieces,
                                isSurrogate,
                                showWithTables,
                                unequalPieces)
@@ -2308,61 +2310,69 @@ prop_fedTextsArePieceSuffixes =
 
 -- | Early and late rejection fail alike: on a delimited schema matched
 -- against its text with fillings that end where their delimiters start,
--- cut at random points into non-empty pieces, with any forbidden
--- characters, the delimited fold that rejects a filling as soon as it
--- reads a forbidden character fails the match with the same message as
--- the delimited fold that checks its filling only at its end
--- ('validateFold' with 'rejectForbidden'), or neither fails; and the
--- early one fails after no later piece. The forbidden characters are
--- drawn half the time from the schema's literals and the fillings, so
--- that fillings and delimiters often hold one.
+-- cut into non-empty pieces, with any forbidden characters, the delimited
+-- fold that rejects a filling as soon as it reads a forbidden character
+-- fails the match with the same message as the delimited fold that checks
+-- its filling only at its end ('validateFold' with 'rejectForbidden'), or
+-- neither fails; and the early one fails after no later piece. The
+-- forbidden characters are drawn half the time from the schema's literals
+-- and the fillings, so that fillings and delimiters often hold one. An
+-- input of at most 'allSplitsLength' characters is checked in every split
+-- into non-empty pieces, a longer one in a random split.
 prop_earlyFailure :: Property
 prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
-    forAll (genNonEmptySplits inputText) $ \pieces ->
-        forAll (genForbiddenOver (forbiddenPool schema fillings)) $
-            \forbidden ->
-                let
-                    -- Each empty hole read by the fold that rejects early.
-                    early :: HoleIndex -> FillingFold Text
-                    early = delimitedFolds forbidden schema
+    forAll (genForbiddenOver (forbiddenPool schema fillings)) $ \forbidden ->
+        let
+            -- Each empty hole read by the fold that rejects early.
+            early :: HoleIndex -> FillingFold Text
+            early = delimitedFolds forbidden schema
 
-                    -- Each empty hole read by the fold that checks its
-                    -- filling at its end.
-                    atItsEnd :: HoleIndex -> FillingFold Text
-                    atItsEnd =
-                        validateFold (rejectForbidden forbidden)
-                            . delimitedFolds forbidNothing schema
+            -- Each empty hole read by the fold that checks its filling at
+            -- its end.
+            atItsEnd :: HoleIndex -> FillingFold Text
+            atItsEnd =
+                validateFold (rejectForbidden forbidden)
+                    . delimitedFolds forbidNothing schema
 
-                    -- The count of results, after each piece and then at
-                    -- the end of input, before the first that fails.
-                    firstFailure :: (HoleIndex -> FillingFold Text) -> Int
-                    firstFailure holeFolds =
-                        fromMaybe maxBound . findIndex (isJust . failMsg) $
-                            stepResults holeFolds schema pieces
+            -- The count of results, after each piece and then at the end
+            -- of input, before the first that fails, on the pieces.
+            firstFailure
+                :: (HoleIndex -> FillingFold Text) -> [Text] -> Int
+            firstFailure holeFolds pieces =
+                fromMaybe maxBound . findIndex (isJust . failMsg) $
+                    stepResults holeFolds schema pieces
 
-                    -- Whether a filling holds a forbidden character.
-                    fillingHoldsForbidden :: Bool
-                    fillingHoldsForbidden =
-                        any (isJust . firstForbidden forbidden . snd) fillings
-                 in
-                    checkCoverage
-                        . cover
-                            42
-                            fillingHoldsForbidden
-                            "a filling holds a forbidden character"
-                        . cover 44 (length pieces >= 3) "3+ pieces"
-                        . cover 43 (unequalPieces pieces) "unequal pieces"
-                        . cover
-                            40
-                            (forbidsDelimiter schema forbidden)
-                            "a delimiter character forbidden"
-                        . cover
-                            2.5
-                            (forbidsNothing forbidden)
-                            "nothing forbidden"
-                        $ failMsg (feedAll early schema pieces)
-                            === failMsg (feedAll atItsEnd schema pieces)
-                            .&&. firstFailure early <= firstFailure atItsEnd
+            -- Both folds fail alike on the pieces, the early one no later.
+            failsAlike :: [Text] -> Property
+            failsAlike pieces =
+                failMsg (feedAll early schema pieces)
+                    === failMsg (feedAll atItsEnd schema pieces)
+                    .&&. firstFailure early pieces
+                        <= firstFailure atItsEnd pieces
+
+            -- Whether a filling holds a forbidden character.
+            fillingHoldsForbidden :: Bool
+            fillingHoldsForbidden =
+                any (isJust . firstForbidden forbidden . snd) fillings
+         in
+            checkCoverage
+                . cover
+                    42
+                    fillingHoldsForbidden
+                    "a filling holds a forbidden character"
+                . cover
+                    40
+                    (forbidsDelimiter schema forbidden)
+                    "a delimiter character forbidden"
+                . cover 2.5 (forbidsNothing forbidden) "nothing forbidden"
+                $ forSplitsToCheck
+                    allSplitsLength
+                    inputText
+                    [ inThreeOrMorePieces 44
+                    , inUnequalPieces 43
+                    , everySplitChecked 3
+                    ]
+                    failsAlike
   where
     -- Whether no character is forbidden.
     forbidsNothing :: ForbiddenCharacters -> Bool
@@ -2384,8 +2394,6 @@ data RejectingCase = RejectingCase
     -- ^ The filling of each empty index before the rejected hole.
     , rejectingTextAfter :: Text
     -- ^ The input after what the schema renders before the hole.
-    , rejectingPieces :: [Text]
-    -- ^ All of the input, cut at random points into non-empty pieces.
     , rejectingForbidden :: ForbiddenCharacters
     -- ^ The characters the delimited folds before the hole forbid.
     , rejectingLaterFolds :: RandomFunction HoleIndex (Maybe RandomChunksFold)
@@ -2409,12 +2417,13 @@ rejectingCaseTables rejectingCase =
 -- delimiter starts, forbidding random characters that no such filling
 -- holds. Every other hole is read by the delimited fold or by a random
 -- fold, lawful or not: the match never calls its fold. Then any input that
--- starts with what the schema renders before the hole, cut at random
--- points into non-empty pieces, fails with that hole's rejection before
--- any finish, and so does its finish. Half the schemas are delimited,
--- their empty holes repeated or not; half have ambiguous holes after the
--- rejected one. With no rejecting fold, the match recovers the fillings
--- ('prop_roundTrip').
+-- starts with what the schema renders before the hole, cut into non-empty
+-- pieces, fails with that hole's rejection before any finish, and so does
+-- its finish. Half the schemas are delimited, their empty holes repeated
+-- or not; half have ambiguous holes after the rejected one. With no
+-- rejecting fold, the match recovers the fillings ('prop_roundTrip'). An
+-- input of at most 'allSplitsLength' characters is checked in every split
+-- into non-empty pieces, a longer one in a random split.
 prop_rejectingFold :: Property
 prop_rejectingFold =
     checkCoverage
@@ -2426,7 +2435,7 @@ prop_rejectingFold =
   where
     -- A schema with a filling for each empty hole it may reject at, a
     -- rejected hole among those, the fillings before it, any input from
-    -- there on in pieces, and the folds.
+    -- there on, and the folds.
     genRejectingCase :: Gen RejectingCase
     genRejectingCase = do
         (expSchema, fillings) <- oneof [genDelimitedCase, genAmbiguousCase]
@@ -2445,9 +2454,6 @@ prop_rejectingFold =
             fillingsBefore :: [(HoleIndex, Text)]
             fillingsBefore = filter ((`elem` indicesBefore) . fst) fillings
         textAfter <- arbitrary
-        pieces <-
-            genNonEmptySplits
-                (renderedBefore expSchema fillingsBefore hole <> textAfter)
         forbidden <- genForbiddenOutside expSchema (map snd fillingsBefore)
         reason <- arbitrary
         holeFold <- oneof [pure Nothing, Just <$> arbitrary]
@@ -2460,7 +2466,6 @@ prop_rejectingFold =
                 , rejectingFold = holeFold
                 , rejectingFillings = fillingsBefore
                 , rejectingTextAfter = textAfter
-                , rejectingPieces = pieces
                 , rejectingForbidden = forbidden
                 , rejectingLaterFolds = laterFolds
                 }
@@ -2483,8 +2488,8 @@ prop_rejectingFold =
         )
             `suchThat` (not . null . snd)
 
-    -- The match of the pieces fails with the rejected hole's message,
-    -- before the finish and after it.
+    -- The match of the input fails with the rejected hole's message,
+    -- before the finish and after it, on every split checked.
     failsAtRejected :: RejectingCase -> Property
     failsAtRejected
         RejectingCase
@@ -2494,7 +2499,6 @@ prop_rejectingFold =
             , rejectingFold = holeFold
             , rejectingFillings = fillingsBefore
             , rejectingTextAfter = textAfter
-            , rejectingPieces = pieces
             , rejectingForbidden = forbidden
             , rejectingLaterFolds = laterFolds
             } =
@@ -2502,27 +2506,46 @@ prop_rejectingFold =
                 . cover 22 ambiguousAfter "an ambiguous hole after it"
                 . cover 30 (not (null fillingsBefore)) "an empty hole before it"
                 . cover 45 (not (DT.null textAfter)) "text after"
-                . cover 40 (length pieces >= 3) "3+ pieces"
-                . cover 40 (unequalPieces pieces) "unequal pieces"
                 . cover 40 randomLater "a random fold at a later empty hole"
                 . cover 25 (isJust holeFold) "a random rejecting fold"
-                . cover
-                    23
-                    (isJust holeFold && length pieces >= 2)
-                    "a random rejecting fold and 2+ pieces"
                 . cover 2 (DT.null reason) "an empty reason"
                 . cover 45 (DT.length reason >= 2) "a reason of 2+ characters"
                 . cover
                     40
                     (forbidsDelimiter expSchema forbidden)
                     "forbids a delimiter"
-                $ failMsg matchResult === Just expectedMessage
+                $ forSplitsToCheck
+                    allSplitsLength
+                    inputText
+                    [ inThreeOrMorePieces 40
+                    , inUnequalPieces 40
+                    , atLeast
+                        23
+                        "a random rejecting fold and 2+ pieces"
+                        ( \splitsToCheck ->
+                            isJust holeFold
+                                && any ((>= 2) . length) splitsToCheck
+                        )
+                    , everySplitChecked 5
+                    ]
+                    failsOnPieces
+          where
+            -- What the schema renders before the hole, then the text after.
+            inputText :: Text
+            inputText =
+                renderedBefore expSchema fillingsBefore hole <> textAfter
+
+            -- The match of the pieces fails with the hole's message, before
+            -- the finish and after it.
+            failsOnPieces :: [Text] -> Property
+            failsOnPieces pieces =
+                failMsg matchResult === Just expectedMessage
                     .&&. failMsg (finishIncremental matchResult)
                         === Just expectedMessage
-          where
-            -- The match of the pieces, not finished.
-            matchResult :: IncResult Text Text
-            matchResult = feedPieces caseFolds expSchema pieces
+              where
+                -- The match of the pieces, not finished.
+                matchResult :: IncResult Text Text
+                matchResult = feedPieces caseFolds expSchema pieces
 
             -- Each empty hole before the rejected one read by its
             -- delimited fold, the rejected one by its rejecting fold, and
@@ -2662,10 +2685,15 @@ genBracketFilling setting =
               , not (null pool)
               ]
 
--- | The longest input checked in every split into non-empty pieces.
--- There are @2^(n-1)@ splits of @n@ characters, so the number checked
--- doubles with each character. 'prop_rejectsOnItsStep' measured natively:
--- 0.17 s at 12, about 0.5 s at 14 and 16, and 1.6 to 4.5 s at 18.
+-- | The longest input checked in every split into non-empty pieces, by the
+-- matcher properties over any split ('forSplitsToCheck'). There are
+-- @2^(n-1)@ splits of @n@ characters, so the number checked doubles with
+-- each character, and past some length no run could check them all. A
+-- longer input is still drawn, and checked in one random split, so the
+-- bound leaves no input out. 'prop_rejectsOnItsStep' measured natively:
+-- 0.17 s at 12, about 0.5 s at 14 and 16, and 1.6 to 4.5 s at 18. At 18,
+-- each property alone, natively: 'prop_literalInPieces' about 20 s (30% of
+-- its inputs are short enough), the others 2 to 9 s.
 allSplitsLength :: Int
 allSplitsLength = 18
 
@@ -2675,14 +2703,6 @@ allSplitsLength = 18
 -- tests: about 40 s at 18, and 6 to 10 s at 14.
 scanAllSplitsLength :: Int
 scanAllSplitsLength = 14
-
--- | Every split into non-empty pieces of an input of at most the given
--- length, or one random split of a longer input.
-genSplitsToCheck :: Int -> Text -> Gen [[Text]]
-genSplitsToCheck longestChecked inputText
-    | DT.length inputText <= longestChecked =
-        pure (allNonEmptySplits inputText)
-    | otherwise = (: []) <$> genNonEmptySplits inputText
 
 -- | The failures along the match of a setting's input, the filling given,
 -- read in the given pieces. At the end of input, the result has failed
@@ -2696,9 +2716,8 @@ genSplitsToCheck longestChecked inputText
 -- text.
 rejectionSteps :: RejectionSetting -> Text -> [Text] -> Property
 rejectionSteps setting fillingText pieces =
-    counterexample (show pieces)
-        $ conjoin
-        $ (endFailures === [holdsForbidden setting fillingText])
+    conjoin $
+        (endFailures === [holdsForbidden setting fillingText])
             : [ stepFailures === expectedStepFailures
                     .&&. findIndex id failures
                         === findIndex id (expectedStepFailures <> endFailures)
@@ -2747,71 +2766,62 @@ prop_rejectsOnItsStep =
             let inputText :: Text
                 inputText =
                     openingText setting <> fillingText <> closingText setting
-             in forAll (genSplitsToCheck allSplitsLength inputText) $
-                    \splitsToCheck ->
-                        checkCoverage
-                            . cover
-                                42
-                                (holdsForbidden setting fillingText)
-                                "the filling holds a forbidden character"
-                            . cover
-                                46
-                                (any ((>= 3) . length) splitsToCheck)
-                                "read in 3+ pieces"
-                            . cover
-                                21
-                                (any (stepAfterForbidden setting) splitsToCheck)
-                                "a step after the first forbidden character"
-                            . cover
-                                45
-                                (DT.length (closingText setting) >= 2)
-                                "a closing text of 2+ characters"
-                            . cover
-                                40
-                                (DT.length (closingText setting) >= 5)
-                                "a closing text of 5+ characters"
-                            . cover
-                                2
-                                (DT.null (closingText setting))
-                                "no closing text"
-                            . cover
-                                22
-                                (holdsForbidden setting (closingText setting))
-                                "the closing text holds a forbidden character"
-                            . cover
-                                41
-                                (any (endsInClosingStart setting) splitsToCheck)
-                                "a piece ends in a start of the closing text"
-                            . cover
-                                43
-                                (holdsForbidden setting (openingText setting))
-                                "the opening text holds a forbidden character"
-                            . cover
-                                2
-                                (DT.null (openingText setting))
-                                "no opening text"
-                            . cover
-                                2
-                                (DT.null (forbiddenTextOf setting))
-                                "no forbidden characters"
-                            . cover
-                                47
-                                (DT.any (not . isAscii) inputText)
-                                "a character outside ASCII"
-                            . cover
-                                30
-                                (DT.length inputText >= 50)
-                                "an input of 50+ characters"
-                            . cover
-                                6
-                                ( DT.length inputText >= 3
-                                    && DT.length inputText <= allSplitsLength
-                                )
-                                "every split checked"
-                            $ conjoin
-                                ( rejectionSteps setting fillingText
-                                    <$> splitsToCheck
-                                )
+             in checkCoverage
+                    . cover
+                        42
+                        (holdsForbidden setting fillingText)
+                        "the filling holds a forbidden character"
+                    . cover
+                        45
+                        (DT.length (closingText setting) >= 2)
+                        "a closing text of 2+ characters"
+                    . cover
+                        40
+                        (DT.length (closingText setting) >= 5)
+                        "a closing text of 5+ characters"
+                    . cover
+                        2
+                        (DT.null (closingText setting))
+                        "no closing text"
+                    . cover
+                        22
+                        (holdsForbidden setting (closingText setting))
+                        "the closing text holds a forbidden character"
+                    . cover
+                        43
+                        (holdsForbidden setting (openingText setting))
+                        "the opening text holds a forbidden character"
+                    . cover
+                        2
+                        (DT.null (openingText setting))
+                        "no opening text"
+                    . cover
+                        2
+                        (DT.null (forbiddenTextOf setting))
+                        "no forbidden characters"
+                    . cover
+                        47
+                        (DT.any (not . isAscii) inputText)
+                        "a character outside ASCII"
+                    . cover
+                        30
+                        (DT.length inputText >= 50)
+                        "an input of 50+ characters"
+                    $ forSplitsToCheck
+                        allSplitsLength
+                        inputText
+                        [ inThreeOrMorePieces 46
+                        , atLeast
+                            21
+                            "a step after the first forbidden character"
+                            (any (stepAfterForbidden setting))
+                        , atLeast
+                            41
+                            "a piece ends in a start of the closing text"
+                            (any (endsInClosingStart setting))
+                        , everySplitChecked 6
+                        ]
+                        (rejectionSteps setting fillingText)
   where
     -- A forbidden character comes past the opening text before the last
     -- piece, so that a later result must stay failed. Counted only where
@@ -3019,10 +3029,9 @@ firstScanStop tables pieces =
 -- the text left unread.
 scanSteps :: ScanCase -> ScanTables -> [Text] -> Property
 scanSteps scanCase tables pieces =
-    counterexample (show pieces) $
-        length actualResults === length expectedResults
-            .&&. conjoin (zipWith sameResult actualResults expectedResults)
-            .&&. rejectionNamed
+    length actualResults === length expectedResults
+        .&&. conjoin (zipWith sameResult actualResults expectedResults)
+        .&&. rejectionNamed
   where
     -- Where the fold rejects, the result after that piece: its outcome
     -- and message are the hole's rejection of all the text read.
@@ -3120,34 +3129,13 @@ prop_holeInPieces =
             $ \body ->
                 let inputText :: Text
                     inputText = scanOpening scanCase <> body
-                 in forAll (genSplitsToCheck scanAllSplitsLength inputText) $
-                        checkSplits scanCase inputText
+                 in checkSplits scanCase inputText
   where
     -- The splits checked of a case's input, each against the joined
     -- results, with the coverage of the cases they reach.
-    checkSplits :: ScanCase -> Text -> [[Text]] -> Property
-    checkSplits scanCase inputText splitsToCheck =
+    checkSplits :: ScanCase -> Text -> Property
+    checkSplits scanCase inputText =
         checkCoverage
-            . cover 24 (any isEnded stops) "the fold ends"
-            . cover 17 (any isRejected stops) "the fold rejects"
-            . cover 9 (any isNothing stops) "the fold reads on to the end"
-            . cover
-                14
-                (any (handsBackAtLeast 2) stops)
-                "the fold hands back 2+ characters"
-            . cover
-                20
-                (any (startsOnNothing openingLength) splitsToCheck)
-                "the scan starts on nothing"
-            . cover
-                1.5
-                (or (zipWith handsBackEarlierText splitsToCheck stops))
-                "hands back text from an earlier piece"
-            . cover
-                6
-                (or (zipWith (rejectsLater openingLength) splitsToCheck stops))
-                "the fold rejects after a piece it read on"
-            . cover 5 (any handsBackNothing stops) "the fold hands back nothing"
             . cover 16 (isMachine (scanFold scanCase)) "a random machine"
             . cover
                 4
@@ -3162,21 +3150,59 @@ prop_holeInPieces =
                 25
                 (DT.length inputText >= 50)
                 "an input of 50+ characters"
-            . cover
-                6
-                ( DT.length inputText >= 3
-                    && DT.length inputText <= scanAllSplitsLength
-                )
-                "every split checked"
-            $ conjoin (map (scanSteps scanCase tables) splitsToCheck)
+            $ forSplitsToCheck
+                scanAllSplitsLength
+                inputText
+                [ someSplitStops 24 "the fold ends" (const isEnded)
+                , someSplitStops 17 "the fold rejects" (const isRejected)
+                , someSplitStops
+                    9
+                    "the fold reads on to the end"
+                    (const isNothing)
+                , someSplitStops
+                    14
+                    "the fold hands back 2+ characters"
+                    (const (handsBackAtLeast 2))
+                , atLeast
+                    20
+                    "the scan starts on nothing"
+                    (any (startsOnNothing openingLength))
+                , someSplitStops
+                    1.5
+                    "hands back text from an earlier piece"
+                    handsBackEarlierText
+                , someSplitStops
+                    6
+                    "the fold rejects after a piece it read on"
+                    (rejectsLater openingLength)
+                , someSplitStops
+                    5
+                    "the fold hands back nothing"
+                    (const handsBackNothing)
+                , everySplitChecked 6
+                ]
+                (scanSteps scanCase tables)
       where
         -- What the input's prefixes give, shared by every split.
         tables :: ScanTables
         tables = scanTablesOf scanCase inputText
 
-        -- How the fold stops on each split checked.
-        stops :: [Maybe (Int, ScanStop)]
-        stops = map (firstScanStop tables) splitsToCheck
+        -- A check that on some split checked, the fold stops as the test
+        -- says, given the split and how the fold stops on it.
+        someSplitStops
+            :: Double
+            -> String
+            -> ([Text] -> Maybe (Int, ScanStop) -> Bool)
+            -> Check [[Text]]
+        someSplitStops minimumPercent label stopsAsTested =
+            atLeast
+                minimumPercent
+                label
+                ( any
+                    ( \pieces ->
+                        stopsAsTested pieces (firstScanStop tables pieces)
+                    )
+                )
 
         -- The length of the opening text.
         openingLength :: Int
@@ -3251,101 +3277,116 @@ prop_holeInPieces =
 -- stops inside it, the result is the one the whole input gives. Where the
 -- input breaks the literal, the match fails at the first piece that breaks
 -- it, with that piece unread, the prefix view of the text read before it,
--- and the part of the literal still wanted then.
+-- and the part of the literal still wanted then. An input of at most
+-- 'allSplitsLength' characters is checked in every split into non-empty
+-- pieces, a longer one in a random split.
 prop_literalInPieces :: Property
 prop_literalInPieces = forAll genLiteralInput $ \(literal, inputText) ->
-    forAll (genNonEmptySplits inputText) $ \pieces ->
-        let
-            -- The schema: the literal alone.
-            schema :: HExp Text Text
-            schema = chunk literal
+    let
+        -- The schema: the literal alone.
+        schema :: HExp Text Text
+        schema = chunk literal
 
+        -- The text read before the first piece that breaks the literal,
+        -- and that piece: the text read up to its end neither starts the
+        -- literal nor starts with it.
+        breakingOn :: [Text] -> Maybe (Text, Text)
+        breakingOn pieces =
+            find (breaksLiteral . uncurry (<>)) $
+                zip (scanl (<>) "" pieces) pieces
+
+        -- Whether the text read neither starts the literal nor starts with
+        -- it.
+        breaksLiteral :: Text -> Bool
+        breaksLiteral readText =
+            not
+                ( readText `DT.isPrefixOf` literal
+                    || literal `DT.isPrefixOf` readText
+                )
+
+        -- Whether the input starts with the literal.
+        literalRead :: Bool
+        literalRead = literal `DT.isPrefixOf` inputText
+
+        -- Whether the input breaks the literal. A text read that breaks it
+        -- still breaks it once longer, so then some piece breaks it,
+        -- however the input is split.
+        inputBreaks :: Bool
+        inputBreaks = breaksLiteral inputText
+
+        -- The part of the literal still wanted after the text read.
+        wantedAfter :: Text -> Text
+        wantedAfter readText = DT.drop (DT.length readText) literal
+
+        -- The result each case calls for on the pieces: the literal read,
+        -- a piece that breaks it, or the input stopping inside it.
+        expectedOn :: [Text] -> Property
+        expectedOn pieces
+            | literalRead =
+                outcome matchResult
+                    === ODone (DT.drop (DT.length literal) inputText)
+                    .&&. incSchema matchResult === schema
+            | Just (readBefore, breakingPiece) <- breakingOn pieces =
+                outcome matchResult === OFail breakingPiece
+                    .&&. incPrefix matchResult === chunk readBefore
+                    .&&. failMsg matchResult
+                        === Just ("expected " <> show (wantedAfter readBefore))
+            | otherwise =
+                outcome matchResult === OPartial
+                    .&&. incPrefix matchResult === chunk inputText
+                    .&&. outcome finished === OFail ""
+                    .&&. failMsg finished
+                        === Just
+                            ( "unexpected end of input, expecting "
+                                <> show (wantedAfter inputText)
+                            )
+          where
             -- No hole: the fold is never asked for.
             matchResult :: IncResult Text Text
             matchResult = feedPieces (const textFold) schema pieces
-
-            -- The text read before the first piece that breaks the
-            -- literal, and that piece: the text read up to its end
-            -- neither starts the literal nor starts with it.
-            breaking :: Maybe (Text, Text)
-            breaking =
-                find (breaksLiteral . uncurry (<>)) $
-                    zip (scanl (<>) "" pieces) pieces
-
-            -- Whether the text read neither starts the literal nor
-            -- starts with it.
-            breaksLiteral :: Text -> Bool
-            breaksLiteral readText =
-                not
-                    ( readText `DT.isPrefixOf` literal
-                        || literal `DT.isPrefixOf` readText
-                    )
-
-            -- Whether the input starts with the literal.
-            literalRead :: Bool
-            literalRead = literal `DT.isPrefixOf` inputText
-
-            -- The part of the literal still wanted after the text read.
-            wantedAfter :: Text -> Text
-            wantedAfter readText = DT.drop (DT.length readText) literal
-
-            -- The result each case calls for: the literal read, a piece
-            -- that breaks it, or the input stopping inside it.
-            expected :: Property
-            expected
-                | literalRead =
-                    outcome matchResult
-                        === ODone (DT.drop (DT.length literal) inputText)
-                        .&&. incSchema matchResult === schema
-                | Just (readBefore, breakingPiece) <- breaking =
-                    outcome matchResult === OFail breakingPiece
-                        .&&. incPrefix matchResult === chunk readBefore
-                        .&&. failMsg matchResult
-                            === Just
-                                ("expected " <> show (wantedAfter readBefore))
-                | otherwise =
-                    outcome matchResult === OPartial
-                        .&&. incPrefix matchResult === chunk inputText
-                        .&&. outcome finished === OFail ""
-                        .&&. failMsg finished
-                            === Just
-                                ( "unexpected end of input, expecting "
-                                    <> show (wantedAfter inputText)
-                                )
 
             -- The result once the input ends.
             finished :: IncResult Text Text
             finished = finishIncremental matchResult
 
-            -- Whether the input first differs from the literal at the
-            -- literal's own character in another case.
-            breaksByCase :: Bool
-            breaksByCase =
-                case find (uncurry (/=)) (DT.zip literal inputText) of
-                    Just (literalCharacter, inputCharacter) ->
-                        toLower literalCharacter == toLower inputCharacter
-                    Nothing -> False
-         in
-            covering
-                [ atLeast 38 "a literal longer than 6 characters" $
-                    \(literalText, _, _, _) -> DT.length literalText > 6
-                , atLeast 24 "a literal character other than a and b" $
-                    \(literalText, _, _, _) ->
-                        DT.any (`notElem` ['a', 'b']) literalText
-                , atLeast 5.5 "broken by a character in another case" $
-                    \(_, _, _, isByCase) -> isByCase
-                , atLeast 20 "the literal is read" $
-                    \(_, isRead, _, _) -> isRead
-                , atLeast 8 "partial" $ \(_, isRead, breakingAt, _) ->
-                    not isRead && isNothing breakingAt
-                , atLeast 6 "failed at the first piece" $
-                    \(_, _, breakingAt, _) -> fmap fst breakingAt == Just ""
-                , atLeast 6 "failed at a later piece" $
-                    \(_, _, breakingAt, _) ->
-                        maybe False (not . DT.null . fst) breakingAt
+        -- Whether the input first differs from the literal at the literal's
+        -- own character in another case.
+        breaksByCase :: Bool
+        breaksByCase =
+            case find (uncurry (/=)) (DT.zip literal inputText) of
+                Just (literalCharacter, inputCharacter) ->
+                    toLower literalCharacter == toLower inputCharacter
+                Nothing -> False
+
+        -- Whether the first piece that breaks the literal is the given
+        -- one, the first or a later one, on some split checked.
+        failsAtPiece :: (Text -> Bool) -> [[Text]] -> Bool
+        failsAtPiece readBeforeIs =
+            any (maybe False (readBeforeIs . fst) . breakingOn)
+     in
+        covering
+            [ atLeast 38 "a literal longer than 6 characters" $
+                \(literalText, _, _, _) -> DT.length literalText > 6
+            , atLeast 24 "a literal character other than a and b" $
+                \(literalText, _, _, _) ->
+                    DT.any (`notElem` ['a', 'b']) literalText
+            , atLeast 5.5 "broken by a character in another case" $
+                \(_, _, _, isByCase) -> isByCase
+            , atLeast 20 "the literal is read" $ \(_, isRead, _, _) -> isRead
+            , atLeast 8 "partial" $ \(_, isRead, breaks, _) ->
+                not isRead && not breaks
+            ]
+            (literal, literalRead, inputBreaks, breaksByCase)
+            $ forSplitsToCheck
+                allSplitsLength
+                inputText
+                [ atLeast 9 "failed at the first piece" $
+                    failsAtPiece DT.null
+                , atLeast 18 "failed at a later piece" $
+                    failsAtPiece (not . DT.null)
+                , everySplitChecked 15
                 ]
-                (literal, literalRead, breaking, breaksByCase)
-                expected
+                expectedOn
   where
     -- A literal of any characters, over @ab@ half the time so that its
     -- characters repeat, and input that reads all of it with more text
@@ -3442,37 +3483,38 @@ prop_genLinear e = nub holesInOrder === holesInOrder .&&. repeatedHoles e === []
 
 -- | A case of 'prop_ambiguousMatcher': a schema, its first ambiguous
 -- hole, the fillings of the empty holes before it, the text after what
--- the schema renders there, all of that input in pieces, the characters
--- the delimited folds forbid, and the fold of every other hole: the
--- delimited one ('Nothing'), or a random fold.
+-- the schema renders there, the characters the delimited folds forbid,
+-- and the fold of every other hole: the delimited one ('Nothing'), or a
+-- random fold.
 type AmbiguousCase =
     ( HExp Text Text
     , HoleIndex
     , [(HoleIndex, Text)]
     , Text
-    , [Text]
     , ForbiddenCharacters
     , RandomFunction HoleIndex (Maybe RandomChunksFold)
     )
 
 -- | The table of an ambiguous case's choice of fold for each hole.
 ambiguousCaseTables :: AmbiguousCase -> [String]
-ambiguousCaseTables (expSchema, _, _, _, _, _, laterFolds) =
+ambiguousCaseTables (expSchema, _, _, _, _, laterFolds) =
     holeChoiceTables (describeRandomFold <$> laterFolds) expSchema
 
 -- | ambiguousHoles agrees with the matcher: on a schema in which no empty
 -- index repeats, whose first ambiguous hole is @i@, a match of what the
 -- schema renders before @i@, each empty hole there with a filling that
--- ends where its delimiter starts, followed by any text and cut at random
--- points into non-empty pieces, fails with @i@'s message before any
--- finish, and so does its finish. Each empty hole before @i@ is read by
+-- ends where its delimiter starts, followed by any text and cut into
+-- non-empty pieces, fails with @i@'s message before any finish, and so
+-- does its finish. Each empty hole before @i@ is read by
 -- the delimited fold of its delimiter, forbidding random characters that
 -- no filling holds: they stand for every rejection that accepts each
 -- filling's prefixes, since the fold hands its rejection only text known
 -- to be filling, which here is a prefix of the filling. Every other hole,
 -- @i@ included, is read by the delimited fold or by a random fold, lawful
 -- or not: the match never calls its fold. A schema with no ambiguous hole
--- matches ('prop_delimitedMatches').
+-- matches ('prop_delimitedMatches'). An input of at most 'allSplitsLength'
+-- characters is checked in every split into non-empty pieces, a longer one
+-- in a random split.
 prop_ambiguousMatcher :: Property
 prop_ambiguousMatcher =
     checkCoverage
@@ -3483,14 +3525,13 @@ prop_ambiguousMatcher =
         )
   where
     -- A schema, its first ambiguous hole, the fillings before it, any
-    -- text after what it renders there, that input in pieces, the
-    -- characters the delimited folds forbid, and the other holes' folds.
+    -- text after what it renders there, the characters the delimited folds
+    -- forbid, and the other holes' folds.
     genAmbiguousCase
         :: Gen AmbiguousCase
     genAmbiguousCase = do
-        (expSchema, ambiguousHole, fillings, textBefore) <- genAmbiguousInput
+        (expSchema, ambiguousHole, fillings, _) <- genAmbiguousInput
         textAfter <- arbitrary
-        pieces <- genNonEmptySplits (textBefore <> textAfter)
         forbidden <- genForbiddenOutside expSchema (map snd fillings)
         laterFolds <- arbitrary
         pure
@@ -3498,14 +3539,13 @@ prop_ambiguousMatcher =
             , ambiguousHole
             , fillings
             , textAfter
-            , pieces
             , forbidden
             , laterFolds
             )
 
-    -- The match of the pieces, with the delimited folds forbidding the
-    -- characters given, fails with the ambiguous hole's message,
-    -- before the finish and after it.
+    -- The match of the input, with the delimited folds forbidding the
+    -- characters given, fails with the ambiguous hole's message, before
+    -- the finish and after it, on every split checked.
     failsAmbiguous
         :: AmbiguousCase -> Property
     failsAmbiguous
@@ -3513,13 +3553,10 @@ prop_ambiguousMatcher =
             , ambiguousHole
             , fillings
             , textAfter
-            , pieces
             , forbidden
             , laterFolds
             ) =
             cover 20 (not (null (repeatedHoles expSchema))) "a repeat"
-                . cover 40 (length pieces >= 3) "3+ pieces"
-                . cover 40 (unequalPieces pieces) "unequal pieces"
                 . cover 35 (any (not . DT.null . snd) fillings) "a filling"
                 . cover 45 (not (DT.null textAfter)) "text after the hole"
                 . cover 35 (not (null fillings)) "an empty hole before it"
@@ -3532,20 +3569,42 @@ prop_ambiguousMatcher =
                     ambiguousRandom
                     "the ambiguous hole's fold isn't delimited"
                 . cover
-                    34
-                    (ambiguousRandom && length pieces >= 2)
-                    "the ambiguous hole's fold isn't delimited, 2+ pieces"
-                . cover
                     28
                     endedBeforeReading
                     "the ambiguous hole's fold ended before reading"
-                $ failMsg matchResult === Just expectedMessage
+                $ forSplitsToCheck
+                    allSplitsLength
+                    inputText
+                    [ inThreeOrMorePieces 40
+                    , inUnequalPieces 40
+                    , atLeast
+                        34
+                        "the ambiguous hole's fold isn't delimited, 2+ pieces"
+                        ( \splitsToCheck ->
+                            ambiguousRandom
+                                && any ((>= 2) . length) splitsToCheck
+                        )
+                    , everySplitChecked 4
+                    ]
+                    failsOnPieces
+          where
+            -- What the schema renders before the ambiguous hole, then the
+            -- text after.
+            inputText :: Text
+            inputText =
+                renderedBefore expSchema fillings ambiguousHole <> textAfter
+
+            -- The match of the pieces fails with the ambiguous hole's
+            -- message, before the finish and after it.
+            failsOnPieces :: [Text] -> Property
+            failsOnPieces pieces =
+                failMsg matchResult === Just expectedMessage
                     .&&. failMsg (finishIncremental matchResult)
                         === Just expectedMessage
-          where
-            -- The match of the pieces, not finished.
-            matchResult :: IncResult Text Text
-            matchResult = feedPieces caseFolds expSchema pieces
+              where
+                -- The match of the pieces, not finished.
+                matchResult :: IncResult Text Text
+                matchResult = feedPieces caseFolds expSchema pieces
 
             -- Each empty hole before the ambiguous one read by its
             -- delimited fold, and every other hole by its random fold, if
@@ -3585,24 +3644,26 @@ prop_ambiguousMatcher =
             expectedMessage = ambiguousMsg ambiguousHole
 
 -- | A delimited schema, its holes repeated or not, matches the text it
--- renders to with every empty hole given the empty filling, cut at random
--- points into non-empty pieces, each hole read by the delimited fold with
--- any forbidden characters: the fillings are empty, and the fold accepts
--- the empty filling whatever it forbids.
+-- renders to with every empty hole given the empty filling, cut into
+-- non-empty pieces, each hole read by the delimited fold with any
+-- forbidden characters: the fillings are empty, and the fold accepts the
+-- empty filling whatever it forbids.
 -- The linear schemas are linear and delimited ('isLinearDelimited'), and
--- the repeated ones have no ambiguous hole.
+-- the repeated ones have no ambiguous hole. A text of at most
+-- 'allSplitsLength' characters is checked in every split into non-empty
+-- pieces, a longer one in a random split.
 prop_delimitedMatches :: Property
 prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
-    forAll (genForbiddenAndSplit schema) $ \(forbidden, pieces) ->
+    forAll (genForbiddenOutside schema []) $ \forbidden ->
         let
             -- Whether some index occurs more than once.
             holeRepeated :: Bool
             holeRepeated = not (null (repeatedHoles schema))
 
-            -- The match of the pieces, finished.
-            matchResult :: IncResult Text Text
-            matchResult =
-                feedAll (delimitedFolds forbidden schema) schema pieces
+            -- The match of the pieces, finished: done.
+            matchesOn :: [Text] -> Property
+            matchesOn pieces =
+                done (feedAll (delimitedFolds forbidden schema) schema pieces)
          in
             checkCoverage
                 . cover 40 (length (emptyHoles schema) >= 2) "2+ empty holes"
@@ -3613,20 +3674,16 @@ prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
                 $ ambiguousHoles schema
                     === []
                     .&&. (holeRepeated || isLinearDelimited schema)
-                    .&&. done matchResult
+                    .&&. forSplitsToCheck
+                        allSplitsLength
+                        (emptyFilled schema)
+                        [everySplitChecked 3]
+                        matchesOn
   where
     -- A done result with nothing left over.
     done :: IncResult Text Text -> Property
     done (IncDone _ "") = property True
     done otherResult = counterexample (show otherResult) False
-
-    -- Forbidden characters, and the schema's text with empty fillings cut
-    -- at random points.
-    genForbiddenAndSplit :: HExp Text Text -> Gen (ForbiddenCharacters, [Text])
-    genForbiddenAndSplit schema =
-        (,)
-            <$> genForbiddenOutside schema []
-            <*> genNonEmptySplits (emptyFilled schema)
 
     -- Whether a character of the schema's literals is forbidden.
     forbidsLiteral :: HExp Text Text -> ForbiddenCharacters -> Bool
@@ -3634,41 +3691,52 @@ prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
         DT.any (`DT.elem` forbiddenText) (emptyFilled schema)
 
 -- | The matcher recovers the fillings: a delimited schema, its holes
--- repeated or not, matched against its text with the fillings, cut at
--- random points into non-empty pieces, gives a done result with nothing
--- left over, whose expression is the schema with each empty hole filled.
--- Each hole is read by the delimited fold up to the delimiter of its
--- index's first occurrence, forbidding characters that no filling holds.
+-- repeated or not, matched against its text with the fillings, cut into
+-- non-empty pieces, gives a done result with nothing left over, whose
+-- expression is the schema with each empty hole filled. Each hole is read
+-- by the delimited fold up to the delimiter of its index's first
+-- occurrence, forbidding characters that no filling holds. An input of at
+-- most 'allSplitsLength' characters is checked in every split into
+-- non-empty pieces, a longer one in a random split.
 prop_roundTrip :: Property
 prop_roundTrip = forAll genDelimitedInput $ \(schema, fillings, inputText) ->
-    forAll (genNonEmptySplits inputText) $ \pieces ->
-        forAll (genForbiddenOutside schema (map snd fillings)) $ \forbidden ->
-            let
-                -- Whether some filling is not empty.
-                nonEmpty :: Bool
-                nonEmpty = any (not . DT.null . snd) fillings
+    forAll (genForbiddenOutside schema (map snd fillings)) $ \forbidden ->
+        let
+            -- Whether some filling is not empty.
+            nonEmpty :: Bool
+            nonEmpty = any (not . DT.null . snd) fillings
 
+            -- The schema with each empty hole filled, as expected.
+            expFilled :: Maybe (HExp Text Text)
+            expFilled = foldM placeFilling schema fillings
+
+            -- The match of the pieces, finished, gives the schema filled.
+            recoversOn :: [Text] -> Property
+            recoversOn pieces =
+                counterexample (show (matchResult, expFilled)) $
+                    filledAs schema matchResult expFilled
+              where
                 -- The match of the pieces, finished.
                 matchResult :: IncResult Text Text
                 matchResult =
                     feedAll (delimitedFolds forbidden schema) schema pieces
-
-                -- The schema with each empty hole filled, as expected.
-                expFilled :: Maybe (HExp Text Text)
-                expFilled = foldM placeFilling schema fillings
-             in
-                checkCoverage
-                    . cover 40 (length fillings >= 2) "2+ empty holes"
-                    . cover 45 nonEmpty "a non-empty filling"
-                    . cover 15 (not (null (repeatedHoles schema))) "repeated"
-                    . cover 40 (length pieces >= 3) "3+ pieces"
-                    . cover 40 (unequalPieces pieces) "unequal pieces"
-                    . cover
-                        25
-                        (forbidsDelimiter schema forbidden)
-                        "a delimiter character forbidden"
-                    . counterexample (show (matchResult, expFilled))
-                    $ filledAs schema matchResult expFilled
+         in
+            checkCoverage
+                . cover 40 (length fillings >= 2) "2+ empty holes"
+                . cover 45 nonEmpty "a non-empty filling"
+                . cover 15 (not (null (repeatedHoles schema))) "repeated"
+                . cover
+                    25
+                    (forbidsDelimiter schema forbidden)
+                    "a delimiter character forbidden"
+                $ forSplitsToCheck
+                    allSplitsLength
+                    inputText
+                    [ inThreeOrMorePieces 40
+                    , inUnequalPieces 40
+                    , everySplitChecked 3
+                    ]
+                    recoversOn
   where
     -- A done result with nothing left over, whose expression is the
     -- expected one, with every hole of the schema of the same kind.
@@ -3695,7 +3763,9 @@ forbidsDelimiter expSchema (ForbiddenCharacters forbiddenText) =
 
 -- | Every proper prefix is partial: a delimited schema, its holes repeated
 -- or not, matched against a proper prefix of its text with the fillings,
--- cut at random points into non-empty pieces, gives a partial result.
+-- cut into non-empty pieces, gives a partial result. A prefix of at most
+-- 'allSplitsLength' characters is checked in every split into non-empty
+-- pieces, a longer one in a random split.
 -- Each hole is read by the delimited fold up to the delimiter of its
 -- index's first occurrence, forbidding random characters that no filling
 -- holds. Forbidden sets stand for every rejection that accepts each
@@ -3705,30 +3775,27 @@ forbidsDelimiter expSchema (ForbiddenCharacters forbiddenText) =
 prop_prefixPartial :: Property
 prop_prefixPartial = checkCoverage (forAll genDelimitedInput prefixesPartial)
   where
-    -- Every proper prefix of the schema's text with the fillings, in
-    -- random pieces and with random forbidden characters: partial.
+    -- Every proper prefix of the schema's text with the fillings, in the
+    -- splits checked and with random forbidden characters: partial.
     prefixesPartial :: (HExp Text Text, [(HoleIndex, Text)], Text) -> Property
     prefixesPartial (expSchema, fillings, inputText) =
         classify (DT.null inputText) "empty rendering" $
             if DT.null inputText
                 then property True
                 else forAll (genProperPrefix inputText) $ \prefixText ->
-                    forAll (genNonEmptySplits prefixText) $ \prefixPieces ->
-                        forAll (genForbiddenOutside expSchema fillingTexts) $
-                            prefixIsPartial expSchema prefixText prefixPieces
+                    forAll (genForbiddenOutside expSchema fillingTexts) $
+                        prefixIsPartial expSchema prefixText
       where
         -- The fillings' texts, which no forbidden character occurs in.
         fillingTexts :: [Text]
         fillingTexts = map snd fillings
 
-    -- The schema matched against the prefix, in its pieces, with the
-    -- delimited folds forbidding the characters given: partial.
+    -- The schema matched against the prefix, on every split checked,
+    -- with the delimited folds forbidding the characters given: partial.
     prefixIsPartial
-        :: HExp Text Text -> Text -> [Text] -> ForbiddenCharacters -> Property
-    prefixIsPartial expSchema prefixText prefixPieces forbidden =
+        :: HExp Text Text -> Text -> ForbiddenCharacters -> Property
+    prefixIsPartial expSchema prefixText forbidden =
         cover 20 (not (null (repeatedHoles expSchema))) "repeated"
-            . cover 40 (length prefixPieces >= 3) "3+ pieces"
-            . cover 40 (unequalPieces prefixPieces) "unequal pieces"
             . cover
                 25
                 (forbidsDelimiter expSchema forbidden)
@@ -3737,7 +3804,19 @@ prop_prefixPartial = checkCoverage (forAll genDelimitedInput prefixesPartial)
                 12
                 (endsInDelimiterPart expSchema prefixText)
                 "ends in part of a delimiter"
-            $ outcome
+            $ forSplitsToCheck
+                allSplitsLength
+                prefixText
+                [ inThreeOrMorePieces 40
+                , inUnequalPieces 40
+                , everySplitChecked 4
+                ]
+                partialOn
+      where
+        -- The match of the prefix's pieces is partial.
+        partialOn :: [Text] -> Property
+        partialOn prefixPieces =
+            outcome
                 ( feedPieces
                     (delimitedFolds forbidden expSchema)
                     expSchema
