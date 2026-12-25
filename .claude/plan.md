@@ -5052,8 +5052,35 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `make metatheory` exit 0, same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change); fourmolu, columns, names and plan
         references clean.
-  - [ ] **P1.17d Support modules:** N1 `genNatPair` uses keys 0..9 →
+  - [x] **P1.17d Support modules:** N1 `genNatPair` uses keys 0..9 →
     `genHoleIndex` (`genWordKey` was replaced by it in P1.17c).
+    - Done 2026-12-24 (reviewed). Removed rather than widened (your call,
+      through AskUserQuestion; this reopens R1's "fixed and kept"):
+      `subset`, `diff` and their generic `filter` are gone from
+      `Data.NatMap`, with their 3 properties and 4 unit tests,
+      `genNatPair` and `genListPair` (used only there). CHANGELOG:
+      Unreleased → Removed, breaking. `CLAUDE.md` examples now name
+      `genBiasedTo`. The "Comparison" export heading is now "Folds"
+      (`foldrWithKey` only).
+    - Findings that led there:
+      - Nothing in `src/` used either function.
+      - Each is a base idiom: ``all (`elem` ys) xs`` and
+        ``filter (`notElem` ys) xs``. base 4.22.0.0 `Data.List` has no
+        exact equivalent: `(\\)` removes only first occurrences, and
+        `isSubsequenceOf` needs order. `Data.Set`'s versions need `Ord`.
+      - `diff` had a trap: its `filter` built results with `pure` and
+        `<>`, so `diff (Identity [1]) (Identity [1])` was `Identity []`
+        (checked in GHC 9.14.1).
+      - The real narrowing of N1 was the pool (at most 10 distinct
+        values), not the key range, since both functions see elements
+        only through `==`; and only `Word`'s equality was tested. Moot
+        now.
+      - Verified in ghc-internal 9.1401.0: base's Foldable laws say
+        nothing about `elem` or `toList`.
+    - `/verify`: stack 335/0 (73.4 s), cabal 335/0 (83.9 s, no
+      warnings), wasm 335/0 PASS (288.4 s), side by side; `make
+      metatheory` and `make rocq` skipped (no `docs/` or `rocq/`
+      change); fourmolu, columns, names and plan references clean.
   - [ ] **P1.17e Rocq hypotheses:** try `WellFormed` for `Reachable` in
     `reachable_render_defined`, `reachable_repeatedHoles_compose`,
     `matchIncrementalWith_reachable`; record counterexamples for

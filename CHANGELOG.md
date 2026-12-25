@@ -187,6 +187,12 @@ and this project adheres to the
 ### Removed
 - **Breaking:** `Natural`, `naturalToInt` and `intToNatural` from
   `Data.NatMap`.
+- **Breaking:** `subset` and `diff` from `Data.NatMap`. The library never
+  used them, and `diff` was wrong for a container whose `<>` isn't
+  concatenation: `diff (Identity [1]) (Identity [1])` was `Identity []`,
+  an element its first argument doesn't hold. For lists, use
+  ``all (`elem` ys) xs`` and ``filter (`notElem` ys) xs``; for `Ord`
+  elements, `Data.Set`'s `isSubsetOf` and `difference`.
 - **Breaking:** the module `Data.HoleyExp.HExpInternal` is no longer
   exposed. It was hidden from the documentation and never part of the
   API, and it let code build expressions and folds that break the

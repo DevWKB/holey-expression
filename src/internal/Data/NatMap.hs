@@ -53,9 +53,7 @@ module Data.NatMap (
     -- * Conversion
     keys,
 
-    -- * Comparison
-    subset,
-    diff,
+    -- * Folds
     foldrWithKey,
 ) where
 
@@ -64,7 +62,7 @@ import Data.IntMap.Lazy (IntMap)
 import Data.IntMap.Lazy qualified as M
 import Data.NatKey      (keyToWord,
                          wordToKey)
-import Prelude          hiding (filter, null)
+import Prelude          hiding (null)
 {- FOURMOLU_ENABLE -}
 
 -- | A map of `Word`s to values of type @value@.
@@ -164,18 +162,3 @@ filterKeys keep (MkNatMap entries) =
 -- See `Data.IntMap.Lazy.size`.
 size :: NatMap value -> Int
 size (MkNatMap entries) = M.size entries
-
--- | @subset xs ys@ is @True@ when every element of @xs@ is in @ys@.
--- Time complexity: \( \mathcal{O}(n \cdot m) \)
-subset :: (Foldable t1, Foldable t2, Eq a) => t1 a -> t2 a -> Bool
-subset xs ys = all (`elem` ys) xs
-
--- | @diff xs ys@ is the elements of @xs@ that are not in @ys@, in the order
--- of @xs@.
--- Time complexity: \( \mathcal{O}(n \cdot m) \)
-diff :: (Applicative t, Foldable t, Monoid (t a), Eq a) => t a -> t a -> t a
-diff xs ys = filter (`notElem` ys) xs
-
--- | The elements that satisfy the predicate, in their original order.
-filter :: (Applicative t, Foldable t, Monoid (t a)) => (a -> Bool) -> t a -> t a
-filter p = foldr (\r acc -> if p r then pure r <> acc else acc) mempty

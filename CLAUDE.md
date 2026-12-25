@@ -74,7 +74,7 @@ stack.
     re-exported definition's documentation.
   - `Test.Helpers`: unit-test and HExp helpers shared by the specs.
   - `Test.QuickCheckHelpers`: general QuickCheck code (`Check`,
-    `covering`, `nonTrivial`, `genListPair`). Put shared QuickCheck code
+    `covering`, `nonTrivial`, `genBiasedTo`). Put shared QuickCheck code
     here, not in a spec.
   - `SpecHook` (`test/SpecHook.hs`): the hook hspec-discover wraps around
     every spec. It sets a floor of 1000 tests per property, which
@@ -193,7 +193,7 @@ stack.
 
   Reuse it, or generalize it and move it where every user can import it.
   Duplicate only when it is truly unavoidable, and say why. A local
-  instantiation, such as `genNatPair = genListPair [0 .. 9]`, doesn't
+  instantiation, such as `genSeparator = genBiasedTo "abz"`, doesn't
   count, unless it is used across modules; then it belongs in a shared
   module too.
 

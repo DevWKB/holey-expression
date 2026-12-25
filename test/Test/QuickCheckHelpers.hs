@@ -15,9 +15,6 @@ module Test.QuickCheckHelpers (
     covering,
     nonTrivial,
 
-    -- * Lists
-    genListPair,
-
     -- * Texts
     genSplits,
     genNonEmptySplits,
@@ -58,7 +55,6 @@ import Test.QuickCheck (Arbitrary (arbitrary),
                         forAll,
                         frequency,
                         listOf,
-                        sublistOf,
                         suchThat,
                         vectorOf)
 {- FOURMOLU_ENABLE -}
@@ -80,20 +76,6 @@ covering cs x p =
 -- holds, so only the coverage can fail.
 nonTrivial :: (Show a) => Gen a -> [Check a] -> Property
 nonTrivial g cs = forAll g $ \x -> covering cs x True
-
--- | A pair @(xs, ys)@ of lists over the given values. @ys@ draws, in any
--- order and with repeats, from a random part of them, so at every size
--- some values of @xs@ are in @ys@ and some are not. One time in three,
--- @xs@ is a sublist of @ys@.
-genListPair :: [a] -> Gen ([a], [a])
-genListPair values = do
-    part <- sublistOf values
-    ys <- from part
-    xs <- frequency [(1, sublistOf ys), (2, from values)]
-    pure (xs, ys)
-  where
-    from :: [a] -> Gen [a]
-    from vs = if null vs then pure [] else listOf (elements vs)
 
 -- | A text cut at random points into pieces, some of them empty. The pieces
 -- join back to the text.
