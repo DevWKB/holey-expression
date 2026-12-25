@@ -13,6 +13,7 @@ module Test.QuickCheckHelpers (
     Check,
     atLeast,
     covering,
+    checkOn,
     nonTrivial,
 
     -- * Texts
@@ -20,10 +21,17 @@ module Test.QuickCheckHelpers (
     genNonEmptySplits,
     unequalPieces,
     allNonEmptySplits,
+    allNonEmptySplitsCount,
+    allSplits,
+    allSplitsCount,
+    mostSplitsChecked,
     forSplitsToCheck,
+    forDrawnAndListedSplits,
+    onSomeSplit,
     everySplitChecked,
     inThreeOrMorePieces,
     inUnequalPieces,
+    withAnEmptyPiece,
     genTextOver,
     genAlphabetOrAnyText,
     genBiasedText,
@@ -81,6 +89,12 @@ covering :: (Testable prop) => [Check a] -> a -> prop -> Property
 covering cs x p =
     checkCoverage $ foldr (\(n, l, f) q -> cover n (f x) l q) (property p) cs
 
+-- | The check, made on a part of a larger case: the same minimum and
+-- label, the case holding when its part does.
+checkOn :: (whole -> part) -> Check part -> Check whole
+checkOn partOf (minimumPercent, label, holdsOnPart) =
+    (minimumPercent, label, holdsOnPart . partOf)
+
 -- | Runs a generator and checks each minimum. The property itself always
 -- holds, so only the coverage can fail.
 nonTrivial :: (Show a) => Gen a -> [Check a] -> Property
@@ -125,15 +139,71 @@ allNonEmptySplits text
         , laterPieces <- allNonEmptySplits (DT.drop pieceLength text)
         ]
 
--- | A claim about reading a text in pieces, checked on the splits of the
--- text: every split into non-empty pieces when the text has at most the
--- given number of characters ('allNonEmptySplits'), one random split
--- ('genNonEmptySplits') when it is longer. Each check over the splits
--- must reach its minimum ('covering'). The splits are drawn blind, and a
--- failure shows only the split it fails on: a text of 18 characters has
--- 131,072 splits. Checking stops at the first split that fails. A
--- non-empty text no longer than the bound costs one check for each of its
--- splits, 2 to the power of its length less one.
+-- | How many splits 'allNonEmptySplits' lists for a text of the given
+-- length: @2^(n-1)@ for @n > 0@ characters, and 1 for the empty text. An
+-- 'Integer', so that it can't overflow a 32-bit 'Int'; O(log n)
+-- multiplications.
+allNonEmptySplitsCount :: Int -> Integer
+allNonEmptySplitsCount textLength
+    | textLength <= 0 = 1
+    | otherwise = 2 ^ (textLength - 1)
+
+-- | Every split of a text with at most one empty piece at each boundary:
+-- each split into non-empty pieces ('allNonEmptySplits'), with an empty
+-- piece or none before each piece and after the last. @4 * 3^(n-1)@ of
+-- them for a text of @n > 0@ characters ('allSplitsCount'), and 2 for the
+-- empty text: no pieces, and one empty piece. The pieces of each join
+-- back to the text. Runs of two or more empty pieces are left out, so
+-- the list is finite; 'forDrawnAndListedSplits' checks a random split
+-- beside it, which reaches them.
+allSplits :: Text -> [[Text]]
+allSplits text = concatMap withEmptyPieces (allNonEmptySplits text)
+  where
+    -- The split, with an empty piece or none before each piece and after
+    -- the last.
+    withEmptyPieces :: [Text] -> [[Text]]
+    withEmptyPieces pieces = case pieces of
+        [] -> [[], [DT.empty]]
+        (piece : laterPieces) ->
+            [ emptyOrNone <> (piece : laterSplit)
+            | emptyOrNone <- [[], [DT.empty]]
+            , laterSplit <- withEmptyPieces laterPieces
+            ]
+
+-- | How many splits 'allSplits' lists for a text of the given length:
+-- @4 * 3^(n-1)@ for @n > 0@ characters, and 2 for the empty text. An
+-- 'Integer', so that it can't overflow a 32-bit 'Int'; O(log n)
+-- multiplications.
+allSplitsCount :: Int -> Integer
+allSplitsCount textLength
+    | textLength <= 0 = 2
+    | otherwise = 4 * 3 ^ (textLength - 1)
+
+-- | The most splits of one input a property checks one by one
+-- ('forSplitsToCheck', 'forDrawnAndListedSplits'): 131,072, every split
+-- of 18 characters into non-empty pieces, or of 10 characters with empty
+-- pieces (78,732). The number of splits grows exponentially with the
+-- length, so past some length no run could check them all. A longer input
+-- is still drawn, and checked in a random split, so the bound leaves no
+-- input out. It counts splits, not characters, because one length gives
+-- very different counts: 18 characters with empty pieces have about 516
+-- million splits. 'prop_rejectsOnItsStep' measured natively: 0.17 s at
+-- 2,048 splits (12 characters into non-empty pieces), about 0.5 s at 8,192
+-- and 32,768, and 1.6 to 4.5 s at 131,072. At 131,072, each property alone,
+-- natively: 'prop_literalInPieces' about 20 s (30% of its inputs are short
+-- enough), the others 2 to 9 s.
+mostSplitsChecked :: Int
+mostSplitsChecked = 131072
+
+-- | A claim about reading a text in non-empty pieces, checked on the splits
+-- of the text: every split into non-empty pieces ('allNonEmptySplits')
+-- when there are at most the given number of them
+-- ('allNonEmptySplitsCount'), and one random split ('genNonEmptySplits')
+-- when there are more. Each check over the splits must reach its minimum
+-- ('covering'). The splits are drawn blind, and a failure shows only the
+-- split it fails on: a text of 18 characters has 131,072 splits. Checking
+-- stops at the first split that fails. A text costs one check for each
+-- split listed.
 forSplitsToCheck
     :: (Testable claim)
     => Int
@@ -141,26 +211,73 @@ forSplitsToCheck
     -> [Check [[Text]]]
     -> ([Text] -> claim)
     -> Property
-forSplitsToCheck longestChecked text splitChecks claimOnSplit =
-    forAllBlind genSplitsToCheck $ \splitsToCheck ->
-        covering splitChecks splitsToCheck $
-            conjoin
-                [ counterexample
-                    ("pieces: " <> show pieces)
-                    (claimOnSplit pieces)
-                | pieces <- splitsToCheck
-                ]
+forSplitsToCheck mostSplits text splitChecks claimOnSplit =
+    forAllBlind genSplitsToCheck (checkEachSplit splitChecks claimOnSplit)
   where
-    -- Every split of a text no longer than the bound, or one random split
-    -- of a longer one.
+    -- Every split of the text, when there are at most the bound, or one
+    -- random split.
     genSplitsToCheck :: Gen [[Text]]
     genSplitsToCheck
-        | DT.length text <= longestChecked = pure (allNonEmptySplits text)
+        | allNonEmptySplitsCount (DT.length text) <= toInteger mostSplits =
+            pure (allNonEmptySplits text)
         | otherwise = (: []) <$> genNonEmptySplits text
 
--- | A check that every split of a text of 3 or more characters was
--- checked ('forSplitsToCheck'): only such a text gives 4 or more splits,
--- and a random split is one.
+-- | A claim about reading a text in pieces that may be empty, checked on a
+-- split drawn of it, and beside it on every split 'allSplits' lists of the
+-- text, when there are at most the given number of them
+-- ('allSplitsCount'). The drawn split keeps the whole domain reachable,
+-- runs of empty pieces included, which the listed splits leave out. Each
+-- check over the splits must reach its minimum ('covering'). A failure
+-- shows only the split it fails on, and checking stops there. A text costs
+-- one check for each split listed, and one for the drawn split.
+forDrawnAndListedSplits
+    :: (Testable claim)
+    => Int
+    -> [Text]
+    -> [Check [[Text]]]
+    -> ([Text] -> claim)
+    -> Property
+forDrawnAndListedSplits mostSplits drawnPieces splitChecks claimOnSplit =
+    checkEachSplit splitChecks claimOnSplit (drawnPieces : listedSplits)
+  where
+    -- The text the drawn split cuts.
+    text :: Text
+    text = DT.concat drawnPieces
+
+    -- Every split of the text, when there are at most the bound; none
+    -- otherwise.
+    listedSplits :: [[Text]]
+    listedSplits
+        | allSplitsCount (DT.length text) <= toInteger mostSplits =
+            allSplits text
+        | otherwise = []
+
+-- | The claim on each split given, each failure shown with its split, and
+-- each check over the splits required to reach its minimum ('covering').
+checkEachSplit
+    :: (Testable claim)
+    => [Check [[Text]]]
+    -> ([Text] -> claim)
+    -> [[Text]]
+    -> Property
+checkEachSplit splitChecks claimOnSplit splitsToCheck =
+    covering splitChecks splitsToCheck $
+        conjoin
+            [ counterexample ("pieces: " <> show pieces) (claimOnSplit pieces)
+            | pieces <- splitsToCheck
+            ]
+
+-- | A check that some split checked has the property.
+onSomeSplit :: Double -> String -> ([Text] -> Bool) -> Check [[Text]]
+onSomeSplit minimumPercent label holdsOnSplit =
+    atLeast minimumPercent label (any holdsOnSplit)
+
+-- | A check that every split of a text was checked: 4 or more splits.
+-- 'forSplitsToCheck' gives that many only for a text of 3 or more
+-- characters, and checks one when it draws a random split.
+-- 'forDrawnAndListedSplits' gives at least 5 when it lists the splits of a
+-- non-empty text, and the drawn split alone, or 3 for the empty text,
+-- otherwise.
 everySplitChecked :: Double -> Check [[Text]]
 everySplitChecked minimumPercent =
     atLeast minimumPercent "every split checked" ((>= 4) . length)
@@ -168,12 +285,17 @@ everySplitChecked minimumPercent =
 -- | A check that some split checked has 3 or more pieces.
 inThreeOrMorePieces :: Double -> Check [[Text]]
 inThreeOrMorePieces minimumPercent =
-    atLeast minimumPercent "3+ pieces" (any ((>= 3) . length))
+    onSomeSplit minimumPercent "3+ pieces" ((>= 3) . length)
 
 -- | A check that some split checked has unequal pieces ('unequalPieces').
 inUnequalPieces :: Double -> Check [[Text]]
 inUnequalPieces minimumPercent =
-    atLeast minimumPercent "unequal pieces" (any unequalPieces)
+    onSomeSplit minimumPercent "unequal pieces" unequalPieces
+
+-- | A check that some split checked has an empty piece.
+withAnEmptyPiece :: Double -> Check [[Text]]
+withAnEmptyPiece minimumPercent =
+    onSomeSplit minimumPercent "an empty piece" (any DT.null)
 
 -- | A text of the alphabet's characters, as long as the size allows. With
 -- an empty alphabet only the empty text can be drawn, since 'elements'

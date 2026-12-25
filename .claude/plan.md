@@ -5417,9 +5417,10 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           PASS (505.1 s; 282.3 s); `make metatheory` exit 0 (16 overfull
           boxes, as at HEAD); fourmolu, columns, names, imports and plan
           references clean; `make rocq` skipped (no `rocq/` change).
-      - T4b+c (one task, one plan, next): the splits with empty pieces.
-        First decision: what "every split" means once empty pieces are
-        allowed (infinitely many splits). Then:
+      - T4b+c (one task, one plan in two steps, each reviewed;
+        approved plan: `~/.claude/plans/optimized-wondering-elephant.md`;
+        you rejected the first draft for duplicated code): the splits
+        with empty pieces. Scope as planned:
         - matcher properties over `genSplits`:
           `prop_fedTextsArePieceSuffixes`, `prop_matchRenamed` (about
           70 s already), `prop_equalIsRenaming`; and the `MatchRun`
@@ -5433,6 +5434,78 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         - `forSplitsToCheck`'s random split is fixed to
           `genNonEmptySplits`: generalize it if the decision needs to,
           and move `allSplitsLength` where `FillingFoldsSpec` can use it.
+        - [x] Step 1: the shared helpers and the matcher side. Done
+          2026-12-25 (reviewed).
+          - `Test.QuickCheckHelpers`: `allSplits` (at most one empty
+            piece at each boundary: 4·3^(n−1) splits, 2 for the empty
+            text), `allSplitsCount`, `allNonEmptySplitsCount`,
+            `mostSplitsChecked`, `forDrawnAndListedSplits` (the drawn
+            split, then every listed one within the bound; shares the
+            private `checkEachSplit` with `forSplitsToCheck`),
+            `onSomeSplit`, `withAnEmptyPiece`, `checkOn`.
+            `inThreeOrMorePieces`, `inUnequalPieces` and
+            `someSplitStops` rebuilt on `onSomeSplit`.
+          - Moved to it: fed suffixes, matching commutes with renaming,
+            `==` is a renaming (`matchesAlike` only), one kind along the
+            way, both views properties (through a shared
+            `forMatchCaseSplits`). `NormalFormSpec` keeps one split per
+            view; its piece covers go through `checkOn`.
+          - `genMatchRun` draws with `genSplits` (was
+            `genNonEmptySplits`); `viewMatchFolds` in `Test.Helpers`
+            names the folds `genWithViews` matches with.
+          - `GeneratorsSpec`: `allSplits` and `allNonEmptySplits` tested
+            (count, distinct, join back, form, the drawn split listed).
+          - Metatheory: `conj:match-views` widened to any pieces, empty
+            ones included; the records of each moved property.
+        - Decisions:
+          - The listed family: at most one empty piece at each boundary,
+            general to both sides; runs of empty pieces stay reachable
+            through the drawn split.
+          - Bounds count splits, not characters (`Integer`, for 32-bit
+            wasm `Int`), so a length bound can't be passed with the
+            wrong family: `mostSplitsChecked` 131,072 (18 characters
+            non-empty, 10 with empty pieces); `fewerSplitsChecked` 8,192
+            (14 or 7) where a property grew more than 30 s at the
+            larger bound (one kind along the way, schema view shape,
+            renaming, and `prop_holeInPieces`).
+          - `endedEarly` (your call: exact predicate): the match is
+            replayed on the pieces before the first empty piece,
+            unfinished. A non-empty bias in `genMatchRun` was tried
+            first and removed.
+        - Times, each property alone natively (HEAD → after): one kind
+          0.4 → 1.7 s, schema view shape 1.1 → about 10 s, views agree
+          1.0 → 4.0 s, fed suffixes 4.7 → 18.9 s, renaming 11.0 → 33.9
+          s, `==` 0.9 → 19.5 s, normal form 0.3 → 0.3–0.7 s; the two
+          listing tests 2.9 and 2.2 s.
+        - Covers (measured → minimum): an empty piece: one kind 82.9 →
+          41, views 70.9/75.0 → 35, fed suffixes 30 → 14, renaming 49 →
+          24, `==` 22.4 → 11, normal form 37.7 → 19; every split
+          checked: one kind 16.2 → 8, views 13.6/18.2 → 6, fed suffixes
+          6.5 → 3, renaming 5.4 → 2.5, `==` 4.8 → 2; a fold ended before
+          the input did 5.5 (minimum 3, unchanged).
+        - Mutations (`HExpInternal`, full stack suite, 3 runs, HEAD
+          tree beside the working tree): four 2-character pieces from a
+          literal's start, and an empty piece after one character not
+          taken as the end of input: no step-1 property catches either,
+          before or after (the T4a properties catch both 3/3); a `scan`
+          fault joining a 2-character piece to the one before it after
+          three in a row in one hole: fed suffixes 0/3 → 1/3 (it needs
+          8 characters in one filling; the listing reaches 10). Most
+          step-1 properties compare two matches that share the code.
+        - `/verify`, all three at once: stack 352/0 (225.0 s; 120.3 s
+          before), cabal 352/0 (230.2 s; 155.8 s, no warnings), wasm
+          352/0 PASS (704.6 s; 505.1 s); `make metatheory` exit 0 (16
+          overfull boxes, as before); fourmolu, columns, names, imports
+          and plan references clean; `make rocq` skipped (no `rocq/`
+          change).
+        - Findings, not fixed: the schema view shape's "partial" (8–9%
+          against 6, 16.3% at HEAD) settles at 3,200 tests, since an
+          empty piece ends the input and long inputs have only their
+          drawn split; the fold triple's swappable texts (task added in
+          Tooling).
+        - [ ] Step 2: the fold side, in `FillingFoldsSpec`:
+          `forFoldSplits`, and the fold laws moved to it `describe`
+          block by `describe` block, with their metatheory records.
     - T5 `/mutation-check`'s 3 runs: noted, unchanged.
     - T6 (added 2026-12-24, from the faster-test-suite task's open
       question) covers that `checkCoverage` settles only past 1000
@@ -6101,3 +6174,21 @@ in its text.
     `DT.unpack` on each call (as in `randomFoldOf`). Both changes rework
     `RandomFunction` in `Test.QuickCheckHelpers`, so they are done
     together.
+- [ ] **The fold triple's two texts can be swapped.** Added 2026-12-25
+  (your call), a finding from P1.17f T4b+c step 1. It starts at
+  "explain".
+  - The fold laws in `FillingFoldsSpec` take their input as a triple
+    `(Text, [Text], Text)`: a text, the same text cut into pieces, and
+    more text to read after it (`genFoldInput`, `genCutFoldInput`,
+    `genAnyKeepingSource`, `genKeywordInput` and the case generators
+    built on them). The type appears about 100 times across
+    `FillingFoldsSpec` and `Test.Helpers`.
+  - The text and the more text are both `Text`, so a law that reads
+    them in the wrong order still compiles, and checks a different
+    claim: a trap (`engineering.md`, "No traps").
+  - The fix makes the swap fail to compile, for example a record with a
+    named field for each part, as `MatchRun` does for a match.
+  - Same tests: no change of domain, size, covers or the 1000-test
+    floor. P1.17f T4b+c step 2 rewrites the fold laws over this triple,
+    so this waits until step 2 is closed, or is done with it if you
+    choose.

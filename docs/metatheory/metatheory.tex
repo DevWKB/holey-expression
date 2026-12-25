@@ -1470,8 +1470,10 @@ use the names of its definitions where they have one.
   ambiguous. The match is drawn as \hs{genMatch}'s is
   (\hs{genMatchRun}): three times in four its input is a random prefix
   of the schema rendered with random fillings, followed by any text;
-  otherwise it is any text. It is cut at random points into non-empty
-  pieces, fed in turn, and finished half the time. Each hole is read by
+  otherwise it is any text. It is cut at random points, empty pieces
+  included, fed in turn, and finished half the time; an empty piece ends
+  the input. Each hole is
+  read by
   any fold (\hs{randomChunksFoldOf}, whose outputs are random functions
   of the chunks it has read, so it may depend on how its text was cut),
   or by its delimited fold, forbidding nothing; in half the matches
@@ -1480,7 +1482,7 @@ use the names of its definitions where they have one.
   view with an empty hole, 4\% follow a rejected filling, 3\% a fold
   that ended before the input did, and 4\% are from a schema with an
   ambiguous hole; 21\% are from input in 3 or more pieces, 20\% in
-  unequal pieces, 10\% from a match with an empty hole read by a random
+  unequal pieces, 19\% with an empty piece, 10\% from a match with an empty hole read by a random
   fold, and 6\% from any text.}{%
   \cref{lem:composition,lem:hole-operations,lem:matcher-views}, and
   \cref{ax:word-keyed-maps,lem:matcher-function-views,%
@@ -1815,8 +1817,12 @@ public expression, under composition, and when a hole is committed.
           after each piece and after the finish, over any
           \hs{genReachable} schema (at least 11\% whose first empty hole
           is ambiguous), the input a prefix of its rendering then any
-          text or, at least 12\%, any text, cut at random points into
-          non-empty pieces (40\% with three or more), each hole read by
+          text or, at least 12\%, any text, cut at random points, empty
+          pieces included (40\% with three or more, 41\% with an empty
+          piece), and also,
+          with at most 8,192 splits (\hs{fewerSplitsChecked}: 7
+          characters), in every split \hs{allSplits} lists (8\%), each
+          hole read by
           its delimited fold or by a random fold of the chunks read
           (\hs{randomChunksFoldOf}, at least 13\%);
     \item part~2: ``the right side decides a shared index'' and ``the
@@ -4781,7 +4787,9 @@ $i$, as in \cref{thm:round-trip}.
 \begin{conjecture}[The views of a match]\label{conj:match-views}
   Let $e=(s,\pi)\in\Reachable$ with empty indices $E$, let $\Phi$ give
   each hole any fold, lawful or not, and let $x_1,\dots,x_k$, for any
-  $k\geq 0$, be non-empty pieces of any input. Let $\varrho$ be either
+  $k\geq 0$, be any pieces of any input, empty ones included: an empty
+  piece ends the input, and each later piece is fed to the result that
+  ending gives (\cref{def:matcher-function}). Let $\varrho$ be either
   the result after the last piece,
   $\mathit{feed}(\dots\mathit{feed}(\mathit{match}_\Phi(e)(x_1),x_2)
   \dots,x_k)$, which is $\mathit{match}_\Phi(e)(\langle\rangle)$ when
@@ -4802,8 +4810,12 @@ $i$, as in \cref{thm:round-trip}.
   repeated or not; with an ambiguous hole; or any schema
   \hs{genReachable} builds. Three times in four the input is a random
   prefix of the schema's rendering followed by any text; otherwise it
-  is any text. It is cut at random points into non-empty pieces, and
-  finished half the time. Each hole is read by any fold
+  is any text. It is cut at random points, empty pieces included
+  (\hs{genSplits}), and finished half the time; an input with at most 8,192 splits
+  (\hs{fewerSplitsChecked}: 7 characters) for part~1, and 131,072
+  (\hs{mostSplitsChecked}: 10 characters) for part~2, is also checked
+  on every split \hs{allSplits} lists, with at most one empty piece at
+  each boundary. Each hole is read by any fold
   (\hs{randomChunksFoldOf}, whose outputs are random functions of the
   chunks it has read, so it may depend on how its text was cut), or by
   its delimited fold forbidding random
@@ -4812,11 +4824,13 @@ $i$, as in \cref{thm:round-trip}.
   the cases every hole is read by its delimited fold, and in half the
   forbidden characters are none that a filling holds. The covers are at
   least: 15\% for each source of schema; 12\% for any text as input;
-  40\% with 3 or more pieces; 36\% with unequal pieces; 19\% with an
-  empty hole read by a random fold; and 16\% for each timing with a
-  forbidden character in the input. Part~1 also covers 11\% with a hole
-  the match filled, 6\% partial and 37\% failed; part~2 covers 18\%
-  whose prefix view fills a hole. Before the domain was widened, the
+  40\% with 3 or more pieces; 36\% with unequal pieces; 35\% with an
+  empty piece; 6\% checked in every split; 19\% with an empty hole read
+  by a random fold; and 16\% for each timing with a forbidden character
+  in the input. Part~1 also covers 11\% with a hole the match filled,
+  6\% partial and 37\% failed; part~2 covers 18\% whose prefix view
+  fills a hole. The covers that read the pieces or the result hold on
+  some split checked. Before the domain was widened, the
   experiment \hs{experiments/match-views-domain} checked both parts at
   10\,000 cases on this domain.}{%
   \cref{ax:text-sequences,lem:matcher-function-views,%
@@ -5287,14 +5301,19 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
   fillings; those of \hs{genAmbiguousInput}, with an ambiguous hole,
   rendered up to it; and those of \hs{genReachable}, rendered with random
   fillings. The input is that rendering then any text, cut by
-  \hs{genSplits}, empty pieces included, or half the time into pieces of
-  one or two characters; the rejections forbid random characters, drawn
-  from the input's. It compares the guarded match with the unguarded one
+  \hs{genSplits}, empty pieces included, or half the time into non-empty
+  pieces whose lengths are each drawn at a random size
+  (\hs{atRandomSize}), mostly short; an input with at most 131,072
+  splits (\hs{mostSplitsChecked}: 10 characters) is also checked on
+  every split \hs{allSplits} lists, with at most one empty piece at each
+  boundary, the drawn split covering runs of empty pieces. The
+  rejections forbid random characters, drawn from the input's. It compares the guarded match with the unguarded one
   after each piece and after the finish: views, outcome and message.
   At least 15\% of each kind of schema, 35\% with a filling that spans
   a cut, 35\% with a filling that starts inside a piece, 30\% with a
   delimiter that spans a cut, 14\% with an empty piece, 28\% that fail
-  at a rejection, 8\% done, and 45\% in three or more pieces. The guard
+  at a rejection, 8\% done, and 45\% in three or more pieces, each on
+  some split checked, and 3\% checked in every split. The guard
   allows $P$ itself, the narrowest guard the theorem allows: a wider one
   only rejects less. The tests run at \hs{Data.Text} only; the proof
   needs no text law, so it covers \hs{String} as well.}{%
@@ -5472,7 +5491,9 @@ The model gives the results of the first two (the examples of
   (\hs{changeKind}, which no public operation does): they leave it
   undefined, or give it a kind it lacks, so that it has two. The input is
   the rendering then any text, cut by \hs{genSplits}, empty pieces
-  included. The renaming is one-to-one on the indices of the structure,
+  included; an input with at most 8,192 splits (\hs{fewerSplitsChecked}:
+  7 characters) is also checked on every split \hs{allSplits} lists,
+  with at most one empty piece at each boundary. The renaming is one-to-one on the indices of the structure,
   onto them and fresh ones, and renames the structure and every key of
   the props exactly (\hs{renameIndices}), as \cref{def:renaming} does.
   Each index is read by its delimited fold, forbidding random characters
@@ -5489,8 +5510,10 @@ The model gives the results of the first two (the examples of
   index moved to a fresh one, 40\% with an empty hole read by a random
   fold, 38\% with one and two or more pieces, 29\% failing with a
   message that names a hole, 5\% done, 45\% in three or more pieces, 8\%
-  with an index left undefined, 14\% with an index of two kinds, and 2\%
-  failing at the undefined index. The tests run at \hs{Data.Text} only;
+  with an index left undefined, 14\% with an index of two kinds, 2\%
+  failing at the undefined index, and 24\% with an empty piece, the
+  covers that read the pieces each on some split checked, and 2.5\%
+  checked in every split. The tests run at \hs{Data.Text} only;
   the proof needs no text law, so it covers \hs{String} as well.}{%
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation,fact:fold-translation} and on
@@ -5746,14 +5769,18 @@ different reasons agree until they end.
   matching the first schema's rendering, then any text, cut by
   \hs{genSplits}, gives on both the same outcome, the message's hole
   renamed, and views equal under \hs{==}, after each piece and after the
-  finish. At least 17\% equal with no ambiguous hole, 13\% not equal with
+  finish; an input with at most 131,072 splits (\hs{mostSplitsChecked}:
+  10 characters) is also matched on every split \hs{allSplits} lists,
+  with at most one empty piece at each boundary. At least 17\% equal with no ambiguous hole, 13\% not equal with
   none, 4\% with none where a filled hole faces a plugged one with the
   same filling, 5\% equal with none and an index repeated, and 3\% equal
   and ambiguous but not a renaming, the region the hypothesis rules out.
   The second schema's folds agree with their partners' until they end,
   and are random wherever else they may differ (\hs{agreeingUntilEnded}),
   so they give any reason once ended; at least 5\% are renamings with no
-  ambiguous hole in which a fold ends before the finish.
+  ambiguous hole in which a fold ends before the finish on some split
+  checked, 11\% have an empty piece, and 2\% are checked in every
+  split.
   The tests run at \hs{Data.Text} only, and the folds forbid nothing;
   the proofs it rests on need no text law, so it covers \hs{String} as
   well.}{%

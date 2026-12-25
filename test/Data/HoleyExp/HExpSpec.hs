@@ -128,6 +128,7 @@ import Test.QuickCheckHelpers (Check,
                                atLeast,
                                covering,
                                everySplitChecked,
+                               forDrawnAndListedSplits,
                                forSplitsToCheck,
                                genAlphabetOrAnyText,
                                genAnyText,
@@ -137,8 +138,10 @@ import Test.QuickCheckHelpers (Check,
                                inThreeOrMorePieces,
                                inUnequalPieces,
                                isSurrogate,
+                               mostSplitsChecked,
+                               onSomeSplit,
                                showWithTables,
-                               unequalPieces)
+                               withAnEmptyPiece)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -1047,9 +1050,11 @@ isDone _ = False
 -- after each piece, and after the finish. The schema is any reachable one,
 -- its first empty hole ambiguous or not. The input, its pieces and the
 -- folds are 'genMatchRun''s: a prefix of the schema's rendering then any
--- text, or any text, cut at random points into non-empty pieces, each
--- hole read by its delimited fold or by any fold. Every result is checked,
--- so the run's own choice of finishing is not used.
+-- text, or any text, cut at random points, empty pieces included, each
+-- hole read by its delimited fold or by any fold. An input with at most
+-- 'fewerSplitsChecked' splits is also checked on every split 'allSplits'
+-- lists. Every result is checked, so the run's own choice of finishing is
+-- not used.
 prop_matchKindsDisjoint :: Property
 prop_matchKindsDisjoint =
     forAllShow genKindsRun (showWithTables matchRunTables) $ \run ->
@@ -1058,21 +1063,20 @@ prop_matchKindsDisjoint =
             expSchema :: HExp Text Text
             expSchema = expRunSchema run
 
-            -- The results after each piece, then after the finish.
-            matchResults :: [IncResult Text Text]
-            matchResults =
+            -- The results after each piece of the split, then after the
+            -- finish.
+            matchResults :: [Text] -> [IncResult Text Text]
+            matchResults pieces =
                 stepResults
                     (matchRunFolds (delimitedFolds forbidNothing expSchema) run)
                     expSchema
-                    (runPieces run)
+                    pieces
          in
             checkCoverage
-                . cover 10 (any isDone matchResults) "matched"
                 . cover
                     11
                     (firstEmptyAmbiguous expSchema)
                     "the first empty hole is ambiguous"
-                . cover 40 (length (runPieces run) >= 3) "3+ pieces"
                 . cover
                     13
                     (runHasRandomFold run)
@@ -1081,11 +1085,21 @@ prop_matchKindsDisjoint =
                     12
                     (runInputSource run == InputAnyText)
                     "the input is any text"
-                $ conjoin
-                    [ disjointKinds (view result)
-                    | result <- matchResults
-                    , view <- [incSchema, incPrefix]
+                $ forDrawnAndListedSplits
+                    fewerSplitsChecked
+                    (runPieces run)
+                    [ onSomeSplit 10 "matched" (any isDone . matchResults)
+                    , inThreeOrMorePieces 40
+                    , withAnEmptyPiece 41
+                    , everySplitChecked 8
                     ]
+                    ( \pieces ->
+                        conjoin
+                            [ disjointKinds (view result)
+                            | result <- matchResults pieces
+                            , view <- [incSchema, incPrefix]
+                            ]
+                    )
   where
     -- A reachable schema, and a match on it.
     genKindsRun :: Gen MatchRun
@@ -1439,11 +1453,11 @@ data MatchCase = MatchCase
 
 -- | A schema from 'genSchemaRendering' (delimited, its empty holes repeated
 -- or not; with an ambiguous hole; or any reachable one), and a match on
--- it ('genMatchRun'): any input in non-empty pieces, each hole read by any
--- fold or by its delimited fold, finished or not. The forbidden characters
--- are random: half the time any, drawn often from the schema's literals
--- and the fillings, and half the time none that a filling holds. The
--- delimited folds reject early or at the filling's end.
+-- it ('genMatchRun'): any input cut anywhere, empty pieces included, each
+-- hole read by any fold or by its delimited fold, finished or not. The
+-- forbidden characters are random: half the time any, drawn often from the
+-- schema's literals and the fillings, and half the time none that a
+-- filling holds. The delimited folds reject early or at the filling's end.
 genMatch :: Gen MatchCase
 genMatch = do
     (source, (expSchema, fillings, renderedText)) <- genSchemaRendering
@@ -1493,8 +1507,54 @@ matchCaseResult matchCase =
 matchCaseTables :: MatchCase -> [String]
 matchCaseTables = matchRunTables . matchRun
 
+-- | A claim about the result of a match case, shared by both views
+-- properties: checked on the case's drawn split and on every split
+-- listed beside it, up to the given number of them
+-- ('forDrawnAndListedSplits'), each failure shown with
+-- its result. The covers of the case's own dimensions ('matchCaseCovers')
+-- and of its splits must reach their minimums, and so must each check
+-- given, on the result of some split.
+forMatchCaseSplits
+    :: (Testable claim)
+    => Int
+    -> MatchCase
+    -> [Check (IncResult Text Text)]
+    -> (IncResult Text Text -> claim)
+    -> Property
+forMatchCaseSplits mostSplits matchCase resultChecks claimOnResult =
+    matchCaseCovers matchCase $
+        forDrawnAndListedSplits
+            mostSplits
+            (runPieces run)
+            ( [ inThreeOrMorePieces 40
+              , inUnequalPieces 36
+              , withAnEmptyPiece 35
+              , everySplitChecked 6
+              ]
+                <> map onSomeResult resultChecks
+            )
+            ( \pieces ->
+                counterexample
+                    (show (resultOn pieces))
+                    (claimOnResult (resultOn pieces))
+            )
+  where
+    -- The case's match.
+    run :: MatchRun
+    run = matchRun matchCase
+
+    -- The case's result, its input cut into the pieces given.
+    resultOn :: [Text] -> IncResult Text Text
+    resultOn pieces =
+        matchCaseResult matchCase{matchRun = run{runPieces = pieces}}
+
+    -- The check, made on the result of some split.
+    onSomeResult :: Check (IncResult Text Text) -> Check [[Text]]
+    onSomeResult (minimumPercent, label, holdsOnResult) =
+        onSomeSplit minimumPercent label (holdsOnResult . resultOn)
+
 -- | The covers of a match case's own dimensions, shared by both views
--- properties.
+-- properties ('forMatchCaseSplits').
 matchCaseCovers :: MatchCase -> Property -> Property
 matchCaseCovers matchCase =
     cover 15 (matchSource matchCase == FromDelimited) "a delimited schema"
@@ -1507,8 +1567,6 @@ matchCaseCovers matchCase =
             12
             (runInputSource run == InputAnyText)
             "the input is any text"
-        . cover 40 (length pieces >= 3) "3+ pieces"
-        . cover 36 (unequalPieces pieces) "unequal pieces"
         . cover 19 (runHasRandomFold run) "an empty hole has a random fold"
         . cover
             16
@@ -1523,17 +1581,16 @@ matchCaseCovers matchCase =
     run :: MatchRun
     run = matchRun matchCase
 
-    -- The case's pieces.
-    pieces :: [Text]
-    pieces = runPieces run
-
     -- Whether the delimited folds reject with this timing, and the input
     -- holds a forbidden character.
     forbiddenWithTiming :: RejectionTiming -> Bool
     forbiddenWithTiming timing =
         matchRejection matchCase == timing
             && isJust
-                (firstForbidden (matchForbidden matchCase) (DT.concat pieces))
+                ( firstForbidden
+                    (matchForbidden matchCase)
+                    (DT.concat (runPieces run))
+                )
 
 -- | The text and the kind of each hole: equal only for the same expression.
 shape :: HExp Text Text -> (String, [(HoleIndex, Kind)])
@@ -1542,8 +1599,10 @@ shape expr =
 
 -- | The schema view is the schema with holes filled: emptying again, in the
 -- schema view, the holes the match filled gives back the schema. It holds
--- for every case of 'genMatch': any reachable schema, any input in
--- non-empty pieces, finished or not, and any fold for each hole.
+-- for every case of 'genMatch': any reachable schema, any input cut
+-- anywhere, empty pieces included, finished or not, and any fold for each
+-- hole. An input with at most 'fewerSplitsChecked' splits is also checked
+-- on every split 'allSplits' lists.
 prop_schemaViewShape :: Property
 prop_schemaViewShape =
     checkCoverage
@@ -1553,31 +1612,33 @@ prop_schemaViewShape =
                 expSchema :: HExp Text Text
                 expSchema = expRunSchema (matchRun matchCase)
 
-                -- The case's result.
-                result :: IncResult Text Text
-                result = matchCaseResult matchCase
-
-                -- The result's schema view.
-                schemaView :: HExp Text Text
-                schemaView = incSchema result
-
-                -- The schema's empty holes that the schema view has filled.
-                filledByMatch :: [HoleIndex]
-                filledByMatch =
+                -- The schema's empty holes that the result's schema view has
+                -- filled.
+                filledByMatch :: IncResult Text Text -> [HoleIndex]
+                filledByMatch result =
                     filter
-                        (`elem` filledHoles schemaView)
+                        (`elem` filledHoles (incSchema result))
                         (emptyHoles expSchema)
              in
-                matchCaseCovers matchCase
-                    . cover
+                forMatchCaseSplits
+                    fewerSplitsChecked
+                    matchCase
+                    [ atLeast
                         11
-                        (not (null filledByMatch))
                         "a hole filled by the match"
-                    . cover 6 (outcome result == OPartial) "partial"
-                    . cover 37 (isJust (failMsg result)) "failed"
-                    . counterexample (show result)
-                    $ (shape <$> foldM emptyAgain schemaView filledByMatch)
-                        === Just (shape expSchema)
+                        (not . null . filledByMatch)
+                    , atLeast 6 "partial" ((== OPartial) . outcome)
+                    , atLeast 37 "failed" (isJust . failMsg)
+                    ]
+                    ( \result ->
+                        ( shape
+                            <$> foldM
+                                emptyAgain
+                                (incSchema result)
+                                (filledByMatch result)
+                        )
+                            === Just (shape expSchema)
+                    )
         )
   where
     -- The expression with the hole emptied again.
@@ -1586,33 +1647,29 @@ prop_schemaViewShape =
 
 -- | The schema view agrees with the prefix view: every hole of the prefix
 -- view has the same kind in the schema view. It holds for every case of
--- 'genMatch': any reachable schema, any input in non-empty pieces,
--- finished or not, and any fold for each hole.
+-- 'genMatch': any reachable schema, any input cut anywhere, empty pieces
+-- included, finished or not, and any fold for each hole. An input with at
+-- most 'mostSplitsChecked' splits is also checked on every split
+-- 'allSplits' lists.
 prop_viewsAgree :: Property
 prop_viewsAgree =
     checkCoverage
         ( forAllShow genMatch (showWithTables matchCaseTables) $ \matchCase ->
-            let
-                -- The case's result.
-                result :: IncResult Text Text
-                result = matchCaseResult matchCase
-
-                -- The result's prefix view.
-                prefixView :: HExp Text Text
-                prefixView = incPrefix result
-
-                -- Whether the prefix view has a filled hole.
-                prefixFills :: Bool
-                prefixFills = not (null (filledHoles prefixView))
-             in
-                matchCaseCovers matchCase
-                    . cover 18 prefixFills "the prefix fills a hole"
-                    . counterexample (show result)
-                    $ conjoin
+            forMatchCaseSplits
+                mostSplitsChecked
+                matchCase
+                [ atLeast
+                    18
+                    "the prefix fills a hole"
+                    (not . null . filledHoles . incPrefix)
+                ]
+                ( \result ->
+                    conjoin
                         [ kindOf (incSchema result) index
-                            === kindOf prefixView index
-                        | index <- allHoles prefixView
+                            === kindOf (incPrefix result) index
+                        | index <- allHoles (incPrefix result)
                         ]
+                )
         )
 
 -- | The text of a schema with every empty hole given the empty filling.
@@ -2113,7 +2170,8 @@ data FedSuffixCase = FedSuffixCase
 -- re-read the filling so far, or joined pieces before feeding them, would
 -- feed other texts. The schema is delimited, ambiguous, or any reachable
 -- one; the input is a rendering of it followed by any text, cut anywhere,
--- empty pieces included.
+-- empty pieces included. An input with at most 'mostSplitsChecked' splits
+-- is also checked on every split 'allSplits' lists.
 prop_fedTextsArePieceSuffixes :: Property
 prop_fedTextsArePieceSuffixes =
     checkCoverage (forAll genFedSuffixCase sameWhenGuarded)
@@ -2169,87 +2227,113 @@ prop_fedTextsArePieceSuffixes =
             cover 15 (source == FromDelimited) "a delimited schema"
                 . cover 15 (source == FromAmbiguous) "an ambiguous schema"
                 . cover 15 (source == FromReachable) "a reachable schema"
-                . cover 35 fillingSpansCut "a filling spans a cut"
-                . cover 35 foldStartsMidPiece "a fold starts inside a piece"
-                . cover 30 delimiterSpansCut "a delimiter spans a cut"
-                . cover 14 (any DT.null pieces) "an empty piece"
-                . cover 28 rejectsSomewhere "a fold rejects"
-                . cover 8 (isDone plainFinished) "the match is done"
-                . cover 45 (length pieces >= 3) "3+ pieces"
-                $ conjoin
-                    ( zipWith
-                        alikeWithMessage
-                        (stepResults guardedFolds expSchema pieces)
-                        (stepResults plainFolds expSchema pieces)
-                    )
+                $ forDrawnAndListedSplits
+                    mostSplitsChecked
+                    pieces
+                    [ onSomeSplit 35 "a filling spans a cut" fillingSpansCut
+                    , onSomeSplit
+                        35
+                        "a fold starts inside a piece"
+                        foldStartsMidPiece
+                    , onSomeSplit 30 "a delimiter spans a cut" delimiterSpansCut
+                    , withAnEmptyPiece 14
+                    , onSomeSplit 28 "a fold rejects" rejectsSomewhere
+                    , onSomeSplit
+                        8
+                        "the match is done"
+                        (isDone . plainFinished)
+                    , inThreeOrMorePieces 45
+                    , everySplitChecked 3
+                    ]
+                    alikeOnSplit
           where
             -- Each empty hole read by the delimited fold of its first
             -- delimiter.
             plainFolds :: HoleIndex -> FillingFold Text
             plainFolds = delimitedFolds forbidden expSchema
 
-            -- The same folds, each rejecting when fed a text that ends no
-            -- piece.
-            guardedFolds :: HoleIndex -> FillingFold Text
-            guardedFolds =
-                guardedFold (isPieceSuffix pieces) pieceGuardReason . plainFolds
+            -- After each piece of the split, and after the finish, the
+            -- guarded match is alike the unguarded one.
+            alikeOnSplit :: [Text] -> Property
+            alikeOnSplit splitPieces =
+                conjoin
+                    ( zipWith
+                        alikeWithMessage
+                        ( stepResults
+                            (guardedFolds splitPieces)
+                            expSchema
+                            splitPieces
+                        )
+                        (stepResults plainFolds expSchema splitPieces)
+                    )
 
-            -- The unguarded match, finished.
-            plainFinished :: IncResult Text Text
-            plainFinished = feedAll plainFolds expSchema pieces
+            -- The same folds, each rejecting when fed a text that ends no
+            -- piece of the split.
+            guardedFolds :: [Text] -> HoleIndex -> FillingFold Text
+            guardedFolds splitPieces =
+                guardedFold (isPieceSuffix splitPieces) pieceGuardReason
+                    . plainFolds
+
+            -- The unguarded match of the split, finished.
+            plainFinished :: [Text] -> IncResult Text Text
+            plainFinished = feedAll plainFolds expSchema
 
             -- Where each empty index's first filling starts and ends, and
             -- where its delimiter ends, in the input.
             fillingPositions :: [(Int, Int, Int)]
             fillingPositions = fillingSpans expSchema fillings
 
-            -- The positions inside the input where one piece ends and the
-            -- next starts.
-            innerCuts :: [Int]
-            innerCuts =
+            -- The positions inside the input where one piece of the split
+            -- ends and the next starts.
+            innerCuts :: [Text] -> [Int]
+            innerCuts splitPieces =
                 filter
                     (\cut -> cut > 0 && cut < DT.length inputText)
-                    (scanl1 (+) (map DT.length pieces))
+                    (scanl1 (+) (map DT.length splitPieces))
 
-            -- Whether a cut falls strictly between the two positions.
-            cutBetween :: Int -> Int -> Bool
-            cutBetween fromPosition toPosition =
-                any (\cut -> fromPosition < cut && cut < toPosition) innerCuts
+            -- Whether a cut of the split falls strictly between the two
+            -- positions.
+            cutBetween :: [Text] -> Int -> Int -> Bool
+            cutBetween splitPieces fromPosition toPosition =
+                any
+                    (\cut -> fromPosition < cut && cut < toPosition)
+                    (innerCuts splitPieces)
 
-            -- A filling spans a cut, so its fold is fed several pieces.
-            fillingSpansCut :: Bool
-            fillingSpansCut =
+            -- A filling spans a cut of the split, so its fold is fed
+            -- several pieces.
+            fillingSpansCut :: [Text] -> Bool
+            fillingSpansCut splitPieces =
                 any
                     ( \(fillingStart, fillingEnd, _) ->
-                        cutBetween fillingStart fillingEnd
+                        cutBetween splitPieces fillingStart fillingEnd
                     )
                     fillingPositions
 
-            -- A filling starts inside a piece, so its fold starts on a proper
-            -- suffix of it.
-            foldStartsMidPiece :: Bool
-            foldStartsMidPiece =
+            -- A filling starts inside a piece of the split, so its fold
+            -- starts on a proper suffix of it.
+            foldStartsMidPiece :: [Text] -> Bool
+            foldStartsMidPiece splitPieces =
                 any
                     ( \(fillingStart, _, _) ->
                         fillingStart > 0
                             && fillingStart < DT.length inputText
-                            && fillingStart `notElem` innerCuts
+                            && fillingStart `notElem` innerCuts splitPieces
                     )
                     fillingPositions
 
-            -- A delimiter spans a cut, so its start is held back, then handed
-            -- back.
-            delimiterSpansCut :: Bool
-            delimiterSpansCut =
+            -- A delimiter spans a cut of the split, so its start is held
+            -- back, then handed back.
+            delimiterSpansCut :: [Text] -> Bool
+            delimiterSpansCut splitPieces =
                 any
                     ( \(_, delimiterStart, delimiterEnd) ->
-                        cutBetween delimiterStart delimiterEnd
+                        cutBetween splitPieces delimiterStart delimiterEnd
                     )
                     fillingPositions
 
-            -- The unguarded match fails at a fold's rejection.
-            rejectsSomewhere :: Bool
-            rejectsSomewhere = failsAtRejection plainFinished
+            -- The unguarded match of the split fails at a fold's rejection.
+            rejectsSomewhere :: [Text] -> Bool
+            rejectsSomewhere = failsAtRejection . plainFinished
 
     -- The same outcome and views, and the same message.
     alikeWithMessage :: IncResult Text Text -> IncResult Text Text -> Property
@@ -2317,7 +2401,7 @@ prop_fedTextsArePieceSuffixes =
 -- neither fails; and the early one fails after no later piece. The
 -- forbidden characters are drawn half the time from the schema's literals
 -- and the fillings, so that fillings and delimiters often hold one. An
--- input of at most 'allSplitsLength' characters is checked in every split
+-- input of at most 18 characters is checked in every split
 -- into non-empty pieces, a longer one in a random split.
 prop_earlyFailure :: Property
 prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
@@ -2366,7 +2450,7 @@ prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
                     "a delimiter character forbidden"
                 . cover 2.5 (forbidsNothing forbidden) "nothing forbidden"
                 $ forSplitsToCheck
-                    allSplitsLength
+                    mostSplitsChecked
                     inputText
                     [ inThreeOrMorePieces 44
                     , inUnequalPieces 43
@@ -2422,7 +2506,7 @@ rejectingCaseTables rejectingCase =
 -- its finish. Half the schemas are delimited, their empty holes repeated
 -- or not; half have ambiguous holes after the rejected one. With no
 -- rejecting fold, the match recovers the fillings ('prop_roundTrip'). An
--- input of at most 'allSplitsLength' characters is checked in every split
+-- input of at most 18 characters is checked in every split
 -- into non-empty pieces, a longer one in a random split.
 prop_rejectingFold :: Property
 prop_rejectingFold =
@@ -2515,7 +2599,7 @@ prop_rejectingFold =
                     (forbidsDelimiter expSchema forbidden)
                     "forbids a delimiter"
                 $ forSplitsToCheck
-                    allSplitsLength
+                    mostSplitsChecked
                     inputText
                     [ inThreeOrMorePieces 40
                     , inUnequalPieces 40
@@ -2685,24 +2769,19 @@ genBracketFilling setting =
               , not (null pool)
               ]
 
--- | The longest input checked in every split into non-empty pieces, by the
--- matcher properties over any split ('forSplitsToCheck'). There are
--- @2^(n-1)@ splits of @n@ characters, so the number checked doubles with
--- each character, and past some length no run could check them all. A
--- longer input is still drawn, and checked in one random split, so the
--- bound leaves no input out. 'prop_rejectsOnItsStep' measured natively:
--- 0.17 s at 12, about 0.5 s at 14 and 16, and 1.6 to 4.5 s at 18. At 18,
--- each property alone, natively: 'prop_literalInPieces' about 20 s (30% of
--- its inputs are short enough), the others 2 to 9 s.
-allSplitsLength :: Int
-allSplitsLength = 18
-
--- | The longest input 'prop_holeInPieces' checks in every split. Each split
--- costs more there than in 'prop_rejectsOnItsStep': every result is
--- compared, views included, with the joined one. Measured natively, 200
--- tests: about 40 s at 18, and 6 to 10 s at 14.
-scanAllSplitsLength :: Int
-scanAllSplitsLength = 14
+-- | The most splits of one input checked one by one by the properties
+-- whose splits cost too much for 'mostSplitsChecked': 8,192, every split
+-- of 14 characters into non-empty pieces, or of 7 characters with empty
+-- pieces (2,916). A property uses it when its time alone, natively, grows
+-- by more than 30 s over its time before it checked every split. Longer
+-- inputs are still drawn and checked on a random split. Measured
+-- natively: 'prop_holeInPieces' (every result compared, views included,
+-- with the joined one), 200 tests, about 40 s at 131,072 splits and 6 to
+-- 10 s at 8,192; at 131,072, 'prop_matchKindsDisjoint' grew from 0.4 s to
+-- 36.3 s, 'prop_schemaViewShape' from 1.1 s to 49.9 s, and
+-- 'prop_matchRenamed' from 11.0 s to 180.1 s.
+fewerSplitsChecked :: Int
+fewerSplitsChecked = 8192
 
 -- | The failures along the match of a setting's input, the filling given,
 -- read in the given pieces. At the end of input, the result has failed
@@ -2757,7 +2836,7 @@ rejectionSteps setting fillingText pieces =
 -- input, the match has failed exactly when the filling holds one, whatever
 -- the closing text holds. The settings are any the rejection lemmas allow
 -- ('genRejectionSetting'), and 'rejectionSteps' says what is checked.
--- An input of at most 'allSplitsLength' characters is checked in every
+-- An input of at most 18 characters is checked in every
 -- split into non-empty pieces, a longer one in a random split.
 prop_rejectsOnItsStep :: Property
 prop_rejectsOnItsStep =
@@ -2808,7 +2887,7 @@ prop_rejectsOnItsStep =
                         (DT.length inputText >= 50)
                         "an input of 50+ characters"
                     $ forSplitsToCheck
-                        allSplitsLength
+                        mostSplitsChecked
                         inputText
                         [ inThreeOrMorePieces 46
                         , atLeast
@@ -3118,7 +3197,7 @@ scanSteps scanCase tables pieces =
 -- machines, lawful if every fold of a machine is, as the metatheory
 -- conjectures; and the tests' prefix fold with a random test, which can
 -- end handing back nothing, lawful as the metatheory conjectures too. An
--- input of at most 'scanAllSplitsLength' characters is checked in every
+-- input of at most 14 characters is checked in every
 -- split into non-empty pieces, a longer one in a random split.
 prop_holeInPieces :: Property
 prop_holeInPieces =
@@ -3151,7 +3230,7 @@ prop_holeInPieces =
                 (DT.length inputText >= 50)
                 "an input of 50+ characters"
             $ forSplitsToCheck
-                scanAllSplitsLength
+                fewerSplitsChecked
                 inputText
                 [ someSplitStops 24 "the fold ends" (const isEnded)
                 , someSplitStops 17 "the fold rejects" (const isRejected)
@@ -3195,14 +3274,10 @@ prop_holeInPieces =
             -> ([Text] -> Maybe (Int, ScanStop) -> Bool)
             -> Check [[Text]]
         someSplitStops minimumPercent label stopsAsTested =
-            atLeast
+            onSomeSplit
                 minimumPercent
                 label
-                ( any
-                    ( \pieces ->
-                        stopsAsTested pieces (firstScanStop tables pieces)
-                    )
-                )
+                (\pieces -> stopsAsTested pieces (firstScanStop tables pieces))
 
         -- The length of the opening text.
         openingLength :: Int
@@ -3278,7 +3353,7 @@ prop_holeInPieces =
 -- input breaks the literal, the match fails at the first piece that breaks
 -- it, with that piece unread, the prefix view of the text read before it,
 -- and the part of the literal still wanted then. An input of at most
--- 'allSplitsLength' characters is checked in every split into non-empty
+-- 18 characters is checked in every split into non-empty
 -- pieces, a longer one in a random split.
 prop_literalInPieces :: Property
 prop_literalInPieces = forAll genLiteralInput $ \(literal, inputText) ->
@@ -3378,7 +3453,7 @@ prop_literalInPieces = forAll genLiteralInput $ \(literal, inputText) ->
             ]
             (literal, literalRead, inputBreaks, breaksByCase)
             $ forSplitsToCheck
-                allSplitsLength
+                mostSplitsChecked
                 inputText
                 [ atLeast 9 "failed at the first piece" $
                     failsAtPiece DT.null
@@ -3512,7 +3587,7 @@ ambiguousCaseTables (expSchema, _, _, _, _, laterFolds) =
 -- to be filling, which here is a prefix of the filling. Every other hole,
 -- @i@ included, is read by the delimited fold or by a random fold, lawful
 -- or not: the match never calls its fold. A schema with no ambiguous hole
--- matches ('prop_delimitedMatches'). An input of at most 'allSplitsLength'
+-- matches ('prop_delimitedMatches'). An input of at most 18
 -- characters is checked in every split into non-empty pieces, a longer one
 -- in a random split.
 prop_ambiguousMatcher :: Property
@@ -3573,7 +3648,7 @@ prop_ambiguousMatcher =
                     endedBeforeReading
                     "the ambiguous hole's fold ended before reading"
                 $ forSplitsToCheck
-                    allSplitsLength
+                    mostSplitsChecked
                     inputText
                     [ inThreeOrMorePieces 40
                     , inUnequalPieces 40
@@ -3650,7 +3725,7 @@ prop_ambiguousMatcher =
 -- empty filling whatever it forbids.
 -- The linear schemas are linear and delimited ('isLinearDelimited'), and
 -- the repeated ones have no ambiguous hole. A text of at most
--- 'allSplitsLength' characters is checked in every split into non-empty
+-- 18 characters is checked in every split into non-empty
 -- pieces, a longer one in a random split.
 prop_delimitedMatches :: Property
 prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
@@ -3675,7 +3750,7 @@ prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
                     === []
                     .&&. (holeRepeated || isLinearDelimited schema)
                     .&&. forSplitsToCheck
-                        allSplitsLength
+                        mostSplitsChecked
                         (emptyFilled schema)
                         [everySplitChecked 3]
                         matchesOn
@@ -3696,7 +3771,7 @@ prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
 -- expression is the schema with each empty hole filled. Each hole is read
 -- by the delimited fold up to the delimiter of its index's first
 -- occurrence, forbidding characters that no filling holds. An input of at
--- most 'allSplitsLength' characters is checked in every split into
+-- most 18 characters is checked in every split into
 -- non-empty pieces, a longer one in a random split.
 prop_roundTrip :: Property
 prop_roundTrip = forAll genDelimitedInput $ \(schema, fillings, inputText) ->
@@ -3730,7 +3805,7 @@ prop_roundTrip = forAll genDelimitedInput $ \(schema, fillings, inputText) ->
                     (forbidsDelimiter schema forbidden)
                     "a delimiter character forbidden"
                 $ forSplitsToCheck
-                    allSplitsLength
+                    mostSplitsChecked
                     inputText
                     [ inThreeOrMorePieces 40
                     , inUnequalPieces 40
@@ -3764,7 +3839,7 @@ forbidsDelimiter expSchema (ForbiddenCharacters forbiddenText) =
 -- | Every proper prefix is partial: a delimited schema, its holes repeated
 -- or not, matched against a proper prefix of its text with the fillings,
 -- cut into non-empty pieces, gives a partial result. A prefix of at most
--- 'allSplitsLength' characters is checked in every split into non-empty
+-- 18 characters is checked in every split into non-empty
 -- pieces, a longer one in a random split.
 -- Each hole is read by the delimited fold up to the delimiter of its
 -- index's first occurrence, forbidding random characters that no filling
@@ -3805,7 +3880,7 @@ prop_prefixPartial = checkCoverage (forAll genDelimitedInput prefixesPartial)
                 (endsInDelimiterPart expSchema prefixText)
                 "ends in part of a delimiter"
             $ forSplitsToCheck
-                allSplitsLength
+                mostSplitsChecked
                 prefixText
                 [ inThreeOrMorePieces 40
                 , inUnequalPieces 40
@@ -4061,7 +4136,9 @@ renamedCaseTables renamedCase =
 -- exactly ('renameIndices'); each index is read by its delimited fold,
 -- forbidding random characters, or by a random fold, and each renamed index
 -- by a fold that agrees with its index's until they end, and is random
--- wherever else it may differ ('agreeingUntilEnded').
+-- wherever else it may differ ('agreeingUntilEnded'). An input with at most
+-- 'fewerSplitsChecked' splits is also checked on every split 'allSplits'
+-- lists.
 prop_matchRenamed :: Property
 prop_matchRenamed =
     checkCoverage
@@ -4165,31 +4242,46 @@ prop_matchRenamed =
                 . cover 16 (source == FromReachable) "a reachable schema"
                 . cover 40 movedToFresh "an index moved to a fresh one"
                 . cover 40 randomEmptyHole "an empty hole with a random fold"
-                . cover
-                    38
-                    (randomEmptyHole && length pieces >= 2)
-                    "an empty hole with a random fold, 2+ pieces"
-                . cover 29 namesHole "a failure names a hole"
-                . cover 5 (isDone lastResult) "the match is done"
-                . cover 45 (length pieces >= 3) "3+ pieces"
                 . cover 8 leftUndefined "an index left undefined"
                 . cover 14 givenSecondKind "an index with two kinds"
-                . cover 2 failsUndefined "a failure names an undefined hole"
-                . cover
-                    6
-                    (foldEndsBeforeFinish holeFolds expSchema pieces)
-                    "a fold ends before the finish"
-                . cover
-                    25
-                    (failsAtRejection unfinishedResult)
-                    "a fold rejects before the finish"
-                $ conjoin
+                $ forDrawnAndListedSplits
+                    fewerSplitsChecked
+                    pieces
+                    [ onSomeSplit
+                        38
+                        "an empty hole with a random fold, 2+ pieces"
+                        ((randomEmptyHole &&) . (>= 2) . length)
+                    , onSomeSplit 29 "a failure names a hole" namesHole
+                    , onSomeSplit 5 "the match is done" (isDone . lastResult)
+                    , inThreeOrMorePieces 45
+                    , onSomeSplit
+                        2
+                        "a failure names an undefined hole"
+                        failsUndefined
+                    , onSomeSplit
+                        6
+                        "a fold ends before the finish"
+                        (foldEndsBeforeFinish holeFolds expSchema)
+                    , onSomeSplit
+                        25
+                        "a fold rejects before the finish"
+                        (failsAtRejection . feedPieces holeFolds expSchema)
+                    , withAnEmptyPiece 24
+                    , everySplitChecked 2.5
+                    ]
+                    alikeOnSplit
+          where
+            -- After each piece of the split and after the finish, the
+            -- renamed match gives the renamed results.
+            alikeOnSplit :: [Text] -> Property
+            alikeOnSplit splitPieces =
+                conjoin
                     ( zipWith
                         (renamedAlike renaming)
-                        originalResults
-                        (stepResults renamedFolds expRenamed pieces)
+                        (stepResults holeFolds expSchema splitPieces)
+                        (stepResults renamedFolds expRenamed splitPieces)
                     )
-          where
+
             -- The schema renamed.
             expRenamed :: HExp Text Text
             expRenamed = renameIndices (renamedBy renaming) expSchema
@@ -4219,17 +4311,9 @@ prop_matchRenamed =
                     (delimitedFolds forbidden expSchema)
                     (fmap randomChunksFoldOf <$> randomFolds)
 
-            -- The results on the original schema.
-            originalResults :: [IncResult Text Text]
-            originalResults = stepResults holeFolds expSchema pieces
-
-            -- The result after the finish.
-            lastResult :: IncResult Text Text
-            lastResult = feedAll holeFolds expSchema pieces
-
-            -- The result before the finish.
-            unfinishedResult :: IncResult Text Text
-            unfinishedResult = feedPieces holeFolds expSchema pieces
+            -- The result of the split after the finish.
+            lastResult :: [Text] -> IncResult Text Text
+            lastResult = feedAll holeFolds expSchema
 
             -- Whether an empty hole is read by a random fold.
             randomEmptyHole :: Bool
@@ -4255,20 +4339,21 @@ prop_matchRenamed =
                 Just _ -> True
                 Nothing -> False
 
-            -- The match fails at the hole the props leave undefined.
-            failsUndefined :: Bool
-            failsUndefined = case kindChange of
+            -- The match of the split fails at the hole the props leave
+            -- undefined.
+            failsUndefined :: [Text] -> Bool
+            failsUndefined splitPieces = case kindChange of
                 Just (hole, Undefine) ->
-                    failMsg lastResult == Just (undefinedMsg hole)
+                    failMsg (lastResult splitPieces) == Just (undefinedMsg hole)
                 _ -> False
 
-            -- The match fails with a message that names a hole.
-            namesHole :: Bool
-            namesHole =
+            -- The match of the split fails with a message that names a hole.
+            namesHole :: [Text] -> Bool
+            namesHole splitPieces =
                 maybe
                     False
                     (\message -> renameMessage renaming message /= message)
-                    (failMsg lastResult)
+                    (failMsg (lastResult splitPieces))
 
 -- | The renamed result has the original's outcome, its message with the
 -- hole renamed, and its views renamed, compared by 'showAST'.
@@ -4322,7 +4407,8 @@ data PairSource
 -- renamed, and views that are '=='. The pairs are renamings, near misses,
 -- small schemas, which are '==' by chance, a schema and its 'normalize',
 -- ambiguous ones included, or a schema and itself with a filled hole
--- committed.
+-- committed. An input with at most 'mostSplitsChecked' splits is also
+-- matched on every split 'allSplits' lists.
 prop_equalIsRenaming :: Property
 prop_equalIsRenaming =
     checkCoverage $
@@ -4440,13 +4526,6 @@ prop_equalIsRenaming =
                 5
                 (unambiguous && isEqual && not (null (repeatedHoles expFirst)))
                 "unambiguous, ==, an index repeated"
-            . cover
-                5
-                ( unambiguous
-                    && isJust renamingFound
-                    && foldEndsBeforeFinish firstFolds expFirst pieces
-                )
-                "unambiguous, a renaming, a fold ends before the finish"
             $ case renamingFound of
                 Just renaming ->
                     counterexample "a renaming that is not ==" isEqual
@@ -4469,16 +4548,29 @@ prop_equalIsRenaming =
         unambiguous =
             null (ambiguousHoles expFirst) && null (ambiguousHoles expSecond)
 
-        -- When neither schema has an ambiguous hole, matching the pieces
-        -- is alike on both after each piece and after the finish.
+        -- When neither schema has an ambiguous hole, matching the pieces,
+        -- and every split listed beside them, is alike on both after each
+        -- piece and after the finish.
         matchesAlike :: [(HoleIndex, HoleIndex)] -> Property
         matchesAlike renaming
             | unambiguous =
-                conjoin
-                    ( zipWith
-                        (alikeRenamed renaming)
-                        (stepResults firstFolds expFirst pieces)
-                        (stepResults secondFolds expSecond pieces)
+                forDrawnAndListedSplits
+                    mostSplitsChecked
+                    pieces
+                    [ onSomeSplit
+                        5
+                        "unambiguous, a renaming, a fold ends before the finish"
+                        (foldEndsBeforeFinish firstFolds expFirst)
+                    , withAnEmptyPiece 11
+                    , everySplitChecked 2
+                    ]
+                    ( \splitPieces ->
+                        conjoin
+                            ( zipWith
+                                (alikeRenamed renaming)
+                                (stepResults firstFolds expFirst splitPieces)
+                                (stepResults secondFolds expSecond splitPieces)
+                            )
                     )
             | otherwise = property True
 

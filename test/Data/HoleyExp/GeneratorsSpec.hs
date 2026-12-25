@@ -19,6 +19,7 @@ import Data.HoleyExp.Text
 import Data.Int               (Int8)
 import Data.List              (nub)
 import Data.Maybe             (isJust)
+import Data.Set               qualified as Set
 import Data.Text              qualified as DT
 import Data.Word              (Word16,
                                Word32,
@@ -37,10 +38,13 @@ import Test.QuickCheck        (Gen,
                                Property,
                                arbitraryBoundedIntegral,
                                choose,
+                               counterexample,
                                forAll,
                                getSize,
                                oneof,
+                               property,
                                sized,
+                               (.&&.),
                                (===))
 import Test.QuickCheck.HExp   (atRandomSize,
                                genHExp,
@@ -55,12 +59,19 @@ import Test.QuickCheck.HExp   (atRandomSize,
                                topBit,
                                topBitIndex)
 import Test.QuickCheckHelpers (Check,
+                               allNonEmptySplits,
+                               allNonEmptySplitsCount,
+                               allSplits,
+                               allSplitsCount,
                                atLeast,
                                covering,
                                genAlphabetOrAnyText,
                                genAnyText,
                                genBiasedText,
+                               genNonEmptySplits,
+                               genSplits,
                                genTextOver,
+                               mostSplitsChecked,
                                nonTrivial)
 {- FOURMOLU_ENABLE -}
 
@@ -185,7 +196,104 @@ textGenerators =
                     DT.any (`DT.elem` pool) text
                 , atLeast 45 "a character outside the pool" outsideAlphabet
                 ]
+        prop "allSplits" $
+            listingHolds
+                allSplits
+                allSplitsCount
+                genSplits
+                collapseEmptyRuns
+        prop "allNonEmptySplits" $
+            listingHolds
+                allNonEmptySplits
+                allNonEmptySplitsCount
+                genNonEmptySplits
+                (filter (not . DT.null))
   where
+    -- A listing of the splits of a text, checked wherever it is used: on
+    -- every text whose count of splits is within 'mostSplitsChecked', the
+    -- listing has exactly that many splits, all distinct, each
+    -- joining back to the text and kept as it is when put in the family's
+    -- form, and it holds the random split of the text, put in that form.
+    -- Beyond the bound the listing is never used ('forSplitsToCheck',
+    -- 'forDrawnAndListedSplits'), and would take too long to build, so
+    -- there the property holds with nothing checked. That hypothesis is
+    -- the use's own, so the texts are any characters of any length, a
+    -- third of them drawn at a random size so that most are within it. The
+    -- listing, its count, the random split of the family's whole domain,
+    -- and the family's form are given in that order.
+    listingHolds
+        :: (Text -> [[Text]])
+        -> (Int -> Integer)
+        -> (Text -> Gen [Text])
+        -> ([Text] -> [Text])
+        -> Property
+    listingHolds listSplits countSplits genSplit intoFamily =
+        forAll genTextAndSplit $ \textAndSplit@(text, drawnPieces) ->
+            covering
+                [ atLeast 26 "listed" (isListed . fst)
+                , atLeast 20 "not listed" (not . isListed . fst)
+                , atLeast 7 "the empty text" (DT.null . fst)
+                , atLeast 3 "listed, 8+ characters" $ \(caseText, _) ->
+                    isListed caseText && DT.length caseText >= 8
+                ]
+                textAndSplit
+                ( if isListed text
+                    then listingCorrect text drawnPieces
+                    else property True
+                )
+      where
+        -- Any text, a third of the time at a random size, and a random
+        -- split of it.
+        genTextAndSplit :: Gen (Text, [Text])
+        genTextAndSplit = do
+            text <- oneof [genAnyText, genAnyText, atRandomSize genAnyText]
+            (,) text <$> genSplit text
+
+        -- Whether a text has at most the bound's number of splits.
+        isListed :: Text -> Bool
+        isListed text =
+            countSplits (DT.length text) <= toInteger mostSplitsChecked
+
+        -- The listing of the text is what its count, the family and the
+        -- random split say.
+        listingCorrect :: Text -> [Text] -> Property
+        listingCorrect text drawnPieces =
+            counterexample
+                "the count"
+                (toInteger (length splits) === countSplits (DT.length text))
+                .&&. counterexample
+                    "distinct"
+                    (Set.size splitSet === length splits)
+                .&&. counterexample
+                    "each joins back, in the family"
+                    ( all
+                        ( \split ->
+                            DT.concat split == text && intoFamily split == split
+                        )
+                        splits
+                    )
+                .&&. counterexample
+                    "holds the random split"
+                    (Set.member (intoFamily drawnPieces) splitSet)
+          where
+            -- The splits listed.
+            splits :: [[Text]]
+            splits = listSplits text
+
+            -- The same, as a set.
+            splitSet :: Set.Set [Text]
+            splitSet = Set.fromList splits
+
+    -- The pieces with each run of empty pieces cut to one: the form of a
+    -- split 'allSplits' lists.
+    collapseEmptyRuns :: [Text] -> [Text]
+    collapseEmptyRuns pieces = case pieces of
+        (firstPiece : secondPiece : laterPieces)
+            | DT.null firstPiece && DT.null secondPiece ->
+                collapseEmptyRuns (secondPiece : laterPieces)
+        (piece : laterPieces) -> piece : collapseEmptyRuns laterPieces
+        [] -> []
+
     -- An alphabet of any characters, and a text drawn over it.
     withAlphabet :: (Text -> Gen Text) -> Gen (Text, Text)
     withAlphabet genText = do

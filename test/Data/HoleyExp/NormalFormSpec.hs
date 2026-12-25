@@ -29,20 +29,25 @@ import Test.Helpers               (MatchInputSource (InputAnyText),
                                    genWithViews,
                                    hasEmptyRun,
                                    hasPluggedHole,
+                                   matchRunResult,
                                    matchedViewOf,
                                    runHasRandomFold,
                                    test_case,
+                                   viewMatchFolds,
                                    viewOriginTables)
 import Test.Hspec
 import Test.Hspec.QuickCheck      (prop)
 import Test.QuickCheck            (Property,
-                                   checkCoverage,
                                    cover,
                                    forAllShow,
                                    (.&&.),
                                    (===))
-import Test.QuickCheckHelpers     (showWithTables,
-                                   unequalPieces)
+import Test.QuickCheckHelpers     (checkOn,
+                                   covering,
+                                   inThreeOrMorePieces,
+                                   inUnequalPieces,
+                                   showWithTables,
+                                   withAnEmptyPiece)
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
@@ -72,7 +77,12 @@ showView = showWithTables (viewOriginTables . fst)
 covered
     :: (HExp Text Text -> Property) -> (ViewOrigin, HExp Text Text) -> Property
 covered property (origin, expression) =
-    checkCoverage
+    covering
+        [ checkOn viewPieces (inThreeOrMorePieces 21)
+        , checkOn viewPieces (inUnequalPieces 20)
+        , checkOn viewPieces (withAnEmptyPiece 19)
+        ]
+        (origin, expression)
         . cover 5 (hasEmptyRun expression) "an empty run in the structure"
         . cover 10 (hasPluggedHole expression) "has a plugged hole"
         . cover 10 fromMatcher "from the matcher"
@@ -80,8 +90,6 @@ covered property (origin, expression) =
         . cover 4 foldRejected "a fold rejected a filling"
         . cover 3 foldEndedEarly "a fold ended before the input did"
         . cover 4 ambiguousSchema "a matched schema with an ambiguous hole"
-        . cover 21 (runHas ((>= 3) . length . runPieces)) "3+ pieces"
-        . cover 20 (runHas (unequalPieces . runPieces)) "unequal pieces"
         . cover 10 (runHas runHasRandomFold) "an empty hole has a random fold"
         . cover
             6
@@ -92,6 +100,14 @@ covered property (origin, expression) =
     -- The match the expression is a view of, if it is one.
     matchedView :: Maybe MatchedView
     matchedView = matchedViewOf origin
+
+    -- The pieces of the match a case is a view of, as the one split the
+    -- shared checks look at; none for a reachable expression.
+    viewPieces :: (ViewOrigin, HExp Text Text) -> [[Text]]
+    viewPieces =
+        maybe [] (\viewOfMatch -> [runPieces (matchedRun viewOfMatch)])
+            . matchedViewOf
+            . fst
 
     -- Whether the expression is a view of a match that has the property.
     runHas :: (MatchRun -> Bool) -> Bool
@@ -127,18 +143,32 @@ rejectedByFold :: IncResult Text Text -> Bool
 rejectedByFold (IncFail _ _ _ message) = "hole " `isPrefixOf` message
 rejectedByFold _ = False
 
--- | Whether a fold ended before the input did. Without the end of input, a
--- match goes past an empty hole only once its fold has ended. It has gone
--- past one when its prefix view has the hole filled, and has a hole or text
--- after it.
+-- | Whether a fold ended before the input did. The input ends at the first
+-- empty piece, or after the last piece when the run is finished, so the
+-- match is taken again on the pieces before the first empty one, without
+-- the finish. Without the end of input, a match goes past an empty hole
+-- only once its fold has ended. It has gone past one when its prefix view
+-- has the hole filled, and has a hole or text after it.
 endedEarly :: MatchedView -> Bool
-endedEarly matched =
-    not (runFinished (matchedRun matched))
-        && any wentPast (emptyHoles (expRunSchema (matchedRun matched)))
+endedEarly MatchedView{matchedRun = run} =
+    any wentPast (emptyHoles expSchema)
   where
-    -- The prefix view of the match.
+    -- The schema matched.
+    expSchema :: HExp Text Text
+    expSchema = expRunSchema run
+
+    -- The match, cut at its first empty piece and not finished.
+    runBeforeEnd :: MatchRun
+    runBeforeEnd =
+        run
+            { runPieces = takeWhile (not . DT.null) (runPieces run)
+            , runFinished = False
+            }
+
+    -- The prefix view of the match before the end of input.
     prefixView :: HExp Text Text
-    prefixView = incPrefix (matchedResult matched)
+    prefixView =
+        incPrefix (matchRunResult (viewMatchFolds expSchema) runBeforeEnd)
 
     -- Whether the match went past the empty hole.
     wentPast :: HoleIndex -> Bool

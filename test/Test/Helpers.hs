@@ -92,6 +92,7 @@ module Test.Helpers (
     MatchedView (..),
     ViewOrigin (..),
     genWithViews,
+    viewMatchFolds,
     matchedViewOf,
     viewOriginTables,
     firstEmptyAmbiguous,
@@ -170,7 +171,7 @@ import Test.QuickCheck.HExp       (genReachable)
 import Test.QuickCheckHelpers     (RandomFunction,
                                    applyRandom,
                                    genAnyText,
-                                   genNonEmptySplits,
+                                   genSplits,
                                    randomTableOn)
 import Text.Megaparsec            (ParseErrorBundle,
                                    Parsec,
@@ -1378,7 +1379,8 @@ data MatchRun = MatchRun
     , runInputSource :: MatchInputSource
     -- ^ Where the input comes from.
     , runPieces :: [Text]
-    -- ^ The input, cut at random points into non-empty pieces.
+    -- ^ The input, cut at random points, empty pieces included: an empty
+    -- piece ends the input, and later pieces are input after its end.
     , runFolds :: RandomFunction HoleIndex (Maybe RandomChunksFold)
     -- ^ Each hole's fold: the delimited one ('Nothing'), or a random one,
     -- which may depend on how its text was cut.
@@ -1389,10 +1391,11 @@ data MatchRun = MatchRun
 
 -- | A match on the schema, given its rendering. Three times in four, the
 -- input is a random prefix of the rendering followed by any text;
--- otherwise it is any text. It is cut at random points into non-empty
--- pieces. Each hole is read by a random fold, or by its delimited fold; in
--- half the runs every hole is read by its delimited fold. Half the runs
--- are finished.
+-- otherwise it is any text. It is cut at random points, empty pieces
+-- included ('genSplits'), so that the input may end before its last piece.
+-- Each hole is read by a random fold, or by its delimited fold; in half
+-- the runs every hole is read by its delimited fold. Half the runs are
+-- finished after their last piece.
 genMatchRun :: HExp Text Text -> Text -> Gen MatchRun
 genMatchRun expSchema renderedText = do
     inputSource <-
@@ -1406,7 +1409,7 @@ genMatchRun expSchema renderedText = do
                 fullText = renderedText <> textAfter
             (`DT.take` fullText) <$> choose (0, DT.length fullText)
         InputAnyText -> arbitrary
-    pieces <- genNonEmptySplits inputText
+    pieces <- genSplits inputText
     -- Random folds fail most matches early. The delimited folds alone are
     -- a branch where matches fill holes and stay partial often enough to
     -- cover.
@@ -1477,12 +1480,18 @@ data ViewOrigin
       Matched MatchedView
     deriving (Show)
 
+-- | The delimited folds of a schema's holes in a match of 'genWithViews'.
+-- They forbid nothing: they are the branch that fills holes and leaves
+-- them waiting for input, while the random folds reject.
+viewMatchFolds :: HExp Text Text -> HoleIndex -> FillingFold Text
+viewMatchFolds = delimitedFolds forbidNothing
+
 -- | A reachable expression, or a view (schema or prefix) the matcher built
 -- from one with an empty hole, with where it comes from. The match is
 -- 'genMatchRun''s on the schema rendered with random fillings: any input
--- in non-empty pieces, each hole read by any fold or by its delimited
--- fold, finished or not. Its schemas never have an ambiguous first empty
--- hole.
+-- cut anywhere, empty pieces included, each hole read by any fold or by
+-- its delimited fold, finished or not. Its schemas never have an
+-- ambiguous first empty hole.
 genWithViews :: Gen (ViewOrigin, HExp Text Text)
 genWithViews =
     frequency [(1, (,) Reached <$> genReachable), (1, matcherView)]
@@ -1497,11 +1506,9 @@ genWithViews =
         -- holes the schema has, while the prefix view is built anew.
         kind <- frequency [(1, pure SchemaView), (2, pure PrefixView)]
         let
-            -- The result of the match. The delimited folds forbid
-            -- nothing: they are the branch that fills holes and leaves
-            -- them waiting for input, while the random folds reject.
+            -- The result of the match.
             result :: IncResult Text Text
-            result = matchRunResult (delimitedFolds forbidNothing expSchema) run
+            result = matchRunResult (viewMatchFolds expSchema) run
 
             -- The view of the result of each kind.
             viewOf :: ViewKind -> HExp Text Text
