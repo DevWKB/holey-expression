@@ -576,7 +576,9 @@ Qed.
 
 (** The first delimiter of a renamed index is the index's. The renaming
     must be one to one: [find] looks for the renamed index, and another
-    index sent to it could come first. *)
+    index sent to it could come first. The index must be the schema's:
+    in [empty 1 +> "-"] with every index sent to 1, the renamed index 2
+    has the delimiter [-], and 2 has none. *)
 Lemma firstDelimiter_renamed (renameIndex : HoleIndex -> HoleIndex)
     (expOriginal expRenamed : HExp Text Filling) (holeIndex : HoleIndex) :
   IsRenaming renameIndex expOriginal expRenamed ->
@@ -687,7 +689,16 @@ Context {Text Character : Type} `{TextMonoid Text} `{CharacterEq Character}
     [pastDelimiterOfSecond] and [rejectionOfSecond] on the second side.
     When each hole's partner has its reason and rejection, the folds
     correspond, since the first delimiter of a renamed index is the
-    index's. *)
+    index's.
+
+    The rejections must be shared: on [empty 1 +> "-"] paired with
+    itself, a second side whose rejection forbids [x] fails [x-] with a
+    rejection of hole 1, where the first is done. No counterexample is
+    known for the reasons. The delimited fold shows its reason only once
+    it has ended, and [scanFrom] never reads an ended fold, so on
+    [empty 1 +> "-"] the input [x-] is done with any reason. The proof
+    needs the folds to be equal, though, so the hypothesis stays until a
+    proof over folds that agree until they end replaces it. *)
 Corollary matchIncrementalWith_respectsEq_firstDelimited
     (expFirst expSecond : HExp Text (list Character))
     (pastDelimiterOf pastDelimiterOfSecond : HoleIndex -> list Character)

@@ -5136,13 +5136,64 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `List`, or `String.length` shadows `List.length`; `auto` can't
         close a conjunction of seven (depth 5), so the Examples use
         `repeat split`.
-    - [ ] **P1.17e2** folds and the matcher (`Folds` beyond
+    - [x] **P1.17e2** folds and the matcher (`Folds` beyond
       `delimitedFold_lawful`, `MatcherFunction`, `MatcherRejection`,
       `MatcherRoundTrip`, `MatcherFedSuffixes`, `resultsRelate_*`) and
       renaming (`Renaming`, `MatcherRenaming`, `NormalFormRenaming`,
       `MatcherRespectsEquality`, with
       `matchIncrementalWith_respectsEq_firstDelimited`). Starts at
       explain, in plan mode, after P1.17e1.
+      - Done 2026-12-24 (reviewed). Plan:
+        `~/.claude/plans/snoopy-percolating-waffle.md`. Kept as one task
+        (your call), 58 lemmas, about 155 hypotheses.
+        - One weakening, in place: `scan_pieces_ended`, `_rejected` and
+          `_reading` take `ReadsPiecesAtOnce` (new, beside `ReadsOn`;
+          laws 1 and 2) for `Lawful`; `lawful_pieces` keeps its name and
+          concludes it. `scan_pieces_ended`'s "not rejected", implied by
+          law 5 before, is now needed.
+        - Finding fixed: the empty-piece bullets of
+          `thm:prefix-partial` and `thm:ambiguous-matcher` said
+          `μ_expect`; model and library give `μ_end`. Proved by the
+          Example `empty_piece_ends_the_input` (on `repeatedSchemaRead`
+          and `expAmbiguousRunRead`; no new expression).
+        - Metatheory: new bullets in the round trip, prefix,
+          ambiguous, rejected, renaming, renaming-equal and
+          respects-equality entries; new lists for
+          `cor:delimited-matches` and `lem:lit-pieces`; `lem:scan-pieces`
+          restated, with a gap note; a sentence in `lem:fold-map`; the
+          "Hypotheses" paragraph names the one hypothesis with no known
+          counterexample.
+        - Rocq docs: counterexamples on `resultsRelate_*`, the
+          `Renaming.v` lemmas, `node_renamed`, `labelTable_*`,
+          `firstDelimiter_renamed` and the first-delimited corollary,
+          each shared one written once.
+        - `Assumptions.v`: 221 entries, all closed (adds the Example and
+          `lawful_pieces`).
+        - Checks: `make rocq`, `make metatheory`; ghci cross-check of
+          every computed case matches; Haskell suites skipped (no `.hs`
+          change).
+      - Decisions:
+        - one task, not split (you);
+        - the past-delimiter reason half kept, recorded, P1.17e3 added
+          (you);
+        - `ReadsPiecesAtOnce` as the three equations, not a
+          `foldOutputs` equation: same meaning, fewer proof lines;
+        - `renamedProps_changedAt` not made pointwise: internal, every
+          caller has `InjectiveOn`, no claim widens;
+        - counterexamples in prose, one Example where computing showed
+          the prose was wrong; test gap recorded, not widened.
+      - Surprise: `injection` simplifies its equations, unfolding
+        `fold_left` on a cons, so it can't take the equations apart
+        here; destructing a conjunction keeps their form.
+    - [ ] **P1.17e3 Folds that agree until they end** (added 2026-12-24,
+      your call in P1.17e2): matches whose folds differ only once they
+      have ended give related results. Drops the past-delimiter half of
+      `matchIncrementalWith_respectsEq_firstDelimited`'s shared reasons,
+      which has no known counterexample (the delimited fold shows its
+      reason only after ending, and `scanFrom` never reads an ended
+      fold), and widens `matchIncrementalWith_renamed`'s "folds
+      correspond". Needs a walk like `node_renamed`'s over folds related
+      until they end. Starts at explain.
   - [ ] **P1.17f Test volume, with time not a budget:**
     - [x] T1 every property runs QuickCheck's default 100 tests → raise
       suite-wide (e.g. 1000) through an hspec `SpecHook` module (check

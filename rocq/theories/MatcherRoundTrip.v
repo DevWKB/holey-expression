@@ -3538,6 +3538,33 @@ Example ambiguous_in_pieces :
      Failed (textOf "z") (AmbiguousHole 2)).
 Proof. reflexivity. Qed.
 
+(** An empty piece ends the input. On [repeatedSchemaRead], read as in
+    [round_trip_in_pieces], the pieces [x-] and the empty one fail at the
+    end of input wanting [,], and so do [x-], the empty one and [y,x],
+    once finished: the empty piece ends hole 2 with nothing read. On
+    [expAmbiguousRunRead], [a] and the empty piece fail wanting [-], not
+    at the ambiguous hole. *)
+Example empty_piece_ends_the_input :
+  (* The match on [repeatedSchemaRead], each index read by the delimited
+     fold up to its first delimiter. *)
+  let repeatedMatch : list ascii -> IncResult string (list ascii) ascii :=
+    matchIncrementalWith repeatedSchemaRead
+      (firstDelimitedFolds repeatedSchemaRead
+         (fun _ => pastDelimiterReason) (fun _ _ => None)) in
+  (* The match on [expAmbiguousRunRead], read in the same way. *)
+  let ambiguousMatch : list ascii -> IncResult string (list ascii) ascii :=
+    matchIncrementalWith expAmbiguousRunRead
+      (firstDelimitedFolds expAmbiguousRunRead
+         (fun _ => pastDelimiterReason) (fun _ _ => None)) in
+  (resultOutcome (matchPieces repeatedMatch [textOf "x-"; []]),
+   resultOutcome
+     (finish (matchPieces repeatedMatch [textOf "x-"; []; textOf "y,x"])),
+   resultOutcome (matchPieces ambiguousMatch [textOf "a"; []]))
+  = (Failed [] (EndBeforeLiteral (textOf ",")),
+     Failed [] (EndBeforeLiteral (textOf ",")),
+     Failed [] (EndBeforeLiteral (textOf "-"))).
+Proof. reflexivity. Qed.
+
 (** [a], hole 1, [-], hole 4 filled with [q], [,], hole 2, [.] and hole
     3, with its fillings as lists of characters, as the matcher reads
     it. *)

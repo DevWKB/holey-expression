@@ -175,7 +175,10 @@ Proof.
 Qed.
 
 (** Labelling the renamed indices gives each renamed index the label of
-    the index, when the renaming is one to one on them. *)
+    the index, when the renaming is one to one on them. Each hypothesis
+    is needed: with [[1; 2]] sent to [[5; 5]], 5 is labelled 0 and 2 is
+    labelled 1; and an index outside the list has no label, while its
+    image may be a listed index's, which has one. *)
 Lemma labelTable_renamed (renameIndex : HoleIndex -> HoleIndex)
     (indices : list HoleIndex) (holeIndex : HoleIndex) :
   InjectiveOn renameIndex indices -> In holeIndex indices ->
@@ -222,7 +225,8 @@ Proof.
       destruct (N.eqb holeIndex firstIndex); reflexivity.
 Qed.
 
-(** Every index of the list has a label. *)
+(** Every index of the list has a label, and an index outside it has
+    none. *)
 Lemma labelTable_defined (indices : list HoleIndex) (holeIndex : HoleIndex) :
   In holeIndex indices ->
   NatMap.member holeIndex (labelTable indices) = true.
@@ -278,7 +282,8 @@ Proof.
   cbn [fold_left]. apply laterDistinct, distinctLabels_addLabel, distinct.
 Qed.
 
-(** No two indices get the same label. *)
+(** No two indices get the same label. Each lookup is needed: without
+    one, that index is any, such as 7 against 1 in the list [[1]]. *)
 Lemma labelTable_injective (indices : list HoleIndex)
     (first second label : HoleIndex) :
   NatMap.lookup first (labelTable indices) = Some label ->

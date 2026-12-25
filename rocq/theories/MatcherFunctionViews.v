@@ -52,7 +52,8 @@ Definition ResultsRelate
          (resultOutcome (feedPieces resultSecond further)).
 
 (** Failed results relate when their views and their outcomes do: more
-    input changes neither. *)
+    input changes neither. Each hypothesis is needed: with no further
+    pieces, the conclusion is the hypotheses. *)
 Lemma resultsRelate_failed
     (viewsFirst viewsSecond : HExp Text Filling * HExp Text Filling)
     (unreadFirst unreadSecond : list Character)
@@ -69,7 +70,8 @@ Qed.
 
 (** Done results relate when the views of their matched schemas do, and
     done outcomes with the same leftover do: more input only adds to the
-    leftover, the same on both sides. *)
+    leftover, the same on both sides. Each hypothesis is needed: with no
+    further pieces, the conclusion is the hypotheses. *)
 Lemma resultsRelate_done (expFirst expSecond : HExp Text Filling)
     (leftover : list Character) :
   viewsRelate (expFirst, expFirst) (expSecond, expSecond) ->
@@ -88,7 +90,11 @@ Qed.
 (** Two literals read from the same progress on the same input relate,
     when their views relate for every text read, their continuations
     relate on every input, and the outcomes a literal shows relate to
-    themselves: partial, and its two failures. *)
+    themselves: partial, and its two failures. Each hypothesis is needed,
+    since each case shows: a literal not yet read is partial, with the
+    views of what it has read; an input that breaks it fails expecting
+    the rest; the end of input inside it fails at the end; and an input
+    that starts with it goes on with the continuation. *)
 Lemma resultsRelate_literalFrom
     (view viewSecond : list Character
                        -> HExp Text Filling * HExp Text Filling)
@@ -134,7 +140,10 @@ Qed.
     every reading, their continuations relate on every filling and text
     handed back, partial relates to partial, and a rejection of one hole
     relates to the same rejection of the other. The holes may differ:
-    only the messages name them. *)
+    only the messages name them. Each hypothesis is needed, since each
+    case shows: a fold that reads on is partial, with the views of its
+    reading; a fold that rejects fails with its rejection; and a fold
+    that ends goes on with the continuation. *)
 Lemma resultsRelate_scanFrom (holeFirst holeSecond : HoleIndex)
     (viewsOf viewsOfSecond : list Character + Filling
                              -> HExp Text Filling * HExp Text Filling)

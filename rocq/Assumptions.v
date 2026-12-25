@@ -200,11 +200,14 @@ Print Assumptions MatcherRejection.rejects_at_end.
 Print Assumptions MatcherFunction.scan_pieces_ended.
 Print Assumptions MatcherFunction.scan_pieces_rejected.
 Print Assumptions MatcherFunction.scan_pieces_reading.
+Print Assumptions MatcherFunction.lawful_pieces.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_round_trip.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_prefix_partial.
 Print Assumptions MatcherRoundTrip.delimited_matches.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_ambiguous.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_rejected.
+Print Assumptions
+  MatcherRoundTrip.MatcherRoundTripExamples.empty_piece_ends_the_input.
 Print Assumptions MatcherFedSuffixes.matchIncrementalWith_fed_suffixes.
 Print Assumptions Renaming.caseHole_renamed.
 Print Assumptions Renaming.renamedProps_incl.

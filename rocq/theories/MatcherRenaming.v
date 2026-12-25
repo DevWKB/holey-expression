@@ -94,7 +94,14 @@ Hypothesis foldsCorrespond :
     schema and on the renamed one give results related by
     [RenamedResult]. The renamed side runs on the renamed structure,
     nodes and rest. By induction on [schemaRest], with an inner induction
-    on the run's holes for the nested [holes]. *)
+    on the run's holes for the nested [holes].
+
+    Each hypothesis is needed. Without injectivity or the folds that
+    correspond, the counterexamples of [matchIncrementalWith_renamed]'s
+    examples apply. An index of the rest or of a matched node outside the
+    schema is unconstrained by the other hypotheses. The prefix view
+    shows the props reached, and the schema props pick each hole's
+    case. *)
 Lemma node_renamed (schemaRest : IHExp Text) :
   forall (matchedNodes : list (Text * NonEmpty HoleIndex))
          (prefixProps prefixPropsRenamed schemaProps schemaPropsRenamed

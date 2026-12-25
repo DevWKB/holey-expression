@@ -158,7 +158,8 @@ Qed.
 
 (** With the kinds related at [hole], a case split over the renamed hole
     in the renamed props is the case split over [hole]: a renaming keeps
-    the kind and the filling. *)
+    the kind and the filling. Without the kinds related, an empty hole
+    against a filled one takes another branch. *)
 Lemma caseHole_renamed {Result : Type}
     (renameIndex : HoleIndex -> HoleIndex) (hole : HoleIndex)
     (hprops propsRenamed : HoleProps Filling) (onUndef onEmpty : Result)
@@ -172,7 +173,9 @@ Proof.
   destruct (holeKind hprops hole); reflexivity.
 Qed.
 
-(** Props related on some indices are related on fewer. *)
+(** Props related on some indices are related on fewer. Each hypothesis
+    is needed: an index of [fewer] outside [indices] is unconstrained,
+    and so are the indices of props that are not related. *)
 Lemma renamedProps_incl (renameIndex : HoleIndex -> HoleIndex)
     (fewer indices : list HoleIndex)
     (hprops propsRenamed : HoleProps Filling) :
@@ -199,7 +202,17 @@ Qed.
     before, [hole] is among [indices], [renameIndex] is one to one on
     them, the renamed props changed only at the renamed hole, and the
     kinds after the change are related at [hole]. Injectivity keeps a
-    change at the renamed hole from reaching another renamed index. *)
+    change at the renamed hole from reaching another renamed index.
+
+    Each hypothesis is needed. Take the indices [[1; 2]], both undefined,
+    and a map sending both to 5. A change at 1, made at 5 on the renamed
+    side, changes 2's image too: reaching 1 filled fills 5, while 2 stays
+    undefined. The same happens with [hole] outside [indices] and its
+    image that of 1. Props not related before,
+    a change elsewhere on either side, or kinds not related at [hole]
+    after the change leave props that are not related. The four lemmas
+    that follow have the same three hypotheses as their first, and need
+    them for the same reasons. *)
 Lemma renamedProps_changedAt (renameIndex : HoleIndex -> HoleIndex)
     (indices : list HoleIndex) (hole : HoleIndex)
     (hprops propsRenamed propsAfter propsRenamedAfter : HoleProps Filling) :
@@ -305,7 +318,8 @@ Proof.
 Qed.
 
 (** Reaching the hole filled, and the renamed hole filled with the same
-    filling, keeps the props reached related. *)
+    filling, keeps the props reached related. Each hypothesis is needed,
+    as for [renamedProps_changedAt]. *)
 Lemma renamedProps_reachedFilled (renameIndex : HoleIndex -> HoleIndex)
     (indices : list HoleIndex) (hole : HoleIndex)
     (prefixProps prefixPropsRenamed : HoleProps Filling) (filling : Filling) :
@@ -324,7 +338,8 @@ Proof.
 Qed.
 
 (** Reaching the hole plugged, and the renamed hole plugged with the same
-    filling, keeps the props reached related. *)
+    filling, keeps the props reached related. Each hypothesis is needed,
+    as for [renamedProps_changedAt]. *)
 Lemma renamedProps_reachedPlugged (renameIndex : HoleIndex -> HoleIndex)
     (indices : list HoleIndex) (hole : HoleIndex)
     (prefixProps prefixPropsRenamed : HoleProps Filling) (filling : Filling) :
@@ -343,7 +358,8 @@ Proof.
 Qed.
 
 (** Filling the empty hole, and the renamed hole with the same filling,
-    keeps the schema props related. *)
+    keeps the schema props related. Each hypothesis is needed, as for
+    [renamedProps_changedAt]. *)
 Lemma renamedProps_emptyHole2Filled (renameIndex : HoleIndex -> HoleIndex)
     (indices : list HoleIndex) (hole : HoleIndex)
     (schemaProps schemaPropsRenamed : HoleProps Filling) (filling : Filling) :
@@ -361,7 +377,8 @@ Proof.
 Qed.
 
 (** Reaching the hole empty, and the renamed hole empty, keeps the props
-    reached related. *)
+    reached related. Each hypothesis is needed, as for
+    [renamedProps_changedAt]. *)
 Lemma renamedProps_stillEmpty (renameIndex : HoleIndex -> HoleIndex)
     (indices : list HoleIndex) (hole : HoleIndex)
     (prefixProps prefixPropsRenamed schemaProps schemaPropsRenamed
@@ -392,7 +409,9 @@ Context {Text : Type} `{TextMonoid Text} {Filling : Type}
 (** The search for a delimiter reads only the kinds of the holes ahead,
     and their texts: renaming the holes [laterHoles] and the structure
     [rest], with the kinds related on them, gives the same delimiter. It
-    only reads, so the renaming need not be one to one. *)
+    only reads, so the renaming need not be one to one. The kinds must be
+    related: a later hole filled on one side and empty on the other gives
+    a delimiter on one side only. *)
 Lemma delimiter_renamed (renameIndex : HoleIndex -> HoleIndex)
     (hprops propsRenamed : HoleProps Filling) :
   forall (rest : IHExp Text) (laterHoles : list HoleIndex),
@@ -463,7 +482,12 @@ Proof.
   apply (renamedProps_incl _ _ _ _ _ viewIn related).
 Qed.
 
-(** The views while a node's leading text is read are renamed. *)
+(** The views while a node's leading text is read are renamed. Each
+    hypothesis is needed. The views hold the schema, and a renaming is one
+    to one on its indices. An index of a matched node outside the schema
+    is unconstrained by the other hypotheses. Props that are not related
+    show in the views. The two lemmas that follow need theirs for the
+    same reasons. *)
 Lemma chunkView_renamed (matchedNodes : list (Text * NonEmpty HoleIndex))
     (prefixProps prefixPropsRenamed schemaProps schemaPropsRenamed
      : HoleProps Filling) (seen : Text) :
@@ -488,7 +512,7 @@ Proof.
 Qed.
 
 (** The views at a run whose holes [doneHoles] (latest first) are matched
-    are renamed. *)
+    are renamed. Each hypothesis is needed, as for [chunkView_renamed]. *)
 Lemma runView_renamed (matchedNodes : list (Text * NonEmpty HoleIndex))
     (nodePrefix : Text) (doneHoles : list HoleIndex)
     (prefixProps prefixPropsRenamed schemaProps schemaPropsRenamed
@@ -537,7 +561,8 @@ Proof.
 Qed.
 
 (** The views while the fold of the empty hole [hole] reads, after the
-    holes [doneHoles] of its run, are renamed, whatever the reading. *)
+    holes [doneHoles] of its run, are renamed, whatever the reading. Each
+    hypothesis is needed, as for [chunkView_renamed]. *)
 Lemma tentativeViews_renamed
     (matchedNodes : list (Text * NonEmpty HoleIndex)) (nodePrefix : Text)
     (doneHoles : list HoleIndex) (hole : HoleIndex)

@@ -778,19 +778,27 @@ Context {Character Filling : Type}.
 Definition ReadsOn (holeFold : FillingFold Character Filling) : Prop :=
   fillingRejected holeFold = None /\ fillingEnded holeFold = None.
 
-(** A lawful fold, having read pieces in turn, gives what it gives
-    having read their text at once. *)
-Lemma lawful_pieces (holeFold : FillingFold Character Filling)
-    (pieces : list (list Character)) :
-  Lawful holeFold ->
-  fillingSoFar (fold_left foldMore pieces holeFold)
-  = fillingSoFar (foldMore holeFold (concat pieces))
-  /\ fillingRejected (fold_left foldMore pieces holeFold)
-     = fillingRejected (foldMore holeFold (concat pieces))
-  /\ fillingEnded (fold_left foldMore pieces holeFold)
-     = fillingEnded (foldMore holeFold (concat pieces)).
+(** [holeFold] reads pieces as their text at once: having read any
+    pieces in turn, it shows the outputs it shows having read their text
+    in one piece. Laws 1 and 2 of [Lawful] give it ([lawful_pieces]); a
+    fold that both rejects and ends on every text has it, and is not
+    lawful. *)
+Definition ReadsPiecesAtOnce (holeFold : FillingFold Character Filling)
+  : Prop :=
+  forall pieces : list (list Character),
+    fillingSoFar (fold_left foldMore pieces holeFold)
+    = fillingSoFar (foldMore holeFold (concat pieces))
+    /\ fillingRejected (fold_left foldMore pieces holeFold)
+       = fillingRejected (foldMore holeFold (concat pieces))
+    /\ fillingEnded (fold_left foldMore pieces holeFold)
+       = fillingEnded (foldMore holeFold (concat pieces)).
+
+(** A lawful fold reads pieces as their text at once. *)
+Lemma lawful_pieces (holeFold : FillingFold Character Filling) :
+  Lawful holeFold -> ReadsPiecesAtOnce holeFold.
 Proof.
-  intros lawful. destruct (lawful pieces []) as [chunking [emptyRead _]].
+  intros lawful pieces.
+  destruct (lawful pieces []) as [chunking [emptyRead _]].
   cbv zeta in chunking, emptyRead.
   rewrite emptyRead, app_nil_r in chunking.
   unfold foldOutputs in chunking. injection chunking as soFarIs rejectedIs
@@ -1019,15 +1027,18 @@ Proof.
     exact (readsOn (S count) ltac:(simpl; lia)).
 Qed.
 
-(** An empty hole read in pieces, its fold ending: the lawful fold
-    [holeFold] reads on after [firstText] and each of the first pieces of
-    [pieces] but the last, and ends after the last, with [filling],
-    handing back [handedBack]. The match goes on with the match after the
-    filling, and the later pieces. *)
+(** An empty hole read in pieces, its fold ending: the fold [holeFold],
+    which reads pieces as their text at once, reads on after [firstText]
+    and each of the first pieces of [pieces] but the last, and ends after
+    the last, with [filling], handing back [handedBack], and without
+    rejecting. The match goes on with the match after the filling, and
+    the later pieces. Not rejecting is needed: a fold that rejects and
+    ends on every text reads pieces as at once, and the scan, which looks
+    at the rejection first, fails. *)
 Lemma scan_pieces_ended (holeFold : FillingFold Character Filling)
     (firstText : list Character) (pieces laterPieces : list (list Character))
     (filling : Filling) (handedBack : list Character) :
-  Lawful holeFold ->
+  ReadsPiecesAtOnce holeFold ->
   Forall (fun piece => piece <> []) pieces ->
   (forall count : nat, count < length pieces ->
      ReadsOn (foldMore holeFold (firstText ++ concat (firstn count pieces))))
@@ -1040,29 +1051,29 @@ Lemma scan_pieces_ended (holeFold : FillingFold Character Filling)
           (pieces ++ laterPieces))
        (feedPieces (onFilling filling handedBack) laterPieces).
 Proof.
-  intros lawful nonEmpty readsOn notRejected ended.
+  intros readsAtOnce nonEmpty readsOn notRejected ended.
   rewrite feedPieces_app. apply sameResult_feedPieces.
-  destruct (lawful_pieces holeFold (firstText :: pieces) lawful)
-    as [_ [rejectedIs endedIs]].
+  destruct (readsAtOnce (firstText :: pieces)) as [_ [rejectedIs endedIs]].
   apply scanFrom_pieces_ended; [exact nonEmpty | | | ].
   - intros count countLess.
-    destruct (lawful_pieces holeFold (firstText :: firstn count pieces)
-                lawful) as [_ [rejectedThen endedThen]].
+    destruct (readsAtOnce (firstText :: firstn count pieces))
+      as [_ [rejectedThen endedThen]].
     destruct (readsOn count countLess) as [notRejectedThen notEndedThen].
     split; [rewrite rejectedThen | rewrite endedThen]; assumption.
   - rewrite rejectedIs. exact notRejected.
   - rewrite endedIs. exact ended.
 Qed.
 
-(** An empty hole read in pieces, its fold rejecting: the lawful fold
-    [holeFold] reads on after [firstText] and each of the first pieces of
-    [pieces] but the last, and rejects after the last with [reason]. The
-    match fails for good, with the views of the reason, all the text the
-    fold has read, and the hole's rejection. *)
+(** An empty hole read in pieces, its fold rejecting: the fold
+    [holeFold], which reads pieces as their text at once, reads on after
+    [firstText] and each of the first pieces of [pieces] but the last,
+    and rejects after the last with [reason]. The match fails for good,
+    with the views of the reason, all the text the fold has read, and the
+    hole's rejection. *)
 Lemma scan_pieces_rejected (holeFold : FillingFold Character Filling)
     (firstText reason : list Character)
     (pieces laterPieces : list (list Character)) :
-  Lawful holeFold ->
+  ReadsPiecesAtOnce holeFold ->
   Forall (fun piece => piece <> []) pieces ->
   (forall count : nat, count < length pieces ->
      ReadsOn (foldMore holeFold (firstText ++ concat (firstn count pieces))))
@@ -1075,30 +1086,30 @@ Lemma scan_pieces_rejected (holeFold : FillingFold Character Filling)
        (failedResult (viewsOf (inl reason)) (firstText ++ concat pieces)
           (HoleRejected hole reason)).
 Proof.
-  intros lawful nonEmpty readsOn rejected.
+  intros readsAtOnce nonEmpty readsOn rejected.
   rewrite feedPieces_app,
     <- (feedPieces_failed (viewsOf (inl reason)) _ _ laterPieces).
   apply sameResult_feedPieces.
-  destruct (lawful_pieces holeFold (firstText :: pieces) lawful)
-    as [_ [rejectedIs _]].
+  destruct (readsAtOnce (firstText :: pieces)) as [_ [rejectedIs _]].
   apply (scanFrom_pieces_rejected pieces holeFold [] firstText reason);
     [exact nonEmpty | | rewrite rejectedIs; exact rejected].
   intros count countLess.
-  destruct (lawful_pieces holeFold (firstText :: firstn count pieces)
-              lawful) as [_ [rejectedThen endedThen]].
+  destruct (readsAtOnce (firstText :: firstn count pieces))
+    as [_ [rejectedThen endedThen]].
   destruct (readsOn count countLess) as [notRejectedThen notEndedThen].
   split; [rewrite rejectedThen | rewrite endedThen]; assumption.
 Qed.
 
-(** An empty hole read in pieces, its fold reading on: the lawful fold
-    [holeFold] reads on after [firstText] and every piece of [pieces].
-    The result is partial, with the views of the fold's reading of all
-    the text. At the end of input the filling ends there: the match goes
-    on as the match after it, given nothing handed back, or fails if the
-    fold's reading is a reason. *)
+(** An empty hole read in pieces, its fold reading on: the fold
+    [holeFold], which reads pieces as their text at once, reads on after
+    [firstText] and every piece of [pieces]. The result is partial, with
+    the views of the fold's reading of all the text. At the end of input
+    the filling ends there: the match goes on as the match after it,
+    given nothing handed back, or fails if the fold's reading is a
+    reason. *)
 Lemma scan_pieces_reading (holeFold : FillingFold Character Filling)
     (firstText : list Character) (pieces : list (list Character)) :
-  Lawful holeFold ->
+  ReadsPiecesAtOnce holeFold ->
   Forall (fun piece => piece <> []) pieces ->
   (forall count : nat, count <= length pieces ->
      ReadsOn (foldMore holeFold (firstText ++ concat (firstn count pieces))))
@@ -1116,14 +1127,13 @@ Lemma scan_pieces_reading (holeFold : FillingFold Character Filling)
           | inr parsed => finish (onFilling parsed [])
           end.
 Proof.
-  intros lawful nonEmpty readsOn incResult.
-  destruct (lawful_pieces holeFold (firstText :: pieces) lawful)
-    as [soFarIs _].
+  intros readsAtOnce nonEmpty readsOn incResult.
+  destruct (readsAtOnce (firstText :: pieces)) as [soFarIs [_ _]].
   destruct (scanFrom_pieces_reading pieces holeFold [] firstText nonEmpty)
     as [viewsAre [outcomeIs finishIs]].
   - intros count countLe.
-    destruct (lawful_pieces holeFold (firstText :: firstn count pieces)
-                lawful) as [_ [rejectedThen endedThen]].
+    destruct (readsAtOnce (firstText :: firstn count pieces))
+      as [_ [rejectedThen endedThen]].
     destruct (readsOn count countLe) as [notRejectedThen notEndedThen].
     split; [rewrite rejectedThen | rewrite endedThen]; assumption.
   - rewrite soFarIs in viewsAre, finishIs.
