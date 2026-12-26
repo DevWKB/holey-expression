@@ -2,58 +2,56 @@
 
 ## Where we are
 - Branch `claude-dev` (confirmed at sign-on, 2026-12-26).
-- Last commit `c6afaf2` (plan ticks); before it `6bd9ebd` (P1.28 +
-  P1.29, the top-bit helpers) and `e40a776` (nightly testing).
-- Last closed: P1.29, `topBit`'s value in the metatheory (reviewed,
-  nightly pending). P1.28 and the nightly-testing task: reviewed.
+- Before this sign-off's commits: last commit `e938881` (the previous
+  handoff). The P1.30 work, its plan tick and this handoff are committed
+  at sign-off, at your request.
+- Last closed: P1.30, `topBit`'s value in Rocq (reviewed, nightly
+  pending). Still nightly pending, from before: P1.28, P1.29, and the
+  nightly-testing task.
 
 ## Uncommitted
-- `.claude/signoff.md`: this handoff. Nothing else.
+- Nothing, once the sign-off commits are made.
 
 ## In progress
 - Nothing.
 
 ## Open questions
 - None asked and unanswered.
-- Offered and not taken: exporting `genIndexPool` (a public API change);
-  a targeted `foldChunks` mutation search.
+- Offered and not taken (from earlier sessions): exporting
+  `genIndexPool` (a public API change), and a targeted `foldChunks`
+  mutation search.
 
 ## Next
-- Tonight: the first `make nightly` (about 2½ hours; leave the tree
-  alone). Next session starts with `/nightly-report` on `logs/nightly/`.
-  It is the verdict for P1.28, P1.29 and the tooling task (all "nightly
-  pending").
-- Then not picked yet, each starting at "explain" in plan mode:
-  1. P1.30, `topBit`'s value in Rocq (read P1.30 and P1.29's notes in
-     `.claude/plan.md`): extend `ax:twos-complement-bits` to `bit`
-     with a fetched reference, prove the value lemma in `TopBit.v`, add
-     it to `Assumptions.v`, and update `conj:top-bit-value`'s record.
-  2. P1.17f T6: bias the orFold-law generators (2.9% vs 2.2) and the
-     random lawful fold (0.45% vs 0.18) so their covers settle near
-     1000 tests; never lower a minimum. The nightly late-cover list
-     measures them.
-  3. P1.17f T7, P1.17e4 (`reachedFold`), P1.24–26 (Rocq).
+- `make nightly` has never run: `logs/nightly/` is empty. Run it
+  (about 2½ hours; leave the tree alone), then `/nightly-report`. It
+  gives the verdict on P1.28, P1.29, P1.30 and the tooling task.
+- Then not yet picked; each starts at "explain", in plan mode:
+  1. P1.17f T6: bias the orFold-law generators (2.9% against a 2.2
+     minimum) and the random lawful fold (0.45% against 0.18), so that
+     their covers settle near 1000 tests. Never lower a minimum. The
+     nightly's list of late covers measures them.
+  2. P1.17f T7, P1.17e4 (`reachedFold`), and P1.24–26 (Rocq).
 
 ## Notes
-- Last full check: `/verify` on the committed tree `6bd9ebd`'s Haskell
-  (only `.claude/plan.md` changed after): stack 366/0 (522.8 s, alone);
-  metatheory and Rocq exit 0 (226 assumptions closed); fourmolu,
-  80 columns, naming, module lists and plan references clean. Cabal and
-  wasm not run since P1.28's tree; the nightly runs them.
-- New global rule (`~/.claude/rules/engineering.md`, at your request):
-  when starting a test suite, give an approximate finish time (duration
-  and clock time) from the last measured time, naming its source. Last
-  stack time to use: 522.8 s alone.
-- Answered: a hook can't run `/clear` or any slash command (checked
-  against the hooks reference, 2026-12-26); it can only react to one
-  (SessionStart matcher `clear`, SessionEnd reason `clear`).
-- Corrections this session: the first P1.29 plan was sent back for a
-  recheck against duplicated code or types (second time in a row, after
-  P1.28). Now a global rule (`~/.claude/rules/plans.md`, step 4 of the
-  plan check): every code plan has a "Reuse and duplication" section
-  (new code, reused, duplicates found, ruled out) before it is shown.
-- `CHANGELOG.md` line 66 and Makefile lines 17 and 51 are over 80
-  columns, from before; not touched.
-- Budget rule still in use: a property listing splits moves to
-  `fewerSplitsChecked` when it grows by more than 30 s.
-- No background tasks running.
+- Last full check, on the P1.30 tree before the plan tick:
+  - `make t`: 366/0, 452.8 s.
+  - `make rocq`: 11.2 s, 231 lemmas closed.
+  - `make metatheory`: clean, with 16 overfull boxes as before.
+  - `make d`: no warnings.
+  - fourmolu, 80 columns and the plan-reference check: clean.
+  - Not run since P1.28's tree: cabal and wasm. The nightly runs them.
+- Corrections this session:
+  - The P1.30 plan came back for a recheck against duplicated code
+    (the third time in a row). The miss: Stdlib wasn't searched
+    (`Z.smodulo`, `Z.testbit_mod_pow2`).
+  - At your request, step 4 of `~/.claude/rules/plans.md` now says to
+    search the language's standard library by the shape of each step
+    (Rocq `Search` on a pattern, Hoogle on a type) before writing a
+    helper.
+  - Check for next time: before a plan's reuse section, search the
+    project, then the standard library, by shape.
+- Measured this session: `make rocq` takes about 11 s. Use it for
+  estimates.
+- From before, not touched: `CHANGELOG.md` line 66 and Makefile lines
+  17 and 51 are over 80 columns.
+- No background tasks are running.
