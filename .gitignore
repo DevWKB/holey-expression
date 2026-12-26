@@ -21,3 +21,4 @@ rocq/.assumptions.out
 *.glob
 .lia.cache
 rocq/**/.*.aux
+logs/

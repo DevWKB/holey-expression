@@ -16,14 +16,33 @@ cl clean:
 # ghc-wasm-meta, pinned: wasm32-wasi-ghc 9.14.1, its cabal, and wasmtime.
 WASM_TOOLCHAIN = github:haskell-wasm/ghc-wasm-meta/6e9d734da53488b229f9340ab90a96a26e2ea621\#all_9_14
 
+# Options for the wasm32 test binary, such as hspec's --times; none by
+# default.
+TEST_OPTIONS ?=
+
 # Builds and tests on GHC's wasm32 backend. A wasm build can't run the
 # hspec-discover that cabal builds for it, so a native one comes from stack.
+# The test output is shown as it runs (--test-show-details=direct), so that
+# a run with nothing to rebuild still prints its example count.
 w wasm:
 	stack build hspec-discover
 	PATH="$$(dirname "$$(stack exec -- which hspec-discover)"):$$PATH" \
 	nix shell '$(WASM_TOOLCHAIN)' --command sh -c \
 	  'wasm32-wasi-cabal --builddir=dist-wasm build all && \
-	   wasm32-wasi-cabal --builddir=dist-wasm test --test-wrapper=wasmtime'
+	   wasm32-wasi-cabal --builddir=dist-wasm test --test-wrapper=wasmtime \
+	     --test-show-details=direct \
+	     $(if $(TEST_OPTIONS),--test-options="$(TEST_OPTIONS)")'
+
+# How many times make nightly runs each suite.
+NIGHTLY_RUNS ?= 3
+
+# Runs each suite NIGHTLY_RUNS times, one after another, for an overnight
+# check (scripts/nightly.sh); the logs go to logs/nightly/. caffeinate, when
+# there is one, keeps a Mac awake until it ends.
+n nightly:
+	NIGHTLY_RUNS=$(NIGHTLY_RUNS) \
+	$$(command -v caffeinate >/dev/null && echo caffeinate -i) \
+	  sh scripts/nightly.sh
 
 # Builds the Rocq proofs and checks they rest on nothing: no admitted proof
 # or axiom in the sources, and Print Assumptions finds no assumption. The

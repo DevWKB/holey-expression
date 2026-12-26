@@ -17,19 +17,35 @@ that grows is split first.
 
 ## Toolchain and commands
 
-Three builds, and all must pass. Stack uses lts-24.55 (GHC 9.10.3) and
-`.stack-work`; cabal uses GHC 9.14.1 and `dist-newstyle`. They don't share
-build products. The third is GHC's wasm32-wasi backend: `make wasm` takes
-the toolchain from ghc-wasm-meta's Nix flake, pinned in the Makefile
-(`wasm32-wasi-ghc` 9.14.1, its cabal, wasmtime), builds into `dist-wasm`,
-and runs the suite under wasmtime. A wasm build can't run the
-`hspec-discover` cabal builds for it, so the target takes a native one from
-stack.
+There are three builds, and all must pass in the nightly run. Stack uses
+lts-24.55 (GHC 9.10.3) and `.stack-work`; cabal uses GHC 9.14.1 and
+`dist-newstyle`. They don't share build products. The third is GHC's
+wasm32-wasi backend: `make wasm` takes the toolchain from ghc-wasm-meta's
+Nix flake, pinned in the Makefile (`wasm32-wasi-ghc` 9.14.1, its cabal,
+wasmtime), builds into `dist-wasm`, and runs the suite under wasmtime. A
+wasm build can't run the `hspec-discover` cabal builds for it, so the
+target takes a native one from stack.
+
+During development, a change gets one `make t` run, plus one `make wasm`
+run when working on wasm. "Working on wasm" means the task is about
+wasm32 support (32-bit `Word`/`Int` behaviour, the `wasm` target, the
+ghc-wasm toolchain), or the change makes code depend on the word width.
+The rest happens overnight: `make nightly` runs each of the three suites
+three times.
 
 - `make b` / `make t` / `make bt` / `make d`: stack build, test, build
   tests without running them, and haddock.
 - `cabal build all` and `cabal test`.
-- `make wasm` (alias `make w`): wasm32 build and test.
+- `make wasm` (alias `make w`): wasm32 build and test. `TEST_OPTIONS`
+  passes options to the test binary (`make wasm TEST_OPTIONS=--times`).
+- `make nightly` (alias `make n`): `scripts/nightly.sh` runs the stack
+  suite, then a cabal build and the cabal suite, then the wasm suite, one
+  after another, each suite `NIGHTLY_RUNS` times (3 by default), with
+  hspec's `--times`. Each run writes a log to `logs/nightly/<date>-<time>/`.
+  `summary.txt` there gives the tree tested (commit and tree hash) and a
+  PASS or FAIL line per run. A run fails on a non-zero exit, or when it
+  prints no `N examples` line. It takes about 2½ hours, and `caffeinate`
+  keeps the Mac awake. Leave the tree alone until it ends.
 - One spec, by its `describe` text:
   `stack test --ta '-m "normal form"'` or
   `cabal test --test-options='-m "normal form"'`.
@@ -91,6 +107,8 @@ stack.
   `dist-wasm` are gitignored local artifacts. Don't edit them.
 - `experiments/`: tracked experiments cited as evidence, each with a
   README; not in the sdist.
+- `scripts/`: `nightly.sh`, which `make nightly` runs; not in the sdist.
+- `logs/`: the logs of `make nightly`, gitignored. Don't edit them.
 
 ## Architecture
 
@@ -145,16 +163,24 @@ stack.
 - Every property runs at least 1000 tests (`SpecHook`); one with
   `checkCoverage` runs on until its coverage is settled. Don't lower the
   floor to speed a run up.
-- Properties use `checkCoverage`, so run the suite three times before
-  calling it green. `/verify`'s stack, cabal and wasm runs are those
-  three: each draws its own random cases.
+- Properties use `checkCoverage`, so one green run isn't enough:
+  - during development, a change gets one `make t` run, plus one
+    `make wasm` run when working on wasm (see "Toolchain and commands");
+  - the three runs of each build come from `make nightly`, overnight;
+    each run draws its own random cases;
+  - a task is green when the nightly run on its tree passes. Until then,
+    its Done notes say "nightly pending";
+  - at the start of a session, if `logs/nightly/` holds a run newer than
+    the handoff, run `/nightly-report` first.
 - Run a suite or build only when the change touches a file it builds or
-  checks. A change only to `rocq/`, `docs/` or `.claude/` needs none of
-  the three Haskell runs; a change only to Haskell needs no `make rocq`
-  or `make metatheory`. `/verify` lists which of its steps each folder
+  checks. A change only to `rocq/`, `docs/` or `.claude/` needs no
+  Haskell run; a change only to Haskell needs no `make rocq` or
+  `make metatheory`. `/verify` lists which of its steps each folder
   calls for, and says which it skipped, and why.
 - Project skills:
-  - `/verify`: the full check.
+  - `/verify`: the daytime check before closing a task.
+  - `/nightly-report`: reads the latest `make nightly` logs (pass or
+    fail, the tree tested, warnings, times, covers that settle late).
   - `/generator-stats`: what do the generators produce? Use it when
     `/mutation-check` misses a mutation because a generator is weak.
   - `/import-style`: the import block layout.
@@ -217,7 +243,7 @@ stack.
     check that its pages build (`make d`);
   - the release's task notes are the "Done" notes in `.claude/plan.md`;
   - `tested-with` covers both GHCs: stack's and cabal's;
-  - `make wasm` passes.
+  - `make wasm` passes, and `make nightly` passes on the release commit.
 
 ## Claude contract
 
@@ -228,10 +254,12 @@ stack.
 - Handoff file: `.claude/signoff.md` (written by `/signingoff`, read by
   `/signingon`)
 - Notes file: none
-- Build: `make b` (stack), `cabal build all` and `make wasm` (wasm32);
-  all must pass
-- Test, full suite: `make t` (stack), `cabal test` and `make wasm`
-  (wasm32); the suite and its binary are `holey-expression-test`
+- Build: `make b` (stack) while developing; `cabal build all` and
+  `make wasm` (wasm32) in `make nightly`; all must pass there
+- Test, full suite: `make t` (stack) once while developing, plus
+  `make wasm` when working on wasm; `make nightly` overnight runs stack,
+  cabal and wasm three times each (logs in `logs/nightly/`); the suite
+  and its binary are `holey-expression-test`
 - Test, one spec: `stack test --ta '-m "<text>"'` or
   `cabal test --test-options='-m "<text>"'`
 - Format: `fourmolu -i <file>` (format only the files you touch)
@@ -245,7 +273,7 @@ stack.
 - Generated (never edit): `.stack-work/`, `dist-newstyle/`, `dist-wasm/`,
   `docs/metatheory/build/`, the Rocq build products (`rocq/Makefile.rocq*`,
   `rocq/.assumptions.out`, `*.vo`, `*.vok`, `*.vos`, `*.glob`),
-  `megaparsec/`, `report.html`
+  `megaparsec/`, `report.html`, `logs/`
 - Never mutate (`/mutation-check`): everything outside `src/`,
   `quickcheck/` and `test/Test/Helpers.hs` (whose test folds may be
   changed, and mutated, when that makes tests better)
