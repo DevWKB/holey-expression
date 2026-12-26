@@ -5417,8 +5417,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           PASS (505.1 s; 282.3 s); `make metatheory` exit 0 (16 overfull
           boxes, as at HEAD); fourmolu, columns, names, imports and plan
           references clean; `make rocq` skipped (no `rocq/` change).
-      - T4b+c (one task, one plan in two steps, each reviewed;
-        approved plan: `~/.claude/plans/optimized-wondering-elephant.md`;
+      - [x] T4b+c (done 2026-12-26; one task, one plan in two steps,
+        each reviewed; approved plan: `~/.claude/plans/optimized-wondering-elephant.md`;
         you rejected the first draft for duplicated code): the splits
         with empty pieces. Scope as planned:
         - matcher properties over `genSplits`:
@@ -5501,11 +5501,76 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         - Findings, not fixed: the schema view shape's "partial" (8–9%
           against 6, 16.3% at HEAD) settles at 3,200 tests, since an
           empty piece ends the input and long inputs have only their
-          drawn split; the fold triple's swappable texts (task added in
-          Tooling).
-        - [ ] Step 2: the fold side, in `FillingFoldsSpec`:
+          drawn split; the fold triple's swappable texts (added to
+          step 2).
+        - [x] Step 2: the fold side, in `FillingFoldsSpec`:
           `forFoldSplits`, and the fold laws moved to it `describe`
           block by `describe` block, with their metatheory records.
+          Done 2026-12-26 (reviewed). Approved plan, re-planned after
+          your rejection for duplication (no `FoldInput` type, one local
+          helper); condensed in `~/.claude/plans/fold-splits-step-2b.md`.
+          - 2a: fold input is the pair `([Text], Text)` (the pieces, then
+            the more text), so the two texts differ in type and can't
+            be swapped; the text is `DT.concat` of the pieces. Eight long
+            heads bind `text` in `where` instead of in the pattern, to
+            avoid re-indenting their bodies (999 → 367 diff lines).
+          - 2b: `forFoldSplits` (local to `FillingFoldsSpec`, on
+            `forDrawnAndListedSplits`) checks a claim on the drawn split
+            and every listed split, each with the same more text, with
+            shared checks: 3+ pieces 45, an empty piece 40, every split
+            checked 4 (lowest measured 93.2, 79.5, 8.0). Used by
+            `prop_foldLaws` (the chunking law per split, the other five
+            laws once), `prop_foldsShowAlike` and the parser, rejected,
+            numbered-copy and fmap-shown properties. Each property's
+            inline "read in pieces", "an empty piece" and "two or more
+            pieces" covers removed; `readInPieces`, `readsEmptyPiece`
+            deleted. `fewerSplitsChecked` moved to
+            `Test.QuickCheckHelpers` (shared with `HExpSpec`).
+          - Deviation: spec sites keep `forAllShow … showWithTables`, so
+            the once-checked laws keep their tables; a failing split
+            shows its own tables, labelled "on this split".
+          - Budgets (your call, after the stop-and-ask): 20 properties at
+            `fewerSplitsChecked` (each grew more than 30 s at 131,072:
+            random lawful 0.4 → 998 s, or/either 1.6 → 431 s, numbered
+            copy 1.3 → 681 s, commutes with orFold 0.8 → 415 s); the
+            random lawful fold accepted at +33 s once, then +7.9 s. Fold
+            module 17 → 256 s natively, no property more than +23 s.
+          - Metatheory: one paragraph at the start of the Folds
+            subsection (`sec:folds`) says how fold input is read, both
+            budgets, the 20 properties at 8,192 and the minimums; 16
+            records point to it in place of their own piece rates.
+          - Mutations (`foldChunks`, full stack suite, 3 runs, HEAD tree
+            beside): two empty chunks in a row dropping the last
+            complete point 3/3 → 3/3; an empty chunk after exactly two
+            chunks dropping it 3/3 → 3/3; after four single-character
+            chunks, the text handed back losing the earliest (a
+            blind-spot probe) 3/3 → 3/3. HEAD's random splits with empty
+            pieces already reach all three; none shows the listing's
+            gain.
+          - `/verify`, all three at once: stack 352/0 (467.7 s; 225.0 s
+            before), cabal 352/0 (536.5 s; 230.2 s, no warnings), wasm
+            352/0 PASS (1928.5 s; 704.6 s); `make metatheory` exit 0 (16
+            overfull boxes); fourmolu, columns, names, imports and plan
+            references clean; `make rocq` skipped (no `rocq/` change
+            since P1.27).
+          - Findings, not fixed: properties that never read the pieces
+            (the fold laws checked once) still draw them; no mutation
+            yet separates the listed splits from the drawn one on the
+            fold side.
+          - Also (added 2026-12-25, your call; a finding from step 1):
+            the fold triple's two texts can be swapped. The fold laws
+            take their input as `(Text, [Text], Text)`: a text, the
+            same text cut into pieces, and more text to read after it
+            (`genFoldInput`, `genCutFoldInput`, `genAnyKeepingSource`,
+            `genKeywordInput` and the case generators built on them),
+            about 100 times across `FillingFoldsSpec` and
+            `Test.Helpers`. A law that reads the text and the more text
+            in the wrong order still compiles and checks another claim:
+            a trap (`engineering.md`, "No traps"). Make the swap fail
+            to compile, for example a record with a named field for
+            each part, as `MatchRun` does. It is not in the approved
+            plan, so step 2 is re-planned before code. Same domain,
+            sizes, covers and 1000-test floor.
     - T5 `/mutation-check`'s 3 runs: noted, unchanged.
     - T6 (added 2026-12-24, from the faster-test-suite task's open
       question) covers that `checkCoverage` settles only past 1000
@@ -6219,21 +6284,3 @@ in its text.
     `DT.unpack` on each call (as in `randomFoldOf`). Both changes rework
     `RandomFunction` in `Test.QuickCheckHelpers`, so they are done
     together.
-- [ ] **The fold triple's two texts can be swapped.** Added 2026-12-25
-  (your call), a finding from P1.17f T4b+c step 1. It starts at
-  "explain".
-  - The fold laws in `FillingFoldsSpec` take their input as a triple
-    `(Text, [Text], Text)`: a text, the same text cut into pieces, and
-    more text to read after it (`genFoldInput`, `genCutFoldInput`,
-    `genAnyKeepingSource`, `genKeywordInput` and the case generators
-    built on them). The type appears about 100 times across
-    `FillingFoldsSpec` and `Test.Helpers`.
-  - The text and the more text are both `Text`, so a law that reads
-    them in the wrong order still compiles, and checks a different
-    claim: a trap (`engineering.md`, "No traps").
-  - The fix makes the swap fail to compile, for example a record with a
-    named field for each part, as `MatchRun` does for a match.
-  - Same tests: no change of domain, size, covers or the 1000-test
-    floor. P1.17f T4b+c step 2 rewrites the fold laws over this triple,
-    so this waits until step 2 is closed, or is done with it if you
-    choose.

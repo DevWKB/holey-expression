@@ -2170,7 +2170,30 @@ def:folds,def:matcher-function}).
   (\cref{thm:hole-listing}).
 \end{proof}
 
-\subsection{Folds}
+\subsection{Folds}\label{sec:folds}
+
+The fold properties of \hs{FillingFoldsSpec} that read a text in pieces
+all read it in one way, through \hs{forFoldSplits}: cut at random points,
+empty pieces included, followed by a further text. A text with at most
+131,072 splits (\hs{mostSplitsChecked}: 10 characters) is also read in
+every split \hs{allSplits} lists, with at most one empty piece at each
+boundary, each followed by the same further text; a longer one is read
+in its drawn split only. These properties list at most 8,192 splits
+(\hs{fewerSplitsChecked}: 7 characters), since each grew by more than
+30 seconds when listing 131,072: ``a random lawful fold'', ``the tests'
+delimited fold'', ``the tests' prefix fold'', ``validateFold over any
+lawful fold'', ``listFold over any lawful fold'', ``orFold and eitherFold
+over any lawful folds'', ``a fold that keeps its fillings keeps them, and
+is lawful'', ``a fold that holds its fillings holds them, and is
+lawful'', ``foldFilling over any machine'', ``foldFilling reads only the
+states it visits'', ``shows its parser's reading of the text read so far,
+for any parser'', ``shows the fold's outputs, mapped'', ``keeps a fold
+that keeps its fillings keeping them'', ``keeps a fold that holds its
+fillings holding them'' and the six ``commutes with'' properties. In
+every property that reads a text this way, at least 45\% of the tests
+have three or more pieces and 40\% an empty piece on some split read,
+and at least 4\% are read in every split. A failure shows the split it fails on. When a record below says a
+text is read in pieces, it is read in this way.
 
 \begin{lemma}[Mapping over a fold's fillings]\label{lem:fold-map}
   Let $\phi$ be a fold over $\Phi$, lawful or not, and $g:\Phi\to\Phi'$
@@ -2220,14 +2243,15 @@ by the counterexample after the proof.
   three kinds as often: any function, one whose results are at most one
   character long, and one with only the results $\langle\rangle$ and a,
   so that it often sends two different fillings to one. Over texts drawn by the family's own
-  generator (any characters for the random folds), read in random
-  pieces, empty ones included, and then further, it compares what the
-  folds show before any text and after each piece. At least 16\% of each family, 47\% read in
-  pieces, 43\% with an empty piece, 32\% ended, 30\% rejected, 48\% with
+  generator (any characters for the random folds), read in pieces
+  (\cref{sec:folds}) and then further, it compares what the folds show
+  before any text and after each piece. At least 16\% of each family,
+  32\% ended, 30\% rejected, 48\% with
   the map changing a filling shown, and 20\% with it sending two
   different fillings shown to one.
-  For part~2, with maps drawn in the same way: ``keeps a lawful fold
-  lawful, for any function'' checks the fold laws of $g\cdot\phi$ for
+  For part~2, with maps drawn in the same way, and texts drawn as each
+  family's own laws draw them, read in pieces and then further:
+  ``keeps a lawful fold lawful, for any function'' checks the fold laws of $g\cdot\phi$ for
   $\phi$ of the lawful families above, at least 16\%, 17\% and 16\% of the random,
   delimited and machines' folds, 21\% ended, and 11\% with the map
   sending two different fillings shown to one; and ``keeps a fold
@@ -2346,8 +2370,9 @@ value as its filling and as its end, and is lawful.
   $\hat h\circ k=k'\circ g$, so (b) and then (a) give
   $h\cdot(\hs{validateFold}\;k\;\phi)\approx
   \hs{validateFold}\;(k'\circ g)\;\phi\approx
-  \hs{validateFold}\;k'\;(g\cdot\phi)$. Each family at least 16\% on each side, and at least
-  47\% read in pieces. For \hs{orFold}: 17\% ended, 17\% rejected, 4.3\%
+  \hs{validateFold}\;k'\;(g\cdot\phi)$. The texts are read in pieces
+  (\cref{sec:folds}). Each family at least 16\% on each side. For
+  \hs{orFold}: 17\% ended, 17\% rejected, 4.3\%
   ended at the right side's end where the left side shows a filling (where
   the end is settled, reading the left fold again), and 48\% with the map
   changing a filling shown. For \hs{eitherFold}: 18\% ended, 6\% with the
@@ -2406,7 +2431,7 @@ value as its filling and as its end, and is lawful.
   (\cref{fact:fold-translation}); the other folds are not modelled
   yet.}{%
   ``the fold laws'' (\hs{FillingFoldsSpec}), each over a text read
-  whole, in pieces (at least 45\%), and then read further: for
+  whole, in pieces (\cref{sec:folds}), and then read further: for
   \hs{textFold}; the tests' fold that rejects at its first z;
   \hs{naturalFold}; \hs{integerFold}; \hs{boundedFold} at \hs{Int},
   \hs{Int8}, \hs{Word8} and \hs{Word}; \hs{realFloatFold} at
@@ -2431,8 +2456,8 @@ value as its filling and as its end, and is lawful.
   the fold of a random machine over \hs{Int} with its fillings shown as
   text, at least 15\%, 16\% and 16\%; at fold input drawn as that
   family's own laws draw it, of any characters, every length growing with
-  QuickCheck's size, read whole, in pieces and then further. By
-  \cref{lem:text-read-folds} (part~2), the folds by the text read reach
+  QuickCheck's size, read whole, in pieces (\cref{sec:folds}) and then
+  further. By \cref{lem:text-read-folds} (part~2), the folds by the text read reach
   every lawful fold. Fillings and checked values are texts, which stand
   for any countable $\Phi$ and $\Phi'$: for one-to-one maps
   $g:\Phi\to\Text$ and $h:\Phi'\to\Text$, a check $k$ on $\Phi$, and a
@@ -2461,7 +2486,8 @@ value as its filling and as its end, and is lawful.
   sharing the size; for \hs{listFold}, half the time every part but the
   last is a copy of the first, and the last takes half the size, so that
   the list often reaches its last item with text left after the item
-  stops. Fillings are texts, and pairs and lists of texts, in the same
+  stops; they are read in pieces (\cref{sec:folds}) and then further.
+  Fillings are texts, and pairs and lists of texts, in the same
   way: mapping one-to-one functions over the inner folds' fillings maps
   the pair's or the list's fillings by them
   (\cref{conj:fold-map-commutes}), which keeps and reflects lawfulness
@@ -2487,14 +2513,14 @@ value as its filling and as its end, and is lawful.
   (\hs{FillingFoldsSpec}): \hs{wholeFold} over a random parser, drawn as
   for ``wholeFold keeps its fillings, for any parser'' (the record of
   \cref{lem:library-folds-keep}), over texts of any characters read
-  whole, in pieces (at least 45\%) and then further, at least 25\% with
+  whole, in pieces (\cref{sec:folds}) and then further, at least 25\% with
   a filling at the text; it never rejects or ends, so laws~1 and~2 are
   the ones that say something. ``rejectedFold shows only its reason,
   before and after any text'' (\hs{FillingFoldsSpec}):
   \hs{rejectedFold}~$r$ for a reason $r$ of any
   characters, at least 47\% not empty, over texts of any characters, at
-  least 33\% of more than 9, cut into pieces at random points (at least
-  45\% with two or more) and then read further: before any text and
+  least 33\% of more than 9, read in pieces (\cref{sec:folds}) and then
+  further: before any text and
   after each piece, its whole reading is $r$, it is rejected with $r$,
   and it has not ended. The laws follow: every output is the same
   (laws~1 and~2), a rejection with a reason as the whole reading
@@ -2642,8 +2668,8 @@ folds meet both.
   says why that takes a lemma about the code rather than a free
   theorem. Over texts of any characters, half of
   them drawn from a and b, every length growing with QuickCheck's size,
-  read whole, in pieces and then further, it checks the fold laws and
-  the definition; at least 28\% ended, 6\% rejected, 25\% with a first
+  read whole, in pieces (\cref{sec:folds}) and then further, it checks
+  the fold laws and the definition; at least 28\% ended, 6\% rejected, 25\% with a first
   rejected state that makes a filling, 30\% where stepping past the
   first rejection would have left it, 12\% with a state that recurs
   before the first rejection, 4.5\% with the first state rejected,
@@ -2682,7 +2708,7 @@ abcd.
   ``the tests' delimited fold'' (\hs{FillingFoldsSpec}), under ``the
   fold laws'': $\delta^{\zeta_Z}_d$ for any $Z$ and any $d$, over
   texts of any characters, every length growing with QuickCheck's
-  size, read whole, in pieces (at least 45\%) and then read further.
+  size, read whole, in pieces (\cref{sec:folds}) and then read further.
   $Z$, $d$ and the text draw on one pool of characters, a, b and z half
   the time and any characters otherwise, so that they often share
   characters. The text is made of single characters, copies of $d$ and
@@ -2780,7 +2806,7 @@ fold of a machine can.
   \hs{RandomFunction}),
   accepting a prefix one time in ten, over texts of any characters,
   every length growing with QuickCheck's size, read whole, in pieces
-  (at least 45\%) and then read further; at least 38\% ended, 5\% ended
+  (\cref{sec:folds}) and then read further; at least 38\% ended, 5\% ended
   before reading anything, and 1.5\% ended handing back nothing. No
   gap.}{\cref{ax:text-sequences}.}
 
@@ -2865,7 +2891,7 @@ where a claim is over every lawful fold.
   rejecting or ending once each, with reasons and fillings of any
   characters and positions any \hs{Int}; over texts of any characters,
   every length growing with QuickCheck's size, read whole, in pieces
-  (at least 45\%) and then read further; at least 18\% ended, 23\%
+  (\cref{sec:folds}) and then read further; at least 18\% ended, 23\%
   rejected, 7.5\% neither, 18\% ended with a whole reading other than
   its value, 7.5\% ended before a longer prefix, up to the one that
   stops the fold, whose reading is a filling, 2.2\% rejected with a
@@ -2990,8 +3016,8 @@ where a claim is over every lawful fold.
   alternatives, by \hs{orFold} or \hs{eitherFold}, each drawn at half the
   size (keeping by \cref{lem:or-fold-lawful}). Each family at least 12\%.
   Over texts drawn as each family's own laws draw them, read whole, in
-  pieces and then further, it checks the fold laws and keeping its
-  fillings, with $x$ the text and $y$ the further text. At least 30\%
+  pieces (\cref{sec:folds}) and then further, it checks the fold laws
+  and keeping its fillings, with $x$ the text and $y$ the further text. At least 30\%
   ended, 4\% rejected, 15\% reading on, 11\% with a whole reading of the
   text that is a filling, 4.8\% where the fold drawn without the change
   ($\lambda_{w,\tau}$, or the machine's fold with $\rho$ as drawn)
@@ -3142,8 +3168,8 @@ filling, yet it has ended before ax.
   part~2 of \cref{lem:text-read-folds}, delimited folds and machines'
   folds, which need not keep their fillings), at least 16\% each on the
   left, and 15\%, 16\% and 15\% on the right. Over texts drawn by one
-  side's generator or the other's, half each, read whole, in pieces and
-  then further: at least 26\% ended, 1.5\% rejected, 19\% reading on,
+  side's generator or the other's, half each, read whole, in pieces
+  (\cref{sec:folds}) and then further: at least 26\% ended, 1.5\% rejected, 19\% reading on,
   2.2\% with a side rejected with a reason other than its first (the case
   for reading a rejected side on), 6.5\% ending at the right side's end,
   4.8\% of them where the left side's whole reading of the text before
@@ -3280,12 +3306,12 @@ a rejected side on.
   under ``wholeFold'' (\hs{FillingFoldsSpec}): \hs{wholeFold} over a
   random parser, drawn as for ``wholeFold keeps its fillings, for any
   parser'' (the record of \cref{lem:library-folds-keep}), over texts of
-  any characters, every length growing with QuickCheck's size, cut at
-  random points, empty pieces included, then a further text. Before any
+  any characters, every length growing with QuickCheck's size, read in
+  pieces (\cref{sec:folds}), then a further text. Before any
   text and after each piece it compares all three outputs with $P$ of
   the text read so far. The fillings are texts, which stand for any
-  $\Phi$: the proof never looks inside a filling. At least 47\% read in
-  pieces, 48\% each with a filling and with a reason at some cut, and
+  $\Phi$: the proof never looks inside a filling. At least 48\% each
+  with a filling and with a reason at some cut, and
   46\% with both.}{%
   \cref{ax:text-sequences,ax:haskell-seq}.}
 
@@ -3543,8 +3569,8 @@ makes a filling.
   the condition is left as it is on the states its text visits, so the
   machines' family reaches every such machine (\cref{lem:fold-filling-visited}).
   Each family at least 15\%. Over texts drawn as each family's own laws
-  draw them, read whole, in pieces and then further, it checks the fold
-  laws, keeping its fillings and holding them, with $x$ the text and $y$
+  draw them, read whole, in pieces (\cref{sec:folds}) and then further,
+  it checks the fold laws, keeping its fillings and holding them, with $x$ the text and $y$
   the further text. At least 37\% ended, 6\% rejected, 7\% reading on,
   6\% with a whole reading of $x$ that is a filling, 2\% with that and
   the fold reading on after $xy$, 0.6\% where the fold drawn without the
@@ -3984,10 +4010,11 @@ replaces that argument.
   $h$ numbers the visited states in the order first visited, $g$
   decodes the numbers, and off the visited states the copy follows a
   second random machine. Over texts of any characters, half of them
-  drawn from a and b, every length growing with QuickCheck's size, it
-  compares the two folds after each piece and after reading further; at
-  least 48\% with a visited state stepping, on a character of the text,
-  to a state that is not visited, 47\% read in pieces, 29\% ended, 5\%
+  drawn from a and b, every length growing with QuickCheck's size, read
+  in pieces (\cref{sec:folds}), it compares the two folds after each
+  piece and after reading further; at least 48\% with a visited state
+  stepping, on a character of the text, to a state that is not visited,
+  29\% ended, 5\%
   rejected, and 2.3\% with a state that recurs before the first
   rejection. Its machines' states always converge, as hypothesis~1
   asks; the experiment \hs{experiments/divergent-step} runs the

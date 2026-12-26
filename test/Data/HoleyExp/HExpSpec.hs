@@ -128,6 +128,7 @@ import Test.QuickCheckHelpers (Check,
                                atLeast,
                                covering,
                                everySplitChecked,
+                               fewerSplitsChecked,
                                forDrawnAndListedSplits,
                                forSplitsToCheck,
                                genAlphabetOrAnyText,
@@ -2768,20 +2769,6 @@ genBracketFilling setting =
                         ]
               , not (null pool)
               ]
-
--- | The most splits of one input checked one by one by the properties
--- whose splits cost too much for 'mostSplitsChecked': 8,192, every split
--- of 14 characters into non-empty pieces, or of 7 characters with empty
--- pieces (2,916). A property uses it when its time alone, natively, grows
--- by more than 30 s over its time before it checked every split. Longer
--- inputs are still drawn and checked on a random split. Measured
--- natively: 'prop_holeInPieces' (every result compared, views included,
--- with the joined one), 200 tests, about 40 s at 131,072 splits and 6 to
--- 10 s at 8,192; at 131,072, 'prop_matchKindsDisjoint' grew from 0.4 s to
--- 36.3 s, 'prop_schemaViewShape' from 1.1 s to 49.9 s, and
--- 'prop_matchRenamed' from 11.0 s to 180.1 s.
-fewerSplitsChecked :: Int
-fewerSplitsChecked = 8192
 
 -- | The failures along the match of a setting's input, the filling given,
 -- read in the given pieces. At the end of input, the result has failed
