@@ -5236,7 +5236,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           minimum.
       - Finding: `MatcherRoundTrip.v`'s `reachedFold` is also an
         equality of folds and may widen the same way; not a task yet.
-    - [ ] **P1.17e4 `reachedFold`, folds that agree until they end**
+    - [x] **P1.17e4 `reachedFold`, folds that agree until they end**
       (added 2026-12-25, your call; the finding from P1.17e3). In
       `MatcherRoundTrip.v`, the hypothesis `reachedFold` asks that each
       empty hole the walk reaches be read by exactly the delimited
@@ -5248,6 +5248,51 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       form; update the round trip's metatheory entry, and widen its
       Haskell property's folds to match, as P1.17e3 did (`40f811c`).
       Starts at explain.
+      - Done 2026-12-26 (reviewed; nightly pending). Plan:
+        `~/.claude/plans/fluffy-petting-giraffe.md`.
+        - The weaker form holds; no counterexample. All five results
+          widen: the round trip and the prefix claim (which took no
+          given fold before), the ambiguous and rejected failures, and
+          `delimited_matches`.
+        - Rocq: `reachedFold` → `reachedFoldsAgree`, `foldsBefore` →
+          `foldsAgreeBefore`; new `sameResult_sym` (`MatcherFunction.v`),
+          `cutsTo_same`, and the walk's hypothesis `sameKeeps`,
+          discharged by the existing `readsAhead_cut`,
+          `partialAhead_cut` and `failsAhead_cut`. The step uses
+          `resultsRelate_scanFrom eq eq` (`SameResult` is
+          `ResultsRelate eq eq`). `MatcherRoundTrip.v` imports
+          `MatcherFunctionViews`.
+        - Metatheory: stated once in the delimited setting with
+          repeats; the ambiguous and rejected statements, one sentence
+          in the round trip's proof, the five Rocq and test fields, and
+          a corollary counterexample with empty fillings (a fold that
+          rejects whatever it reads).
+        - Tests: `agreeingUntilEnded` generalized in place to the shape
+          both callers used; `agreeingAt` (HExpSpec) merges the two
+          `caseFolds` copies; `randomAtLiteralHole` for the covers. The
+          five properties read empty holes by agreeing folds and filled
+          or plugged ones by any fold. Covers (measured → minimum): fold
+          ends before the finish, round trip 90 → 45, prefix 70.7 → 35,
+          delimited 88.8 → 44, ambiguous 79.5 → 40, rejecting 65.25 →
+          32; random fold at a filled or plugged hole, round trip 89.25
+          → 45, prefix 87.8 → 44, delimited 87.8 → 44.
+        - Mutations in `scan` (end read after the empty text, the
+          starting fold's rejection): HEAD's tests 0/30, widened 30/30.
+          Reason from the reading: outside these properties' domain (no
+          agreeing fold rejects); one run caught it only through the
+          rejected hole's random fold. The two mutations were rewritten
+          from P1.17e3's descriptions.
+        - Checks: `make rocq` 12.4 s; `make metatheory` exit 0, 16
+          overfull boxes; `make t` 367/0 in 566.8 s (439.4 s before,
+          +29%, from the doubled fold work; not tuned); fourmolu, 80
+          columns, names, plan references clean. Skipped wasm, cabal
+          and `make d`.
+        - Your calls: the plan rechecked for duplication before
+          approval (three transfer lemmas replaced by the cut lemmas;
+          `agreeingUntilEnded` generalized, not wrapped).
+      - Finding: `thm:fed-suffixes` (`MatcherFedSuffixes.v`) still asks
+        for exactly the delimited folds; it may widen the same way. Not
+        a task yet.
   - [ ] **P1.17f Test volume, with time not a budget:**
     - [x] T1 every property runs QuickCheck's default 100 tests → raise
       suite-wide (e.g. 1000) through an hspec `SpecHook` module (check
