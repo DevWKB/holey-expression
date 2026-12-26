@@ -5584,7 +5584,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             plan, so step 2 is re-planned before code. Same domain,
             sizes, covers and 1000-test floor.
     - [x] T5 `/mutation-check`'s 3 runs: noted, unchanged.
-    - [ ] T6 (added 2026-12-24, from the faster-test-suite task's open
+    - [x] T6 (added 2026-12-24, from the faster-test-suite task's open
       question) covers that `checkCoverage` settles only past 1000
       tests, because the measured rate sits close to its minimum: orFold
       laws 2.9% against 2.2, the random lawful fold 0.45% against 0.18.
@@ -5592,6 +5592,59 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       branch beside the general case, so they settle sooner. The minimum
       is never lowered, and the domain never narrowed
       (`general-claims.md`). Measure the time before and after.
+      Plan: `~/.claude/plans/concurrent-inventing-piglet.md`.
+      - Done 2026-12-26 (reviewed; nightly pending). Decisions:
+        - Cause: `Arbitrary LawfulStop` drew the stop at each text on
+          its own (8 : 1 : 1), so each prefix stopped with chance about
+          1/5, independently: 21 prefixes reading on is 0.8^21, and a
+          moved reason needs a second rejection at the whole text. A mix
+          of weights per text keeps one average, so the weight is drawn
+          once per fold.
+        - `Arbitrary RandomLawfulFold` draws the reading-on weight once
+          per fold: 8 half the time, otherwise `atRandomSize getSize`
+          (0 up to the size), against 1 for rejecting and 1 for ending.
+          `genLawfulStop :: Int -> Gen LawfulStop` replaces
+          `instance Arbitrary LawfulStop` (its only use).
+          `genRandomFunction` (`Test.QuickCheckHelpers`, via QuickCheck's
+          `liftArbitrary`) is new, since `RandomFunction`'s constructor
+          is hidden; the `Arbitrary RandomFunction` instance is rebuilt
+          on it (the same draw).
+        - Six schemes measured (`experiments/stop-weights/`). Your call,
+          on a duplication recheck of the first plan: the single weight
+          (scheme 6) over three branches with a `StopKind` type
+          (scheme 4), which settled orFold a little more often at 1000
+          for more code. A product of two drawn weights (scheme 3)
+          ruled out: it overflows a 32-bit `Int` past size 2^15.
+          QuickCheck 2.15.0.1 and 2.18.0.0 `frequency` accept a 0
+          weight (read in both sources).
+        - Metatheory: the record of `lem:text-read-folds` describes the
+          new draw of τ; no claim or minimum changed.
+        - Your call (after the full run): keep the change although
+          listFold's later-item cover fell, and add T9 for it.
+      - Times (stack, `--times`; before = HEAD `b882f32`): the random
+        lawful fold 6400–12800 tests (8.5–17.1 s) → 1000 (1.4–1.7 s);
+        orFold and eitherFold 6400–12800 (7.8–15.7 s) → 1000–3200
+        (1.1–4.5 s); validateFold laws 3200 → 1000; pairFold laws 26.4 s
+        → 17.0–21.5 s; listFold laws 3200 (0.8 s) → 6400–12800
+        (1.6–4.2 s); fmap commutes with orFold and with eitherFold
+        11.4–11.6 s → 13.9–14.3 s (cost per test, 1000 tests). Full
+        suite 366/0: 465.5 s → 452.9 s (one run each, run alone; a run
+        beside `make metatheory` took 473.1 s).
+      - Covers after (3 runs): lawful fold "stops late" 1.7–2.1%
+        (0.18), "a reason other than the first" 6.9–7.9% (2.2); orFold
+        "a reason other than its first" 4.2–5.1% (2.2); listFold
+        "an item after a separator … changes" 1.28–1.53% (0.85; was
+        1.6–2.1%).
+      - Mutations (3 runs each, restored): `textReadOutputs`'s reason
+        fixed at the first caught 3/3 (0% against 2.2, after 3200
+        tests); `firstStopOf` limited to 20 prefixes caught 3/3
+        (read-off falsified after 22–36 tests; "stops late" 0% after
+        25,600).
+      - Checks: build with no GHC warning; fourmolu, 80 columns and
+        imports clean; `make metatheory` exit 0 (16 overfull boxes, as
+        at HEAD); `make rocq`, cabal and wasm not run (no `rocq/`
+        change; no width dependence: weights stay at most the size
+        plus 2; the nightly runs cabal and wasm).
     - [ ] T7 (added 2026-12-24, from P1.17a4k's open question)
       `genKeepingListCase`'s plain cut branch. A probe found that the
       properties still pass without it (reads on 6.0% against 7.2%),
@@ -5666,6 +5719,16 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Watch: `genReachable`'s chunk cover sits at 21–23% against 20,
         as at baseline (22.97%). "matching commutes with renaming"
         takes about 70 s at 1600 tests: larger inputs, not more tests.
+    - [ ] T9 (added 2026-12-26, your call, from T6's full run) listFold's
+      cover "an item after a separator is rejected, and what it shows
+      changes after its rejection" fell from 1.6–2.1% to 1.28–1.53%
+      (minimum 0.85) once random lawful folds draw their reading-on
+      weight per fold, so "listFold over any lawful fold" settles at
+      6400–12800 tests (was about 3200). Likely cause: folds of weight 0
+      or near it stop in the first item, so later items are reached less
+      often. Reach that case more often without lowering the minimum or
+      narrowing the domain. Related finding: `PrefixEnd` and
+      `MachineStop` also draw their stops per argument (9 : 1).
 - [x] **P1.18 The tests' prefix fold is lawful, in Rocq** (~150–250, a
   guess). Added 2026-12-19, at your request, from P1.10e1's notes.
   `lem:prefix-fold-lawful` is proved on paper only; model
