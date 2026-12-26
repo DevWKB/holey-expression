@@ -2047,7 +2047,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     - Checks: stack 253/0 ×3, cabal 253/0, wasm 253/0 (3.1 s), rocq (145
       closed), metatheory clean (only the two older overfull boxes),
       fourmolu, 80 columns, plan references clean.
-  - **P1.10d A functional matcher in Rocq** (~650 as one task; split
+  - [x] **P1.10d A functional matcher in Rocq** (every subtask done; ~650 as one task; split
     2026-12-18, before it started, into d1–d3, since its parts are
     independent proofs and P1.10c's estimate tripled). `lit` and its
     split lemma moved here from c. The old wording "`lit` over any split
@@ -2192,7 +2192,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         was caught 3/3.
       - Metatheory: `lem:rejects-on-step` and `lem:rejects-at-end`, both
         proved in Rocq.
-  - **P1.10e The round trip on linear, delimited schemas** (~500 as one
+  - [x] **P1.10e The round trip on linear, delimited schemas** (every subtask done; ~500 as one
     task; split 2026-12-18, before it started, into e1–e5: d3 alone took
     ~1,100 lines of Rocq for one hole). With folds ending at their
     delimiter, matching the rendering gives back the fillings for every
@@ -3944,7 +3944,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         undefined reference, the same 8 overfull boxes; `make rocq`
         skipped (no `rocq/` change); fourmolu, 80 columns, names and
         plan references clean.
-    - **P1.17a4c** (new, same conjecture) `orFold` and `eitherFold`
+    - [x] **P1.17a4c** (a4c1 and a4c2 done) `orFold` and `eitherFold`
       over random lawful folds. Planned 2026-12-24
       (`~/.claude/plans/ancient-floating-parrot.md`); split into a4c1
       and a4c2 before any code, since it grew. Two findings, both run
@@ -5081,8 +5081,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       warnings), wasm 335/0 PASS (288.4 s), side by side; `make
       metatheory` and `make rocq` skipped (no `docs/` or `rocq/`
       change); fourmolu, columns, names and plan references clean.
-  - [x] **P1.17e Rocq hypotheses** (closed 2026-12-25, every subtask
-    done): try `WellFormed` for `Reachable` in
+  - [ ] **P1.17e Rocq hypotheses** (e1 to e3 done 2026-12-25;
+    reopened 2026-12-25 for e4, your call): try `WellFormed` for `Reachable` in
     `reachable_render_defined`, `reachable_repeatedHoles_compose`,
     `matchIncrementalWith_reachable`; record counterexamples for
     `compose_emptyExp_r`'s `RunsMaximal` and `delimitedFold_lawful`'s
@@ -5236,6 +5236,18 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           minimum.
       - Finding: `MatcherRoundTrip.v`'s `reachedFold` is also an
         equality of folds and may widen the same way; not a task yet.
+    - [ ] **P1.17e4 `reachedFold`, folds that agree until they end**
+      (added 2026-12-25, your call; the finding from P1.17e3). In
+      `MatcherRoundTrip.v`, the hypothesis `reachedFold` asks that each
+      empty hole the walk reaches be read by exactly the delimited
+      fold (`givenFold hole = holeFold hole`). Like the renaming and
+      equality lemmas in P1.17e3, it may need only folds that agree
+      until they end (`FoldsAgreeUntilEnded` in `Folds.v`), since the
+      walk never reads a fold past its end. Weaken it in place if the
+      proof goes through, or record a counterexample to the weaker
+      form; update the round trip's metatheory entry, and widen its
+      Haskell property's folds to match, as P1.17e3 did (`40f811c`).
+      Starts at explain.
   - [ ] **P1.17f Test volume, with time not a budget:**
     - [x] T1 every property runs QuickCheck's default 100 tests → raise
       suite-wide (e.g. 1000) through an hspec `SpecHook` module (check
@@ -5365,7 +5377,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Findings, not tasks yet: `genShortText`'s fixed `choose (0, 3)`
         length (no reason written); "has an index with its top bit set"
         written three times (NatSetSpec, NatMapSpec, GeneratorsSpec).
-    - T4 the "however the input is split" claims → also every split of
+    - [x] T4 (T4a and T4b+c done) the "however the input is split" claims → also every split of
       short inputs (applied in d3 to `prop_rejectsOnItsStep`). Split
       2026-12-25, before any code (approved plan:
       `~/.claude/plans/silly-hugging-robin.md`), into T4a and one joint
@@ -5571,8 +5583,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
             each part, as `MatchRun` does. It is not in the approved
             plan, so step 2 is re-planned before code. Same domain,
             sizes, covers and 1000-test floor.
-    - T5 `/mutation-check`'s 3 runs: noted, unchanged.
-    - T6 (added 2026-12-24, from the faster-test-suite task's open
+    - [x] T5 `/mutation-check`'s 3 runs: noted, unchanged.
+    - [ ] T6 (added 2026-12-24, from the faster-test-suite task's open
       question) covers that `checkCoverage` settles only past 1000
       tests, because the measured rate sits close to its minimum: orFold
       laws 2.9% against 2.2, the random lawful fold 0.45% against 0.18.
@@ -5580,7 +5592,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       branch beside the general case, so they settle sooner. The minimum
       is never lowered, and the domain never narrowed
       (`general-claims.md`). Measure the time before and after.
-    - T7 (added 2026-12-24, from P1.17a4k's open question)
+    - [ ] T7 (added 2026-12-24, from P1.17a4k's open question)
       `genKeepingListCase`'s plain cut branch. A probe found that the
       properties still pass without it (reads on 6.0% against 7.2%),
       since the rejected-item branch also cuts. You chose on 2026-12-24
