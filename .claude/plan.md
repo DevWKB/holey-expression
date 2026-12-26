@@ -5719,7 +5719,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Watch: `genReachable`'s chunk cover sits at 21–23% against 20,
         as at baseline (22.97%). "matching commutes with renaming"
         takes about 70 s at 1600 tests: larger inputs, not more tests.
-    - [ ] T9 (added 2026-12-26, your call, from T6's full run) listFold's
+    - [x] T9 (added 2026-12-26, your call, from T6's full run) listFold's
       cover "an item after a separator is rejected, and what it shows
       changes after its rejection" fell from 1.6–2.1% to 1.28–1.53%
       (minimum 0.85) once random lawful folds draw their reading-on
@@ -5729,6 +5729,73 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       often. Reach that case more often without lowering the minimum or
       narrowing the domain. Related finding: `PrefixEnd` and
       `MachineStop` also draw their stops per argument (9 : 1).
+      Plan: `~/.claude/plans/frolicking-stirring-tide.md`, since
+      overwritten by T10's plan; T9's decisions are recorded here.
+      - Done 2026-12-26 (reviewed; nightly pending). Decisions:
+        - Cause, measured (`experiments/list-later-rejection/`): the
+          guess was only part of it. Weight 0–1 folds reach the cover
+          2.0% of the time against 5.2% at weight 8, but the biggest
+          loss (41% of random-fold cases) is an earlier item read
+          through whose whole reading at the separator is a reason, so
+          the list rejects there. The second is short later items,
+          which seldom reject before their own end.
+        - `genListCase` draws half its texts as before
+          (`genSeparated`), and half as a first item of the fold's own
+          texts without the separator, at half the size, searched for
+          so that the list reads on past the separator after it, then
+          the separator and one last item at the whole size. Only texts
+          are searched for, never the fold.
+        - Measured and ruled out: reweighting `genSeparated`'s branches
+          (1.8–3.0%, up to 6400 tests, and it would change every pair
+          and keeping-list case); the searched first item with later
+          items as `genSeparated` draws them, or also searched (1.5–2.9%);
+          the long last item without the search (worse than before);
+          changing the random fold's weight draw (would undo T6).
+        - `searchedOrDrawn` moves from `genKeepingPairCase` to
+          `Test.QuickCheckHelpers` (two users).
+        - Metatheory: the record of the listFold texts describes the
+          searched half; no claim or minimum changed.
+      - Covers (one `stack test --times` run): later item 4.00%
+        (0.85), first item 3.94% (1.5), rejected 22.3% (16; was about
+        33%), settled at 1600 tests in 969 ms (T6: 1.6–4.2 s at
+        6400–12800). The first-item cover now settles last.
+      - Mutation (3 runs each, restored): `endedAtItems` no longer
+        reading through a rejected item's fold is caught 3/3 before
+        (after 9, 35, 230 tests) and after (19, 21, 47).
+      - Checks: suite 366/0 in 433.9 s (was 452.9 s); `make metatheory`
+        exit 0 (16 overfull boxes, as before); fourmolu, 80 columns,
+        names, docs, plan references clean; cabal, wasm and `make rocq`
+        not run (no width dependence, no `rocq/` change).
+    - [x] T10 (added 2026-12-26, your call, from T9's review) one
+      predicate for "a fold has rejected or ended", which was written
+      out inline 11 times in `FillingFoldsSpec` and once in `listFold`.
+      Plan: `~/.claude/plans/frolicking-stirring-tide.md`.
+      - Done 2026-12-26 (reviewed; nightly pending). Decisions:
+        - Your call: export it, and use it in the library too. Name
+          `fillingStopped` (beside the fields `fillingSoFar`,
+          `fillingRejected`, `fillingEnded`), over `fillingReadsOn`;
+          defined beside `runFold` in `HExpInternal`, exported from
+          `Data.HoleyExp.HExp` after `fillingEnded`; CHANGELOG bullet
+          under Unreleased.
+        - `listFold`'s local `isStopped` deleted. Left inline, since they
+          check something else: `prop_listFoldLaws`'s `isStopped`
+          (stopped before its text's end), `endIsFinal`, `notBoth`, the
+          one-field checks, the matcher's `case` in `HExpInternal`, and
+          the experiment scripts.
+        - New property "holds exactly when a fold has rejected or ended,
+          for any fold" (`genAnyFoldCase`, `anyCaseTables`, both new):
+          the fields read by a `case` as oracle, before any text and
+          after each piece. Covers of the four cases, at about half the
+          measured rates: rejected only 12 (22.7–26.3%), ended only 13
+          (26.6–27.1%), both 18 (36.9–39.2%), neither 5 (9.7–11.3%).
+      - Mutation (restored): `fillingStopped` ignoring `fillingEnded` is
+        caught 3/3 by the new property (after 1–2 tests); the whole
+        suite on it fails 25 specs (the listFold and pairFold laws, the
+        keeping properties among them).
+      - Checks: suite 367/0 in 439.4 s; `make d` 100% documented in
+        every module; fourmolu, 80 columns, names, plan references clean;
+        cabal, wasm, `make metatheory` and `make rocq` not run (no width
+        dependence; no `docs/` or `rocq/` change in this task).
 - [x] **P1.18 The tests' prefix fold is lawful, in Rocq** (~150–250, a
   guess). Added 2026-12-19, at your request, from P1.10e1's notes.
   `lem:prefix-fold-lawful` is proved on paper only; model
