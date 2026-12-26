@@ -1,15 +1,15 @@
-# Sign-off, 2026-12-26 (third session)
+# Sign-off, 2026-12-26 (fourth session)
 
 ## Where we are
 - Branch `claude-dev` (confirmed at sign-on, 2026-12-26).
-- Last commit before sign-off: `780efc7`. The work below, its ticks and
+- Last commit before sign-off: `bab16dd`. P1.17e4's work, its tick and
   this handoff are committed at sign-off, at your request.
-- Last closed: P1.17f T9 (listFold's later-item cover) and T10
-  (`fillingStopped`), both reviewed, nightly pending. Also still
-  nightly pending: P1.28, P1.29, P1.30, the nightly-testing task, T6.
+- Last closed: P1.17e4 (`reachedFold`, folds that agree until they
+  end), reviewed, nightly pending. Also still nightly pending: P1.17f
+  T6, T9, T10, P1.28, P1.29, P1.30, the nightly-testing task.
 
 ## Uncommitted
-- Nothing, once the sign-off commits are made.
+- Nothing, once the sign-off commit is made.
 
 ## Open questions
 - None asked and unanswered.
@@ -18,39 +18,35 @@
 
 ## Next
 - `make nightly` (about 2½ hours; leave the tree alone), then
-  `/nightly-report`. `logs/nightly/` is still empty. It gives the
-  verdict on T6, T9, T10, P1.28–30 and the tooling task.
+  `/nightly-report`. `logs/nightly/` is still empty; you chose not to
+  start it this session. It gives the verdict on every task above.
+  Expect the stack suite near 567 s a run (was 439 s).
 - Then not yet picked; each starts at "explain", in plan mode:
-  P1.17f T7 (`genKeepingListCase`'s plain cut branch), P1.17e4
-  (`reachedFold`), P1.24–26 (Rocq).
+  P1.17f T7 (`genKeepingListCase`'s plain cut branch), P1.24–26 (Rocq),
+  or the new finding below.
 
 ## Notes
-- Last full check, on the final tree (code unchanged since):
-  - `stack test --ta '--times'`, run alone: 367/0, 439.4 s.
-  - `make d`: 15 s, 100% documented in every module.
-  - `make metatheory` at 11:43 on the T9 `.tex` (unchanged since):
-    exit 0, 16 overfull boxes.
-  - fourmolu, 80 columns, names, plan references: clean.
-  - Not run: cabal and wasm (no width dependence; the nightly runs
-    them), `make rocq` (no `rocq/` change).
-- New public API: `fillingStopped` (exported from `Data.HoleyExp.HExp`,
-  CHANGELOG under Unreleased). Test count is now 367.
+- Last full check, on the final tree (only `.claude/plan.md` changed
+  since): `make t` 367/0 in 566.8 s; `make rocq` 12.4 s, all closed;
+  `make metatheory` exit 0, 16 overfull boxes; fourmolu, 80 columns,
+  names, plan references clean. Not run: cabal and wasm (the nightly
+  runs them), `make d` (no library change).
+- The suite is 29% slower: the five widened properties read each empty
+  hole with two folds in step (`agreeingUntilEnded`). "a rejecting fold
+  fails the match at its hole" alone takes about 94 s. Not tuned.
+- Finding, recorded in the plan under P1.17e4, not a task yet:
+  `thm:fed-suffixes` (`MatcherFedSuffixes.v`) still asks for exactly
+  the delimited folds, and may widen the same way.
 - Corrections this session:
-  - The first T10 plan kept the predicate test-only and listed export
-    as ruled out (public API). You chose to export it and use it in
-    the library. Check for next time: when a duplicate spans the
-    library and the tests, offer the export as the recommended option,
-    and ask, instead of ruling it out.
-  - You added a global rule (`~/.claude/rules/engineering.md`, "Every
-    task gets a time estimate before it runs"): any non-instant task,
-    single specs, experiments and mutation runs included, gets a clock
-    time and a duration before it starts. This session missed it for
-    the experiment, mutation and one-spec runs.
-- Findings, not fixed:
-  - `PrefixEnd` and `MachineStop` draw their stops per argument (9 : 1),
-    in the T9 entry of the plan.
-  - "the first item is rejected…" (3.6–4% against 1.5) is now the
-    listFold cover that settles last (1000–1600 tests).
+  - My first P1.17e4 plan added three claim-specific transfer lemmas
+    and a wrapper helper; you sent it back to recheck for duplication.
+    The existing cut lemmas (`readsAhead_cut` and the others) did the
+    transfer, and `agreeingUntilEnded` was generalized in place. Check
+    for next time: before proposing a lemma or helper, search for one
+    whose conclusion already carries the claim (here `CutsTo`), and for
+    callers that all wrap a helper the same way.
+- Mutation-run tooling: hspec under `-m` doesn't print "<text> FAILED";
+  read failures from the `To rerun use: --match "…/<text>/"` lines.
+- No background tasks are running.
 - From before, not touched: `CHANGELOG.md` line 68 and Makefile lines
   17 and 54 are over 80 columns.
-- No background tasks are running.
