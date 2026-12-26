@@ -6,7 +6,7 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MonoidLaws HoleKindLaws HoleQueries RenderingAndSchemas Folds
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
   NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
-  NormalFormRenaming MatcherRespectsEquality.
+  NormalFormRenaming MatcherRespectsEquality TopBit.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -235,3 +235,6 @@ Print Assumptions MatcherRespectsEquality.firstDelimiter_renamed.
 Print Assumptions MatcherRespectsEquality.matchIncrementalWith_respectsEq.
 Print Assumptions
   MatcherRespectsEquality.matchIncrementalWith_respectsEq_firstDelimited.
+Print Assumptions TopBit.topBit_mod.
+Print Assumptions TopBit.topBit_unsigned.
+Print Assumptions TopBit.topBit_signed.

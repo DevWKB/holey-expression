@@ -6178,23 +6178,70 @@ width \hs{Word} has. These claims say that nothing depends on that width.
 The tests ask of an index, a key or any fixed-width value whether its top
 bit is set, through \hs{hasTopBitSet} of \hs{Test.QuickCheck.HExp}, which
 tests the bit at offset $n-1$ (\hs{testBit} at \hs{finiteBitSize} less
-one \cite{ghc-internal-bits}).
+one \cite{ghc-internal-bits}). Here $n$ is the width of the value's own
+type, from 8 to 64, not the index width of \cref{def:parameters}. For an
+integer $z$ and an offset $i\ge0$, write $\mathit{bit}_i(z)$ for digit $i$
+of $z$ in two's complement: of $z$ in base~2 when $z\ge0$, and the
+complement of digit $i$ of $-z-1$ when $z<0$. It is Rocq's
+\hs{Z.testbit}.
 
-\begin{conjecture}[The top-bit test]\label{conj:top-bit-set}
-  Let $T$ be a fixed-width integral type of $n$ bits (an instance of
-  \hs{FiniteBits}, \hs{Bounded} and \hs{Integral} with
-  $\hs{finiteBitSize}=n$), so that $T$ has $2^n$ values. For every
+\begin{axiom}[Fixed-width values are laid out in two's
+  complement]\label{ax:twos-complement-bits}
+  Let $T$ be one of \hs{base}'s fixed-width integral types: \hs{Int},
+  \hs{Int8}, \hs{Int16}, \hs{Int32}, \hs{Int64}, \hs{Word}, \hs{Word8},
+  \hs{Word16}, \hs{Word32} or \hs{Word64}, with $n=\hs{finiteBitSize}$
+  at $T$. Then \hs{toInteger} maps $T$ one-to-one onto the integers from
+  \hs{toInteger minBound} to \hs{toInteger maxBound}, which are $0$ to
+  $2^n-1$ for a \hs{Word} type and $-2^{n-1}$ to $2^{n-1}-1$ for an
+  \hs{Int} type; and for every $v\in T$ and offset $0\le i<n$,
+  \hs{testBit}~$v$~$i$ holds if and only if
+  $\mathit{bit}_i(\hs{toInteger}~v)=1$.
+\end{axiom}
+\record{axiom.}{not expressible in Rocq: it relates GHC's primitive
+  operations to the model.}{%
+  covered only at offset $n-1$, through the tests of
+  \cref{lem:top-bit-set}.}{nothing.}
+The source of both versions of \hs{ghc-internal} the builds use supports
+it, without stating it: every one of these types defines \hs{testBit} as
+\hs{testBitDefault}, which is \hs{.\&.} with \hs{bit}~$i$, and \hs{.\&.}
+as the machine's \emph{and} on the word the value is stored in; it says
+each narrow type ``is represented in the same way as'' \hs{Int} or
+\hs{Word}, and never says ``two's complement''
+\cite{ghc-internal-bits}.
+
+\begin{lemma}[The top-bit test]\label{lem:top-bit-set}
+  Let $T$ and $n$ be as in \cref{ax:twos-complement-bits}. For every
   $v\in T$, \hs{hasTopBitSet}~$v$ holds if and only if
-  $v\bmod2^n\ge2^{n-1}$. So for an unsigned $T$ it holds if and only if
-  $v\ge\hs{topBit}=2^{n-1}$, and for a signed $T$, whose values run from
-  $-2^{n-1}$ to $2^{n-1}-1$, if and only if $v<0$.
-\end{conjecture}
-The type must have a fixed width: \hs{Integer} has no
-\hs{finiteBitSize}, and its values have no top bit. The claim rests on
-the bit at offset $i$ of $v$ being digit $i$ of $v\bmod2^n$ in base~2,
-which the documentation of \hs{testBit} does not state for signed
-types \cite{ghc-internal-bits}; it is tested, not proved.
-\record{conjecture.}{none.}{%
+  $\hs{toInteger}~v\bmod2^n\ge2^{n-1}$. So for a \hs{Word} type it holds
+  if and only if $v\ge\hs{topBit}=2^{n-1}$, and for an \hs{Int} type if
+  and only if $v<0$.
+\end{lemma}
+\begin{proof}
+  By \cref{ax:twos-complement-bits}, \hs{hasTopBitSet}~$v$ is
+  $\mathit{bit}_{n-1}(z)=1$, for $z=\hs{toInteger}~v$. For every integer
+  $z$ and $n\ge1$, $\mathit{bit}_{n-1}(z)=1$ if and only if
+  $z\bmod2^n\ge2^{n-1}$: the low $n$ digits of $z$ are those of
+  $w=z\bmod2^n$, with $0\le w<2^n$, and digit $n-1$ of $w$ is
+  $\lfloor w/2^{n-1}\rfloor$, which is 1 exactly when $w\ge2^{n-1}$. For
+  a \hs{Word} type, $0\le z<2^n$, so $z\bmod2^n=z$. For an \hs{Int}
+  type, $-2^{n-1}\le z<2^{n-1}$: when $z<0$, $z\bmod2^n=z+2^n\ge2^{n-1}$;
+  otherwise it is $z<2^{n-1}$.
+\end{proof}
+Each hypothesis is needed. The type must have a fixed width: \hs{Integer}
+has no \hs{finiteBitSize}, and its values have no top bit. It must be one
+of \hs{base}'s: a user's \hs{FiniteBits} instance may number its bits the
+other way round, so that \hs{testBit}~$v$~$(n-1)$ reads the lowest bit,
+and then \hs{hasTopBitSet} holds at 1. The width must be at least 1: at
+$n=0$, $2^{-1}$ rounds to 0 in Rocq's integers, so the bound holds while
+there is no bit at offset $-1$. And each range is needed: $2^n$ is above
+the \hs{Word} range and has digit $n-1$ clear, while $2^{n-1}$ is above
+the \hs{Int} range, is not negative, and has it set.
+\record{proved in Rocq, resting on \cref{ax:twos-complement-bits}; the
+  proof on paper is above.}{proved, in \hs{HoleyExp.TopBit}:
+  \hs{topBit\_mod} (every integer, $n\ge1$), \hs{topBit\_unsigned} (the
+  \hs{Word} range) and \hs{topBit\_signed} (the \hs{Int} range), stated
+  on \hs{Z.testbit}, which models \hs{testBit} at offset $n-1$ by the
+  axiom.}{%
   ``hasTopBitSet at Word8'', ``at Word16'', ``at Word32'', ``at
   HoleIndex'', ``at Int8'' and ``at Int'' (\hs{GeneratorsSpec}), which
   compare \hs{hasTopBitSet} with $v\bmod2^n\ge2^{n-1}$, computed from
@@ -6204,7 +6251,7 @@ types \cite{ghc-internal-bits}; it is tested, not proved.
   \hs{topBit}, where a test off by one fails; at least 16\% with the top
   bit set, 24\% with it clear and 16\% just below it. Four unit tests,
   under ``top bit''. Natively, \hs{HoleIndex} and \hs{Int} at $n=64$, and
-  at $n=32$ on wasm32.}{nothing.}
+  at $n=32$ on wasm32.}{\cref{ax:twos-complement-bits}.}
 
 \section{Cost}\label{sec:cost}
 
@@ -6847,7 +6894,8 @@ behind a proved lemma.
 \section{Assumptions}\label{sec:assumptions}
 
 The axioms are
-\cref{ax:word-keyed-maps,ax:text-sequences,ax:haskell-seq}. Design
+\cref{ax:word-keyed-maps,ax:text-sequences,ax:haskell-seq,%
+ax:twos-complement-bits}. Design
 facts (\cref{fact:derived-operations,fact:text-units,fact:rocq-indices,%
 fact:map-translation,fact:structure-translation,%
 fact:hole-operation-translation,fact:rocq-invariants,%
@@ -7029,7 +7077,9 @@ proved lemma as closed under the global context.
     \ref{lem:digit-block} & A digit block fits a 64-bit word
       & proved on paper & none\\
     \ref{conj:index-reading} & Index reading is exact & conjecture & none\\
-    \ref{conj:top-bit-set} & The top-bit test & conjecture & none\\
+    \ref{ax:twos-complement-bits} & Fixed-width values are laid out in
+      two's complement & axiom & none\\
+    \ref{lem:top-bit-set} & The top-bit test & proved in Rocq & proved\\
     \ref{fact:linear-output} & Showing and rendering are linear
       & design fact & none\\
     \ref{fact:show-undefined} & Showing an undefined index & design fact
@@ -7196,9 +7246,24 @@ fetched or checked on 2026-12-23.
     in the type of the argument''. The instances for \hs{Int} and
     \hs{Word} define \hs{testBit} as \hs{testBitDefault}. Neither
     version, nor the documentation of \hs{Data.Bits} in \hs{base} 4.20,
-    states how a signed value is laid out in bits. No DOI.
+    states how a signed value is laid out in bits. With them, the source
+    of \hs{GHC.Internal.Int} and \hs{GHC.Internal.Word} at both
+    versions: the \hs{Bits} instances of \hs{Int8} to \hs{Int64} and
+    \hs{Word8} to \hs{Word64} define \hs{testBit = testBitDefault};
+    \hs{.\&.} is the primitive \hs{andI\#}, \hs{and\#} or \hs{and64\#}
+    on the stored word; \hs{finiteBitSize} is 8, 16, 32 or 64; and
+    \hs{toInteger} converts the stored word (\hs{IS}, or
+    \hs{integerFromInt64\#}, \hs{integerFromWord\#},
+    \hs{integerFromWord64\#}). The comments say ``Int8 is represented in
+    the same way as Int. Operations may assume and must ensure that it
+    holds only values from its logical range'', and the like for the
+    other narrow types; none says ``two's complement''. No DOI.
     \url{https://hackage-content.haskell.org/package/ghc-internal-9.1003.0/docs/src/GHC.Internal.Bits.html},
-    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1401.0/docs/src/GHC.Internal.Bits.html}.
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1401.0/docs/src/GHC.Internal.Bits.html},
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1003.0/docs/src/GHC.Internal.Int.html},
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1401.0/docs/src/GHC.Internal.Int.html},
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1003.0/docs/src/GHC.Internal.Word.html},
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1401.0/docs/src/GHC.Internal.Word.html}.
 \end{thebibliography}
 
 \paragraph{How the sources were checked.}
@@ -7310,5 +7375,18 @@ was asked to quote the documentation of \hs{testBit} and
 \hs{finiteBitSize}, and any statement that signed types use two's
 complement; the documentation of \hs{Data.Bits} in \hs{base} 4.20 was
 asked the same, and gave no such statement.
+For \cref{ax:twos-complement-bits}, the guess written down first was that
+every fixed-width instance defines \hs{testBit} through \hs{.\&.} and
+\hs{bit} on primitive operations over words in two's complement. The
+source of \hs{GHC.Internal.Int} and \hs{GHC.Internal.Word} at both
+versions was fetched on 2026-12-25 by its URL, with no web search, and
+asked neutral questions of each type: how \hs{testBit}, \hs{.\&.},
+\hs{bit}, \hs{finiteBitSize} and \hs{toInteger} are defined, and what
+it says about how values are represented. The question aimed at
+disproving the guess was whether any instance defines \hs{testBit}
+otherwise, or says how a negative value is stored. None does: every
+instance agrees with the guess, and the layout itself is stated nowhere,
+which is why it is an axiom. The Stdlib lemmas behind
+\hs{HoleyExp.TopBit} were checked by \hs{Check} in Rocq 9.3.0.
 
 \end{document}

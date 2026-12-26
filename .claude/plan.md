@@ -5954,6 +5954,51 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   `HoleyExp.MatcherFunctionViews` (or a module of its own), list them in
   `rocq/Assumptions.v`, and move the entry and its table row to "proved
   in Rocq".
+- [x] **P1.27 The top-bit test, in Rocq.** Done 2026-12-25 (reviewed).
+  Approved plan `~/.claude/plans/starry-wandering-iverson.md`. Notes and
+  decisions:
+  - `rocq/theories/TopBit.v`: `topBit_mod` (every integer, width ≥ 1),
+    `topBit_unsigned` and `topBit_signed`, stated on Stdlib's
+    `Z.testbit`, with no definitions (a `hasTopBitSet` definition would
+    only rename it). Each hypothesis has a counterexample in its
+    documentation and in the metatheory. Listed in `rocq/Assumptions.v`;
+    `make rocq` passes, every lemma closed under the global context.
+  - The claim is narrowed to base's fixed-width types (`Int`,
+    `Int8`–`Int64`, `Word`, `Word8`–`Word64`): a user's `FiniteBits`
+    instance may number its bits the other way round.
+  - The step from `Z.testbit` to GHC's `testBit` is the new axiom
+    `ax:twos-complement-bits`. `ghc-internal` 9.1003.0 and 9.1401.0
+    (`GHC.Internal.Int`, `GHC.Internal.Word`) define every `testBit` as
+    `testBitDefault` over primop `and`, and never state two's
+    complement; the `ghc-internal-bits` reference is extended, not
+    duplicated. No web search; pages fetched by URL.
+  - `conj:top-bit-set` is now `lem:top-bit-set`, proved in Rocq, resting
+    on the axiom, with a proof on paper; `make metatheory` clean, 16
+    overfull boxes as before. No Haskell suite run: no `.hs` change.
+  - Finding, not fixed: `hasTopBitSet`'s Haddock in
+    `quickcheck/Test/QuickCheck/HExp.hs` claims it for any `FiniteBits`
+    type; narrow it after P1.17f T4b+c step 2.
+  Added 2026-12-25 (your call:
+  yes to the open question from P1.17f T8). `conj:top-bit-set` is a
+  conjecture, covered by the `hasTopBitSet` properties in
+  `GeneratorsSpec`: for a fixed-width integral type of n bits,
+  `hasTopBitSet v` (`testBit` at `finiteBitSize - 1`) holds exactly
+  when `v mod 2^n ≥ 2^(n-1)`; so `v ≥ topBit` for an unsigned type and
+  `v < 0` for a signed one.
+  - A model in Rocq: the type's values as integers (`Z`) from its
+    `minBound` to its `maxBound`, and the bit at offset `i` as
+    `Z.testBit`. The proof should follow from Stdlib's `Z.testBit` and
+    `Z.mod` lemmas for powers of two; check which Stdlib 9.3.0 has.
+  - The step from the model to GHC, that `testBit` on a signed type
+    reads its two's-complement bits, is not documented by `Data.Bits`
+    (the reason the claim stayed a conjecture). The task decides how to
+    carry it: an axiom in the metatheory, as `ax:word-keyed-maps` is,
+    since `make rocq` allows no `Axiom` in `rocq/theories`. Check the
+    claim against the `base` of both GHCs (9.10.3 and 9.14.1), and the
+    wasm32 one, with verified references.
+  - Then list the lemma in `rocq/Assumptions.v`, and move the entry and
+    its table row to "proved in Rocq", resting on that axiom.
+  - Starts at explain. Independent of P1.17.
 
 ## D1: the paper draft
 

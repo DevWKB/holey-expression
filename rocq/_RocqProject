@@ -25,3 +25,4 @@ theories/MatcherRenaming.v
 theories/MatcherFedSuffixes.v
 theories/NormalizeAmbiguity.v
 theories/MatcherRespectsEquality.v
+theories/TopBit.v
