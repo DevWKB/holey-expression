@@ -1,0 +1,182 @@
+-- How often each way of drawing a random lawful fold's stop weights
+-- reaches the two rare covers, and how many tests checkCoverage needs.
+-- Load with:
+--   stack ghci holeyexp:test:holey-expression-test \
+--       --ghci-options='-fbyte-code -fforce-recomp' < run.ghci
+-- Every module is interpreted, so that the spec's internals are in scope.
+:module *Data.HoleyExp.FillingFoldsSpec
+:module + Test.QuickCheckHelpers Test.Helpers Test.QuickCheck.HExp
+import Test.QuickCheck
+import GHC.Clock (getMonotonicTime)
+
+-- | A stop drawn with weights for reading on, rejecting and ending, in
+-- that order: the three generators of the stops the random lawful fold
+-- draws.
+:{
+genWeightedStop :: (Int, Int, Int) -> Gen LawfulStop
+genWeightedStop (readsOnWeight, rejectsWeight, endsWeight) =
+    frequency
+        [ (readsOnWeight, pure LawfulReadsOn)
+        , (rejectsWeight, LawfulRejects <$> genAnyText)
+        , (endsWeight, LawfulEnds <$> arbitrary)
+        ]
+:}
+
+-- | A weight from 0 up to the size, of random binary magnitude.
+:{
+genSizeWeight :: Gen Int
+genSizeWeight = atRandomSize getSize
+:}
+
+-- | A weight from 1 up to the size plus 1.
+:{
+genPositiveWeight :: Gen Int
+genPositiveWeight = (+ 1) <$> genSizeWeight
+:}
+
+-- | A random lawful fold whose stop weights are drawn once for the fold by
+-- the given generator, and whose reading is drawn as the tests draw it.
+:{
+genFoldWithWeights :: Gen (Int, Int, Int) -> Gen RandomLawfulFold
+genFoldWithWeights genWeights = do
+    stopWeights <- genWeights
+    RandomLawfulFold
+        <$> arbitrary
+        <*> genRandomFunction (genWeightedStop stopWeights)
+:}
+
+-- | The general weights: reading on 8 times in 10.
+:{
+generalWeights :: (Int, Int, Int)
+generalWeights = (8, 1, 1)
+:}
+
+-- | Three weights, each drawn on its own.
+:{
+genEachDrawn :: Gen (Int, Int, Int)
+genEachDrawn =
+    (,,) <$> genPositiveWeight <*> genPositiveWeight <*> genPositiveWeight
+:}
+
+-- | A stop chance and a split between rejecting and ending, drawn apart:
+-- reading on a drawn number of times the two stop weights together.
+:{
+genScaledChance :: Gen (Int, Int, Int)
+genScaledChance = do
+    stopScale <- genPositiveWeight
+    rejectsWeight <- genPositiveWeight
+    endsWeight <- genPositiveWeight
+    pure (stopScale * (rejectsWeight + endsWeight), rejectsWeight, endsWeight)
+:}
+
+-- | Reading on the given weight's number of times for each rejection and
+-- each end.
+:{
+genReadingOnBy :: Gen Int -> Gen (Int, Int, Int)
+genReadingOnBy genReadsOnWeight =
+    (\readsOnWeight -> (readsOnWeight, 1, 1)) <$> genReadsOnWeight
+:}
+
+-- | Each scheme, by name: how a fold's stop weights are drawn.
+:{
+schemes :: [(String, Gen (Int, Int, Int))]
+schemes =
+    [ ("HEAD", pure generalWeights)
+    , ("1. half each drawn", oneof [pure generalWeights, genEachDrawn])
+    , ("2. half scaled chance", oneof [pure generalWeights, genScaledChance])
+    , ( "3. a third each: drawn, scaled chance"
+      , oneof [pure generalWeights, genEachDrawn, genScaledChance] )
+    , ( "4. a third each: drawn, reading on weight + 1"
+      , oneof
+            [ pure generalWeights
+            , genEachDrawn
+            , genReadingOnBy genPositiveWeight ] )
+    , ( "5. half reading on weight + 1"
+      , oneof [pure generalWeights, genReadingOnBy genPositiveWeight] )
+    , ( "6. half reading on weight"
+      , oneof [pure generalWeights, genReadingOnBy genSizeWeight] )
+    ]
+:}
+
+-- | A lawful source as genLawfulSource draws it, with random folds drawn
+-- by the given generator.
+:{
+genSourceWith :: Gen RandomLawfulFold -> Gen (LawfulSource, Gen Text)
+genSourceWith genLawfulFold =
+    oneof [randomSource, delimitedSource, machineSource]
+  where
+    -- A random lawful fold, with texts of any characters.
+    randomSource :: Gen (LawfulSource, Gen Text)
+    randomSource =
+        (\lawfulFold -> (SourceRandom lawfulFold, genAnyText))
+            <$> genLawfulFold
+
+    -- A delimited fold, with its texts.
+    delimitedSource :: Gen (LawfulSource, Gen Text)
+    delimitedSource =
+        ( \(forbidden, delimiterText, genText) ->
+            (SourceDelimited forbidden delimiterText, genText)
+        )
+            <$> genDelimitedSource
+
+    -- A random machine's fold, with texts for a machine.
+    machineSource :: Gen (LawfulSource, Gen Text)
+    machineSource =
+        (\machine -> (SourceMachine machine, genMachineText)) <$> arbitrary
+:}
+
+-- | An orFold case as genOrCase draws it, with random folds drawn by the
+-- given generator.
+:{
+genOrCaseWith
+    :: Gen RandomLawfulFold
+    -> Gen ((OrCombinator, LawfulSource, LawfulSource), ([Text], Text))
+genOrCaseWith genLawfulFold = do
+    combinator <- elements [UsingOrFold, UsingEitherFold]
+    (leftSource, genLeftText) <- genSourceWith genLawfulFold
+    (rightSource, genRightText) <- genSourceWith genLawfulFold
+    input <- genFoldInput (oneof [genLeftText, genRightText])
+    pure ((combinator, leftSource, rightSource), input)
+:}
+
+-- | Runs a property at the suite's floor of 1000 tests, and prints its
+-- time.
+:{
+timedCheck :: String -> Property -> IO ()
+timedCheck label testedProperty = do
+    startTime <- getMonotonicTime
+    quickCheckWith stdArgs{maxSuccess = 1000} testedProperty
+    endTime <- getMonotonicTime
+    putStrLn (label <> ": " <> show (endTime - startTime) <> " s")
+:}
+
+-- | Both properties under one scheme, three times each.
+:{
+runScheme :: (String, Gen (Int, Int, Int)) -> IO ()
+runScheme (schemeName, genWeights) =
+    mapM_ runOnce [1 :: Int .. 3]
+  where
+    -- The random lawful folds of this scheme.
+    genLawfulFold :: Gen RandomLawfulFold
+    genLawfulFold = genFoldWithWeights genWeights
+
+    -- One run of each property.
+    runOnce :: Int -> IO ()
+    runOnce runNumber = do
+        timedCheck
+            (schemeName <> ", a random lawful fold, run " <> show runNumber)
+            ( forAllShow
+                ((,) <$> genLawfulFold <*> genAnyFoldInput)
+                (showWithTables lawfulFoldCaseTables)
+                prop_lawfulFoldLaws
+            )
+        timedCheck
+            (schemeName <> ", orFold and eitherFold, run " <> show runNumber)
+            ( forAllShow
+                (genOrCaseWith genLawfulFold)
+                (showWithTables orCaseTables)
+                prop_orFoldLaws
+            )
+:}
+
+mapM_ runScheme schemes

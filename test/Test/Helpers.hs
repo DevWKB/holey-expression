@@ -165,12 +165,15 @@ import Test.QuickCheck            (Arbitrary (arbitrary),
                                    Gen,
                                    choose,
                                    frequency,
+                                   getSize,
                                    oneof,
                                    suchThat)
-import Test.QuickCheck.HExp       (genReachable)
+import Test.QuickCheck.HExp       (atRandomSize,
+                                   genReachable)
 import Test.QuickCheckHelpers     (RandomFunction,
                                    applyRandom,
                                    genAnyText,
+                                   genRandomFunction,
                                    genSplits,
                                    randomTableOn)
 import Text.Megaparsec            (ParseErrorBundle,
@@ -1055,9 +1058,20 @@ data RandomLawfulFold = RandomLawfulFold
     }
     deriving (Show)
 
--- | Random functions for both.
+-- | Random functions for both. How often the stop reads on is drawn once
+-- for the fold, so that folds differ in how far they read: half the time 8
+-- times for each rejection and each end, so that folds read several
+-- characters before they stop; otherwise a number from 0 up to the size,
+-- of random binary magnitude ('atRandomSize'), so that some folds stop at
+-- every text and reject again and again, and others read on through most
+-- of a long text and stop late. The stop at each text is then drawn on its
+-- own, from that weight.
 instance Arbitrary RandomLawfulFold where
-    arbitrary = RandomLawfulFold <$> arbitrary <*> arbitrary
+    arbitrary = do
+        readsOnWeight <- oneof [pure 8, atRandomSize getSize]
+        RandomLawfulFold
+            <$> arbitrary
+            <*> genRandomFunction (genLawfulStop readsOnWeight)
 
 -- | Whether a fold by the text read stops at a text. Only the shortest
 -- prefix at which it stops decides how; at a longer text, a rejection
@@ -1073,15 +1087,17 @@ data LawfulStop
       LawfulEnds Int
     deriving (Show)
 
--- | Mostly reading on, so that folds read several characters before
--- they stop; a rejection as often as an end.
-instance Arbitrary LawfulStop where
-    arbitrary =
-        frequency
-            [ (8, pure LawfulReadsOn)
-            , (1, LawfulRejects <$> genAnyText)
-            , (1, LawfulEnds <$> arbitrary)
-            ]
+-- | A stop that reads on the given number of times for each rejection and
+-- each end: a rejection's reason of any characters, an end's position any
+-- 'Int'. At 0, every text stops the fold. A negative weight is an error
+-- ('frequency').
+genLawfulStop :: Int -> Gen LawfulStop
+genLawfulStop readsOnWeight =
+    frequency
+        [ (readsOnWeight, pure LawfulReadsOn)
+        , (1, LawfulRejects <$> genAnyText)
+        , (1, LawfulEnds <$> arbitrary)
+        ]
 
 -- | Which folds by the text read: every lawful fold; only those that keep
 -- their fillings (@def:keeps-fillings@ in the metatheory): once a fold

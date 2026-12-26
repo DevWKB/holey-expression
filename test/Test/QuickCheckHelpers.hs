@@ -46,6 +46,7 @@ module Test.QuickCheckHelpers (
 
     -- * Random functions
     RandomFunction,
+    genRandomFunction,
     applyRandom,
     randomTableOn,
     labelTables,
@@ -59,6 +60,7 @@ import Data.List       (intercalate,
 import Data.Text       (Text)
 import Data.Text       qualified as DT
 import Test.QuickCheck (Arbitrary (arbitrary),
+                        Arbitrary1 (liftArbitrary),
                         CoArbitrary,
                         Gen,
                         Property,
@@ -414,7 +416,7 @@ instance Show (RandomFunction argument result) where
     show :: RandomFunction argument result -> String
     show _ = "<random function>"
 
--- | Drawn by QuickCheck's own instance for functions, from
+-- | Drawn as QuickCheck's own instance for functions draws them, from
 -- 'Test.QuickCheck.coarbitrary' of the argument and 'arbitrary' of the
 -- result.
 instance
@@ -422,7 +424,17 @@ instance
     => Arbitrary (RandomFunction argument result)
     where
     arbitrary :: Gen (RandomFunction argument result)
-    arbitrary = RandomFunction <$> arbitrary
+    arbitrary = genRandomFunction arbitrary
+
+-- | A random function whose result at each argument is drawn by the given
+-- generator, from 'Test.QuickCheck.coarbitrary' of the argument:
+-- QuickCheck's 'liftArbitrary' for functions. @argument@ and @result@ are
+-- the function's argument and result types.
+genRandomFunction
+    :: (CoArbitrary argument)
+    => Gen result
+    -> Gen (RandomFunction argument result)
+genRandomFunction genResult = RandomFunction <$> liftArbitrary genResult
 
 -- | The function's value at an argument.
 applyRandom :: RandomFunction argument result -> argument -> result

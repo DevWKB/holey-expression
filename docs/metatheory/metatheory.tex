@@ -2887,8 +2887,12 @@ where a claim is over every lawful fold.
   parts, but neither is proved there yet.}{%
   ``a random lawful fold'' (\hs{FillingFoldsSpec}), under ``the fold
   laws'', for part~1: $w$ and $\tau$ random functions of the text
-  (QuickCheck's, \hs{RandomFunction}), $\tau$ reading on eight times in ten and
-  rejecting or ending once each, with reasons and fillings of any
+  (QuickCheck's, \hs{RandomFunction}), $\tau$ reading on $k$ times for
+  each time it rejects and each time it ends, where $k$ is drawn once for
+  the fold: 8 half the time, and otherwise a number from 0 up to the size,
+  of random binary magnitude (\hs{atRandomSize}), so that some folds stop
+  at every text and reject again and again, and others read far before
+  they stop; with reasons and fillings of any
   characters and positions any \hs{Int}; over texts of any characters,
   every length growing with QuickCheck's size, read whole, in pieces
   (\cref{sec:folds}) and then read further; at least 18\% ended, 23\%
