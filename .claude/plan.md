@@ -6156,7 +6156,38 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       (`rocq/theories/TopBit.v`) with the axiom extended to `bit`. My
       recommendation: the tested conjecture first, Rocq later.
     - Starts at explain.
-- [ ] **P1.30 `topBit`'s value, in Rocq.** Added 2026-12-26, from P1.29.
+- [x] **P1.30 `topBit`'s value, in Rocq.** Done 2026-12-26 (reviewed;
+  nightly pending). Approved plan
+  `~/.claude/plans/atomic-meandering-stroustrup.md`. Notes and decisions:
+  - `conj:top-bit-value` is now `lem:top-bit-value`, proved in Rocq,
+    resting on `ax:twos-complement-bits` and `lem:top-bit-set`, with a
+    proof on paper. The axiom gains a clause for `bit` (`testBit (bit i)
+    j` iff `j = i`), which is `Data.Bits`'s documented meaning; all ten
+    types define `bit = bitDefault` (`1 shiftL i`) at `ghc-internal`
+    9.1003.0 and 9.1401.0. The six pages were fetched by URL, no web
+    search; the guess and the disconfirming question are logged in the
+    metatheory.
+  - Rocq (`TopBit.v`): `sameLowBits` and `lowBits_mod`,
+    `onlyTopBit_unsigned`, `onlyTopBit_signed`, `halfMaximum_succ`,
+    `topBit_atLeastTopBit`. Only the code's offset, `width - 1`, is
+    stated. `1 ≤ width` was dropped from the value lemmas (not needed).
+  - Your call: the plan's reuse check was sent back (third time in a
+    row). The recheck found Stdlib's `Z.smodulo` (`Z.smod_pow2_small`,
+    `Z.smod_inj_mod`) and `Z.testbit_mod_pow2`, cutting 6 lemmas and a
+    predicate to 5 and a definition, with no hand-written sign split.
+    At your request, `~/.claude/rules/plans.md` step 4 now says to
+    search the language's standard library by the shape of each step.
+  - Your call (choice A): the "which is `div maxBound 2 + 1`" aside,
+    arithmetic inside the type that nothing backs, is restated in
+    integers in the metatheory (`div (toInteger maxBound) 2 + 1`, the
+    oracle's form) and dropped from `topBit`'s Haddock.
+  - Checks: `make rocq` 11.2 s, 231 closed (226 before). `make
+    metatheory` clean, no undefined references, 16 overfull boxes as
+    before. `make t` 366/0 (452.8 s, beside `make metatheory` for its
+    first 2 s). `make d` no warnings. fourmolu, 80 columns, plan
+    references clean. Skipped: `make wasm` (not wasm work), cabal
+    (nightly), `/mutation-check` (no new property).
+  - The task as added, 2026-12-26, from P1.29:
   Prove `conj:top-bit-value`: extend `ax:twos-complement-bits` to `bit`
   (with a fetched, verified reference for `bit`'s documented meaning),
   and prove in `rocq/theories/TopBit.v` that an integer in a type's
