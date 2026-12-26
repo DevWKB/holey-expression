@@ -1,0 +1,804 @@
+
+Warning: nix (Nix) 2.35.2 is on the PATH (at /nix/var/nix/profiles/default/bin/nix) but Stack's Nix
+         integration is disabled. To mute this message in future, set notify-if-nix-on-path: false
+         in Stack's configuration.
+         
+Using main module:
+1.  Package holeyexp, component holeyexp:test:holey-expression-test, with main-is file:
+    <repo>/test/Spec.hs.
+
+holeyexp> initial-build-steps (lib + sub-lib + test)
+
+Warning: The following GHC options are incompatible with GHCi and have not been passed to it:
+         -threaded.
+         
+Configuring GHCi with the following packages: holeyexp.
+GHCi, version 9.10.3: https://www.haskell.org/ghc/  :? for help
+[ 1 of 22] Compiling Data.HoleyExp.Text.Helpers ( <repo>/src/internal/Data/HoleyExp/Text/Helpers.hs, interpreted )
+[ 2 of 22] Compiling Data.NatKey      ( <repo>/src/internal/Data/NatKey.hs, interpreted )
+[ 3 of 22] Compiling Data.NatMap      ( <repo>/src/internal/Data/NatMap.hs, interpreted )
+[ 4 of 22] Compiling Data.NatSet      ( <repo>/src/internal/Data/NatSet.hs, interpreted )
+[ 5 of 22] Compiling Data.HoleyExp.HExpInternal ( <repo>/src/internal/Data/HoleyExp/HExpInternal.hs, interpreted )
+[ 6 of 22] Compiling Data.HoleyExp.FillingFolds ( <repo>/src/public/Data/HoleyExp/FillingFolds.hs, interpreted )
+[ 7 of 22] Compiling Data.HoleyExp.HExp ( <repo>/src/public/Data/HoleyExp/HExp.hs, interpreted )
+[ 8 of 22] Compiling Data.HoleyExp.Text ( <repo>/src/public/Data/HoleyExp/Text.hs, interpreted )
+[ 9 of 22] Compiling Paths_holeyexp   ( <repo>/.stack-work/dist/aarch64-osx/ghc-9.10.3/build/holey-expression-test/autogen/Paths_holeyexp.hs, interpreted )
+[10 of 22] Compiling SpecHook         ( <repo>/test/SpecHook.hs, interpreted )
+[11 of 22] Compiling Test.QuickCheck.HExp ( <repo>/quickcheck/Test/QuickCheck/HExp.hs, interpreted )
+[12 of 22] Compiling Test.QuickCheckHelpers ( <repo>/test/Test/QuickCheckHelpers.hs, interpreted )
+[13 of 22] Compiling Test.Helpers     ( <repo>/test/Test/Helpers.hs, interpreted )
+[14 of 22] Compiling Data.NatSetSpec  ( <repo>/test/Data/NatSetSpec.hs, interpreted )
+[15 of 22] Compiling Data.NatMapSpec  ( <repo>/test/Data/NatMapSpec.hs, interpreted )
+[16 of 22] Compiling Data.HoleyExp.TextSpec ( <repo>/test/Data/HoleyExp/TextSpec.hs, interpreted )
+[17 of 22] Compiling Data.HoleyExp.NormalFormSpec ( <repo>/test/Data/HoleyExp/NormalFormSpec.hs, interpreted )
+[18 of 22] Compiling Data.HoleyExp.HExpSpec ( <repo>/test/Data/HoleyExp/HExpSpec.hs, interpreted )
+[19 of 22] Compiling Data.HoleyExp.GeneratorsSpec ( <repo>/test/Data/HoleyExp/GeneratorsSpec.hs, interpreted )
+[20 of 22] Compiling Data.HoleyExp.FillingFoldsSpec ( <repo>/test/Data/HoleyExp/FillingFoldsSpec.hs, interpreted )
+[21 of 22] Compiling Main             ( <repo>/test/Spec.hs, interpreted )
+Ok, 21 modules added.
+Loaded GHCi configuration from ~/.cache/stack/ghci-script/d11f0796/ghci-script
+ghci> ghci> ghci> ghci> ghci> ghci> ghci> ghci> <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci1’ is missing an export list
+
+ghci> <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci2’ is missing an export list
+
+ghci> ghci> ghci> ghci> ghci> ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci3’ is missing an export list
+
+ghci> ghci> ghci> ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci4’ is missing an export list
+
+ghci> ghci> ghci> ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci5’ is missing an export list
+
+ghci> ghci> ghci> ghci> ghci| ghci| ghci| ghci| ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci6’ is missing an export list
+
+ghci> ghci> ghci> ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci7’ is missing an export list
+
+ghci> ghci> ghci> ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci8’ is missing an export list
+
+ghci> ghci> ghci> ghci> ghci| ghci| ghci| ghci| ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci9’ is missing an export list
+
+ghci> ghci> ghci> ghci> ghci| ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci10’ is missing an export list
+
+ghci> ghci> ghci> ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci11’ is missing an export list
+
+ghci> ghci> ghci> ghci> ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci12’ is missing an export list
+
+ghci> ghci> ghci> ghci> ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci13’ is missing an export list
+
+ghci> ghci> ghci> ghci> ghci| ghci| ghci| ghci| ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci14’ is missing an export list
+
+<interactive>:144:12: warning: [GHC-63397] [-Wname-shadowing]
+    This binding for ‘label’ shadows the existing binding
+      imported from ‘Test.QuickCheck’
+      (and originally defined in ‘Test.QuickCheck.Property’)
+
+ghci> ghci> ghci> ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| ghci| <interactive>:1:1: warning: [GHC-85401] [-Wmissing-export-lists]
+    The export item ‘module Ghci15’ is missing an export list
+
+ghci> ghci> +++ OK, passed 12800 tests:
+94.422% 3+ pieces
+91.836% an empty piece
+46.562% rejected
+37.703% ended
+37.055% ended with a whole reading other than its value
+22.398% every split checked
+15.734% neither
+15.609% ended before a longer prefix with a filling
+ 4.492% rejected with a reason other than the first
+ 0.422% more than 20 characters read before the stop
+HEAD, a random lawful fold, run 1: 36.02280599999358 s
++++ OK, passed 12800 tests:
+94.281% 3+ pieces
+92.500% a character other than a, b and z
+87.859% an empty piece
+70.219% a text of more than 9 characters
+50.031% eitherFold
+49.969% orFold
+47.531% ended
+38.898% reading on
+33.836% a delimited fold on the left
+33.719% a random lawful fold on the right
+33.180% a random lawful fold on the left
+33.172% a delimited fold on the right
+33.109% a machine's fold on the right
+32.984% a machine's fold on the left
+22.484% the end is the right side's
+19.961% every split checked
+13.570% rejected
+12.945% the end is the right side's, where the left side shows a reason
+ 9.539% the end is the right side's, where the left side shows a filling
+ 3.062% a side rejected, with a reason other than its first
+HEAD, orFold and eitherFold, run 1: 59.512197999996715 s
++++ OK, passed 6400 tests:
+94.33% 3+ pieces
+91.55% an empty piece
+46.25% rejected
+38.03% ended
+37.45% ended with a whole reading other than its value
+22.55% every split checked
+16.19% ended before a longer prefix with a filling
+15.72% neither
+ 4.06% rejected with a reason other than the first
+ 0.52% more than 20 characters read before the stop
+HEAD, a random lawful fold, run 2: 18.22963199998776 s
++++ OK, passed 6400 tests:
+94.25% 3+ pieces
+92.73% a character other than a, b and z
+88.00% an empty piece
+70.50% a text of more than 9 characters
+50.09% eitherFold
+49.91% orFold
+46.28% ended
+40.55% reading on
+33.83% a delimited fold on the right
+33.56% a machine's fold on the left
+33.56% a random lawful fold on the left
+33.55% a machine's fold on the right
+32.88% a delimited fold on the left
+32.62% a random lawful fold on the right
+22.39% the end is the right side's
+20.45% every split checked
+13.53% the end is the right side's, where the left side shows a reason
+13.17% rejected
+ 8.86% the end is the right side's, where the left side shows a filling
+ 3.11% a side rejected, with a reason other than its first
+HEAD, orFold and eitherFold, run 2: 27.40238300000783 s
++++ OK, passed 25600 tests:
+94.625% 3+ pieces
+91.715% an empty piece
+46.496% rejected
+37.703% ended
+37.070% ended with a whole reading other than its value
+22.602% every split checked
+15.801% neither
+15.391% ended before a longer prefix with a filling
+ 4.410% rejected with a reason other than the first
+ 0.426% more than 20 characters read before the stop
+HEAD, a random lawful fold, run 3: 76.69948100000329 s
++++ OK, passed 6400 tests:
+94.00% 3+ pieces
+92.84% a character other than a, b and z
+88.12% an empty piece
+69.77% a text of more than 9 characters
+50.30% orFold
+49.70% eitherFold
+47.42% ended
+39.41% reading on
+33.78% a machine's fold on the right
+33.77% a delimited fold on the right
+33.47% a delimited fold on the left
+33.36% a machine's fold on the left
+33.17% a random lawful fold on the left
+32.45% a random lawful fold on the right
+22.00% the end is the right side's
+20.23% every split checked
+13.17% rejected
+12.92% the end is the right side's, where the left side shows a reason
+ 9.08% the end is the right side's, where the left side shows a filling
+ 3.05% a side rejected, with a reason other than its first
+HEAD, orFold and eitherFold, run 3: 31.768074999999953 s
++++ OK, passed 6400 tests:
+94.41% 3+ pieces
+91.78% an empty piece
+50.55% rejected
+38.58% ended
+37.53% ended with a whole reading other than its value
+23.92% every split checked
+14.16% rejected with a reason other than the first
+10.88% neither
+10.78% ended before a longer prefix with a filling
+ 0.50% more than 20 characters read before the stop
+1. half each drawn, a random lawful fold, run 1: 17.208519000007072 s
++++ OK, passed 1000 tests:
+94.4% 3+ pieces
+93.4% a character other than a, b and z
+88.1% an empty piece
+70.0% a text of more than 9 characters
+53.3% eitherFold
+49.0% ended
+46.7% orFold
+38.4% reading on
+34.5% a delimited fold on the left
+34.4% a machine's fold on the right
+33.5% a machine's fold on the left
+33.3% a delimited fold on the right
+32.3% a random lawful fold on the right
+32.0% a random lawful fold on the left
+23.3% the end is the right side's
+21.1% every split checked
+13.1% the end is the right side's, where the left side shows a reason
+12.6% rejected
+10.2% the end is the right side's, where the left side shows a filling
+ 7.9% a side rejected, with a reason other than its first
+1. half each drawn, orFold and eitherFold, run 1: 3.674060000004829 s
++++ OK, passed 25600 tests:
+94.492% 3+ pieces
+91.691% an empty piece
+50.746% rejected
+38.793% ended
+37.805% ended with a whole reading other than its value
+22.402% every split checked
+14.266% rejected with a reason other than the first
+10.605% ended before a longer prefix with a filling
+10.461% neither
+ 0.426% more than 20 characters read before the stop
+1. half each drawn, a random lawful fold, run 2: 64.22513200000685 s
++++ OK, passed 1000 tests:
+94.3% 3+ pieces
+91.4% a character other than a, b and z
+87.8% an empty piece
+69.5% a text of more than 9 characters
+50.2% eitherFold
+49.8% orFold
+45.0% ended
+40.6% reading on
+35.4% a random lawful fold on the right
+34.9% a machine's fold on the left
+34.4% a delimited fold on the right
+33.1% a random lawful fold on the left
+32.0% a delimited fold on the left
+30.2% a machine's fold on the right
+21.4% the end is the right side's
+19.6% every split checked
+14.4% rejected
+11.9% the end is the right side's, where the left side shows a reason
+ 9.8% a side rejected, with a reason other than its first
+ 9.5% the end is the right side's, where the left side shows a filling
+1. half each drawn, orFold and eitherFold, run 2: 3.738538999998127 s
++++ OK, passed 25600 tests:
+94.539% 3+ pieces
+91.863% an empty piece
+51.152% rejected
+38.160% ended
+37.176% ended with a whole reading other than its value
+22.422% every split checked
+14.191% rejected with a reason other than the first
+10.688% neither
+10.312% ended before a longer prefix with a filling
+ 0.344% more than 20 characters read before the stop
+1. half each drawn, a random lawful fold, run 3: 63.638309000001755 s
++++ OK, passed 1000 tests:
+92.9% 3+ pieces
+92.9% a character other than a, b and z
+86.2% an empty piece
+70.9% a text of more than 9 characters
+50.2% eitherFold
+49.8% orFold
+47.5% ended
+39.6% reading on
+35.1% a random lawful fold on the right
+34.9% a machine's fold on the right
+34.4% a random lawful fold on the left
+34.1% a delimited fold on the left
+31.5% a machine's fold on the left
+30.0% a delimited fold on the right
+23.6% the end is the right side's
+19.9% every split checked
+14.1% the end is the right side's, where the left side shows a reason
+12.9% rejected
+ 9.5% the end is the right side's, where the left side shows a filling
+ 8.3% a side rejected, with a reason other than its first
+1. half each drawn, orFold and eitherFold, run 3: 4.091841999994358 s
++++ OK, passed 1000 tests:
+95.3% 3+ pieces
+93.4% an empty piece
+46.3% rejected
+33.7% ended
+32.8% ended with a whole reading other than its value
+21.9% every split checked
+20.0% neither
+14.0% ended before a longer prefix with a filling
+ 6.3% rejected with a reason other than the first
+ 2.4% more than 20 characters read before the stop
+2. half scaled chance, a random lawful fold, run 1: 3.2999090000084834 s
++++ OK, passed 6400 tests:
+94.73% 3+ pieces
+92.69% a character other than a, b and z
+88.47% an empty piece
+70.52% a text of more than 9 characters
+50.17% eitherFold
+49.83% orFold
+45.94% ended
+41.84% reading on
+33.72% a delimited fold on the left
+33.47% a random lawful fold on the left
+33.41% a machine's fold on the right
+33.39% a random lawful fold on the right
+33.20% a delimited fold on the right
+32.81% a machine's fold on the left
+22.42% the end is the right side's
+20.06% every split checked
+13.41% the end is the right side's, where the left side shows a reason
+12.22% rejected
+ 9.02% the end is the right side's, where the left side shows a filling
+ 3.25% a side rejected, with a reason other than its first
+2. half scaled chance, orFold and eitherFold, run 1: 30.194000999996206 s
++++ OK, passed 1000 tests:
+94.0% 3+ pieces
+91.1% an empty piece
+45.7% rejected
+33.4% ended
+32.1% ended with a whole reading other than its value
+23.7% every split checked
+20.9% neither
+14.4% ended before a longer prefix with a filling
+ 5.7% rejected with a reason other than the first
+ 2.3% more than 20 characters read before the stop
+2. half scaled chance, a random lawful fold, run 2: 3.860448000006727 s
++++ OK, passed 6400 tests:
+94.05% 3+ pieces
+92.61% a character other than a, b and z
+87.95% an empty piece
+69.69% a text of more than 9 characters
+50.69% orFold
+49.31% eitherFold
+44.53% ended
+43.20% reading on
+34.08% a delimited fold on the right
+33.58% a random lawful fold on the left
+33.41% a machine's fold on the left
+33.19% a machine's fold on the right
+33.02% a delimited fold on the left
+32.73% a random lawful fold on the right
+21.33% the end is the right side's
+20.20% every split checked
+12.27% rejected
+12.00% the end is the right side's, where the left side shows a reason
+ 9.33% the end is the right side's, where the left side shows a filling
+ 3.19% a side rejected, with a reason other than its first
+2. half scaled chance, orFold and eitherFold, run 2: 28.082148000001325 s
++++ OK, passed 1600 tests:
+93.88% 3+ pieces
+91.19% an empty piece
+42.50% rejected
+37.50% ended
+36.75% ended with a whole reading other than its value
+20.69% every split checked
+20.00% neither
+17.69% ended before a longer prefix with a filling
+ 5.25% rejected with a reason other than the first
+ 2.69% more than 20 characters read before the stop
+2. half scaled chance, a random lawful fold, run 3: 5.567441000006511 s
++++ OK, passed 6400 tests:
+94.02% 3+ pieces
+92.33% a character other than a, b and z
+87.42% an empty piece
+69.00% a text of more than 9 characters
+50.42% eitherFold
+49.58% orFold
+44.41% ended
+43.62% reading on
+33.62% a machine's fold on the left
+33.48% a delimited fold on the left
+33.44% a delimited fold on the right
+33.30% a machine's fold on the right
+33.27% a random lawful fold on the right
+32.89% a random lawful fold on the left
+22.22% the end is the right side's
+21.61% every split checked
+12.95% the end is the right side's, where the left side shows a reason
+11.97% rejected
+ 9.27% the end is the right side's, where the left side shows a filling
+ 3.33% a side rejected, with a reason other than its first
+2. half scaled chance, orFold and eitherFold, run 3: 31.626996999999392 s
++++ OK, passed 1000 tests:
+93.9% 3+ pieces
+91.0% an empty piece
+47.4% rejected
+35.5% ended
+34.6% ended with a whole reading other than its value
+23.2% every split checked
+17.1% neither
+12.3% ended before a longer prefix with a filling
+10.1% rejected with a reason other than the first
+ 1.7% more than 20 characters read before the stop
+3. a third each: drawn, scaled chance, a random lawful fold, run 1: 2.6180590000003576 s
++++ OK, passed 1000 tests:
+95.2% 3+ pieces
+91.9% a character other than a, b and z
+88.4% an empty piece
+70.2% a text of more than 9 characters
+50.1% eitherFold
+49.9% orFold
+47.1% ended
+39.5% reading on
+34.3% a random lawful fold on the left
+34.2% a machine's fold on the right
+34.1% a delimited fold on the right
+33.0% a delimited fold on the left
+32.7% a machine's fold on the left
+31.7% a random lawful fold on the right
+23.2% the end is the right side's
+19.1% every split checked
+14.2% the end is the right side's, where the left side shows a reason
+13.4% rejected
+ 9.0% the end is the right side's, where the left side shows a filling
+ 7.2% a side rejected, with a reason other than its first
+3. a third each: drawn, scaled chance, orFold and eitherFold, run 1: 3.0540579999942565 s
++++ OK, passed 1000 tests:
+95.6% 3+ pieces
+91.8% an empty piece
+46.6% rejected
+37.7% ended
+36.9% ended with a whole reading other than its value
+21.2% every split checked
+15.7% neither
+13.0% ended before a longer prefix with a filling
+10.9% rejected with a reason other than the first
+ 1.8% more than 20 characters read before the stop
+3. a third each: drawn, scaled chance, a random lawful fold, run 2: 2.526975999993738 s
++++ OK, passed 1600 tests:
+93.75% 3+ pieces
+92.75% a character other than a, b and z
+87.00% an empty piece
+71.19% a text of more than 9 characters
+50.00% eitherFold
+50.00% orFold
+45.00% ended
+41.25% reading on
+36.25% a delimited fold on the right
+33.62% a delimited fold on the left
+33.50% a random lawful fold on the left
+32.88% a machine's fold on the left
+32.38% a random lawful fold on the right
+31.37% a machine's fold on the right
+21.94% the end is the right side's
+19.38% every split checked
+14.00% the end is the right side's, where the left side shows a reason
+13.75% rejected
+ 7.94% the end is the right side's, where the left side shows a filling
+ 7.81% a side rejected, with a reason other than its first
+3. a third each: drawn, scaled chance, orFold and eitherFold, run 2: 6.61406100000022 s
++++ OK, passed 1000 tests:
+95.4% 3+ pieces
+92.6% an empty piece
+45.0% rejected
+38.6% ended
+37.1% ended with a whole reading other than its value
+23.1% every split checked
+16.4% neither
+12.1% ended before a longer prefix with a filling
+12.0% rejected with a reason other than the first
+ 1.8% more than 20 characters read before the stop
+3. a third each: drawn, scaled chance, a random lawful fold, run 3: 2.8115210000105435 s
++++ OK, passed 1600 tests:
+94.25% 3+ pieces
+92.69% a character other than a, b and z
+88.69% an empty piece
+70.25% a text of more than 9 characters
+50.81% eitherFold
+49.19% orFold
+44.81% ended
+42.06% reading on
+35.25% a delimited fold on the left
+34.62% a delimited fold on the right
+33.44% a random lawful fold on the right
+32.75% a random lawful fold on the left
+32.00% a machine's fold on the left
+31.94% a machine's fold on the right
+21.56% the end is the right side's
+20.25% every split checked
+13.44% the end is the right side's, where the left side shows a reason
+13.12% rejected
+ 8.12% the end is the right side's, where the left side shows a filling
+ 7.69% a side rejected, with a reason other than its first
+3. a third each: drawn, scaled chance, orFold and eitherFold, run 3: 7.600435999993351 s
++++ OK, passed 1600 tests:
+94.75% 3+ pieces
+91.50% an empty piece
+50.69% rejected
+37.94% ended
+36.62% ended with a whole reading other than its value
+23.88% every split checked
+11.50% rejected with a reason other than the first
+11.38% neither
+10.88% ended before a longer prefix with a filling
+ 1.50% more than 20 characters read before the stop
+4. a third each: drawn, reading on weight + 1, a random lawful fold, run 1: 4.416098999994574 s
++++ OK, passed 1600 tests:
+94.00% 3+ pieces
+92.69% a character other than a, b and z
+89.31% an empty piece
+70.38% a text of more than 9 characters
+50.31% eitherFold
+49.69% orFold
+46.25% ended
+40.00% reading on
+34.88% a random lawful fold on the right
+34.69% a machine's fold on the left
+33.19% a delimited fold on the right
+32.94% a delimited fold on the left
+32.38% a random lawful fold on the left
+31.94% a machine's fold on the right
+21.38% the end is the right side's
+19.56% every split checked
+13.75% rejected
+13.00% the end is the right side's, where the left side shows a reason
+ 8.44% a side rejected, with a reason other than its first
+ 8.38% the end is the right side's, where the left side shows a filling
+4. a third each: drawn, reading on weight + 1, orFold and eitherFold, run 1: 5.820882999993046 s
++++ OK, passed 1600 tests:
+94.44% 3+ pieces
+92.31% an empty piece
+49.19% rejected
+38.06% ended
+36.75% ended with a whole reading other than its value
+23.12% every split checked
+12.75% neither
+12.62% rejected with a reason other than the first
+10.62% ended before a longer prefix with a filling
+ 1.12% more than 20 characters read before the stop
+4. a third each: drawn, reading on weight + 1, a random lawful fold, run 2: 4.053641000005882 s
++++ OK, passed 1000 tests:
+94.4% 3+ pieces
+93.2% a character other than a, b and z
+87.0% an empty piece
+71.0% a text of more than 9 characters
+51.6% eitherFold
+48.4% orFold
+47.1% ended
+38.5% reading on
+34.8% a delimited fold on the left
+34.0% a delimited fold on the right
+33.7% a random lawful fold on the left
+33.5% a random lawful fold on the right
+32.5% a machine's fold on the right
+31.5% a machine's fold on the left
+22.5% the end is the right side's
+21.2% every split checked
+14.4% rejected
+12.9% the end is the right side's, where the left side shows a reason
+ 9.6% the end is the right side's, where the left side shows a filling
+ 7.6% a side rejected, with a reason other than its first
+4. a third each: drawn, reading on weight + 1, orFold and eitherFold, run 2: 3.563547000012477 s
++++ OK, passed 3200 tests:
+94.84% 3+ pieces
+92.44% an empty piece
+49.84% rejected
+37.97% ended
+37.00% ended with a whole reading other than its value
+22.66% every split checked
+12.19% neither
+11.09% rejected with a reason other than the first
+10.31% ended before a longer prefix with a filling
+ 1.31% more than 20 characters read before the stop
+4. a third each: drawn, reading on weight + 1, a random lawful fold, run 3: 9.07381400000304 s
++++ OK, passed 1000 tests:
+94.7% 3+ pieces
+92.8% a character other than a, b and z
+88.3% an empty piece
+70.1% a text of more than 9 characters
+51.1% eitherFold
+48.9% orFold
+47.9% ended
+38.9% reading on
+34.6% a machine's fold on the right
+34.2% a delimited fold on the left
+33.5% a random lawful fold on the left
+33.3% a delimited fold on the right
+32.3% a machine's fold on the left
+32.1% a random lawful fold on the right
+22.8% the end is the right side's
+21.1% every split checked
+13.6% the end is the right side's, where the left side shows a reason
+13.2% rejected
+ 9.2% the end is the right side's, where the left side shows a filling
+ 7.2% a side rejected, with a reason other than its first
+4. a third each: drawn, reading on weight + 1, orFold and eitherFold, run 3: 3.8949810000049183 s
++++ OK, passed 1000 tests:
+94.4% 3+ pieces
+91.5% an empty piece
+46.1% rejected
+37.5% ended
+36.9% ended with a whole reading other than its value
+22.8% every split checked
+16.4% neither
+14.2% ended before a longer prefix with a filling
+ 6.1% rejected with a reason other than the first
+ 1.5% more than 20 characters read before the stop
+5. half reading on weight + 1, a random lawful fold, run 1: 3.3589539999957196 s
++++ OK, passed 1600 tests:
+94.06% 3+ pieces
+92.44% a character other than a, b and z
+88.62% an empty piece
+69.81% a text of more than 9 characters
+51.31% orFold
+48.69% eitherFold
+46.44% ended
+39.38% reading on
+35.00% a delimited fold on the right
+34.06% a delimited fold on the left
+33.56% a random lawful fold on the left
+32.69% a machine's fold on the right
+32.38% a machine's fold on the left
+32.31% a random lawful fold on the right
+22.50% the end is the right side's
+19.50% every split checked
+14.19% rejected
+13.12% the end is the right side's, where the left side shows a reason
+ 9.38% the end is the right side's, where the left side shows a filling
+ 4.44% a side rejected, with a reason other than its first
+5. half reading on weight + 1, orFold and eitherFold, run 1: 5.637510000000475 s
++++ OK, passed 1000 tests:
+93.6% 3+ pieces
+91.8% an empty piece
+50.5% rejected
+34.8% ended
+33.9% ended with a whole reading other than its value
+22.0% every split checked
+14.7% neither
+13.3% ended before a longer prefix with a filling
+ 6.9% rejected with a reason other than the first
+ 1.7% more than 20 characters read before the stop
+5. half reading on weight + 1, a random lawful fold, run 2: 2.4211059999943245 s
++++ OK, passed 3200 tests:
+94.44% 3+ pieces
+92.88% a character other than a, b and z
+87.78% an empty piece
+69.72% a text of more than 9 characters
+50.69% eitherFold
+49.31% orFold
+46.69% ended
+40.09% reading on
+33.94% a delimited fold on the left
+33.88% a delimited fold on the right
+33.78% a random lawful fold on the left
+33.62% a random lawful fold on the right
+32.50% a machine's fold on the right
+32.28% a machine's fold on the left
+23.03% the end is the right side's
+21.06% every split checked
+13.31% the end is the right side's, where the left side shows a reason
+13.22% rejected
+ 9.72% the end is the right side's, where the left side shows a filling
+ 3.78% a side rejected, with a reason other than its first
+5. half reading on weight + 1, orFold and eitherFold, run 2: 15.455713999996078 s
++++ OK, passed 1000 tests:
+94.6% 3+ pieces
+92.3% an empty piece
+47.9% rejected
+36.7% ended
+35.6% ended with a whole reading other than its value
+21.9% every split checked
+15.4% neither
+13.9% ended before a longer prefix with a filling
+ 5.8% rejected with a reason other than the first
+ 3.0% more than 20 characters read before the stop
+5. half reading on weight + 1, a random lawful fold, run 3: 3.202067000005627 s
++++ OK, passed 1600 tests:
+94.12% 3+ pieces
+91.69% a character other than a, b and z
+88.44% an empty piece
+69.50% a text of more than 9 characters
+50.94% orFold
+49.06% eitherFold
+45.94% ended
+41.75% reading on
+35.25% a random lawful fold on the left
+34.06% a random lawful fold on the right
+33.06% a delimited fold on the right
+32.88% a machine's fold on the right
+32.44% a delimited fold on the left
+32.31% a machine's fold on the left
+22.62% the end is the right side's
+19.50% every split checked
+13.00% the end is the right side's, where the left side shows a reason
+12.31% rejected
+ 9.62% the end is the right side's, where the left side shows a filling
+ 4.38% a side rejected, with a reason other than its first
+5. half reading on weight + 1, orFold and eitherFold, run 3: 5.727845000001253 s
++++ OK, passed 1000 tests:
+94.6% 3+ pieces
+92.6% an empty piece
+48.5% rejected
+37.0% ended
+35.8% ended with a whole reading other than its value
+24.2% every split checked
+14.5% neither
+12.6% ended before a longer prefix with a filling
+ 6.8% rejected with a reason other than the first
+ 1.2% more than 20 characters read before the stop
+6. half reading on weight, a random lawful fold, run 1: 2.5624620000016876 s
++++ OK, passed 1000 tests:
+93.9% 3+ pieces
+93.4% a character other than a, b and z
+86.7% an empty piece
+69.9% a text of more than 9 characters
+54.2% eitherFold
+45.8% orFold
+45.4% ended
+40.2% reading on
+35.3% a delimited fold on the right
+34.6% a delimited fold on the left
+34.2% a random lawful fold on the right
+33.7% a random lawful fold on the left
+31.7% a machine's fold on the left
+30.5% a machine's fold on the right
+22.4% the end is the right side's
+20.6% every split checked
+14.4% rejected
+12.7% the end is the right side's, where the left side shows a reason
+ 9.7% the end is the right side's, where the left side shows a filling
+ 4.8% a side rejected, with a reason other than its first
+6. half reading on weight, orFold and eitherFold, run 1: 4.467711000004783 s
++++ OK, passed 1000 tests:
+94.4% 3+ pieces
+90.6% an empty piece
+47.9% rejected
+36.2% ended
+35.5% ended with a whole reading other than its value
+22.3% every split checked
+15.9% neither
+13.8% ended before a longer prefix with a filling
+ 7.7% rejected with a reason other than the first
+ 3.0% more than 20 characters read before the stop
+6. half reading on weight, a random lawful fold, run 2: 3.2154310000041733 s
++++ OK, passed 1600 tests:
+94.62% 3+ pieces
+93.38% a character other than a, b and z
+88.25% an empty piece
+70.25% a text of more than 9 characters
+50.31% eitherFold
+49.69% orFold
+47.62% ended
+39.00% reading on
+33.69% a machine's fold on the left
+33.69% a machine's fold on the right
+33.56% a delimited fold on the left
+33.19% a delimited fold on the right
+33.12% a random lawful fold on the right
+32.75% a random lawful fold on the left
+22.50% the end is the right side's
+21.62% every split checked
+13.38% rejected
+12.81% the end is the right side's, where the left side shows a reason
+ 9.69% the end is the right side's, where the left side shows a filling
+ 4.56% a side rejected, with a reason other than its first
+6. half reading on weight, orFold and eitherFold, run 2: 6.749107999989064 s
++++ OK, passed 1000 tests:
+94.1% 3+ pieces
+92.9% an empty piece
+48.0% rejected
+35.7% ended
+35.2% ended with a whole reading other than its value
+23.7% every split checked
+16.3% neither
+12.6% ended before a longer prefix with a filling
+ 8.3% rejected with a reason other than the first
+ 1.8% more than 20 characters read before the stop
+6. half reading on weight, a random lawful fold, run 3: 2.875943000006373 s
++++ OK, passed 1000 tests:
+94.3% 3+ pieces
+92.5% a character other than a, b and z
+88.3% an empty piece
+69.1% a text of more than 9 characters
+51.0% orFold
+49.0% eitherFold
+44.9% ended
+41.0% reading on
+36.5% a random lawful fold on the right
+33.9% a delimited fold on the left
+33.4% a random lawful fold on the left
+32.9% a delimited fold on the right
+32.7% a machine's fold on the left
+30.6% a machine's fold on the right
+21.5% the end is the right side's
+21.1% every split checked
+14.1% rejected
+13.0% the end is the right side's, where the left side shows a reason
+ 8.5% the end is the right side's, where the left side shows a filling
+ 5.7% a side rejected, with a reason other than its first
+6. half reading on weight, orFold and eitherFold, run 3: 4.758738000004087 s
+ghci> Leaving GHCi.
