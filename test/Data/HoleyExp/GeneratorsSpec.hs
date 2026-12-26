@@ -16,13 +16,17 @@ module Data.HoleyExp.GeneratorsSpec (spec) where
 {- FOURMOLU_DISABLE -}
 import Data.Bits              (FiniteBits)
 import Data.HoleyExp.Text
-import Data.Int               (Int8)
+import Data.Int               (Int16,
+                               Int32,
+                               Int64,
+                               Int8)
 import Data.List              (nub)
 import Data.Maybe             (isJust)
 import Data.Set               qualified as Set
 import Data.Text              qualified as DT
 import Data.Word              (Word16,
                                Word32,
+                               Word64,
                                Word8)
 import Test.Helpers           (MatchRun (expRunSchema),
                                MatchedView (matchedRun),
@@ -366,23 +370,24 @@ nonContiguous minimumRate =
     notCounted indices =
         not (all (`elem` indices) [1 .. fromIntegral (length indices)])
 
--- | 'genNearTopBit' and 'hasTopBitSet' at each width, and 'topBit' and
--- 'hasTopBitSet' at the fixed widths.
+-- | 'genNearTopBit', 'hasTopBitSet' and 'topBit' at each of base's
+-- fixed-width types, 'genLargeIndex', and 'hasTopBitSet' at a few values.
 topBits :: Spec
 topBits = describe "top bit" $ do
-    describe "QuickCheck properties:" $ do
+    describe "At each width:" $ do
         widthChecks "Word8" (genNearTopBit :: Gen Word8)
         widthChecks "Word16" (genNearTopBit :: Gen Word16)
         widthChecks "Word32" (genNearTopBit :: Gen Word32)
+        widthChecks "Word64" (genNearTopBit :: Gen Word64)
         widthChecks "HoleIndex" (genNearTopBit :: Gen HoleIndex)
         widthChecks "Int8" (genNearTopBit :: Gen Int8)
+        widthChecks "Int16" (genNearTopBit :: Gen Int16)
+        widthChecks "Int32" (genNearTopBit :: Gen Int32)
+        widthChecks "Int64" (genNearTopBit :: Gen Int64)
         widthChecks "Int" (genNearTopBit :: Gen Int)
+    describe "QuickCheck properties:" $ do
         prop "genLargeIndex" $ nonTrivial genLargeIndex largeIndexRegions
     describe "Unit Tests:" $ do
-        it "topBit at Word8" $ topBit `shouldBe` (128 :: Word8)
-        it "topBit at Word16" $ topBit `shouldBe` (32768 :: Word16)
-        it "topBit at Word32" $ topBit `shouldBe` (2147483648 :: Word32)
-        it "topBit at Int8 is minBound" $ topBit `shouldBe` (minBound :: Int8)
         it "hasTopBitSet is false just below the top bit" $
             hasTopBitSet (topBitIndex - 1) `shouldBe` False
         it "hasTopBitSet is true at the top bit" $
@@ -393,9 +398,11 @@ topBits = describe "top bit" $ do
             hasTopBitSet (0 :: Int8) `shouldBe` False
 
 -- | The checks at one width: 'genNearTopBit' stays near the top bit and
--- @maxBound@ ('nearTopBit'), and 'hasTopBitSet' agrees with its oracle
--- ('topBitSetAgrees'). The name of the width labels both properties.
--- @word@ is the fixed-width type, signed or unsigned.
+-- @maxBound@ ('nearTopBit'), 'hasTopBitSet' agrees with its oracle
+-- ('topBitSetAgrees'), and 'topBit' is the value whose only set bit is
+-- the top bit, computed without 'bit' ('onlyTopBitSet'). The name of the
+-- width labels all three. @word@ is the fixed-width type, signed or
+-- unsigned.
 widthChecks
     :: forall word
      . (FiniteBits word, Bounded word, Integral word, Show word)
@@ -405,12 +412,28 @@ widthChecks
 widthChecks widthName nearGenerator = do
     prop ("genNearTopBit at " <> widthName) $ nearTopBit nearGenerator
     prop ("hasTopBitSet at " <> widthName) $ topBitSetAgrees nearGenerator
+    it ("topBit at " <> widthName) $
+        toInteger (topBit @word) `shouldBe` onlyTopBitSet @word
 
 -- | The least and the greatest value of a fixed-width type, as integers.
 -- @word@ is the fixed-width type, signed or unsigned.
 integerBounds
     :: forall word. (Bounded word, Integral word) => (Integer, Integer)
 integerBounds = (toInteger (minBound :: word), toInteger (maxBound :: word))
+
+-- | The value whose only set bit is the top bit, as an integer, computed
+-- from @minBound@ and @maxBound@ rather than from 'bit': the least value
+-- of a signed type, and half the greatest, plus one, of an unsigned one.
+-- @word@ is the fixed-width type, signed or unsigned.
+onlyTopBitSet :: forall word. (Bounded word, Integral word) => Integer
+onlyTopBitSet
+    | smallest < 0 = smallest
+    | otherwise = largest `div` 2 + 1
+  where
+    -- The least and the greatest value of the type, as integers.
+    smallest :: Integer
+    largest :: Integer
+    (smallest, largest) = integerBounds @word
 
 -- | 'hasTopBitSet' agrees with an oracle that uses neither 'testBit' nor
 -- 'topBit': the type has 2^n values, a value's bit pattern is its
@@ -496,8 +519,10 @@ largeIndexRegions =
 
 -- | Each value of a generator is at most 2 above the value whose only set
 -- bit is the top bit, or at most 2 below @maxBound@, and both happen often.
--- That value is computed from @minBound@ and @maxBound@ here, not taken
--- from 'topBit', so a wrong 'topBit' fails. @word@ is the fixed-width
+-- That value is computed from @minBound@ and @maxBound@
+-- ('onlyTopBitSet'), not taken from 'topBit', so that a wrong 'topBit'
+-- fails here unless it wraps into both ends (@maxBound@ at a signed
+-- type); 'widthChecks' checks 'topBit' itself. @word@ is the fixed-width
 -- type, signed or unsigned.
 nearTopBit
     :: forall word
@@ -513,21 +538,13 @@ nearTopBit generator =
             value
             (aboveTopBit value || belowMaxBound value)
   where
-    -- The least and the greatest value of the type, as integers.
-    smallest :: Integer
+    -- The greatest value of the type, as an integer.
     largest :: Integer
-    (smallest, largest) = integerBounds @word
-
-    -- The value whose only set bit is the top bit: the least value of a
-    -- signed type, and half the greatest, plus one, of an unsigned one.
-    onlyTopBitSet :: Integer
-    onlyTopBitSet
-        | smallest < 0 = smallest
-        | otherwise = largest `div` 2 + 1
+    (_, largest) = integerBounds @word
 
     -- Whether the value is at most 2 above the top bit.
     aboveTopBit :: word -> Bool
-    aboveTopBit = withinTwoAbove onlyTopBitSet . toInteger
+    aboveTopBit = withinTwoAbove (onlyTopBitSet @word) . toInteger
 
     -- Whether the value is at most 2 below the greatest value.
     belowMaxBound :: word -> Bool

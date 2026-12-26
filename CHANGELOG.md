@@ -48,10 +48,11 @@ and this project adheres to the
   that every magnitude is reached.
 - `topBit`, `topBitIndex`, `hasTopBitSet` and `genNearTopBit` in
   `Test.QuickCheck.HExp`: the value of a fixed-width type whose only set
-  bit is its top bit (`minBound` for a signed type), that value for hole
-  indices, whether a value's top bit is set (for a signed type, whether
-  it is negative), and a generator of values near it or near `maxBound`
-  for any fixed-width type.
+  bit is its top bit (`minBound` for one of base's signed types), that
+  value for hole indices, whether a value's top bit is set (for one of
+  base's signed types, whether it is negative), and a generator of values
+  near it or
+  near `maxBound` for any fixed-width type.
 - `atRandomSize` in `Test.QuickCheck.HExp`: runs a generator at a size
   of random magnitude, up to the current size, so that short values are
   common and every size is still reached.

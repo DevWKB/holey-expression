@@ -6240,8 +6240,8 @@ each narrow type ``is represented in the same way as'' \hs{Int} or
   Let $T$ and $n$ be as in \cref{ax:twos-complement-bits}. For every
   $v\in T$, \hs{hasTopBitSet}~$v$ holds if and only if
   $\hs{toInteger}~v\bmod2^n\ge2^{n-1}$. So for a \hs{Word} type it holds
-  if and only if $v\ge\hs{topBit}=2^{n-1}$, and for an \hs{Int} type if
-  and only if $v<0$.
+  if and only if $v\ge2^{n-1}$, and for an \hs{Int} type if and only if
+  $v<0$.
 \end{lemma}
 \begin{proof}
   By \cref{ax:twos-complement-bits}, \hs{hasTopBitSet}~$v$ is
@@ -6270,15 +6270,43 @@ the \hs{Int} range, is not negative, and has it set.
   on \hs{Z.testbit}, which models \hs{testBit} at offset $n-1$ by the
   axiom.}{%
   ``hasTopBitSet at Word8'', ``at Word16'', ``at Word32'', ``at
-  HoleIndex'', ``at Int8'' and ``at Int'' (\hs{GeneratorsSpec}), which
+  Word64'', ``at HoleIndex'', ``at Int8'', ``at Int16'', ``at Int32'',
+  ``at Int64'' and ``at Int'' (\hs{GeneratorsSpec}), all ten types, which
   compare \hs{hasTopBitSet} with $v\bmod2^n\ge2^{n-1}$, computed from
   \hs{minBound} and \hs{maxBound} as integers, with neither
   \hs{testBit} nor \hs{topBit}. The values are any of the type, at most
   2 above \hs{topBit} or below \hs{maxBound}, or 1 or 2 below
   \hs{topBit}, where a test off by one fails; at least 16\% with the top
-  bit set, 24\% with it clear and 16\% just below it. Four unit tests,
-  under ``top bit''. Natively, \hs{HoleIndex} and \hs{Int} at $n=64$, and
-  at $n=32$ on wasm32.}{\cref{ax:twos-complement-bits}.}
+  bit set, 24\% with it clear and 16\% just below it. The four
+  \hs{hasTopBitSet} unit tests, under ``top bit''. Natively,
+  \hs{HoleIndex} and \hs{Int} at $n=64$, and at $n=32$ on
+  wasm32.}{\cref{ax:twos-complement-bits}.}
+
+\hs{Test.QuickCheck.HExp} defines \hs{topBit} as \hs{bit}~$(n-1)$, for
+$n=\hs{finiteBitSize}$ of its type: the value meant to have the top bit
+as its only set bit. The axiom says nothing of \hs{bit}, so its value is
+a claim of its own.
+
+\begin{conjecture}[The value of the top bit]\label{conj:top-bit-value}
+  Let $T$ and $n$ be as in \cref{ax:twos-complement-bits}. Then
+  \hs{toInteger topBit} at $T$ is $2^{n-1}$, which is
+  \hs{toInteger (div maxBound 2 + 1)}, for a \hs{Word} type, and
+  $-2^{n-1}$, which is \hs{toInteger minBound}, for an \hs{Int} type. So,
+  by \cref{lem:top-bit-set}, for a \hs{Word} type \hs{hasTopBitSet}~$v$
+  holds if and only if $v\ge\hs{topBit}$.
+\end{conjecture}
+The type must be one of \hs{base}'s: a user's \hs{FiniteBits} instance
+may number its bits the other way round, and then \hs{bit}~$(n-1)$ is
+the value whose lowest bit alone is set, so that \hs{topBit} is 1.
+\record{conjecture.}{none: a proof needs \cref{ax:twos-complement-bits}
+  extended to \hs{bit}.}{%
+  ``topBit at Word8'', ``at Word16'', ``at Word32'', ``at Word64'', ``at
+  HoleIndex'', ``at Int8'', ``at Int16'', ``at Int32'', ``at Int64'' and
+  ``at Int'' (\hs{GeneratorsSpec}): every one of the ten types, each
+  compared with $2^{n-1}$ or \hs{minBound}, computed from \hs{minBound}
+  and \hs{maxBound} as integers, with neither \hs{bit} nor
+  \hs{topBit}. Natively, \hs{HoleIndex} and \hs{Int} at $n=64$, and at
+  $n=32$ on wasm32.}{nothing.}
 
 \section{Cost}\label{sec:cost}
 
@@ -7107,6 +7135,8 @@ proved lemma as closed under the global context.
     \ref{ax:twos-complement-bits} & Fixed-width values are laid out in
       two's complement & axiom & none\\
     \ref{lem:top-bit-set} & The top-bit test & proved in Rocq & proved\\
+    \ref{conj:top-bit-value} & The value of the top bit & conjecture
+      & none\\
     \ref{fact:linear-output} & Showing and rendering are linear
       & design fact & none\\
     \ref{fact:show-undefined} & Showing an undefined index & design fact

@@ -132,10 +132,14 @@ genHoleFilling :: (Arbitrary filling) => Gen (Maybe filling)
 genHoleFilling = frequency [(1, pure Nothing), (2, Just <$> genFilling)]
 
 -- | The value of a fixed-width type whose only set bit is its top bit:
--- @div maxBound 2 + 1@ for an unsigned type and @minBound@ for a signed
--- one, whatever the target's word width. For hole indices it is where a
--- key conversion that wraps or drops bits makes two indices collide.
--- @word@ is the fixed-width type, signed or unsigned.
+-- 'bit' at offset @'finiteBitSize' - 1@. O(1). At one of base's
+-- fixed-width types (those 'hasTopBitSet' lists), of n bits, it is
+-- 2^(n-1), which is @div maxBound 2 + 1@, for an unsigned type and
+-- @minBound@ for a signed one, whatever the target's word width. Another
+-- 'FiniteBits' instance may number its bits the other way round, and
+-- then it is 1. For hole indices it is where a key conversion that wraps
+-- or drops bits makes two indices collide. @word@ is the fixed-width
+-- type, signed or unsigned.
 topBit :: forall word. (FiniteBits word) => word
 topBit = bit (finiteBitSize (zeroBits :: word) - 1)
 
@@ -143,9 +147,13 @@ topBit = bit (finiteBitSize (zeroBits :: word) - 1)
 topBitIndex :: HoleIndex
 topBitIndex = topBit
 
--- | Whether a value's top bit is set: for an unsigned type, whether it is
--- at least 'topBit'; for a signed one, whether it is negative. O(1).
--- @word@ is the fixed-width type, signed or unsigned.
+-- | Whether a value's top bit is set: 'testBit' at offset
+-- @'finiteBitSize' value - 1@. O(1). At one of base's fixed-width types
+-- (@Int@, @Int8@ to @Int64@, @Word@, @Word8@ to @Word64@), of n bits,
+-- that is whether the value is at least 2^(n-1) for an unsigned type,
+-- and whether it is negative for a signed one. Another 'FiniteBits'
+-- instance may number its bits the other way round, and then this reads
+-- its lowest bit. @word@ is the fixed-width type, signed or unsigned.
 hasTopBitSet :: (FiniteBits word) => word -> Bool
 hasTopBitSet value = testBit value (finiteBitSize value - 1)
 
@@ -251,7 +259,7 @@ genHExpNat pool indexPool holeCount = do
 
 -- | A random expression with empty and filled holes, and no plugged holes.
 -- Its chunks come from one pool, so they repeat and overlap, and its hole
--- indices from another ('genIndexPool'), so they repeat too.
+-- indices from a pool of indices, so they repeat too.
 genHExp
     :: (Monoid text, Eq text, Arbitrary text, Arbitrary filling)
     => Gen (HExp text filling)
