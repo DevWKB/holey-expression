@@ -6054,7 +6054,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     overfull boxes as before. No Haskell suite run: no `.hs` change.
   - Finding, not fixed: `hasTopBitSet`'s Haddock in
     `quickcheck/Test/QuickCheck/HExp.hs` claims it for any `FiniteBits`
-    type; narrow it after P1.17f T4b+c step 2.
+    type; narrow it after P1.17f T4b+c step 2. Fixed by P1.28.
   Added 2026-12-25 (your call:
   yes to the open question from P1.17f T8). `conj:top-bit-set` is a
   conjecture, covered by the `hasTopBitSet` properties in
@@ -6076,6 +6076,93 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Then list the lemma in `rocq/Assumptions.v`, and move the entry and
     its table row to "proved in Rocq", resting on that axiom.
   - Starts at explain. Independent of P1.17.
+- [x] **P1.28 Narrow `hasTopBitSet`'s Haddock to base's types.** Done
+  2026-12-26 (reviewed). Approved plan
+  `~/.claude/plans/glittery-singing-clover.md`. Notes and decisions:
+  - `hasTopBitSet`'s Haddock now says what it computes (`testBit` at
+    offset `finiteBitSize value - 1`), and that at base's fixed-width
+    types (the list of `ax:twos-complement-bits`) it is "at least
+    2^(n-1)" for an unsigned type and "negative" for a signed one; another
+    `FiniteBits` instance may number its bits the other way round. It
+    says 2^(n-1), not `topBit`, so it rests only on `lem:top-bit-set`.
+    The CHANGELOG phrase now says "one of base's signed types".
+  - Your call: `topBit`'s Haddock, which has the same over-claim, is
+    left for P1.29, since its value isn't a metatheory claim yet.
+  - Reuse check (your request): no code, types or names added; no
+    second top-bit test exists (`Data.NatKey` flips the bit with `xor`,
+    never tests it); a helper for the offset `finiteBitSize - 1` was
+    considered and not taken (more code than it saves).
+  - Fixed at your request, after the checks: the pre-existing haddock
+    warning in
+    `Test.QuickCheck.HExp` (`genHExp`'s Haddock linked the unexported
+    `genIndexPool`) is fixed by describing the pool in words; exporting
+    it would change the public API. `make d` now has no warnings.
+  - Checks, all three suites at once: stack 352/0 (513.0 s), cabal
+    352/0 (480.2 s, no warnings), on the tree before the `genIndexPool`
+    comment fix; after it, `cabal build all` and `make d` clean. wasm
+    352/0 PASS (2242.4 s, beside the other two for its first ~9 min), on
+    the same tree as stack and cabal. fourmolu,
+    80 columns, naming and plan-reference checks pass. Metatheory and
+    Rocq skipped: no file under `docs/metatheory/` or `rocq/` changed.
+- [x] **P1.29 `topBit`'s value, in the metatheory.** Done 2026-12-26
+  (reviewed; nightly pending). Approved plan
+  `~/.claude/plans/woolly-stirring-parnas.md`. Notes and decisions:
+  - Carried as a tested conjecture, `conj:top-bit-value`; its Rocq proof
+    is P1.30. `lem:top-bit-set` now says "v ≥ 2^(n-1)", so it no longer
+    rests on `topBit`'s value; the conjecture gives the corollary
+    "hasTopBitSet v iff v ≥ topBit" at a Word type.
+  - `topBit`'s Haddock says what it computes, and holds only at base's
+    types (pointing to `hasTopBitSet`'s list); a reversed instance gives
+    1. CHANGELOG: "`minBound` for one of base's signed types".
+  - Reuse check (your request, a second pass): no new type, helper or
+    generator. `onlyTopBitSet` moved out of `nearTopBit` to top level
+    and is shared; the value check is one `it` in `widthChecks`, so the
+    width list stays in one place. The `widthChecks` calls moved to an
+    "At each width:" group; test names are unchanged. The four literal
+    `topBit` unit tests are replaced by the ten value checks.
+  - Widened (general-claims): `widthChecks` now runs at all ten of
+    base's fixed-width types (added `Word64`, `Int16`, `Int32`,
+    `Int64`); coverage at the new widths is well above every minimum
+    (lowest 34.4% against 16%). No minimum changed.
+  - Found: `nearTopBit` alone misses `topBit = maxBound` at a signed
+    type (it wraps into both windows); its Haddock now says so, and the
+    value check closes the gap.
+  - Mutation check (value checks only, `-m "topBit at"`): `bit (n - 2)`
+    caught 3/3 and `bit 0` caught 3/3, 10 of 10 failing each run; `+ 1`
+    didn't compile (`FiniteBits` gives no `Num`), so it proves nothing.
+  - Checks: `make t` 366/0 (522.8 s). `make metatheory` clean, no
+    undefined references. fourmolu, 80 columns, naming and
+    plan-reference checks pass. Skipped: `make rocq` (no `rocq/`
+    change), `make wasm` (not wasm work; nightly runs it), `cabal build
+    all` (nightly).
+  - The task as added, 2026-12-26, from P1.28:
+    `topBit` is `bit (finiteBitSize - 1)`; its Haddock claims
+    it is `div maxBound 2 + 1` for an unsigned type and `minBound` for a
+    signed one, for every `FiniteBits` type. That holds only at base's
+    fixed-width types (a reversed instance makes it 1), and the
+    metatheory doesn't state it, though `lem:top-bit-set` uses it in its
+    "v ≥ topBit = 2^(n-1)" step; `ax:twos-complement-bits` covers
+    `testBit`, not `bit`. Only 4 unit tests cover it (`Word8`, `Word16`,
+    `Word32`, `Int8`); none at `HoleIndex` or `Int`.
+    - Narrow `topBit`'s Haddock, pointing to the type list in
+      `hasTopBitSet`'s Haddock rather than repeating it, and the CHANGELOG
+      phrase "(`minBound` for a signed type)".
+    - State the claim in the metatheory, and fix the lemma's step to rest
+      on it. Decide how to carry it: a conjecture tested at all six widths
+      by one more check in `GeneratorsSpec`'s `widthChecks`, reusing the
+      oracle in `topBitSetAgrees` (`toInteger topBit mod 2^n` equals
+      `halfCount`), with no new generator, and whether it replaces the 4
+      unit tests; or proved in Rocq from `topBit_mod`
+      (`rocq/theories/TopBit.v`) with the axiom extended to `bit`. My
+      recommendation: the tested conjecture first, Rocq later.
+    - Starts at explain.
+- [ ] **P1.30 `topBit`'s value, in Rocq.** Added 2026-12-26, from P1.29.
+  Prove `conj:top-bit-value`: extend `ax:twos-complement-bits` to `bit`
+  (with a fetched, verified reference for `bit`'s documented meaning),
+  and prove in `rocq/theories/TopBit.v` that an integer in a type's
+  range whose low n bits are exactly bit n-1 is 2^(n-1) for a Word type
+  and -2^(n-1) for an Int type; add it to `Assumptions.v`. Starts at
+  explain.
 
 ## D1: the paper draft
 
@@ -6296,3 +6383,37 @@ in its text.
     `DT.unpack` on each call (as in `randomFoldOf`). Both changes rework
     `RandomFunction` in `Test.QuickCheckHelpers`, so they are done
     together.
+- [x] **One test run while developing, three of each build overnight.**
+  Done 2026-12-26 (reviewed). Approved plan
+  `~/.claude/plans/glittery-singing-clover.md`. Your calls (asked
+  2026-12-26): project only, plus one sentence in the global
+  `haskell-testing.md`; `make nightly`; logs in `logs/nightly/`,
+  gitignored; a `/nightly-report` skill.
+  - During development: one `make t`, plus one `make wasm` when working
+    on wasm (defined in CLAUDE.md). `/verify` steps 1 and 3 changed to
+    match; cabal (step 2) is nightly only. A task is green when the
+    nightly run on its tree passes; until then its Done notes say
+    "nightly pending".
+  - `scripts/nightly.sh`, run by `make nightly` (alias `n`), under
+    `caffeinate -i`: stack ×3, `cabal build all`, cabal ×3, wasm ×3, one
+    after another (clean times), each with `--times
+    --print-slow-items=20`. `summary.txt` records the commit, a tree hash
+    (diff and untracked files) and a PASS/FAIL line per run: a run fails
+    on a non-zero exit or no `N examples` line. `NIGHTLY_RUNS` (default 3)
+    sets the count. Expected about 2½ hours.
+  - Makefile: `TEST_OPTIONS` for `make wasm` (empty: same commands as
+    before, checked with `make -n`), so the script reuses the target.
+  - CLAUDE.md: Toolchain, Layout (`scripts/`, `logs/`), Tests, project
+    skills, Releases (a passing nightly run on the release commit), and
+    the contract (Build, Test, Generated).
+  - Checks: `sh -n`; `make nightly NIGHTLY_RUNS=0` wrote the summary
+    header and the cabal build line; the PASS/FAIL logic was tried on
+    stand-in commands (exit 0 with no count, exit 1, a broken build:
+    all FAIL); stack and cabal split the hspec options (a `-m` inside
+    them filtered). The late-cover extraction in `/nightly-report`,
+    tried on today's cabal log: 25 properties past 1000 tests.
+  - Your call (2026-12-26): the `wasm` target now passes
+    `--test-show-details=direct`, as the native cabal run does, so that a
+    run with nothing to rebuild still prints its example count. One
+    `make wasm` run checks it (working on wasm); wasm runs 2–3 of the
+    first nightly run check the no-rebuild case.
