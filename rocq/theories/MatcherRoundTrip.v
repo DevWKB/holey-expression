@@ -1,6 +1,7 @@
 (** * The round trip: matching a rendering gives back its fillings
 
-    On a delimited schema whose empty holes are each read by the tests'
+    On a delimited schema whose empty holes are each read by a fold that
+    agrees, until they end ([FoldsAgreeUntilEnded]), with the tests'
     delimited fold up to their first delimiter, matching a rendering of
     the schema, then finishing, gives back the fillings, however the
     input is split ([matchIncrementalWith_round_trip]); with every
@@ -22,7 +23,8 @@
     characters the schema renders from there up to its first ambiguous
     hole or stop hole ([charactersBeforeStop]), that a literal, an empty
     hole read by the delimited fold, the failure at the first ambiguous
-    hole and the match at a stop hole keep, and, when no hole is
+    hole and the match at a stop hole keep, that moves to a match that is
+    the same on every first text, and, when no hole is
     ambiguous and no stop hole occurs, an empty hole read to the end of
     input and the done match. The stop holes are given empty holes where the
     walk stops, whatever follows; the rejection proof gives the rejected
@@ -30,10 +32,11 @@
     position, whether a stop comes before any ambiguous hole: from where
     it stands, just as from the start. So it meets an ambiguous hole only
     when no stop comes first from the start. The walk takes any folds,
-    and asks its facts about holes (read by the
-    delimited fold, defined, the filling ending at its delimiter, the
-    rejection accepting its prefixes, the read-back law) only of the
-    holes it reaches, before any stop hole ([ReachedHole]). The
+    and asks its facts about holes (read by a fold that agrees with the
+    delimited fold until they end, defined, the filling ending at its
+    delimiter, the rejection accepting its prefixes, the read-back law)
+    only of the holes it reaches, before any stop hole ([ReachedHole]).
+    The
     round trip's claim is that the match ahead reads those characters
     ([ReadsAhead]); the prefix claim, that it is partial on every proper
     prefix of them ([PartialAhead]); the failure claim, that it fails at
@@ -73,6 +76,10 @@
       literal, or short of the end of the delimiter, the match waits;
     - the same two, each carrying the failure back across its cut,
       whatever input follows; a failed match stays failed;
+    - the scan by a fold that agrees with the delimited fold until they
+      end is the same as the delimited fold's ([resultsRelate_scanFrom]),
+      and a match the same as another on every first text cuts to it on
+      the same text ([cutsTo_same]), so each claim moves across;
     - the scan of a hole whose fold rejects whatever it reads fails on
       its first text, and stays failed ([scan_fails_rejecting]);
     - every ambiguous hole ahead lies ahead and is empty
@@ -143,6 +150,13 @@
       pieces [a] and [""] fail at [b];
     - the prefix claim needs a proper prefix: on a schema that ends with
       a literal, the whole rendering is done before any finish;
+    - each empty hole the walk reaches is read by a fold that agrees with
+      the delimited fold until they end. A fold that ends after one
+      character does not, and ends early: with the filling [xy] it ends
+      after [x]. The counterexamples of [FoldsAgreeOnPieces] show that
+      each part of the agreement is needed. A reason for an ended fold is
+      free: it shows only once the fold has ended
+      ([readFrom_agreeUntilEnded]);
     - the failure claim asks its facts only of the holes before the
       first ambiguous hole, and each of them is needed there. On
       ["a" +> empty 1 +> "-" +> empty 2 +> empty 3], an undefined hole
@@ -187,7 +201,7 @@ From Stdlib Require Import NArith List Bool Arith Lia.
 From Stdlib Require String.
 From HoleyExp Require NatMap NatSet.
 From HoleyExp Require Import HExp Reachable RenderingAndSchemas Folds
-  Matcher MatcherFunction MatcherRejection Renaming.
+  Matcher MatcherFunction MatcherFunctionViews MatcherRejection Renaming.
 Import ListNotations.
 
 (** ** The delimited fold on a filling and its delimiter *)
@@ -1899,6 +1913,22 @@ Proof.
   intros firstText pieces _ _ shorter. simpl in shorter. lia.
 Qed.
 
+(** A match the same as another on every first text cuts to it on the
+    same text, in the same pieces. *)
+Lemma cutsTo_same
+    (continuation continuationSame
+       : list Character -> IncResult Text Filling Character)
+    (readText : list Character) :
+  (forall firstText : list Character,
+     SameResult (continuation firstText) (continuationSame firstText)) ->
+  CutsTo continuation readText continuationSame readText.
+Proof.
+  intros same firstText pieces nonEmpty inputIs.
+  exists firstText, pieces.
+  split; [exact nonEmpty |]. split; [exact inputIs |].
+  apply sameResult_feedPieces, same.
+Qed.
+
 (** A cut carries the round trip's claim back across it. *)
 Lemma readsAhead_cut
     (continuation : list Character -> IncResult Text Filling Character)
@@ -2464,11 +2494,11 @@ Variable stopHoles : list HoleIndex.
 Hypothesis stopsEmpty : forall hole : HoleIndex,
   In hole stopHoles -> NatSet.member hole (emptyHolesHP (props expSchema))
   = true.
-(** Each empty hole the walk reaches is read by the delimited fold up to
-    its first delimiter. *)
-Hypothesis reachedFold : forall hole : HoleIndex,
+(** Each empty hole the walk reaches is read by a fold that agrees, until
+    they end, with the delimited fold up to its first delimiter. *)
+Hypothesis reachedFoldsAgree : forall hole : HoleIndex,
   ReachedHole expSchema stopHoles hole -> IsEmptyOccurrence expSchema hole
-  -> givenFold hole = holeFold hole.
+  -> FoldsAgreeUntilEnded (holeFold hole) (givenFold hole).
 (** Every index the walk reaches is defined. *)
 Hypothesis reachedDefined : forall hole : HoleIndex,
   ReachedHole expSchema stopHoles hole -> IsDefined hole (props expSchema).
@@ -2497,6 +2527,14 @@ Variable AheadClaim :
   (list Character -> IncResult Text (list Character) Character)
   -> list Character -> Prop.
 
+(** The claim moves from a match to one that is the same on every first
+    text. *)
+Hypothesis sameKeeps : forall (continuation continuationSame
+    : list Character -> IncResult Text (list Character) Character)
+    (ahead : list Character),
+  (forall firstText : list Character,
+     SameResult (continuation firstText) (continuationSame firstText)) ->
+  AheadClaim continuationSame ahead -> AheadClaim continuation ahead.
 (** A literal keeps the claim: from the match after it on the characters
     after it, to the literal on the literal and those characters. *)
 Hypothesis literalKeeps : forall (literal more : list Character)
@@ -2830,7 +2868,26 @@ Proof.
                     delimiterFound unitExactlyEmpty afterNode holesAfter
                     delimiterIs)
           as [more [restIs nothingAfter]].
-        rewrite restIs, (reachedFold hole reached occurs).
+        rewrite restIs.
+        (* The scan by the given fold is the same as the delimited fold's,
+           which the rest of the step reads. *)
+        match goal with
+        | |- context [scanFrom ?scannedHole ?viewsOf ?onFilling
+                        (MkHoleProgress (givenFold hole) [])] =>
+            apply (sameKeeps
+                     (scanFrom scannedHole viewsOf onFilling
+                        (MkHoleProgress (givenFold hole) []))
+                     (scanFrom scannedHole viewsOf onFilling
+                        (MkHoleProgress (holeFold hole) [])));
+            [ intros firstText; apply sameResult_sym;
+              exact (resultsRelate_scanFrom eq eq scannedHole scannedHole
+                       viewsOf viewsOf onFilling onFilling
+                       (fun _ => eq_refl) eq_refl (fun _ _ => eq_refl)
+                       (fun _ _ => sameResult_refl _)
+                       (holeFold hole) (givenFold hole) [] firstText
+                       (reachedFoldsAgree hole reached occurs))
+            | ]
+        end.
         change (holeFold hole)
           with (delimitedFold (pastDelimiterOf hole) (rejectionOf hole)
                   (delimiterOf hole)).
@@ -2954,14 +3011,20 @@ Hypothesis fillingsAccepted : forall (hole : HoleIndex)
 Hypothesis repeatedReadBack : forall hole : HoleIndex,
   IsEmptyOccurrence expSchema hole -> In hole (repeatedHoles expSchema) ->
   toCharacters (fillingToText (fillingOf hole)) = fillingOf hole.
+(** The fold the match is given for each index. *)
+Variable givenFold : HoleIndex -> FillingFold Character (list Character).
+(** Each empty hole is read by a fold that agrees, until they end, with
+    the delimited fold up to its first delimiter. *)
+Hypothesis foldsAgree : forall hole : HoleIndex,
+  IsEmptyOccurrence expSchema hole ->
+  FoldsAgreeUntilEnded (holeFold hole) (givenFold hole).
 
-(** The walk, with every index read by the delimited fold, given its
-    facts about the holes it reaches by this section's facts about every
-    hole. *)
+(** The walk, with the given folds, given its facts about the holes it
+    reaches by this section's facts about every hole. *)
 Let walkEveryHole :=
-  node_reads holeFold []
+  node_reads givenFold []
     (fun (hole : HoleIndex) (inNil : In hole []) => False_ind _ inNil)
-    (fun _ _ _ => eq_refl)
+    (fun hole _ occurs => foldsAgree hole occurs)
     (fun hole reached =>
        allDefined hole (reachedHole_occurs expSchema [] hole reached))
     (fun hole _ => fillingsEnd hole)
@@ -2982,7 +3045,7 @@ Theorem matchIncrementalWith_round_trip (pieces : list (list Character)) :
   concat pieces
   = toCharacters (renderWith FilledAsPlugged placeholder expSchema) ->
   SameResult
-    (finish (matchPieces (matchIncrementalWith expSchema holeFold) pieces))
+    (finish (matchPieces (matchIncrementalWith expSchema givenFold) pieces))
     (doneResult expFilled []).
 Proof.
   intros nonEmpty inputIs.
@@ -2994,10 +3057,12 @@ Proof.
                           (fun continuation ahead =>
                              ReadsAhead continuation ahead
                                (doneResult expFilled []))
-                          _ _ _ _ _ _ _ (structure expSchema) []
+                          _ _ _ _ _ _ _ _ (structure expSchema) []
                           emptyHoleProps [] [] (schemaAt_start expSchema)
                           (Forall_nil _) eq_refl)
     as startReads; cbv beta.
+  - intros continuation continuationSame ahead same.
+    exact (readsAhead_cut _ ahead _ ahead _ (cutsTo_same _ _ ahead same)).
   - intros literal more view onRest. apply lit_reads.
   - intros pastDelimiter rejection delimiterText filling endsAt accepts
       hole viewsOf onFilling more.
@@ -3030,7 +3095,8 @@ Theorem matchIncrementalWith_prefix_partial
   length (concat pieces)
   < length (toCharacters (renderWith FilledAsPlugged placeholder expSchema))
   ->
-  resultOutcome (matchPieces (matchIncrementalWith expSchema holeFold) pieces)
+  resultOutcome
+    (matchPieces (matchIncrementalWith expSchema givenFold) pieces)
   = Partial.
 Proof.
   intros nonEmpty inputPrefix inputShorter.
@@ -3038,10 +3104,15 @@ Proof.
              unitCharacters) in inputPrefix, inputShorter.
   (* The prefix claim at each position: the match ahead is partial on
      every proper prefix of the characters ahead. *)
-  unshelve epose proof (walkEveryHole PartialAhead _ _ _ _ _ _ _
+  unshelve epose proof (walkEveryHole PartialAhead _ _ _ _ _ _ _ _
                           (structure expSchema) [] emptyHoleProps [] []
                           (schemaAt_start expSchema) (Forall_nil _) eq_refl)
     as startPartial.
+  - intros continuation continuationSame ahead same partialSame
+      firstTextAhead piecesAhead aheadNotEmpty aheadPrefix aheadShorter.
+    exact (partialAhead_cut _ _ _ _ ahead firstTextAhead piecesAhead
+             (cutsTo_same _ _ _ same) partialSame aheadPrefix aheadShorter
+             aheadNotEmpty eq_refl).
   - intros literal more view onRest. apply lit_partial.
   - intros pastDelimiter rejection delimiterText filling endsAt accepts
       hole viewsOf onFilling more.
@@ -3098,11 +3169,11 @@ Hypothesis fillingsAcceptedBefore : forall (hole : HoleIndex)
     (prefix : list Character),
   In hole holesBefore -> IsEmptyOccurrence expSchema hole ->
   IsPrefix prefix (fillingOf hole) -> rejectionOf hole prefix = None.
-(** Each empty hole before it is read by the delimited fold up to its
-    first delimiter. *)
-Hypothesis foldsBefore : forall hole : HoleIndex,
+(** Each empty hole before it is read by a fold that agrees, until they
+    end, with the delimited fold up to its first delimiter. *)
+Hypothesis foldsAgreeBefore : forall hole : HoleIndex,
   In hole holesBefore -> IsEmptyOccurrence expSchema hole ->
-  givenFold hole = holeFold hole.
+  FoldsAgreeUntilEnded (holeFold hole) (givenFold hole).
 
 (** A hole the walk reaches is before the first ambiguous hole: that
     hole lies ahead of every hole the walk reaches, and occurs once. *)
@@ -3171,12 +3242,12 @@ Proof.
                              False_ind _ inNil)
                           _ _ _ _ _
                           (FailsAhead (AmbiguousHole firstAmbiguous))
-                          _ _ _ _ _ _ _ (structure expSchema) []
+                          _ _ _ _ _ _ _ _ (structure expSchema) []
                           emptyHoleProps [] [] (schemaAt_start expSchema)
                           (Forall_nil _) eq_refl)
     as startFails.
   - intros hole reached occurs.
-    exact (foldsBefore hole (reached_before [] hole reached) occurs).
+    exact (foldsAgreeBefore hole (reached_before [] hole reached) occurs).
   - intros hole reached.
     exact (definedBefore hole (reached_before [] hole reached)).
   - intros hole reached.
@@ -3187,6 +3258,9 @@ Proof.
   - (* No empty index repeats, so no read-back law is needed. *)
     intros hole _ [_ isEmpty] repeated.
     rewrite (emptyOnce hole repeated) in isEmpty. discriminate isEmpty.
+  - intros continuation continuationSame ahead same.
+    exact (failsAhead_cut _ _ ahead _ ahead
+             (fun extra => cutsTo_same _ _ (ahead ++ extra) same)).
   - intros literal more view onRest. apply lit_fails.
   - intros pastDelimiter rejection delimiterText filling endsAt accepts
       hole viewsOf onFilling more.
@@ -3249,11 +3323,11 @@ Hypothesis readBackBefore : forall hole : HoleIndex,
   In hole holesBefore -> IsEmptyOccurrence expSchema hole ->
   In hole (repeatedHoles expSchema) ->
   toCharacters (fillingToText (fillingOf hole)) = fillingOf hole.
-(** Each empty hole before it is read by the delimited fold up to its
-    first delimiter. *)
-Hypothesis foldsBefore : forall hole : HoleIndex,
+(** Each empty hole before it is read by a fold that agrees, until they
+    end, with the delimited fold up to its first delimiter. *)
+Hypothesis foldsAgreeBefore : forall hole : HoleIndex,
   In hole holesBefore -> IsEmptyOccurrence expSchema hole ->
-  givenFold hole = holeFold hole.
+  FoldsAgreeUntilEnded (holeFold hole) (givenFold hole).
 (** The rejected index's fold rejects with the reason, whatever it
     reads. *)
 Hypothesis rejectsAlways : forall text : list Character,
@@ -3312,13 +3386,14 @@ Proof.
   unshelve epose proof (node_reads givenFold [rejectedHole] _ _ _ _ _ _
                           (FailsAhead
                              (HoleRejected rejectedHole rejectionReason))
-                          _ _ _ _ _ _ _ (structure expSchema) []
+                          _ _ _ _ _ _ _ _ (structure expSchema) []
                           emptyHoleProps [] [] (schemaAt_start expSchema)
                           (Forall_nil _) eq_refl)
     as startFails.
   - intros hole [isRejected | []]. subst hole. exact rejectedEmpty.
   - intros hole reached occurs.
-    exact (foldsBefore hole (reached_before_rejected hole reached) occurs).
+    exact (foldsAgreeBefore hole (reached_before_rejected hole reached)
+             occurs).
   - intros hole reached.
     exact (definedBefore hole (reached_before_rejected hole reached)).
   - intros hole reached.
@@ -3328,6 +3403,9 @@ Proof.
              (reached_before_rejected hole reached)).
   - intros hole reached.
     exact (readBackBefore hole (reached_before_rejected hole reached)).
+  - intros continuation continuationSame ahead same.
+    exact (failsAhead_cut _ _ ahead _ ahead
+             (fun extra => cutsTo_same _ _ (ahead ++ extra) same)).
   - intros literal more view onRest. apply lit_fails.
   - intros pastDelimiter rejection delimiterText filling endsAt accepts
       hole viewsOf onFilling more.
@@ -3386,6 +3464,15 @@ Hypothesis emptyAccepted : forall hole : HoleIndex,
 Hypothesis emptyReadBack : forall hole : HoleIndex,
   IsEmptyOccurrence expSchema hole -> In hole (repeatedHoles expSchema) ->
   toCharacters (fillingToText []) = [].
+(** The fold the match is given for each index. *)
+Context (givenFold : HoleIndex -> FillingFold Character (list Character)).
+(** Each empty hole is read by a fold that agrees, until they end, with
+    the delimited fold up to its first delimiter. *)
+Hypothesis foldsAgree : forall hole : HoleIndex,
+  IsEmptyOccurrence expSchema hole ->
+  FoldsAgreeUntilEnded
+    (firstDelimitedFolds expSchema pastDelimiterOf rejectionOf hole)
+    (givenFold hole).
 
 (** A delimited schema matches: its rendering with every placeholder the
     unit, in any non-empty pieces, then finished, is done with each empty
@@ -3395,9 +3482,7 @@ Corollary delimited_matches (pieces : list (list Character)) :
   concat pieces
   = toCharacters (renderWith FilledAsPlugged (fun _ => textUnit) expSchema) ->
   SameResult
-    (finish (matchPieces
-               (matchIncrementalWith expSchema
-                  (firstDelimitedFolds expSchema pastDelimiterOf rejectionOf))
+    (finish (matchPieces (matchIncrementalWith expSchema givenFold)
                pieces))
     (doneResult (expFilledWith expSchema (fun _ => [])) []).
 Proof.
@@ -3408,7 +3493,7 @@ Proof.
   apply (matchIncrementalWith_round_trip appendCharacters unitCharacters
            unitExactlyEmpty expSchema (fun _ => textUnit) pastDelimiterOf
            rejectionOf noAmbiguous allDefined);
-    [| | | exact nonEmpty | exact inputIs].
+    [| | | exact foldsAgree | exact nonEmpty | exact inputIs].
   - (* The empty filling ends where any delimiter starts. *)
     intros hole _. rewrite unitCharacters. apply delimiterSplit_self.
   - (* Its only prefix is itself. *)

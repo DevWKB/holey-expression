@@ -1314,6 +1314,38 @@ failsAtRejection :: IncResult text filling -> Bool
 failsAtRejection =
     maybe False (DT.isPrefixOf "hole " . DT.pack) . failMsg
 
+-- | Each index of @agreeingIndices@ read by a fold that agrees with its
+-- delimited fold until they end, and is its random fold in @afterEnd@
+-- wherever else the two may differ ('agreeingUntilEnded'); every other
+-- index read by its delimited fold or by its random fold in @otherFolds@,
+-- if it has one. Choosing a fold costs O(n) for n indices agreeing.
+agreeingAt
+    :: [HoleIndex]
+    -> RandomFunction HoleIndex RandomChunksFold
+    -> RandomFunction HoleIndex (Maybe RandomChunksFold)
+    -> (HoleIndex -> FillingFold Text)
+    -> HoleIndex
+    -> FillingFold Text
+agreeingAt agreeingIndices afterEnd otherFolds delimitedHoleFolds index
+    | index `elem` agreeingIndices =
+        agreeingUntilEnded afterEnd delimitedHoleFolds index
+    | otherwise =
+        delimitedOrRandom
+            delimitedHoleFolds
+            (fmap randomChunksFoldOf <$> otherFolds)
+            index
+
+-- | Whether a filled or plugged hole of the schema is read by a random
+-- fold in @otherFolds@: a fold the match never calls.
+randomAtLiteralHole
+    :: RandomFunction HoleIndex (Maybe RandomChunksFold)
+    -> HExp Text Text
+    -> Bool
+randomAtLiteralHole otherFolds expSchema =
+    any
+        (isJust . applyRandom otherFolds)
+        (filter (`notElem` emptyHoles expSchema) (allHoles expSchema))
+
 -- | A schema with two holes, each followed by a literal.
 twoHoles :: HExp Text Text
 twoHoles = "a" +> empty 1 +> "b" +> empty 2 +> "c"
@@ -2484,6 +2516,10 @@ data RejectingCase = RejectingCase
     , rejectingLaterFolds :: RandomFunction HoleIndex (Maybe RandomChunksFold)
     -- ^ The fold of every other index: the delimited one ('Nothing'), or a
     -- random fold.
+    , rejectingAfterEnd :: RandomFunction HoleIndex RandomChunksFold
+    -- ^ For each empty index before the rejected hole, the random fold its
+    -- fold shows where it may differ from the delimited one: before the
+    -- first text read, and past a rejection or an end.
     }
     deriving (Show)
 
@@ -2497,13 +2533,15 @@ rejectingCaseTables rejectingCase =
 -- | A rejecting fold fails the match at its hole. Take an empty hole of a
 -- schema, at its first occurrence, with no ambiguous hole up to it, whose
 -- fold rejects with a reason whatever it reads: 'rejectedFold', or a fold
--- whose other outputs are random. Each empty hole before it is read by the
--- delimited fold of its delimiter, with a filling that ends where its
--- delimiter starts, forbidding random characters that no such filling
--- holds. Every other hole is read by the delimited fold or by a random
--- fold, lawful or not: the match never calls its fold. Then any input that
--- starts with what the schema renders before the hole, cut into non-empty
--- pieces, fails with that hole's rejection before any finish, and so does
+-- whose other outputs are random. Each empty hole before it has a filling
+-- that ends where its delimiter starts, and is read by a fold that agrees,
+-- until they end, with the delimited fold of its delimiter, and is random
+-- wherever else the two may differ ('agreeingAt'); the delimited folds
+-- forbid random characters that no such filling holds. Every other hole is
+-- read by the delimited fold or by a random fold, lawful or not: the match
+-- never calls its fold. Then any input that starts with what the schema
+-- renders before the hole, cut into non-empty pieces, fails with that
+-- hole's rejection before any finish, and so does
 -- its finish. Half the schemas are delimited, their empty holes repeated
 -- or not; half have ambiguous holes after the rejected one. With no
 -- rejecting fold, the match recovers the fillings ('prop_roundTrip'). An
@@ -2543,6 +2581,7 @@ prop_rejectingFold =
         reason <- arbitrary
         holeFold <- oneof [pure Nothing, Just <$> arbitrary]
         laterFolds <- arbitrary
+        afterEnd <- arbitrary
         pure
             RejectingCase
                 { expRejecting = expSchema
@@ -2553,6 +2592,7 @@ prop_rejectingFold =
                 , rejectingTextAfter = textAfter
                 , rejectingForbidden = forbidden
                 , rejectingLaterFolds = laterFolds
+                , rejectingAfterEnd = afterEnd
                 }
 
     -- A delimited schema, its empty holes repeated or not, with at least
@@ -2586,6 +2626,7 @@ prop_rejectingFold =
             , rejectingTextAfter = textAfter
             , rejectingForbidden = forbidden
             , rejectingLaterFolds = laterFolds
+            , rejectingAfterEnd = afterEnd
             } =
             cover 10 repeatedEmpty "a repeated empty index"
                 . cover 22 ambiguousAfter "an ambiguous hole after it"
@@ -2611,6 +2652,10 @@ prop_rejectingFold =
                             isJust holeFold
                                 && any ((>= 2) . length) splitsToCheck
                         )
+                    , onSomeSplit
+                        32
+                        "a fold ends before the finish"
+                        (foldEndsBeforeFinish caseFolds expSchema)
                     , everySplitChecked 5
                     ]
                     failsOnPieces
@@ -2632,26 +2677,24 @@ prop_rejectingFold =
                 matchResult :: IncResult Text Text
                 matchResult = feedPieces caseFolds expSchema pieces
 
-            -- Each empty hole before the rejected one read by its
-            -- delimited fold, the rejected one by its rejecting fold, and
-            -- every other hole by its random fold, if it has one.
+            -- The rejected hole read by its rejecting fold, each empty hole
+            -- before it by a fold that agrees with its delimited fold until
+            -- they end, and every other hole by its delimited or its random
+            -- fold.
             caseFolds :: HoleIndex -> FillingFold Text
             caseFolds index
-                | index `elem` map fst fillingsBefore = delimitedHere
                 | index == hole =
                     maybe
                         (rejectedFold reason)
                         (rejectingAlways reason . randomChunksFoldOf)
                         holeFold
                 | otherwise =
-                    delimitedOrRandom
+                    agreeingAt
+                        (map fst fillingsBefore)
+                        afterEnd
+                        laterFolds
                         (delimitedFolds forbidden expSchema)
-                        (fmap randomChunksFoldOf <$> laterFolds)
                         index
-              where
-                -- The index's delimited fold.
-                delimitedHere :: FillingFold Text
-                delimitedHere = delimitedFolds forbidden expSchema index
 
             -- The matcher's message for the rejected hole.
             expectedMessage :: String
@@ -3546,8 +3589,9 @@ prop_genLinear e = nub holesInOrder === holesInOrder .&&. repeatedHoles e === []
 -- | A case of 'prop_ambiguousMatcher': a schema, its first ambiguous
 -- hole, the fillings of the empty holes before it, the text after what
 -- the schema renders there, the characters the delimited folds forbid,
--- and the fold of every other hole: the delimited one ('Nothing'), or a
--- random fold.
+-- the fold of every other hole: the delimited one ('Nothing'), or a
+-- random fold, and for each empty hole before the ambiguous one, the
+-- random fold its fold shows where it may differ from the delimited one.
 type AmbiguousCase =
     ( HExp Text Text
     , HoleIndex
@@ -3555,11 +3599,12 @@ type AmbiguousCase =
     , Text
     , ForbiddenCharacters
     , RandomFunction HoleIndex (Maybe RandomChunksFold)
+    , RandomFunction HoleIndex RandomChunksFold
     )
 
 -- | The table of an ambiguous case's choice of fold for each hole.
 ambiguousCaseTables :: AmbiguousCase -> [String]
-ambiguousCaseTables (expSchema, _, _, _, _, laterFolds) =
+ambiguousCaseTables (expSchema, _, _, _, _, laterFolds, _) =
     holeChoiceTables (describeRandomFold <$> laterFolds) expSchema
 
 -- | ambiguousHoles agrees with the matcher: on a schema in which no empty
@@ -3567,11 +3612,13 @@ ambiguousCaseTables (expSchema, _, _, _, _, laterFolds) =
 -- schema renders before @i@, each empty hole there with a filling that
 -- ends where its delimiter starts, followed by any text and cut into
 -- non-empty pieces, fails with @i@'s message before any finish, and so
--- does its finish. Each empty hole before @i@ is read by
--- the delimited fold of its delimiter, forbidding random characters that
--- no filling holds: they stand for every rejection that accepts each
--- filling's prefixes, since the fold hands its rejection only text known
--- to be filling, which here is a prefix of the filling. Every other hole,
+-- does its finish. Each empty hole before @i@ is read by a fold that
+-- agrees, until they end, with the delimited fold of its delimiter, and is
+-- random wherever else the two may differ ('agreeingAt'). The delimited
+-- folds forbid random characters that no filling holds: they stand for
+-- every rejection that accepts each filling's prefixes, since the fold
+-- hands its rejection only text known to be filling, which here is a
+-- prefix of the filling. Every other hole,
 -- @i@ included, is read by the delimited fold or by a random fold, lawful
 -- or not: the match never calls its fold. A schema with no ambiguous hole
 -- matches ('prop_delimitedMatches'). An input of at most 18
@@ -3588,7 +3635,8 @@ prop_ambiguousMatcher =
   where
     -- A schema, its first ambiguous hole, the fillings before it, any
     -- text after what it renders there, the characters the delimited folds
-    -- forbid, and the other holes' folds.
+    -- forbid, the other holes' folds, and the random folds the agreeing
+    -- folds show where they may differ.
     genAmbiguousCase
         :: Gen AmbiguousCase
     genAmbiguousCase = do
@@ -3596,6 +3644,7 @@ prop_ambiguousMatcher =
         textAfter <- arbitrary
         forbidden <- genForbiddenOutside expSchema (map snd fillings)
         laterFolds <- arbitrary
+        afterEnd <- arbitrary
         pure
             ( expSchema
             , ambiguousHole
@@ -3603,6 +3652,7 @@ prop_ambiguousMatcher =
             , textAfter
             , forbidden
             , laterFolds
+            , afterEnd
             )
 
     -- The match of the input, with the delimited folds forbidding the
@@ -3617,6 +3667,7 @@ prop_ambiguousMatcher =
             , textAfter
             , forbidden
             , laterFolds
+            , afterEnd
             ) =
             cover 20 (not (null (repeatedHoles expSchema))) "a repeat"
                 . cover 35 (any (not . DT.null . snd) fillings) "a filling"
@@ -3646,6 +3697,10 @@ prop_ambiguousMatcher =
                             ambiguousRandom
                                 && any ((>= 2) . length) splitsToCheck
                         )
+                    , onSomeSplit
+                        40
+                        "a fold ends before the finish"
+                        (foldEndsBeforeFinish caseFolds expSchema)
                     , everySplitChecked 4
                     ]
                     failsOnPieces
@@ -3668,21 +3723,16 @@ prop_ambiguousMatcher =
                 matchResult :: IncResult Text Text
                 matchResult = feedPieces caseFolds expSchema pieces
 
-            -- Each empty hole before the ambiguous one read by its
-            -- delimited fold, and every other hole by its random fold, if
-            -- it has one.
+            -- Each empty hole before the ambiguous one read by a fold that
+            -- agrees with its delimited fold until they end, and every
+            -- other hole by its delimited or its random fold.
             caseFolds :: HoleIndex -> FillingFold Text
-            caseFolds hole
-                | hole `elem` map fst fillings = delimitedHere
-                | otherwise =
-                    delimitedOrRandom
-                        delimitedHoleFolds
-                        (fmap randomChunksFoldOf <$> laterFolds)
-                        hole
-              where
-                -- The hole's delimited fold.
-                delimitedHere :: FillingFold Text
-                delimitedHere = delimitedHoleFolds hole
+            caseFolds =
+                agreeingAt
+                    (map fst fillings)
+                    afterEnd
+                    laterFolds
+                    delimitedHoleFolds
 
             -- The delimited folds, forbidding the case's characters.
             delimitedHoleFolds :: HoleIndex -> FillingFold Text
@@ -3707,9 +3757,12 @@ prop_ambiguousMatcher =
 
 -- | A delimited schema, its holes repeated or not, matches the text it
 -- renders to with every empty hole given the empty filling, cut into
--- non-empty pieces, each hole read by the delimited fold with any
--- forbidden characters: the fillings are empty, and the fold accepts the
--- empty filling whatever it forbids.
+-- non-empty pieces. Each empty hole is read by a fold that agrees, until
+-- they end, with the delimited fold with any forbidden characters, and is
+-- random wherever else the two may differ ('agreeingAt'): the fillings
+-- are empty, and the fold accepts the empty filling whatever it forbids.
+-- Each filled or plugged hole is read by the delimited fold or by a random
+-- fold, which the match never calls.
 -- The linear schemas are linear and delimited ('isLinearDelimited'), and
 -- the repeated ones have no ambiguous hole. A text of at most
 -- 18 characters is checked in every split into non-empty
@@ -3717,30 +3770,56 @@ prop_ambiguousMatcher =
 prop_delimitedMatches :: Property
 prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
     forAll (genForbiddenOutside schema []) $ \forbidden ->
-        let
-            -- Whether some index occurs more than once.
-            holeRepeated :: Bool
-            holeRepeated = not (null (repeatedHoles schema))
+        forAll arbitrary $ \(afterEnd, otherFolds) ->
+            let
+                -- Whether some index occurs more than once.
+                holeRepeated :: Bool
+                holeRepeated = not (null (repeatedHoles schema))
 
-            -- The match of the pieces, finished: done.
-            matchesOn :: [Text] -> Property
-            matchesOn pieces =
-                done (feedAll (delimitedFolds forbidden schema) schema pieces)
-         in
-            checkCoverage
-                . cover 40 (length (emptyHoles schema) >= 2) "2+ empty holes"
-                . cover 40 (not (null (filledHoles schema))) "a filled hole"
-                . cover 40 (hasPluggedHole schema) "a plugged hole"
-                . cover 15 holeRepeated "a repeated empty hole"
-                . cover 45 (forbidsLiteral schema forbidden) "forbids a literal"
-                $ ambiguousHoles schema
-                    === []
-                    .&&. (holeRepeated || isLinearDelimited schema)
-                    .&&. forSplitsToCheck
-                        mostSplitsChecked
-                        (emptyFilled schema)
-                        [everySplitChecked 3]
-                        matchesOn
+                -- Each empty hole read by a fold that agrees with its
+                -- delimited fold until they end, and every other hole by
+                -- its delimited or its random fold.
+                holeFolds :: HoleIndex -> FillingFold Text
+                holeFolds =
+                    agreeingAt
+                        (emptyHoles schema)
+                        afterEnd
+                        otherFolds
+                        (delimitedFolds forbidden schema)
+
+                -- The match of the pieces, finished: done.
+                matchesOn :: [Text] -> Property
+                matchesOn pieces = done (feedAll holeFolds schema pieces)
+             in
+                checkCoverage
+                    . cover
+                        40
+                        (length (emptyHoles schema) >= 2)
+                        "2+ empty holes"
+                    . cover 40 (not (null (filledHoles schema))) "a filled hole"
+                    . cover 40 (hasPluggedHole schema) "a plugged hole"
+                    . cover 15 holeRepeated "a repeated empty hole"
+                    . cover
+                        45
+                        (forbidsLiteral schema forbidden)
+                        "forbids a literal"
+                    . cover
+                        44
+                        (randomAtLiteralHole otherFolds schema)
+                        "a filled or plugged hole read by a random fold"
+                    $ ambiguousHoles schema
+                        === []
+                        .&&. (holeRepeated || isLinearDelimited schema)
+                        .&&. forSplitsToCheck
+                            mostSplitsChecked
+                            (emptyFilled schema)
+                            [ onSomeSplit
+                                44
+                                "a fold ends before the finish"
+                                (foldEndsBeforeFinish holeFolds schema)
+                            , everySplitChecked 3
+                            ]
+                            matchesOn
   where
     -- A done result with nothing left over.
     done :: IncResult Text Text -> Property
@@ -3755,50 +3834,73 @@ prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
 -- | The matcher recovers the fillings: a delimited schema, its holes
 -- repeated or not, matched against its text with the fillings, cut into
 -- non-empty pieces, gives a done result with nothing left over, whose
--- expression is the schema with each empty hole filled. Each hole is read
--- by the delimited fold up to the delimiter of its index's first
--- occurrence, forbidding characters that no filling holds. An input of at
+-- expression is the schema with each empty hole filled. Each empty hole is
+-- read by a fold that agrees, until they end, with the delimited fold up
+-- to the delimiter of its index's first occurrence, forbidding characters
+-- that no filling holds, and is random wherever else the two may differ
+-- ('agreeingAt'). Each filled or plugged hole is read by the delimited
+-- fold or by a random fold, which the match never calls. An input of at
 -- most 18 characters is checked in every split into
 -- non-empty pieces, a longer one in a random split.
 prop_roundTrip :: Property
 prop_roundTrip = forAll genDelimitedInput $ \(schema, fillings, inputText) ->
     forAll (genForbiddenOutside schema (map snd fillings)) $ \forbidden ->
-        let
-            -- Whether some filling is not empty.
-            nonEmpty :: Bool
-            nonEmpty = any (not . DT.null . snd) fillings
+        forAll arbitrary $ \(afterEnd, otherFolds) ->
+            let
+                -- Whether some filling is not empty.
+                nonEmpty :: Bool
+                nonEmpty = any (not . DT.null . snd) fillings
 
-            -- The schema with each empty hole filled, as expected.
-            expFilled :: Maybe (HExp Text Text)
-            expFilled = foldM placeFilling schema fillings
+                -- The schema with each empty hole filled, as expected.
+                expFilled :: Maybe (HExp Text Text)
+                expFilled = foldM placeFilling schema fillings
 
-            -- The match of the pieces, finished, gives the schema filled.
-            recoversOn :: [Text] -> Property
-            recoversOn pieces =
-                counterexample (show (matchResult, expFilled)) $
-                    filledAs schema matchResult expFilled
-              where
-                -- The match of the pieces, finished.
-                matchResult :: IncResult Text Text
-                matchResult =
-                    feedAll (delimitedFolds forbidden schema) schema pieces
-         in
-            checkCoverage
-                . cover 40 (length fillings >= 2) "2+ empty holes"
-                . cover 45 nonEmpty "a non-empty filling"
-                . cover 15 (not (null (repeatedHoles schema))) "repeated"
-                . cover
-                    25
-                    (forbidsDelimiter schema forbidden)
-                    "a delimiter character forbidden"
-                $ forSplitsToCheck
-                    mostSplitsChecked
-                    inputText
-                    [ inThreeOrMorePieces 40
-                    , inUnequalPieces 40
-                    , everySplitChecked 3
-                    ]
-                    recoversOn
+                -- Each empty hole read by a fold that agrees with its
+                -- delimited fold until they end, and every other hole by
+                -- its delimited or its random fold.
+                holeFolds :: HoleIndex -> FillingFold Text
+                holeFolds =
+                    agreeingAt
+                        (emptyHoles schema)
+                        afterEnd
+                        otherFolds
+                        (delimitedFolds forbidden schema)
+
+                -- The match of the pieces, finished, gives the schema
+                -- filled.
+                recoversOn :: [Text] -> Property
+                recoversOn pieces =
+                    counterexample (show (matchResult, expFilled)) $
+                        filledAs schema matchResult expFilled
+                  where
+                    -- The match of the pieces, finished.
+                    matchResult :: IncResult Text Text
+                    matchResult = feedAll holeFolds schema pieces
+             in
+                checkCoverage
+                    . cover 40 (length fillings >= 2) "2+ empty holes"
+                    . cover 45 nonEmpty "a non-empty filling"
+                    . cover 15 (not (null (repeatedHoles schema))) "repeated"
+                    . cover
+                        25
+                        (forbidsDelimiter schema forbidden)
+                        "a delimiter character forbidden"
+                    . cover
+                        45
+                        (randomAtLiteralHole otherFolds schema)
+                        "a filled or plugged hole read by a random fold"
+                    $ forSplitsToCheck
+                        mostSplitsChecked
+                        inputText
+                        [ inThreeOrMorePieces 40
+                        , inUnequalPieces 40
+                        , onSomeSplit
+                            45
+                            "a fold ends before the finish"
+                            (foldEndsBeforeFinish holeFolds schema)
+                        , everySplitChecked 3
+                        ]
+                        recoversOn
   where
     -- A done result with nothing left over, whose expression is the
     -- expected one, with every hole of the schema of the same kind.
@@ -3828,9 +3930,12 @@ forbidsDelimiter expSchema (ForbiddenCharacters forbiddenText) =
 -- cut into non-empty pieces, gives a partial result. A prefix of at most
 -- 18 characters is checked in every split into non-empty
 -- pieces, a longer one in a random split.
--- Each hole is read by the delimited fold up to the delimiter of its
--- index's first occurrence, forbidding random characters that no filling
--- holds. Forbidden sets stand for every rejection that accepts each
+-- Each empty hole is read by a fold that agrees, until they end, with the
+-- delimited fold up to the delimiter of its index's first occurrence,
+-- forbidding random characters that no filling holds, and is random
+-- wherever else the two may differ ('agreeingAt'). Each filled or plugged
+-- hole is read by the delimited fold or by a random fold, which the match
+-- never calls. Forbidden sets stand for every rejection that accepts each
 -- filling's prefixes: the fold hands its rejection only text known to be
 -- filling, which on this domain is a prefix of the filling. A schema
 -- whose text is empty has no proper prefix, and passes.
@@ -3838,7 +3943,8 @@ prop_prefixPartial :: Property
 prop_prefixPartial = checkCoverage (forAll genDelimitedInput prefixesPartial)
   where
     -- Every proper prefix of the schema's text with the fillings, in the
-    -- splits checked and with random forbidden characters: partial.
+    -- splits checked, with random forbidden characters and random folds
+    -- where the folds may differ: partial.
     prefixesPartial :: (HExp Text Text, [(HoleIndex, Text)], Text) -> Property
     prefixesPartial (expSchema, fillings, inputText) =
         classify (DT.null inputText) "empty rendering" $
@@ -3846,17 +3952,27 @@ prop_prefixPartial = checkCoverage (forAll genDelimitedInput prefixesPartial)
                 then property True
                 else forAll (genProperPrefix inputText) $ \prefixText ->
                     forAll (genForbiddenOutside expSchema fillingTexts) $
-                        prefixIsPartial expSchema prefixText
+                        \forbidden ->
+                            forAll arbitrary $
+                                prefixIsPartial expSchema prefixText forbidden
       where
         -- The fillings' texts, which no forbidden character occurs in.
         fillingTexts :: [Text]
         fillingTexts = map snd fillings
 
     -- The schema matched against the prefix, on every split checked,
-    -- with the delimited folds forbidding the characters given: partial.
+    -- with the delimited folds forbidding the characters given, the
+    -- random folds the agreeing folds show where they may differ, and the
+    -- other holes' folds: partial.
     prefixIsPartial
-        :: HExp Text Text -> Text -> ForbiddenCharacters -> Property
-    prefixIsPartial expSchema prefixText forbidden =
+        :: HExp Text Text
+        -> Text
+        -> ForbiddenCharacters
+        -> ( RandomFunction HoleIndex RandomChunksFold
+           , RandomFunction HoleIndex (Maybe RandomChunksFold)
+           )
+        -> Property
+    prefixIsPartial expSchema prefixText forbidden (afterEnd, otherFolds) =
         cover 20 (not (null (repeatedHoles expSchema))) "repeated"
             . cover
                 25
@@ -3866,25 +3982,38 @@ prop_prefixPartial = checkCoverage (forAll genDelimitedInput prefixesPartial)
                 12
                 (endsInDelimiterPart expSchema prefixText)
                 "ends in part of a delimiter"
+            . cover
+                44
+                (randomAtLiteralHole otherFolds expSchema)
+                "a filled or plugged hole read by a random fold"
             $ forSplitsToCheck
                 mostSplitsChecked
                 prefixText
                 [ inThreeOrMorePieces 40
                 , inUnequalPieces 40
+                , onSomeSplit
+                    35
+                    "a fold ends before the finish"
+                    (foldEndsBeforeFinish holeFolds expSchema)
                 , everySplitChecked 4
                 ]
                 partialOn
       where
+        -- Each empty hole read by a fold that agrees with its delimited
+        -- fold until they end, and every other hole by its delimited or
+        -- its random fold.
+        holeFolds :: HoleIndex -> FillingFold Text
+        holeFolds =
+            agreeingAt
+                (emptyHoles expSchema)
+                afterEnd
+                otherFolds
+                (delimitedFolds forbidden expSchema)
+
         -- The match of the prefix's pieces is partial.
         partialOn :: [Text] -> Property
         partialOn prefixPieces =
-            outcome
-                ( feedPieces
-                    (delimitedFolds forbidden expSchema)
-                    expSchema
-                    prefixPieces
-                )
-                === OPartial
+            outcome (feedPieces holeFolds expSchema prefixPieces) === OPartial
 
     -- A prefix of the non-empty text shorter than it, of any length.
     genProperPrefix :: Text -> Gen Text
@@ -4274,22 +4403,15 @@ prop_matchRenamed =
             expRenamed = renameIndices (renamedBy renaming) expSchema
 
             -- Each renamed index read by a fold that agrees, until they
-            -- end, with the fold of the index it came from; no other index
-            -- is read.
+            -- end, with the fold of the index it came from, and is that
+            -- index's random fold wherever else the two may differ; no
+            -- other index is read.
             renamedFolds :: HoleIndex -> FillingFold Text
             renamedFolds renamedIndex =
                 maybe
                     (delimitedFolds forbidNothing expRenamed renamedIndex)
-                    agreeingWith
+                    (agreeingUntilEnded afterEnd holeFolds)
                     (lookup renamedIndex (map swap renaming))
-
-            -- The fold of the index, until it ends, and its random fold
-            -- wherever else the two may differ.
-            agreeingWith :: HoleIndex -> FillingFold Text
-            agreeingWith originalIndex =
-                agreeingUntilEnded
-                    (applyRandom afterEnd originalIndex)
-                    (holeFolds originalIndex)
 
             -- Each index read by its delimited fold or its random fold.
             holeFolds :: HoleIndex -> FillingFold Text
@@ -4570,10 +4692,8 @@ prop_equalIsRenaming =
         -- delimiter until it ends, and by its random fold wherever else
         -- the two may differ.
         secondFolds :: HoleIndex -> FillingFold Text
-        secondFolds index =
-            agreeingUntilEnded
-                (applyRandom afterEnd index)
-                (delimitedFolds forbidNothing expSecond index)
+        secondFolds =
+            agreeingUntilEnded afterEnd (delimitedFolds forbidNothing expSecond)
 
     -- The same outcome, the message's hole renamed, and views that are
     -- '=='.

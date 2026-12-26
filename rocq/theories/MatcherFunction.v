@@ -198,6 +198,14 @@ Lemma sameResult_refl (incResult : IncResult Text Filling Character) :
   SameResult incResult incResult.
 Proof. intros further. split; reflexivity. Qed.
 
+(** Results the same as each other are the same either way round. *)
+Lemma sameResult_sym (first second : IncResult Text Filling Character) :
+  SameResult first second -> SameResult second first.
+Proof.
+  intros same further. destruct (same further) as [sameViews sameOutcome].
+  split; symmetry; assumption.
+Qed.
+
 (** Results the same as a third are the same as each other. *)
 Lemma sameResult_trans (first second third : IncResult Text Filling Character)
   : SameResult first second -> SameResult second third ->

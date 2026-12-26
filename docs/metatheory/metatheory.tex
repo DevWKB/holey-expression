@@ -4269,13 +4269,17 @@ repeats}:
         (\varphi)(e))$;
   \item $d_i$ is the delimiter at the \emph{first} occurrence of $i$, and
         $f_i$ ends where $d_i$ starts, as above;
-  \item $i$ is read by $\Phi_i=\delta^{\zeta_i}_{d_i}$, for any rejection
-        $\zeta_i$ undefined on every prefix of $f_i$.
+  \item $i$ is read by a fold $\Phi_i$ that agrees with
+        $\delta^{\zeta_i}_{d_i}$ until they end (\cref{def:folds}), such
+        as $\delta^{\zeta_i}_{d_i}$ itself, for any rejection $\zeta_i$
+        undefined on every prefix of $f_i$.
 \end{itemize}
 The delimited setting is a case of it: there, every index occurs once
 (so the law on repeated indices asks nothing),
-$\varphi(i)=\mathit{fromText}(f_i)$, and $\zeta_i=\zeta_\emptyset$ (with
-\cref{ax:text-sequences} for the laws). Each hypothesis is needed:
+$\varphi(i)=\mathit{fromText}(f_i)$, $\zeta_i=\zeta_\emptyset$ (with
+\cref{ax:text-sequences} for the laws), and
+$\Phi_i=\delta^{\zeta_i}_{d_i}$, which agrees with itself until it ends.
+Each hypothesis is needed:
 \begin{itemize}
   \item an ambiguous hole fails with $\mu_{\mathrm{amb}}$, and an
         undefined one with $\mu_{\mathrm{undef}}$;
@@ -4302,6 +4306,15 @@ $\varphi(i)=\mathit{fromText}(f_i)$, and $\zeta_i=\zeta_\emptyset$ (with
         the match would go on with the b where the delimiter should be;
   \item a $\zeta_i$ defined on a prefix of $f_i$ rejects it, and the
         match fails with $\mu_{\mathrm{hole}}$;
+  \item a fold that does not agree with $\delta^{\zeta_i}_{d_i}$ until
+        they end can end elsewhere: on
+        $\hs{empty}\;1\compose\mathrm{{-}}$ with $f_1=\mathrm{xy}$, a
+        fold for 1 that ends after one character ends after x, and y
+        meets the literal, with $\mu_{\mathrm{expect}}(\mathrm{{-}})$.
+        The counterexamples of \cref{def:folds} show that each part of
+        the agreement is needed. Past its end the fold is free, and so
+        is its reason for an ended fold's whole reading, which shows
+        only once the fold has ended;
   \item an empty piece ends the input: on
         $\hs{empty}\;1\compose\mathrm{{-}}\compose\hs{empty}\;2\compose
         \mathrm{,}\compose\hs{empty}\;1$, with $f_1=\mathrm{x}$ and
@@ -4340,9 +4353,10 @@ $\mathsf{partial}$ until the input ends.
 \record{proved in Rocq; the proof on paper follows.}{proved:
   \hs{matchIncrementalWith\_round\_trip} of \hs{HoleyExp.MatcherRoundTrip},
   over any text type with the three text laws as hypotheses, any
-  placeholders $\varphi$, and for each index its own rejection $\zeta_i$
-  and its own reason for an ended fold's whole reading, which never shows
-  in a done result. It states that the finished result is the same as
+  placeholders $\varphi$, for each index its own rejection $\zeta_i$,
+  and any folds that agree until they end with the delimited folds
+  $\delta^{\zeta_i}_{d_i}$, with any reason for an ended fold's whole
+  reading. It states that the finished result is the same as
   $\mathsf{done}(v,\langle\rangle)$ by its views and its outcome, after
   any further pieces too, so more input is left over. Its
   \hs{MatcherRoundTripExamples} compute the match of
@@ -4361,13 +4375,21 @@ $\mathsf{partial}$ until the input ends.
   growing with QuickCheck's size), and the forbidden characters are random characters held by no
   filling, half of them drawn from the schema's literals. Each filling
   is of any characters, half of them drawn from the schema's literals,
-  so that it may hold part of a delimiter. It checks the whole result: done, nothing left over, and an expression equal to
+  so that it may hold part of a delimiter. Each empty hole is read by a fold that agrees with its
+  delimited fold until they end, and wherever else the two may differ is
+  a random fold of the chunks read (\hs{agreeingAt} of \hs{HExpSpec},
+  over \hs{agreeingUntilEnded} of \hs{Test.Helpers}); each filled or
+  plugged hole by its delimited fold or by a \hs{randomChunksFoldOf},
+  which the match never calls: the domain of the Rocq lemma. It checks the whole result: done, nothing left over, and an expression equal to
   $e$ with the fillings placed, every hole of $e$ of the same kind. At
   least 40\% with two or more empty holes, 45\% with a non-empty
   filling, 15\% with a repeated index, 40\% in three or more pieces,
   40\% with a piece before the last whose length differs from the
   first's (which equal pieces never give), 25\% forbidding a
-  character of a delimiter, and 3\% checked in every split.
+  character of a delimiter, 45\% with a fold that ends before the finish
+  (\hs{foldEndsBeforeFinish}), where the agreeing folds may differ next,
+  45\% with a filled or plugged hole read by a random fold, and 3\%
+  checked in every split.
   ``genFilledInput is non-trivial'' sets the
   generator's minimums: 50\% with two or more empty holes, 20\% with a
   filling of four or more characters, 20\% with a filling that holds the
@@ -4413,7 +4435,12 @@ $\mathsf{partial}$ until the input ends.
   \emph{An empty hole} $i$ is not in $S$, so this is its first
   occurrence. As $e$ is delimited, the search for its delimiter ends at a
   literal before any empty hole, and filling the holes of $S$ leaves it
-  as it is: it is $d_i$, and $i$ is read by $\delta^{\zeta_i}_{d_i}$.
+  as it is: it is $d_i$, and $i$ is read by a fold that agrees with
+  $\delta^{\zeta_i}_{d_i}$ until they end. The scan of such a fold is the
+  same as the scan of $\delta^{\zeta_i}_{d_i}$, by its views and its
+  outcome after any further pieces, since the scan reads a fold only
+  while it reads on (\hs{resultsRelate\_scanFrom}), so the claim for one
+  is the claim for the other; it is shown for $\delta^{\zeta_i}_{d_i}$.
   What is rendered from $i$ on is $f_id_iz$ for some $z$. If
   $d_i\ne\langle\rangle$, the fold reads on, since $\zeta_i$ accepts
   every prefix of $f_i$ and $d_i$ first occurs at the end of $f_i$, until
@@ -4482,10 +4509,10 @@ input. Each hypothesis is needed:
   \hs{matchIncrementalWith\_prefix\_partial} of
   \hs{HoleyExp.MatcherRoundTrip}, over the domain of
   \cref{thm:round-trip}: any text type with the three text laws as
-  hypotheses, any placeholders $\varphi$, and for each index its own
-  rejection $\zeta_i$ and its own reason for an ended fold's whole
-  reading. It states that the outcome of the match of $y_1,\dots,y_k$,
-  not finished, is $\mathsf{partial}$. Its example
+  hypotheses, any placeholders $\varphi$, for each index its own
+  rejection $\zeta_i$, and any folds that agree until they end with the
+  delimited folds. It states that the outcome of the match of
+  $y_1,\dots,y_k$, not finished, is $\mathsf{partial}$. Its example
   \hs{prefix\_partial\_in\_pieces} computes the match of the prefix
   x-y, of the rendering x-y,x of
   $\hs{empty}\;1\compose\mathrm{{-}}\compose\hs{empty}\;2\compose
@@ -4498,14 +4525,21 @@ input. Each hypothesis is needed:
   $x$. The prefix $y$ is drawn over every length below $|x|$; a prefix of
   at most 18 characters is checked in every split into non-empty pieces,
   a longer one in one random split (\hs{genNonEmptySplits}); it is
-  matched with no finish. Each hole is read by the delimited fold of
+  matched with no finish. The delimited fold of each index is that of
   the delimiter at its first occurrence, its rejection forbidding random
   characters held by no filling, half of them drawn from the schema's
-  literals. At least 20\% with a repeated index, 40\% in three or more
-  pieces, 40\% with a piece before the last whose length differs from
-  the first's, 25\% forbidding a character of a delimiter, 12\%
-  with $y$ ending in a non-empty proper prefix of a delimiter, where
-  the fold must hold that text back, and 4\% checked in every split. An empty $x$ has no proper prefix,
+  literals. Each empty hole is read by a fold that agrees with its
+  delimited fold until they end, and wherever else the two may differ is
+  a random fold of the chunks read (\hs{agreeingAt} of \hs{HExpSpec},
+  over \hs{agreeingUntilEnded} of \hs{Test.Helpers}); each filled or
+  plugged hole by its delimited fold or by a \hs{randomChunksFoldOf},
+  which the match never calls: the domain of the Rocq lemma. At least 20\% with a repeated
+  index, 40\% in three or more pieces, 40\% with a piece before the last
+  whose length differs from the first's, 25\% forbidding a character of
+  a delimiter, 12\% with $y$ ending in a non-empty proper prefix of a
+  delimiter, where the fold must hold that text back, 35\% with a fold
+  that ends before the end of $y$, 44\% with a filled or plugged hole
+  read by a random fold, and 4\% checked in every split. An empty $x$ has no proper prefix,
   and passes. Forbidden characters stand for every $\zeta_i$ undefined
   on the prefixes of $f_i$: the fold hands its rejection only text it
   knows to be filling, which on this domain is a prefix of $f_i$
@@ -4546,7 +4580,9 @@ input. Each hypothesis is needed:
   claim after $l$. Filled and plugged holes are literals, as in
   \cref{thm:round-trip}.
 
-  \emph{An empty hole} $i$, read by $\delta^{\zeta_i}_{d_i}$, with
+  \emph{An empty hole} $i$, read by $\delta^{\zeta_i}_{d_i}$ (a fold
+  that agrees with it until they end is the same, as in
+  \cref{thm:round-trip}), with
   $f_id_iz$ rendered from $i$ on. If $d_i\ne\langle\rangle$ and the
   input ends short of the end of $f_id_i$, the fold reads on, since
   $\zeta_i$ accepts every prefix of $f_i$ and $d_i$ first occurs at the
@@ -4580,8 +4616,13 @@ undefined one, the three text laws, the rejection (here a $\zeta_i$
 defined on $\langle\rangle$) and the input need no non-empty filling,
 so they hold with every $f_i=\langle\rangle$; so does the one for an
 empty piece, with the pieces ${-}$, $\langle\rangle$ and , in place of
-x${-}$, $\langle\rangle$ and y,x. Only the law on repeated indices needs
-another, since an empty filling has no character to drop: let
+x${-}$, $\langle\rangle$ and y,x. A fold that does not agree with
+$\delta^{\zeta_i}_{d_i}$ until they end needs another, since an empty
+filling has no second character to end after: on
+$\hs{empty}\;1\compose\mathrm{{-}}$, a fold for 1 that rejects whatever
+it reads with the reason r fails the input ${-}$ with
+$\mu_{\mathrm{hole}}(1,\mathrm{r})$. The law on repeated indices needs
+another too, since an empty filling has no character to drop: let
 $\mathit{fillingText}$ send $\langle\rangle$ to z. Then the later 1 of
 $\hs{empty}\;1\compose\mathrm{{-}}\compose\hs{empty}\;1$ is read as the
 literal z, and the input ${-}$, finished, fails with
@@ -4596,11 +4637,18 @@ $\mu_{\mathrm{end}}(\mathrm{z})$.
   \hs{genLinearDelimited}, half the same with later empty holes renamed
   to earlier empty indices; an input of at most 18 characters checked in
   every split into non-empty pieces, a longer one in one random split
-  (\hs{genNonEmptySplits}); the folds forbidding random characters,
-  half drawn from the schema's literals. At least 40\% each
-  with two or more empty holes, with a filled hole, and with a plugged
-  hole, 15\% with a repeated index, 45\% forbidding a character of a
-  literal, and 3\% checked in every split. It also checks that $\mathit{ambiguous}(e)$ is empty, and
+  (\hs{genNonEmptySplits}); the delimited folds forbidding random
+  characters, half drawn from the schema's literals. Each empty hole is read by a fold that agrees with its
+  delimited fold until they end, and wherever else the two may differ is
+  a random fold of the chunks read (\hs{agreeingAt} of \hs{HExpSpec},
+  over \hs{agreeingUntilEnded} of \hs{Test.Helpers}); each filled or
+  plugged hole by its delimited fold or by a \hs{randomChunksFoldOf},
+  which the match never calls: the domain of the Rocq lemma.
+  At least 40\% each with two or more empty holes, with a filled hole,
+  and with a plugged hole, 15\% with a repeated index, 45\% forbidding a
+  character of a literal, 44\% with a fold that ends before the finish,
+  44\% with a filled or plugged hole read by a random fold, and 3\%
+  checked in every split. It also checks that $\mathit{ambiguous}(e)$ is empty, and
   that \hs{isLinearDelimited} holds when no index repeats. Gap: the
   text type of the tests is only \hs{Data.Text}, and \hs{String} rests
   on \cref{conj:string-text-laws}, as for \cref{thm:round-trip}.}{%
@@ -4613,9 +4661,10 @@ $\mu_{\mathrm{end}}(\mathrm{z})$.
   and $\mathit{ambiguous}(e)=i:L$. Let $x_{<i}$ be the characters $e$
   renders before the occurrence of $i$, with every index there defined,
   and each empty hole $j$ there given a filling $f_j$ that ends where
-  its delimiter $d_j$ starts, and read by $\delta^{\zeta_j}_{d_j}$ for a
-  rejection $\zeta_j$ undefined on every prefix of $f_j$; let every other
-  hole, $i$ included, be read by any fold, and be defined or not. Then
+  its delimiter $d_j$ starts, and read by a fold that agrees with
+  $\delta^{\zeta_j}_{d_j}$ until they end, for a rejection $\zeta_j$
+  undefined on every prefix of $f_j$; let every other hole, $i$
+  included, be read by any fold, and be defined or not. Then
   for every input $x_{<i}z$, any $z$, and every split $x_1,\dots,x_k$ of
   it into non-empty pieces, $\mathit{match}_\Phi(e)(x_1,\dots,x_k)$
   fails with $\mu_{\mathrm{amb}}(i)$, before any finish, and so does its
@@ -4641,8 +4690,8 @@ free. Each hypothesis is needed:
         the empty hole before it, whose fold then reads to the end of
         input and never reaches $i$: the match stays
         $\mathsf{partial}$;
-  \item a hole before $i$ read by a fold other than
-        $\delta^{\zeta_j}_{d_j}$ can end elsewhere: on
+  \item a hole before $i$ read by a fold that does not agree with
+        $\delta^{\zeta_j}_{d_j}$ until they end can end elsewhere: on
         $\mathrm{a}\compose\hs{empty}\;1\compose\mathrm{{-}}\compose
         \hs{empty}\;2\compose\hs{empty}\;3$ with $f_1=\mathrm{xy}$, a
         fold for 1 that ends after one character ends after x, and y
@@ -4673,8 +4722,9 @@ $i$, as in \cref{thm:round-trip}.
   \hs{matchIncrementalWith\_ambiguous} of \hs{HoleyExp.MatcherRoundTrip},
   over any text type with the third text law as a hypothesis, any
   placeholders $\varphi$, for each index before $i$ its own rejection
-  $\zeta_j$ and its own reason for an ended fold's whole reading, and
-  any folds for $i$ and the holes after it. It takes the split
+  $\zeta_j$ and any fold that agrees with $\delta^{\zeta_j}_{d_j}$ until
+  they end, and any folds for $i$ and the holes after it. It takes the
+  split
   $\idx(s)=B\,i\,A$ of the indices around the occurrence of $i$, and
   asks that the indices of $B$ are defined, and the fold facts of the
   empty ones, and nothing of $A$. It states that the outcome of the
@@ -4695,6 +4745,9 @@ $i$, as in \cref{thm:round-trip}.
   split into non-empty pieces, a longer one in one random split
   (\hs{genNonEmptySplits}); the delimited folds forbid random characters
   held by no filling, half of them drawn from the schema's literals.
+  Each empty hole before $i$ is read by a fold that agrees with its
+  delimited fold until they end, and wherever else the two may differ is
+  a random fold of the chunks read (\hs{agreeingAt}).
   Every hole other than the empty holes before $i$ is read by the
   delimited fold or by a random fold (\hs{randomChunksFoldOf}), whose
   outputs are random functions of the chunks it has read, so that they
@@ -4708,7 +4761,8 @@ $i$, as in \cref{thm:round-trip}.
   $z$ not empty, 35\% forbidding a character of a delimiter, 35\% with
   $i$ read by a random fold, 34\% with $i$ read by a random fold and the
   input in two or more pieces, 28\% with $i$'s random fold ended
-  before it reads anything, and 4\% checked in every split. The
+  before it reads anything, 40\% with a fold that ends before the
+  finish, and 4\% checked in every split. The
   other half is tested with \cref{cor:delimited-matches}. Forbidden
   characters stand for every $\zeta_j$
   undefined on the prefixes of $f_j$, for the reason given for
@@ -4748,7 +4802,9 @@ $i$, as in \cref{thm:round-trip}.
   \cref{thm:round-trip}.
 
   \emph{An empty hole} $j$ before $i$, read by
-  $\delta^{\zeta_j}_{d_j}$, with $f_jd_jz$ rendered from $j$ up to $i$.
+  $\delta^{\zeta_j}_{d_j}$ (a fold that agrees with it until they end is
+  the same, as in \cref{thm:round-trip}), with $f_jd_jz$ rendered from
+  $j$ up to $i$.
   As $j$ is not ambiguous, $d_j$ exists, and it is not
   $\langle\rangle$: an empty delimiter is found only where no hole
   ahead is ambiguous (by the third text law), and $i$ is ahead. The fold
@@ -4892,8 +4948,9 @@ proof of this has been written yet.
   (\cref{def:schema-analysis}). Let $x_{<i}$ be the characters $e$
   renders before that occurrence, with every index there defined, each
   empty hole $j$ there given a filling $f_j$ that ends where its
-  delimiter $d_j$ starts, and read by $\delta^{\zeta_j}_{d_j}$ for a
-  rejection $\zeta_j$ undefined on every prefix of $f_j$, and each index
+  delimiter $d_j$ starts, and read by a fold that agrees with
+  $\delta^{\zeta_j}_{d_j}$ until they end, for a rejection $\zeta_j$
+  undefined on every prefix of $f_j$, and each index
   $j$ there that occurs more than once with
   $\mathit{toText}(\mathit{fillingText}(f_j))=f_j$. Let $i$ be read by a
   fold $\phi$ that rejects with a reason $\varrho$ whatever it reads:
@@ -4938,8 +4995,9 @@ library gives each result given here.
         the empty hole before it, whose fold then reads to the end of
         input and never reaches $i$, as for
         \cref{thm:ambiguous-matcher};
-  \item a hole before $i$ read by a fold other than
-        $\delta^{\zeta_j}_{d_j}$ can end elsewhere: with $f_1=\mathrm{xy}$
+  \item a hole before $i$ read by a fold that does not agree with
+        $\delta^{\zeta_j}_{d_j}$ until they end can end elsewhere: with
+        $f_1=\mathrm{xy}$
         and a fold for 1 that ends at the first character other than x,
         y meets the literal, with $\mu_{\mathrm{expect}}(\mathrm{{-}})$;
   \item if $f_j$ held $d_j$ earlier, as $f_1=\mathrm{x{-}y}$, hole 1
@@ -4973,8 +5031,8 @@ characters.
   \hs{matchIncrementalWith\_rejected} of \hs{HoleyExp.MatcherRoundTrip},
   over any text type with the third text law as a hypothesis, any
   placeholders $\varphi$, for each index before $i$ its own rejection
-  $\zeta_j$ and its own reason for an ended fold's whole reading, any
-  fold for $i$ that rejects with $\varrho$ whatever it reads, and any
+  $\zeta_j$ and any fold that agrees with $\delta^{\zeta_j}_{d_j}$ until
+  they end, any fold for $i$ that rejects with $\varrho$ whatever it reads, and any
   folds for the holes after it. The hypothesis on $i$ is a test that
   reads $e$ in order: an empty occurrence of $i$ comes before any
   ambiguous hole (\hs{stopBeforeAmbiguous}). It takes a split
@@ -5001,7 +5059,10 @@ characters.
   \hs{rejectedFold}~$\varrho$, or half the time a random fold of the
   chunks read made to reject with $\varrho$ (\hs{rejectingAlways} of
   \hs{Test.Helpers}, on a \hs{randomChunksFoldOf}), whose other outputs
-  are random functions of the chunks read; every other hole is read by
+  are random functions of the chunks read; each empty hole before $i$
+  is read by a fold that agrees with its delimited fold until they end,
+  and wherever else the two may differ is a random fold of the chunks
+  read (\hs{agreeingAt}); every other hole is read by
   its delimited fold or by a \hs{randomChunksFoldOf}, all of whose
   outputs are random functions of the chunks read, lawful or not. It
   checks the message before and after the
@@ -5012,8 +5073,8 @@ characters.
   a random fold at a later empty hole, 25\% with a random rejecting fold,
   23\% with a random rejecting fold and two or more pieces, 2\% with an
   empty reason and 45\% with a reason of two or more
-  characters, 40\% forbidding a character of a delimiter, and 5\%
-  checked in every split. The tests
+  characters, 40\% forbidding a character of a delimiter, 32\% with a
+  fold that ends before the finish, and 5\% checked in every split. The tests
   run at \hs{Data.Text}; at \hs{String} the laws are
   \cref{conj:string-text-laws}, so the claim holds there once that
   conjecture does.}{%
@@ -5031,7 +5092,8 @@ characters.
   renders from that position up to that occurrence, fails with
   $\mu_{\mathrm{hole}}(i,\varrho)$, and so does its finish. The theorem
   is the first position. The induction, and the cases of literals and
-  of empty holes read by $\delta^{\zeta_j}_{d_j}$, are those of
+  of empty holes read by a fold that agrees with
+  $\delta^{\zeta_j}_{d_j}$ until they end, are those of
   \cref{thm:ambiguous-matcher}, and they need their facts about an
   index only at the holes the match reaches. Each of those lies before
   the first occurrence of $i$, since neither it nor any hole behind it

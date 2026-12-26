@@ -986,21 +986,26 @@ randomChunksFoldTables chunkLists randomFold =
     chunksRead :: [[String]]
     chunksRead = map (reverse . map DT.unpack) chunkLists
 
--- | The hole's fold, read in step with a random fold: after each text read
--- it shows the hole's fold's outputs, until that fold rejects or ends, and
--- the random fold's everywhere else: before the first text read, in the
--- reading and the end of a rejected fold, in the reading of an ended one,
--- and in every fold after either. A rejection or an end is the hole's
--- fold's. So the two agree until they end (@FoldsAgreeUntilEnded@ in the
--- Rocq model), and differ wherever a matcher must not look. Each text read
--- costs one step of both folds.
-agreeingUntilEnded :: RandomChunksFold -> FillingFold Text -> FillingFold Text
-agreeingUntilEnded randomFold holeFold =
-    otherFold{foldMore = readOn otherFold holeFold}
+-- | The index's fold in @holeFolds@, read in step with the index's random
+-- fold in @afterEnd@: after each text read it shows the hole's fold's
+-- outputs, until that fold rejects or ends, and the random fold's
+-- everywhere else: before the first text read, in the reading and the end
+-- of a rejected fold, in the reading of an ended one, and in every fold
+-- after either. A rejection or an end is the hole's fold's. So the two
+-- agree until they end (@FoldsAgreeUntilEnded@ in the Rocq model), and
+-- differ wherever a matcher must not look. Each text read costs one step
+-- of both folds.
+agreeingUntilEnded
+    :: RandomFunction HoleIndex RandomChunksFold
+    -> (HoleIndex -> FillingFold Text)
+    -> HoleIndex
+    -> FillingFold Text
+agreeingUntilEnded afterEnd holeFolds index =
+    otherFold{foldMore = readOn otherFold (holeFolds index)}
   where
-    -- The random fold, before it reads anything.
+    -- The index's random fold, before it reads anything.
     otherFold :: FillingFold Text
-    otherFold = randomChunksFoldOf randomFold
+    otherFold = randomChunksFoldOf (applyRandom afterEnd index)
 
     -- Both folds read the text. While the hole's fold reads on, the result
     -- is that fold, reading on in step; past its rejection or its end, it is
