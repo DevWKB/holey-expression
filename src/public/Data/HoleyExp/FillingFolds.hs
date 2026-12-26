@@ -75,6 +75,7 @@ import Data.HoleyExp.HExpInternal (FillingFold (..),
                                    HoleFilling (..),
                                    concatReversed,
                                    endedFold,
+                                   fillingStopped,
                                    foldChunks,
                                    foldFilling,
                                    rejectedFold,
@@ -1095,7 +1096,7 @@ listFold separator itemFold = afterItems [] [] itemFold
         case DT.break (== separator) chunk of
             (beforeSeparator, rest)
                 | DT.null rest -> readBefore
-                | isStopped readBefore -> foldMore readBefore rest
+                | fillingStopped readBefore -> foldMore readBefore rest
                 | otherwise ->
                     case readingAt (foldMore currentFold beforeSeparator) of
                         Right finished ->
@@ -1114,17 +1115,13 @@ listFold separator itemFold = afterItems [] [] itemFold
                                     (Left reason)
                                     (rest : beforeSeparator : sinceSeparator)
               where
+                -- The list, having read the text before the separator.
                 readBefore :: FillingFold [item]
                 readBefore =
                     afterItems
                         itemsSoFar
                         (beforeSeparator : sinceSeparator)
                         (foldMore currentFold beforeSeparator)
-
-    -- Whether the list has rejected or ended.
-    isStopped :: FillingFold [item] -> Bool
-    isStopped listSoFar =
-        isJust (fillingRejected listSoFar) || isJust (fillingEnded listSoFar)
 
 -- | What a part makes when the text after it is a separator: its filling,
 -- or its value if it has ended there, handing nothing back.

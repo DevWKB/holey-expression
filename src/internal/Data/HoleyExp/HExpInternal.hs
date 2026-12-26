@@ -1743,6 +1743,18 @@ rejectedFold reason = rejectedWith (Left reason) reason
 runFold :: FillingFold filling -> Text -> Either Text filling
 runFold holeFold text = fillingSoFar (foldMore holeFold text)
 
+-- | Whether a fold has stopped: it has rejected its filling, or ended it.
+-- Until it stops, it reads on: the next chunk 'foldMore' reads may still
+-- belong to its filling. O(1).
+--
+-- >>> fillingStopped (rejectedFold "no filling here")
+-- True
+-- >>> fillingStopped (foldMore textFold "abc")
+-- False
+fillingStopped :: FillingFold filling -> Bool
+fillingStopped holeFold =
+    isJust (fillingRejected holeFold) || isJust (fillingEnded holeFold)
+
 -- | Join chunks kept in reverse order.
 concatReversed :: [Text] -> Text
 concatReversed = DT.concat . reverse

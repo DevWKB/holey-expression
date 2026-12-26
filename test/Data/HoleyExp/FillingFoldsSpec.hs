@@ -133,6 +133,7 @@ import Test.QuickCheckHelpers (Check,
                                labelTables,
                                mostSplitsChecked,
                                randomTableOn,
+                               searchedOrDrawn,
                                showWithTables,
                                withAnEmptyPiece)
 import Text.Read              (readMaybe)
@@ -254,6 +255,14 @@ spec = do
         describe "rejectedFold"
             $ prop "shows only its reason, before and after any text"
             $ forAll genRejectedFoldCase prop_rejectedFoldShowsOnlyReason
+        describe "fillingStopped"
+            $ prop
+                "holds exactly when a fold has rejected or ended, for any \
+                \fold"
+            $ forAllShow
+                genAnyFoldCase
+                (showWithTables anyCaseTables)
+                prop_fillingStoppedWhenRejectedOrEnded
         prop "foldFilling reads only the states it visits" $
             forAllShow
                 genNumberedCopyCase
@@ -549,8 +558,7 @@ spec = do
                 forAll genMaybeEmpty $ \text ->
                     let afterText :: FillingFold Text
                         afterText = foldMore nonEmptyFold text
-                     in isNothing (fillingRejected afterText)
-                            && isNothing (fillingEnded afterText)
+                     in not (fillingStopped afterText)
         describe "an instance reads back what it prints" $ do
             prop "Int" $
                 forAll arbitraryBoundedIntegral (prop_instanceRoundTrip @Int)
@@ -1848,14 +1856,53 @@ genPairCase = do
         genFoldInput (genPairOver separator genFirstText genSecondText)
     pure ((separator, firstSource, secondSource), input)
 
--- | A separator, a lawful fold of the families 'genLawfulSource' draws, and
--- fold input for its list, of texts as 'genSeparated' draws them from the
--- fold's own texts.
+-- | A separator, a lawful fold of the families 'genLawfulSource' draws,
+-- and fold input for its list, of texts of two kinds as often as each
+-- other. A drawn text is the fold's own texts joined by the separator, as
+-- 'genSeparated' draws them. A searched text is a first item, the
+-- separator and a last item. The first item is one of the fold's own
+-- texts without the separator, at half the size, searched for so that
+-- the list reads on past the separator after it, or a drawn one when
+-- none is found. The last item is one of the fold's own texts at the
+-- whole size. So the list often reaches a later item with text left after
+-- that item stops, where only a list that reads on through a rejected
+-- item's fold shows what does not depend on where the input was cut.
+-- Most first items a fold reads through are rejected at the separator,
+-- since their whole reading is a reason, so they are searched for, not
+-- left to chance. Only the texts are searched for, never the fold, so
+-- each family and each fold stays as likely.
 genListCase :: Gen ((Char, LawfulSource), ([Text], Text))
 genListCase = do
     separator <- genSeparator
     (source, genItemText) <- genLawfulSource
-    input <- genFoldInput (genSeparated separator genItemText)
+    let
+        -- The list of the source's fold.
+        listOfSource :: FillingFold [Text]
+        listOfSource = listFold separator (foldOfSource source)
+
+        -- Whether the list, having read the item and the separator, has
+        -- neither rejected nor ended.
+        readsPastSeparator :: Text -> Bool
+        readsPastSeparator itemText =
+            not
+                ( fillingStopped
+                    (foldMore listOfSource (DT.snoc itemText separator))
+                )
+
+        -- A searched text: a first item, the separator and a last item.
+        genSearchedText :: Gen Text
+        genSearchedText = do
+            firstItem <-
+                searchedOrDrawn
+                    (DT.filter (/= separator) <$> scale (`div` 2) genItemText)
+                    readsPastSeparator
+            lastItem <- genItemText
+            pure (firstItem <> DT.singleton separator <> lastItem)
+    input <-
+        oneof
+            [ genFoldInput (genSeparated separator genItemText)
+            , genFoldInput genSearchedText
+            ]
     pure ((separator, source), input)
 
 -- | A separator for a combinator over lawful folds: any character, half
@@ -2046,9 +2093,7 @@ genKeepingPairCase = do
                 -- Whether the pair, having read the text and the more
                 -- text, has rejected or ended.
                 stopsAfterText :: Text -> Bool
-                stopsAfterText more =
-                    isJust (fillingRejected afterMore)
-                        || isJust (fillingEnded afterMore)
+                stopsAfterText more = fillingStopped afterMore
                   where
                     -- The pair, having read the text and the more text.
                     afterMore :: FillingFold (Text, Text)
@@ -2057,14 +2102,6 @@ genKeepingPairCase = do
             pieces <- genSplits text
             more <- searchedOrDrawn (genMoreAfter genFirstText) stopsAfterText
             pure (firstSource, (pieces, more))
-
-        -- A candidate of the generator's that passes the test, or else,
-        -- when none is found, one drawn from it.
-        searchedOrDrawn
-            :: Gen candidate -> (candidate -> Bool) -> Gen candidate
-        searchedOrDrawn genCandidate passes =
-            genCandidate `suchThatMaybe` passes
-                >>= maybe genCandidate pure
     (firstSource, input) <- oneof [genDrawnCase, genSearchedCase]
     pure ((separator, firstSource, secondSource), input)
 
@@ -2151,6 +2188,14 @@ genMapping =
     -- The empty text for a result of even length, and @a@ otherwise.
     twoValued :: String -> String
     twoValued result = if even (length result) then "" else "a"
+
+-- | Any fold, as 'genAnyFoldSource' draws it, and fold input of the fold's
+-- texts.
+genAnyFoldCase :: Gen (AnyFoldSource, ([Text], Text))
+genAnyFoldCase = do
+    (source, genText) <- genAnyFoldSource
+    input <- genFoldInput genText
+    pure (source, input)
 
 -- | Any fold, as 'genAnyFoldSource' draws it, a random map over its
 -- fillings, and fold input of the fold's texts.
@@ -2891,8 +2936,7 @@ prop_validateFoldLaws (source, checkFunction, input@(DT.concat -> text, more)) =
     -- reading is a filling the check rejects.
     checkRejectsReadingOn :: Bool
     checkRejectsReadingOn =
-        not innerRejected
-            && isNothing (fillingEnded innerAfterText)
+        not (fillingStopped innerAfterText)
             && either
                 (const False)
                 (isLeft . check)
@@ -2932,9 +2976,7 @@ prop_pairFoldLaws ((separator, firstSource, secondSource), input) =
         . cover 37 (isJust (fillingRejected pairAfterText)) "rejected"
         . cover
             7
-            ( isNothing (fillingEnded pairAfterText)
-                && isNothing (fillingRejected pairAfterText)
-            )
+            (not (fillingStopped pairAfterText))
             "reading on"
         . cover 39 (DT.elem separator text) "a separator in the text"
         . cover
@@ -3026,9 +3068,7 @@ prop_listFoldLaws ((separator, source), input@(DT.concat -> text, _)) =
         . cover 16 (isJust (fillingRejected listAfterText)) "rejected"
         . cover
             8
-            ( isNothing (fillingEnded listAfterText)
-                && isNothing (fillingRejected listAfterText)
-            )
+            (not (fillingStopped listAfterText))
             "reading on"
         . cover 47 (DT.elem separator text) "more than one item"
         . cover
@@ -3358,10 +3398,7 @@ readsOnAfterFillingCover
 readsOnAfterFillingCover minimumPercent holeFold (DT.concat -> text, more) =
     cover
         minimumPercent
-        ( isRight (runFold holeFold text)
-            && isNothing (fillingRejected afterMore)
-            && isNothing (fillingEnded afterMore)
-        )
+        (isRight (runFold holeFold text) && not (fillingStopped afterMore))
         "a filling, then reading on after the more text"
   where
     -- The fold, having read the text and the more text.
@@ -3392,8 +3429,7 @@ stoppedAfterFillingCover minimumPercent holeFold (DT.concat -> text, more) =
     -- Whether the fold has rejected or ended, having read the text and the
     -- more text.
     stoppedAfterMore :: Bool
-    stoppedAfterMore =
-        isJust (fillingRejected afterMore) || isJust (fillingEnded afterMore)
+    stoppedAfterMore = fillingStopped afterMore
 
     -- The fold, having read the text and the more text.
     afterMore :: FillingFold filling
@@ -3455,9 +3491,7 @@ prop_keepingFoldLaws (source, input@(DT.concat -> text, _)) =
         . cover 4 (isJust (fillingRejected afterText)) "rejected"
         . cover
             15
-            ( isNothing (fillingEnded afterText)
-                && isNothing (fillingRejected afterText)
-            )
+            (not (fillingStopped afterText))
             "reading on"
         . cover
             11
@@ -3569,9 +3603,7 @@ prop_holdingFoldLaws (source, input@(DT.concat -> text, _)) =
         . cover 6 (isJust (fillingRejected afterText)) "rejected"
         . cover
             7
-            ( isNothing (fillingEnded afterText)
-                && isNothing (fillingRejected afterText)
-            )
+            (not (fillingStopped afterText))
             "reading on"
         . readsOnAfterFillingCover 2 holeFold input
         . cover
@@ -3837,6 +3869,47 @@ prop_wholeFoldShowsParser (parserFunction, input) =
     drawnReadings :: [Either Text Text]
     drawnReadings = readingsSoFar input
 
+-- | 'fillingStopped' holds exactly when a fold has rejected or ended, for
+-- any fold the tests draw ('genAnyFoldSource': lawful folds, and folds that
+-- need not be lawful), before any text and after each piece of its fold
+-- input. The fold's own fields are the oracle, read by a @case@. Fillings
+-- are texts: 'fillingStopped' never looks at a filling, so its filling type
+-- is parametric and one instance is enough.
+prop_fillingStoppedWhenRejectedOrEnded
+    :: (AnyFoldSource, ([Text], Text)) -> Property
+prop_fillingStoppedWhenRejectedOrEnded
+    (source, input@(DT.concat -> text, _)) =
+        checkCoverage
+            . anyFamilyCovers "the fold" source
+            . cover 12 (rejected && not ended) "rejected, not ended"
+            . cover 13 (ended && not rejected) "ended, not rejected"
+            . cover 18 (rejected && ended) "rejected and ended"
+            . cover 5 (not rejected && not ended) "neither: reading on"
+            $ map fillingStopped foldsRead === map rejectedOrEnded foldsRead
+      where
+        -- The fold under test.
+        holeFold :: FillingFold Text
+        holeFold = foldOfAny source
+
+        -- Whether the fold has rejected, having read the text whole.
+        rejected :: Bool
+        rejected = rejectedAfter holeFold text
+
+        -- Whether the fold has ended, having read the text whole.
+        ended :: Bool
+        ended = endedAfter holeFold text
+
+        -- The fold before any text, and after each piece of the input.
+        foldsRead :: [FillingFold Text]
+        foldsRead = scanl foldMore holeFold (inputPieces input)
+
+        -- Whether a fold has rejected or ended, by its fields.
+        rejectedOrEnded :: FillingFold Text -> Bool
+        rejectedOrEnded foldRead =
+            case (fillingRejected foldRead, fillingEnded foldRead) of
+                (Nothing, Nothing) -> False
+                _ -> True
+
 -- | 'rejectedFold' shows only its reason, before any text and after each
 -- piece of any text and the more text after it: its whole reading is the
 -- reason, it is rejected with the reason, and it has not ended. The laws,
@@ -3920,9 +3993,7 @@ prop_orFoldLaws ((combinator, leftSource, rightSource), input) =
         . cover 1.5 (isJust (fillingRejected alternativeAfterText)) "rejected"
         . cover
             19
-            ( isNothing (fillingEnded alternativeAfterText)
-                && isNothing (fillingRejected alternativeAfterText)
-            )
+            (not (fillingStopped alternativeAfterText))
             "reading on"
         . cover
             2.2
@@ -4382,6 +4453,11 @@ mappedHoldingCaseTables ((source, mappingFunction), input) =
             "the map"
             mappingFunction
             (fillingsShown (foldOfHolding source) (inputPieces input))
+
+-- | The tables of a case of any fold and its fold input: the source's.
+anyCaseTables :: (AnyFoldSource, ([Text], Text)) -> [String]
+anyCaseTables (source, input) =
+    anySourceTables Nothing (inputPieces input) source
 
 -- | The tables of a case of 'prop_fmapShowsMapped': the source's, and the
 -- map's at the fillings its fold shows.

@@ -2486,7 +2486,17 @@ value as its filling and as its end, and is lawful.
   sharing the size; for \hs{listFold}, half the time every part but the
   last is a copy of the first, and the last takes half the size, so that
   the list often reaches its last item with text left after the item
-  stops; they are read in pieces (\cref{sec:folds}) and then further.
+  stops. For \hs{listFold}, that is half the cases; in the other half the
+  text is a first item, the separator and a last item. The first item is
+  one of the fold's own texts without the separator, at half the size,
+  searched for among such draws so that the list reads on past the
+  separator after it (a drawn one when none is found): most first items
+  that the fold reads through have a reason as their whole reading, and
+  the list rejects at the separator. The last item is one of the fold's
+  own texts at the whole size, so that a later item often stops with
+  text left after its stop. Only texts are searched for, never the fold,
+  so each family stays as likely. The texts are read in pieces
+  (\cref{sec:folds}) and then further.
   Fillings are texts, and pairs and lists of texts, in the same
   way: mapping one-to-one functions over the inner folds' fillings maps
   the pair's or the list's fillings by them

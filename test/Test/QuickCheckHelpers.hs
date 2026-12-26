@@ -44,6 +44,9 @@ module Test.QuickCheckHelpers (
     -- * Numbers
     genFiniteFloat,
 
+    -- * Searching
+    searchedOrDrawn,
+
     -- * Random functions
     RandomFunction,
     genRandomFunction,
@@ -76,7 +79,8 @@ import Test.QuickCheck (Arbitrary (arbitrary),
                         frequency,
                         listOf,
                         oneof,
-                        suchThat)
+                        suchThat,
+                        suchThatMaybe)
 {- FOURMOLU_ENABLE -}
 
 -- | A minimum percentage, a label, and the case it measures.
@@ -390,6 +394,15 @@ genFiniteFloat = do
     -- The greatest mantissa: one less than 2^d.
     largestMantissa :: Integer
     largestMantissa = 2 ^ digitCount - 1
+
+-- | A candidate of the generator's that passes the test, or else, when
+-- none is found, one drawn from it. The search is QuickCheck's
+-- 'suchThatMaybe': up to n + 1 candidates, at sizes n to 2n for the size
+-- n, so it costs at most n + 1 draws and tests, and one more draw when
+-- none passes.
+searchedOrDrawn :: Gen candidate -> (candidate -> Bool) -> Gen candidate
+searchedOrDrawn genCandidate passes =
+    genCandidate `suchThatMaybe` passes >>= maybe genCandidate pure
 
 -- | A random function, drawn as QuickCheck draws the function under a
 -- 'Test.QuickCheck.Fun' (each argument moves the generator by

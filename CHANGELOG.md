@@ -39,6 +39,7 @@ and this project adheres to the
 - `HoleFilling Text Integer` has a fold: an optional `-` and digits.
 - `fillingEnded`: a fold reports where its filling ends, with its value
   and the text it read past its end.
+- `fillingStopped`: whether a fold has rejected its filling or ended it.
 - `HoleIndex`, the type of hole indices.
 - The module `Data.NatSet`: a set of `Word`s backed by `Data.IntSet`.
 - `genLargeIndex` in `Test.QuickCheck.HExp`: a large hole index, on any

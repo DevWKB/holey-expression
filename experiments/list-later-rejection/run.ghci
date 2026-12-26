@@ -1,0 +1,356 @@
+-- Where listFold's later-item rejection cover is lost, and which way of
+-- drawing the list's texts reaches it more often.
+-- Load with:
+--   stack ghci holeyexp:test:holey-expression-test \
+--       --ghci-options='-fbyte-code -fforce-recomp' < run.ghci
+-- Every module is interpreted, so that the spec's internals are in scope.
+:module *Data.HoleyExp.FillingFoldsSpec
+:module + Test.QuickCheckHelpers *Test.Helpers Test.QuickCheck.HExp
+import Test.QuickCheck
+import GHC.Clock (getMonotonicTime)
+import qualified Data.Map.Strict as Map
+
+-- | A random lawful fold, drawn as its Arbitrary instance draws it, with
+-- the reading-on weight it was drawn with.
+:{
+genWeightedFold :: Gen (Int, RandomLawfulFold)
+genWeightedFold = do
+    readsOnWeight <- oneof [pure 8, atRandomSize getSize]
+    lawfulFold <-
+        RandomLawfulFold
+            <$> arbitrary
+            <*> genRandomFunction (genLawfulStop readsOnWeight)
+    pure (readsOnWeight, lawfulFold)
+:}
+
+-- | genSeparated, with the weights of its two branches given: independent
+-- parts first, then copies of the first part before a last part. At
+-- (1, 1) it draws as genSeparated draws.
+:{
+genSeparatedWeighted :: (Int, Int) -> Char -> Gen Text -> Gen Text
+genSeparatedWeighted (independentWeight, copiesWeight) separator genText =
+    sized $ \size -> do
+        partCount <- choose (1, size + 1)
+        let
+            -- A part, sharing the size with the others.
+            genPart :: Gen Text
+            genPart = resize (size `div` partCount) genText
+        parts <-
+            frequency
+                [ (independentWeight, vectorOf partCount genPart)
+                ,
+                    ( copiesWeight
+                    , ( \firstPart lastPart ->
+                            replicate (partCount - 1) firstPart <> [lastPart]
+                      )
+                        <$> genPart
+                        <*> resize (size `div` 2) genText
+                    )
+                ]
+        pure (DT.intercalate (DT.singleton separator) parts)
+:}
+
+-- | A list case of a random lawful fold, its texts drawn by the given
+-- generator of separated texts, with the fold's reading-on weight and the
+-- text the list reads (the more text is left out).
+:{
+genRandomListCase
+    :: (Char -> Gen Text -> Gen Text)
+    -> Gen (Int, Char, RandomLawfulFold, Text)
+genRandomListCase genSeparatedBy = do
+    separator <- genSeparator
+    (readsOnWeight, lawfulFold) <- genWeightedFold
+    (pieces, _) <- genFoldInput (genSeparatedBy separator genAnyText)
+    pure (readsOnWeight, separator, lawfulFold, DT.concat pieces)
+:}
+
+-- | What happens to a list case, item by item, as prop_listFoldLaws's
+-- stoppingItem walks it.
+:{
+data Outcome
+    = -- | The text has no separator.
+      OneItem
+    | -- | The first item rejects, or ends before its text's end.
+      FirstStops
+    | -- | An item reads through, but its whole reading at the separator
+      -- after it is a reason, so the list rejects there.
+      RejectedAtSeparator
+    | -- | Every item reads through, the last one included.
+      LastReadsThrough
+    | -- | A later item ends before its text's end.
+      LaterEnds
+    | -- | A later item rejects, and what it shows at its text's end is
+      -- what it showed when it first rejected.
+      LaterRejectsStill
+    | -- | A later item rejects, and what it shows moves after its first
+      -- rejection: the case of the cover.
+      LaterRejectsMoves
+    deriving (Show, Eq, Ord, Enum, Bounded)
+:}
+
+-- | The outcome of a list case of a random lawful fold.
+:{
+outcomeOf :: Char -> RandomLawfulFold -> Text -> Outcome
+outcomeOf separator lawfulFold text =
+    case DT.splitOn (DT.singleton separator) text of
+        [_] -> OneItem
+        itemTexts -> fromPosition 0 itemTexts
+  where
+    -- The item fold.
+    itemFold :: FillingFold Text
+    itemFold = lawfulFoldOf lawfulFold
+
+    -- The outcome, from the item at this position on.
+    fromPosition :: Int -> [Text] -> Outcome
+    fromPosition _ [] = LastReadsThrough
+    fromPosition position (itemText : laterItems)
+        | stopped && position == 0 = FirstStops
+        | stopped && not rejected = LaterEnds
+        | stopped && moves = LaterRejectsMoves
+        | stopped = LaterRejectsStill
+        | null laterItems = LastReadsThrough
+        | isLeft (readingAtSeparator itemAfter) = RejectedAtSeparator
+        | otherwise = fromPosition (position + 1) laterItems
+      where
+        -- The item's fold, having read the item's text.
+        itemAfter :: FillingFold Text
+        itemAfter = foldMore itemFold itemText
+
+        -- Whether the item has rejected.
+        rejected :: Bool
+        rejected = isJust (fillingRejected itemAfter)
+
+        -- Whether the item has rejected, or ended before its text's end.
+        stopped :: Bool
+        stopped =
+            rejected
+                || maybe False (not . DT.null . snd) (fillingEnded itemAfter)
+
+        -- Whether what the item shows has moved since it first rejected.
+        moves :: Bool
+        moves =
+            case find
+                (isJust . fillingRejected)
+                (map (foldMore itemFold) (DT.inits itemText)) of
+                Just firstRejected ->
+                    rejectedOutputs firstRejected /= rejectedOutputs itemAfter
+                Nothing -> False
+
+    -- What an item makes when a separator follows it.
+    readingAtSeparator :: FillingFold Text -> Either Text Text
+    readingAtSeparator itemAfter = case fillingEnded itemAfter of
+        Just (value, handedBack) | DT.null handedBack -> Right value
+        _ -> fillingSoFar itemAfter
+
+    -- What a rejected item's fold shows: its whole reading and its reason.
+    rejectedOutputs :: FillingFold Text -> (Either Text Text, Maybe Text)
+    rejectedOutputs itemAfter =
+        (fillingSoFar itemAfter, fillingRejected itemAfter)
+:}
+
+-- | A reading-on weight's bucket, its bounds in the name so that the
+-- buckets sort in order.
+:{
+weightBucket :: Int -> String
+weightBucket weight
+    | weight <= 1 = "weight 00-01"
+    | weight <= 3 = "weight 02-03"
+    | weight <= 7 = "weight 04-07"
+    | weight == 8 = "weight 08 (fixed or drawn)"
+    | weight <= 15 = "weight 09-15"
+    | weight <= 31 = "weight 16-31"
+    | otherwise = "weight 32+"
+:}
+
+-- | The first item's length, bucketed.
+:{
+firstItemBucket :: Char -> Text -> String
+firstItemBucket separator text =
+    case DT.length (DT.takeWhile (/= separator) text) of
+        0 -> "first item 0"
+        1 -> "first item 1"
+        itemLength
+            | itemLength <= 3 -> "first item 2-3"
+            | itemLength <= 7 -> "first item 4-7"
+            | otherwise -> "first item 8+"
+:}
+
+-- | Draws the given number of random-fold list cases, as genListCase drew
+-- them before the change, at the sizes quickCheck uses (0 to 99, in
+-- turn), and prints how many of each outcome fall in each bucket.
+:{
+outcomeTable :: String -> ((Int, Char, Text) -> String) -> Int -> IO ()
+outcomeTable heading bucketOfCase caseCount = do
+    listCases <-
+        mapM
+            ( \caseSize ->
+                generate
+                    (resize caseSize
+                        (genRandomListCase (genSeparatedWeighted (1, 1))))
+            )
+            (take caseCount (cycle [0 .. 99]))
+    let
+        -- Counts by bucket, then by outcome.
+        countTable :: Map.Map String (Map.Map Outcome Int)
+        countTable =
+            Map.fromListWith
+                (Map.unionWith (+))
+                [ ( bucketOfCase (weight, separator, text)
+                  , Map.singleton (outcomeOf separator lawfulFold text) 1
+                  )
+                | (weight, separator, lawfulFold, text) <- listCases
+                ]
+
+        -- A bucket's counts, one for each outcome in order.
+        rowOf :: Map.Map Outcome Int -> [Int]
+        rowOf outcomeCounts =
+            [ Map.findWithDefault 0 outcome outcomeCounts
+            | outcome <- [minBound .. maxBound]
+            ]
+    putStrLn ("== " <> heading)
+    putStrLn (show [minBound .. maxBound :: Outcome])
+    mapM_
+        (\(bucket, outcomeCounts) -> putStrLn (bucket <> ": " <> show (rowOf outcomeCounts)))
+        (Map.toList countTable)
+    putStrLn
+        ( "all: "
+            <> show (rowOf (Map.unionsWith (+) (Map.elems countTable)))
+        )
+:}
+
+-- | How the searched kind of text is built.
+:{
+data SearchedShape
+    = -- | A searched first item, then later items as genSeparated draws
+      -- them at half the size.
+      FirstSearchedLaterSeparated
+    | -- | As 'FirstSearchedLaterSeparated', with the later items searched
+      -- for ones at which the list rejects.
+      FirstAndLaterSearched
+    | -- | The control: a drawn first item, then one last item at the
+      -- whole size.
+      FirstDrawnLastLong
+    | -- | A searched first item, then one last item at the whole size.
+      FirstSearchedLastLong
+    deriving (Show)
+:}
+
+-- | A list case with genSeparated's branches weighted as given half the
+-- time, and otherwise, when a shape is given, a searched text of that
+-- shape. With no shape, every case is drawn.
+:{
+genListCaseWith
+    :: (Int, Int)
+    -> Maybe SearchedShape
+    -> Gen ((Char, LawfulSource), ([Text], Text))
+genListCaseWith branchWeights maybeShape = do
+    separator <- genSeparator
+    (source, genItemText) <- genLawfulSource
+    let
+        -- The list of the source's fold.
+        listOfSource :: FillingFold [Text]
+        listOfSource = listFold separator (foldOfSource source)
+
+        -- Whether the list, having read the text, has neither rejected nor
+        -- ended.
+        readsOn :: Text -> Bool
+        readsOn text =
+            isNothing (fillingRejected listAfter)
+                && isNothing (fillingEnded listAfter)
+          where
+            -- The list, having read the text.
+            listAfter :: FillingFold [Text]
+            listAfter = foldMore listOfSource text
+
+        -- A first item: one of the fold's texts without the separator, at
+        -- half the size.
+        genFirstItem :: Gen Text
+        genFirstItem = DT.filter (/= separator) <$> scale (`div` 2) genItemText
+
+        -- A first item the list reads on past the separator after, when
+        -- one is found.
+        genSearchedFirstItem :: Gen Text
+        genSearchedFirstItem =
+            searchedOrDrawn genFirstItem (readsOn . (`DT.snoc` separator))
+
+        -- Later items, as genSeparated draws them at half the size.
+        genLaterItems :: Gen Text
+        genLaterItems =
+            scale (`div` 2) (genSeparatedWeighted (1, 1) separator genItemText)
+
+        -- A text of the shape: a first item, the separator and what follows.
+        genShapedText :: SearchedShape -> Gen Text
+        genShapedText shape = do
+            firstItem <- case shape of
+                FirstDrawnLastLong -> genFirstItem
+                _ -> genSearchedFirstItem
+            let
+                -- The text, with these items after the first.
+                withLater :: Text -> Text
+                withLater laterItems =
+                    firstItem <> DT.singleton separator <> laterItems
+
+                -- Whether the list rejects in these items after the first.
+                rejectsIn :: Text -> Bool
+                rejectsIn laterItems =
+                    isJust
+                        ( fillingRejected
+                            (foldMore listOfSource (withLater laterItems))
+                        )
+            withLater <$> case shape of
+                FirstSearchedLaterSeparated -> genLaterItems
+                FirstAndLaterSearched -> searchedOrDrawn genLaterItems rejectsIn
+                FirstDrawnLastLong -> genItemText
+                FirstSearchedLastLong -> genItemText
+
+        -- A drawn text.
+        genDrawnText :: Gen Text
+        genDrawnText = genSeparatedWeighted branchWeights separator genItemText
+    input <- case maybeShape of
+        Nothing -> genFoldInput genDrawnText
+        Just shape ->
+            oneof [genFoldInput genDrawnText, genFoldInput (genShapedText shape)]
+    pure ((separator, source), input)
+:}
+
+-- | Runs a property at the suite's floor of 1000 tests, and prints its
+-- time.
+:{
+timedCheck :: String -> Property -> IO ()
+timedCheck heading testedProperty = do
+    startTime <- getMonotonicTime
+    quickCheckWith stdArgs{maxSuccess = 1000} testedProperty
+    endTime <- getMonotonicTime
+    putStrLn (heading <> ": " <> show (endTime - startTime) <> " s")
+:}
+
+-- | listFold's laws, with its cases drawn by the generator, run three
+-- times.
+:{
+runThrice :: String -> Gen ((Char, LawfulSource), ([Text], Text)) -> IO ()
+runThrice heading genCase = do
+    putStrLn ("==== " <> heading)
+    mapM_
+        ( \runNumber ->
+            timedCheck
+                ("list laws, run " <> show runNumber)
+                ( forAllShow
+                    genCase
+                    (showWithTables listCaseTables)
+                    prop_listFoldLaws
+                )
+        )
+        [1 :: Int, 2, 3]
+:}
+
+outcomeTable "before: by weight" (\(weight, _, _) -> weightBucket weight) 6000
+outcomeTable "before: by first item" (\(_, separator, text) -> firstItemBucket separator text) 6000
+runThrice "before: genSeparated (1, 1)" (genListCaseWith (1, 1) Nothing)
+runThrice "genSeparated (1, 2)" (genListCaseWith (1, 2) Nothing)
+runThrice "genSeparated (1, 3)" (genListCaseWith (1, 3) Nothing)
+runThrice "genSeparated (0, 1)" (genListCaseWith (0, 1) Nothing)
+runThrice "half searched: FirstSearchedLaterSeparated" (genListCaseWith (1, 1) (Just FirstSearchedLaterSeparated))
+runThrice "half searched: FirstAndLaterSearched" (genListCaseWith (1, 1) (Just FirstAndLaterSearched))
+runThrice "half searched: FirstDrawnLastLong (control)" (genListCaseWith (1, 1) (Just FirstDrawnLastLong))
+runThrice "half searched: FirstSearchedLastLong" (genListCaseWith (1, 1) (Just FirstSearchedLastLong))
+runThrice "after: the tests' genListCase" genListCase
