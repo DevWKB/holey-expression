@@ -1,45 +1,59 @@
-# Sign-off, 2026-12-25
+# Sign-off, 2026-12-26
 
 ## Where we are
-- Branch `claude-dev` (confirmed at sign-on, 2026-12-25).
-- Last commit: `f82ca17` (P1.17f T3: large hole indices from the whole
-  word range).
-- Last closed task: P1.17f T3 (reviewed, ticked, committed).
-- P1.17e closed 2026-12-25 (e1–e3 done; e1 and e2 cover every module
-  `Assumptions.v` lists). Uncommitted.
+- Branch `claude-dev` (confirmed at sign-on, 2026-12-26).
+- Last commit `c6afaf2` (plan ticks); before it `6bd9ebd` (P1.28 +
+  P1.29, the top-bit helpers) and `e40a776` (nightly testing).
+- Last closed: P1.29, `topBit`'s value in the metatheory (reviewed,
+  nightly pending). P1.28 and the nightly-testing task: reviewed.
 
 ## Uncommitted
-- `.claude/signoff.md`: this handoff.
-- `.claude/plan.md`: P1.17e ticked.
+- `.claude/signoff.md`: this handoff. Nothing else.
+
+## In progress
+- Nothing.
 
 ## Open questions
-- Deferred (your call): Tooling "Shrink the cases that carry random
-  functions".
-- Finding from P1.17e3, not a task yet: `MatcherRoundTrip.v`'s
-  `reachedFold` (`givenFold hole = holeFold hole`) is an equality of
-  folds that may widen to `FoldsAgreeUntilEnded` the same way.
-- Findings from P1.17f T3 (recorded under T3, not tasks yet):
-  `genShortText`'s fixed `choose (0, 3)` length has no written reason;
-  "has an index with its top bit set" is written three times
-  (NatSetSpec, NatMapSpec, GeneratorsSpec).
+- None asked and unanswered.
+- Offered and not taken: exporting `genIndexPool` (a public API change);
+  a targeted `foldChunks` mutation search.
 
 ## Next
-- P1.17f T4: the "however the input is split" claims → also every
-  split of short inputs (as d3 did for `prop_rejectsOnItsStep`). Starts
-  at "explain", in plan mode. Read `.claude/plan.md` under P1.17f first.
-  The other open P1.17f items are T6 and T7.
+- Tonight: the first `make nightly` (about 2½ hours; leave the tree
+  alone). Next session starts with `/nightly-report` on `logs/nightly/`.
+  It is the verdict for P1.28, P1.29 and the tooling task (all "nightly
+  pending").
+- Then not picked yet, each starting at "explain" in plan mode:
+  1. P1.30, `topBit`'s value in Rocq (read P1.30 and P1.29's notes in
+     `.claude/plan.md`): extend `ax:twos-complement-bits` to `bit`
+     with a fetched reference, prove the value lemma in `TopBit.v`, add
+     it to `Assumptions.v`, and update `conj:top-bit-value`'s record.
+  2. P1.17f T6: bias the orFold-law generators (2.9% vs 2.2) and the
+     random lawful fold (0.45% vs 0.18) so their covers settle near
+     1000 tests; never lower a minimum. The nightly late-cover list
+     measures them.
+  3. P1.17f T7, P1.17e4 (`reachedFold`), P1.24–26 (Rocq).
 
 ## Notes
-- Last full check: `/verify` on the tree committed as `f82ca17` (only
-  `.claude/plan.md` changed after it):
-  - stack 336/0 (74.4 s), cabal 336/0 (79.0 s, no warnings), wasm 336/0
-    PASS (276.8 s), all three run at once;
-  - `make metatheory` exit 0 (13 overfull boxes, none in edited lines);
-  - `make rocq` not run (no `rocq/` change since 40f811c, 223 entries).
-- T6 overlap: T3's weight change (2 → 4) moved part 3's "a large index"
-  cover from 13% (needed 3200 tests) to 19–24% (settles at 1000). T6's
-  orFold and random-lawful-fold covers are untouched.
-- Mutation script (scratchpad, gone after a reboot) ran each mutant 3×
-  per property with a `finally` restore; the before/after pattern (miss
-  before the generator change, catch after) worked well as evidence.
-- No background tasks are running.
+- Last full check: `/verify` on the committed tree `6bd9ebd`'s Haskell
+  (only `.claude/plan.md` changed after): stack 366/0 (522.8 s, alone);
+  metatheory and Rocq exit 0 (226 assumptions closed); fourmolu,
+  80 columns, naming, module lists and plan references clean. Cabal and
+  wasm not run since P1.28's tree; the nightly runs them.
+- New global rule (`~/.claude/rules/engineering.md`, at your request):
+  when starting a test suite, give an approximate finish time (duration
+  and clock time) from the last measured time, naming its source. Last
+  stack time to use: 522.8 s alone.
+- Answered: a hook can't run `/clear` or any slash command (checked
+  against the hooks reference, 2026-12-26); it can only react to one
+  (SessionStart matcher `clear`, SessionEnd reason `clear`).
+- Corrections this session: the first P1.29 plan was sent back for a
+  recheck against duplicated code or types (second time in a row, after
+  P1.28). Now a global rule (`~/.claude/rules/plans.md`, step 4 of the
+  plan check): every code plan has a "Reuse and duplication" section
+  (new code, reused, duplicates found, ruled out) before it is shown.
+- `CHANGELOG.md` line 66 and Makefile lines 17 and 51 are over 80
+  columns, from before; not touched.
+- Budget rule still in use: a property listing splits moves to
+  `fewerSplitsChecked` when it grows by more than 30 s.
+- No background tasks running.
