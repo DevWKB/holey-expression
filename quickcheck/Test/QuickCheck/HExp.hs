@@ -134,8 +134,8 @@ genHoleFilling = frequency [(1, pure Nothing), (2, Just <$> genFilling)]
 -- | The value of a fixed-width type whose only set bit is its top bit:
 -- 'bit' at offset @'finiteBitSize' - 1@. O(1). At one of base's
 -- fixed-width types (those 'hasTopBitSet' lists), of n bits, it is
--- 2^(n-1), which is @div maxBound 2 + 1@, for an unsigned type and
--- @minBound@ for a signed one, whatever the target's word width. Another
+-- 2^(n-1) for an unsigned type and @minBound@ for a signed one, whatever
+-- the target's word width. Another
 -- 'FiniteBits' instance may number its bits the other way round, and
 -- then it is 1. For hole indices it is where a key conversion that wraps
 -- or drops bits makes two indices collide. @word@ is the fixed-width

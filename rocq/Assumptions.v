@@ -238,3 +238,8 @@ Print Assumptions
 Print Assumptions TopBit.topBit_mod.
 Print Assumptions TopBit.topBit_unsigned.
 Print Assumptions TopBit.topBit_signed.
+Print Assumptions TopBit.lowBits_mod.
+Print Assumptions TopBit.onlyTopBit_unsigned.
+Print Assumptions TopBit.onlyTopBit_signed.
+Print Assumptions TopBit.halfMaximum_succ.
+Print Assumptions TopBit.topBit_atLeastTopBit.

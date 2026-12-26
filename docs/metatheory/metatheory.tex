@@ -6220,20 +6220,28 @@ complement of digit $i$ of $-z-1$ when $z<0$. It is Rocq's
   at $T$. Then \hs{toInteger} maps $T$ one-to-one onto the integers from
   \hs{toInteger minBound} to \hs{toInteger maxBound}, which are $0$ to
   $2^n-1$ for a \hs{Word} type and $-2^{n-1}$ to $2^{n-1}-1$ for an
-  \hs{Int} type; and for every $v\in T$ and offset $0\le i<n$,
+  \hs{Int} type; for every $v\in T$ and offset $0\le i<n$,
   \hs{testBit}~$v$~$i$ holds if and only if
-  $\mathit{bit}_i(\hs{toInteger}~v)=1$.
+  $\mathit{bit}_i(\hs{toInteger}~v)=1$; and for all offsets $0\le i<n$
+  and $0\le j<n$, \hs{testBit}~(\hs{bit}~$i$)~$j$ holds if and only if
+  $j=i$.
 \end{axiom}
 \record{axiom.}{not expressible in Rocq: it relates GHC's primitive
   operations to the model.}{%
-  covered only at offset $n-1$, through the tests of
-  \cref{lem:top-bit-set}.}{nothing.}
+  covered only at offset $n-1$: \hs{testBit} through the tests of
+  \cref{lem:top-bit-set}, and \hs{bit} through those of
+  \cref{lem:top-bit-value}.}{nothing.}
 The source of both versions of \hs{ghc-internal} the builds use supports
 it, without stating it: every one of these types defines \hs{testBit} as
 \hs{testBitDefault}, which is \hs{.\&.} with \hs{bit}~$i$, and \hs{.\&.}
 as the machine's \emph{and} on the word the value is stored in; it says
 each narrow type ``is represented in the same way as'' \hs{Int} or
 \hs{Word}, and never says ``two's complement''
+\cite{ghc-internal-bits}. The clause on \hs{bit} is the documented
+meaning of the class method, ``bit i is a value with the ith bit set and
+all other bits clear'', with its bits numbered as \hs{testBit} numbers
+them; every one of these types defines \hs{bit} as \hs{bitDefault},
+which shifts 1 left by $i$ with the machine's shift
 \cite{ghc-internal-bits}.
 
 \begin{lemma}[The top-bit test]\label{lem:top-bit-set}
@@ -6284,29 +6292,64 @@ the \hs{Int} range, is not negative, and has it set.
 
 \hs{Test.QuickCheck.HExp} defines \hs{topBit} as \hs{bit}~$(n-1)$, for
 $n=\hs{finiteBitSize}$ of its type: the value meant to have the top bit
-as its only set bit. The axiom says nothing of \hs{bit}, so its value is
-a claim of its own.
+as its only set bit. By the clause of \cref{ax:twos-complement-bits} on
+\hs{bit}, for $0\le j<n$, $\mathit{bit}_j(\hs{toInteger topBit})=1$ if
+and only if $j=n-1$: its low $n$ digits are those of $2^{n-1}$.
 
-\begin{conjecture}[The value of the top bit]\label{conj:top-bit-value}
+\begin{lemma}[The value of the top bit]\label{lem:top-bit-value}
   Let $T$ and $n$ be as in \cref{ax:twos-complement-bits}. Then
   \hs{toInteger topBit} at $T$ is $2^{n-1}$, which is
-  \hs{toInteger (div maxBound 2 + 1)}, for a \hs{Word} type, and
+  \hs{div (toInteger maxBound) 2 + 1}, for a \hs{Word} type, and
   $-2^{n-1}$, which is \hs{toInteger minBound}, for an \hs{Int} type. So,
   by \cref{lem:top-bit-set}, for a \hs{Word} type \hs{hasTopBitSet}~$v$
-  holds if and only if $v\ge\hs{topBit}$.
-\end{conjecture}
-The type must be one of \hs{base}'s: a user's \hs{FiniteBits} instance
-may number its bits the other way round, and then \hs{bit}~$(n-1)$ is
-the value whose lowest bit alone is set, so that \hs{topBit} is 1.
-\record{conjecture.}{none: a proof needs \cref{ax:twos-complement-bits}
-  extended to \hs{bit}.}{%
+  holds if and only if $\hs{toInteger}~v\ge\hs{toInteger topBit}$.
+\end{lemma}
+\begin{proof}
+  Let $z=\hs{toInteger topBit}$, which lies in $T$'s range by
+  \cref{ax:twos-complement-bits}. As in the proof of
+  \cref{lem:top-bit-set}, the low $n$ digits of an integer are those of
+  its remainder modulo $2^n$, and that remainder, between $0$ and
+  $2^n-1$, is fixed by them. So $z\bmod2^n=2^{n-1}$, since $z$ has the
+  low $n$ digits of $2^{n-1}$ and $0\le2^{n-1}<2^n$. For a \hs{Word}
+  type, $0\le z<2^n$, so $z=z\bmod2^n=2^{n-1}$; and
+  $\hs{toInteger maxBound}=2^n-1=2(2^{n-1}-1)+1$, so its half, rounded
+  down, plus one, is $2^{n-1}$. For an \hs{Int} type, $z$ and
+  $-2^{n-1}=2^{n-1}-2^n$ both lie in the range from $-2^{n-1}$ to
+  $2^{n-1}-1$, of $2^n$ consecutive integers, and have the same
+  remainder $2^{n-1}$ modulo $2^n$; two integers of such a range with
+  the same remainder are equal, so $z=-2^{n-1}$, which is
+  \hs{toInteger minBound} by the axiom. The last sentence is
+  \cref{lem:top-bit-set} at a \hs{Word} type, which says that
+  \hs{hasTopBitSet}~$v$ holds if and only if $\hs{toInteger}~v\ge2^{n-1}$.
+\end{proof}
+Each hypothesis is needed. The type must be one of \hs{base}'s: a user's
+\hs{FiniteBits} instance may number its bits the other way round, and
+then \hs{bit}~$(n-1)$ is the value whose lowest bit alone is set, so that
+\hs{topBit} is 1. Each range is needed: $2^{n-1}+2^n$ has the low $n$
+digits of $2^{n-1}$ and lies above the \hs{Word} range, and $2^{n-1}$
+has them and lies above the \hs{Int} range. The value lemmas need no
+bound on the width, but the remark on \hs{maxBound} and the last
+sentence need $n\ge1$: at $n=0$, $(2^0-1)$ halved and rounded down, plus
+one, is 1, while $2^{-1}$ rounds to 0 in Rocq's integers; and 0 is at
+least 0, while there is no bit at offset $-1$. Every type of the axiom
+has $n\ge8$.
+\record{proved in Rocq, resting on \cref{ax:twos-complement-bits}, and
+  on \cref{lem:top-bit-set} for the last sentence; the proof on paper is
+  above.}{proved, in \hs{HoleyExp.TopBit}:
+  \hs{onlyTopBit\_unsigned} (the \hs{Word} range) and
+  \hs{onlyTopBit\_signed} (the \hs{Int} range), through
+  \hs{lowBits\_mod} (two integers with the same low $n$ digits have the
+  same remainder modulo $2^n$); \hs{halfMaximum\_succ} (the remark on
+  \hs{maxBound}); and \hs{topBit\_atLeastTopBit} (the last sentence).
+  Each states the low digits as \hs{sameLowBits} with $2^{n-1}$, which
+  models \hs{topBit} by the axiom.}{%
   ``topBit at Word8'', ``at Word16'', ``at Word32'', ``at Word64'', ``at
   HoleIndex'', ``at Int8'', ``at Int16'', ``at Int32'', ``at Int64'' and
   ``at Int'' (\hs{GeneratorsSpec}): every one of the ten types, each
   compared with $2^{n-1}$ or \hs{minBound}, computed from \hs{minBound}
   and \hs{maxBound} as integers, with neither \hs{bit} nor
   \hs{topBit}. Natively, \hs{HoleIndex} and \hs{Int} at $n=64$, and at
-  $n=32$ on wasm32.}{nothing.}
+  $n=32$ on wasm32.}{\cref{ax:twos-complement-bits,lem:top-bit-set}.}
 
 \section{Cost}\label{sec:cost}
 
@@ -7135,8 +7178,8 @@ proved lemma as closed under the global context.
     \ref{ax:twos-complement-bits} & Fixed-width values are laid out in
       two's complement & axiom & none\\
     \ref{lem:top-bit-set} & The top-bit test & proved in Rocq & proved\\
-    \ref{conj:top-bit-value} & The value of the top bit & conjecture
-      & none\\
+    \ref{lem:top-bit-value} & The value of the top bit & proved in Rocq
+      & proved\\
     \ref{fact:linear-output} & Showing and rendering are linear
       & design fact & none\\
     \ref{fact:show-undefined} & Showing an undefined index & design fact
@@ -7300,13 +7343,19 @@ fetched or checked on 2026-12-23.
     in the same words: \hs{testBit}: ``x `testBit` i is the same as
     x .\&. bit n /= 0. In other words it returns True if the bit at
     offset n is set''; \hs{finiteBitSize}: ``Return the number of bits
-    in the type of the argument''. The instances for \hs{Int} and
-    \hs{Word} define \hs{testBit} as \hs{testBitDefault}. Neither
+    in the type of the argument''; \hs{bit}: ``bit i is a value with
+    the ith bit set and all other bits clear'', with no default in the
+    class, and \hs{bitDefault}: ``bitDefault i = 1 `shiftL` i''. The
+    instances for \hs{Int} and \hs{Word} define \hs{testBit} as
+    \hs{testBitDefault} and \hs{bit} as \hs{bitDefault}. Neither
     version, nor the documentation of \hs{Data.Bits} in \hs{base} 4.20,
     states how a signed value is laid out in bits. With them, the source
     of \hs{GHC.Internal.Int} and \hs{GHC.Internal.Word} at both
     versions: the \hs{Bits} instances of \hs{Int8} to \hs{Int64} and
-    \hs{Word8} to \hs{Word64} define \hs{testBit = testBitDefault};
+    \hs{Word8} to \hs{Word64} define \hs{testBit = testBitDefault} and
+    \hs{bit i = bitDefault i}, with \hs{shiftL} the primitive
+    \hs{iShiftL\#}, \hs{shiftL\#}, \hs{shiftLInt64\#} or
+    \hs{shiftLWord64\#} on the stored word, narrowed back;
     \hs{.\&.} is the primitive \hs{andI\#}, \hs{and\#} or \hs{and64\#}
     on the stored word; \hs{finiteBitSize} is 8, 16, 32 or 64; and
     \hs{toInteger} converts the stored word (\hs{IS}, or
@@ -7445,5 +7494,27 @@ otherwise, or says how a negative value is stored. None does: every
 instance agrees with the guess, and the layout itself is stated nowhere,
 which is why it is an axiom. The Stdlib lemmas behind
 \hs{HoleyExp.TopBit} were checked by \hs{Check} in Rocq 9.3.0.
+For the clause of \cref{ax:twos-complement-bits} on \hs{bit}, the guess
+written down first was that \hs{Data.Bits} documents \hs{bit}~$i$ as the
+value with bit $i$ set and every other bit clear, and that every
+fixed-width instance defines it as \hs{bitDefault}, a primitive left
+shift of 1. The same six pages were fetched again on 2026-12-26 by their
+URLs, with no web search, and read to their ends. \hs{GHC.Internal.Bits}
+was asked to quote the documentation of \hs{bit}, its default in the
+class, the definition and documentation of \hs{bitDefault}, \hs{bit} in
+the \hs{Int} and \hs{Word} instances, and the documentation of
+\hs{shiftL}; \hs{GHC.Internal.Int} and \hs{GHC.Internal.Word} were asked,
+of each narrow type, how \hs{bit} and \hs{shiftL} are defined. The
+question aimed at disproving the guess was whether any instance defines
+\hs{bit} otherwise, or whether the documentation leaves its other bits
+unstated. Neither holds for the ten types: only \hs{Bool}, \hs{Integer}
+and \hs{Natural}, which the axiom leaves out, define \hs{bit} otherwise.
+The Stdlib lemmas behind the Rocq proof of \cref{lem:top-bit-value} were
+found by \hs{Search} on the shapes of the steps, not on names: a bit of
+a remainder modulo a power of two (\hs{Z.testbit\_mod\_pow2}), equal
+remainders (\hs{Z.smod\_inj\_mod}, then the lemmas on \hs{Z.smodulo}),
+and the injectivity of \hs{Z.testbit} (\hs{Z.bits\_inj'}). None states
+that two integers with the same low bits have the same remainder, so
+\hs{lowBits\_mod} proves it.
 
 \end{document}
