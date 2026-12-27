@@ -6,7 +6,8 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MonoidLaws HoleKindLaws HoleQueries RenderingAndSchemas Folds
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
   NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
-  NormalFormRenaming MatcherRespectsEquality TopBit TextReadFolds.
+  NormalFormRenaming MatcherRespectsEquality TopBit TextReadFolds
+  MatchViews.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -151,6 +152,7 @@ Print Assumptions HoleKindLaws.plugAll_plugSome.
 Print Assumptions HoleKindLaws.plugAll_filled.
 Print Assumptions HoleKindLaws.plugAll_missing.
 Print Assumptions HoleKindLaws.commitAll_props.
+Print Assumptions HoleQueries.allHoles_isDefined.
 Print Assumptions HoleQueries.allHoles_holeIndices.
 Print Assumptions HoleQueries.allHoles_noDup.
 Print Assumptions HoleQueries.allHoles_needs_invariants.
@@ -215,6 +217,12 @@ Print Assumptions MatcherRoundTrip.matchIncrementalWith_rejected.
 Print Assumptions
   MatcherRoundTrip.MatcherRoundTripExamples.empty_piece_ends_the_input.
 Print Assumptions MatcherFedSuffixes.matchIncrementalWith_fed_suffixes.
+Print Assumptions MatchViews.kindInvariant_reachable.
+Print Assumptions MatchViews.viewPair_kinds.
+Print Assumptions MatchViews.matchIncrementalWith_schemaViewFilled.
+Print Assumptions MatchViews.matchIncrementalWith_viewsAgree.
+Print Assumptions MatchViews.hPropsOk_kinds_equal.
+Print Assumptions MatchViews.matchIncrementalWith_emptiedAgainIsSchema.
 Print Assumptions Renaming.caseHole_renamed.
 Print Assumptions Renaming.renamedProps_incl.
 Print Assumptions Renaming.renamedProps_emptyHoleProps.

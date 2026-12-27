@@ -24,6 +24,7 @@ theories/MatcherRejection.v
 theories/MatcherRoundTrip.v
 theories/MatcherRenaming.v
 theories/MatcherFedSuffixes.v
+theories/MatchViews.v
 theories/NormalizeAmbiguity.v
 theories/MatcherRespectsEquality.v
 theories/TopBit.v

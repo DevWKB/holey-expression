@@ -2,8 +2,8 @@
 
 ## Question
 
-`conj:match-views` in the metatheory makes two claims about the views of
-a match:
+`thm:match-views` in the metatheory (the conjecture `conj:match-views`
+when this experiment ran) makes two claims about the views of a match:
 
 1. emptying again, in the schema view, the holes the match filled gives
    back the schema;

@@ -4906,8 +4906,9 @@ $i$, as in \cref{thm:round-trip}.
   alike''.}{\cref{thm:ambiguous-matcher,cor:delimited-matches,%
   thm:respects-eq,lem:normalize-ambiguity}.}
 
-\begin{conjecture}[The views of a match]\label{conj:match-views}
-  Let $e=(s,\pi)\in\Reachable$ with empty indices $E$, let $\Phi$ give
+\begin{theorem}[The views of a match]\label{thm:match-views}
+  Let $e=(s,\pi)$ be any schema, well formed or not, with empty indices
+  $E$, let $\Phi$ give
   each hole any fold, lawful or not, and let $x_1,\dots,x_k$, for any
   $k\geq 0$, be any pieces of any input, empty ones included: an empty
   piece ends the input, and each later piece is fed to the result that
@@ -4919,12 +4920,33 @@ $i$, as in \cref{thm:round-trip}.
   (\cref{def:matcher-function}). Then:
   \begin{enumerate}
     \item emptying again, in the schema view of $\varrho$, the holes of
-          $E$ that it has filled gives back $e$;
+          $E$ that it has filled, one at a time in ascending order by
+          $\hs{update}\;\cdot\;i\;\hs{Nothing}$
+          (\cref{def:hole-operations}), gives an expression with the
+          structure $s$ that gives every index $i$ the kind
+          $\kind_\pi(i)$ (\cref{def:kind});
     \item every hole of the prefix view of $\varrho$ has the same kind
           in the schema view.
   \end{enumerate}
-\end{conjecture}
-\record{conjecture.}{none.}{%
+  On a public schema, $e\in\Reachable$, the expression of part~1 is $e$
+  itself.
+\end{theorem}
+\record{proved in Rocq; the proof on paper follows.}{proved over any
+  schema, in \hs{HoleyExp.MatchViews}:
+  \begin{itemize}
+    \item part~1: \hs{matchIncrementalWith\_schemaViewFilled}, with the
+          tests' list and their emptying again as \hs{filledByMatch} and
+          \hs{emptyHolesAgain};
+    \item part~2: \hs{matchIncrementalWith\_viewsAgree}.
+  \end{itemize}
+  Both follow from \hs{viewPair\_kinds}, over the invariants of
+  \hs{kindInvariant\_reachable}; the first invariant is
+  \hs{fillEmptyHoles} of \hs{HoleyExp.MatcherRoundTrip}.
+  The sentence on public schemas is
+  \hs{matchIncrementalWith\_emptiedAgainIsSchema}, from
+  \hs{hPropsOk\_kinds\_equal}: consistent props with the same kinds are
+  equal. \hs{Print Assumptions} finds no assumption behind any of
+  them.}{%
   ``the schema view is the schema with holes filled'' (part~1) and
   ``the schema view agrees with the prefix view'' (part~2), both in
   \hs{HExpSpec}, over the generator \hs{genMatch}. Its schemas come
@@ -4954,16 +4976,87 @@ $i$, as in \cref{thm:round-trip}.
   fills a hole. The covers that read the pieces or the result hold on
   some split checked. Before the domain was widened, the
   experiment \hs{experiments/match-views-domain} checked both parts at
-  10\,000 cases on this domain.}{%
-  \cref{ax:text-sequences,lem:matcher-function-views,%
-  fact:matcher-function-translation}.}
-Both parts are expected to follow from \cref{lem:matcher-function-views}.
-In each pair of views of \cref{def:matcher-views}, the schema view is
-$(s,\sigma)$, where $\sigma$ is $\pi$ with some empty holes made filled
-by \hs{emptyHole2Filled}. Every hole of the prefix view takes its kind
-from props that agree with $\sigma$: $\rho\oplus\kind_\sigma(i)$, or the
-pair for the hole being read, filled or still empty in both views. No
-proof of this has been written yet.
+  10\,000 cases on this domain. The tests reach only public schemas,
+  since the library builds no other: a gap for the schemas that are not
+  well formed.}{%
+  \cref{lem:matcher-function-views}, in the model. Carried over to the
+  library, it rests on \cref{fact:matcher-function-translation} and on
+  \cref{ax:text-sequences}.}
+
+\begin{proof}
+  By \cref{lem:matcher-function-views}, the views of $\varrho$ are a pair
+  that a state reached by the match on $e_0=e$ shows
+  (\cref{def:matcher-views}). So it is enough to prove both parts for
+  every such pair. Two invariants hold at every state
+  $(N,\rho,\sigma,q)$ the match reaches, whatever the schema:
+  \begin{enumerate}
+    \item[(a)] $\sigma$ is $\pi$ with some holes filled where still
+          empty: for some indices $j_1,\dots,j_m$ and fillings $g$,
+          $\sigma=\sigma_m$, where $\sigma_0=\pi$, and $\sigma_l$ is
+          $\hs{emptyHole2Filled}(\sigma_{l-1},j_l,g(j_l))$ if $j_l$ is
+          in the empty set of $\sigma_{l-1}$, and $\sigma_{l-1}$
+          otherwise. So each index has in $\sigma$ its kind in $\pi$, or
+          is in $E$ and is filled in $\sigma$.
+    \item[(b)] each index $i$ has $\kind_\rho(i)=\hUndef(i)$, or
+          $\kind_\rho(i)=\kind_\sigma(i)\neq\hEmpty(i)$.
+  \end{enumerate}
+  Both hold at the start, with $m=0$ and $\rho=\varnothing$. Only the
+  step at a hole $i$ of a run changes the props, and only at $i$:
+  \begin{itemize}
+    \item if $\kind_\sigma(i)=\hEmpty(i)$, then $i$ is in the empty set
+          of $\sigma$. So $i$ is no earlier $j_l$, since a hole filled
+          leaves the empty set for good, and (a) holds with $i$ and its
+          filling $f$ added at the end. By (b),
+          $\kind_\rho(i)=\hUndef(i)$, since the other case would make it
+          $\hEmpty(i)$. So $\rho\oplus\hFilled(i,f)$ and
+          $\hs{emptyHole2Filled}(\sigma,i,f)$ both give $i$ the kind
+          $\hFilled(i,f)$;
+    \item if $\kind_\sigma(i)$ is $\hFilled(i,f)$ or $\hPlugged(i,f)$,
+          then $\sigma$ stays. By (b), $\kind_\rho(i)$ is $\hUndef(i)$ or
+          already $\kind_\sigma(i)$, never $\hEmpty(i)$, so
+          $\rho\oplus\kind_\sigma(i)$ gives $i$ the kind
+          $\kind_\sigma(i)$: \cref{def:kind} reads the empty set first,
+          then the filled map.
+  \end{itemize}
+  In each pair of \cref{def:matcher-views}, the schema view is
+  $(s,\sigma')$. Here $\sigma'$ is $\sigma$, or
+  $\hs{emptyHole2Filled}(\sigma,i,f)$ at an empty hole $i$ whose fold has
+  read $f$, which keeps (a) as the step does. The props $\rho'$ of the
+  prefix view give each index no kind, or its kind in $\sigma'$. They
+  are $\rho$, by (b); or $\rho\oplus\hFilled(i,f)$, as in the step; or
+  $\rho\oplus\hEmpty(i)$ beside $\sigma$, where
+  $\kind_\sigma(i)=\hEmpty(i)$. Past the schema, the two views are one
+  expression.
+
+  Part~2 follows: a hole that the prefix view lists (\hs{allHoles},
+  \cref{def:hole-queries}) is defined in $\rho'$, so it has its kind in
+  $\sigma'$. For part~1, let $L$ list, in ascending order, the indices
+  of $E$ that are in the filled map of $\sigma'$. By (a), each $i$ in
+  $L$ has the kind $\hFilled(i,f)$ in $\sigma'$, or $\hEmpty(i)$ when
+  $\pi$ gives $i$ a filling too. So
+  $\hs{update}\;\cdot\;i\;\hs{Nothing}$ is defined at each step
+  (\cref{def:hole-operations}). It gives $i$ the kind
+  $\hEmpty(i)=\kind_\pi(i)$, keeps the structure, and changes no other
+  index. An index outside $L$ keeps its kind in $\sigma'$, which by (a)
+  is its kind in $\pi$. Otherwise it would be in $E$ and filled in
+  $\sigma'$, so in $L$.
+
+  On a public schema, the props of the expression of part~1 give each
+  index one kind (\cref{lem:reachable}): it is in $\Reachable$, since
+  the schema view is (\cref{lem:matcher-function-views}), and
+  $\Reachable$ is closed under \hs{update} (\cref{def:reachable}). So do
+  the props of $e$. Props that give each index one kind are fixed by
+  their kinds (\cref{def:kind}), so the expression is $e$.
+\end{proof}
+No hypothesis on the schema is needed, because \cref{def:kind} reads
+one kind per index. For example, let hole~1 of a schema be empty and
+plugged with $g$, which no public expression is, and let its fold read
+$f$. The schema view keeps $g$ plugged beside $f$ filled, and the prefix
+view has $f$ filled: both give 1 the kind $\hFilled(1,f)$. Part~1
+compares kinds, not props. If hole~1 is empty and filled with $h$
+instead, the match overwrites $h$, and emptying again leaves 1 with no
+filling, while $\pi$ still has $h$. The kinds agree: $\hEmpty(1)$ in
+both.
 
 \begin{theorem}[A rejecting fold fails the match at its hole]
   \label{thm:own-fold}
@@ -7294,7 +7387,8 @@ proved lemma as closed under the global context.
       & proved\\
     \ref{fact:ambiguous-lists} & What ambiguousHoles lists
       & design fact & none\\
-    \ref{conj:match-views} & The views of a match & conjecture & none\\
+    \ref{thm:match-views} & The views of a match & proved in Rocq
+      & proved\\
     \ref{thm:own-fold} & A rejecting fold fails the match at its hole
       & proved in Rocq & proved\\
     \ref{lem:rejects-on-step} & A rejection fails the match on its step
@@ -7689,6 +7783,12 @@ truncated toward negative infinity. The documentation pages of
 their first part shows only the signatures of the class. The Stdlib
 lemmas behind \hs{HoleyExp.TextReadFolds} were checked by \hs{Check}
 and \hs{Search} in Rocq 9.3.0; Stdlib has no \hs{takeWhile} and no
-search for an element's position, hence \hs{positionIn}.
+search for an element's position, hence \hs{positionIn}. For
+\hs{HoleyExp.MatchViews}, a \hs{Search} in Rocq 9.3.0 for a bind or a
+fold over options, by the shapes
+\hs{option \_ -> (\_ -> option \_) -> option \_} and its flip, found
+only \hs{RingMicromega.map\_option}, a helper of a tactic's library,
+hence \hs{emptyHolesAgain}'s own recursion. The lemmas it uses on lists,
+\hs{filter\_In} and \hs{in\_dec}, are Stdlib's.
 
 \end{document}

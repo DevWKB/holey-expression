@@ -21,6 +21,20 @@ Context {Text : Type} `{TextMonoid Text} {Filling : Type}.
 
 (** ** Hole listing *)
 
+(** [allHoles] lists exactly the indices the props define, on any
+    expression. *)
+Lemma allHoles_isDefined (expression : HExp Text Filling)
+    (holeIndex : HoleIndex) :
+  In holeIndex (allHoles expression)
+  <-> IsDefined holeIndex (props expression).
+Proof.
+  unfold allHoles, emptyHoles, filledHoles, pluggedHoles, IsDefined,
+    isDefined.
+  rewrite !in_app_iff, NatSet.toAscList_member, !NatMap.keys_member,
+    !orb_true_iff.
+  tauto.
+Qed.
+
 (** [allHoles] lists every index in the structure, and no other, when the
     structure and the props agree. Without that, [allHoles] lists what the
     props define, so a hole only in the props is listed
@@ -32,12 +46,7 @@ Lemma allHoles_holeIndices (expression : HExp Text Filling) :
     <-> In holeIndex (holeIndices (structure expression)).
 Proof.
   intros agree holeIndex.
-  unfold PropsAgree in agree.
-  unfold allHoles, emptyHoles, filledHoles, pluggedHoles.
-  rewrite agree. unfold IsDefined, isDefined.
-  rewrite !in_app_iff, NatSet.toAscList_member, !NatMap.keys_member,
-    !orb_true_iff.
-  tauto.
+  rewrite allHoles_isDefined. symmetry. apply agree.
 Qed.
 
 (** [allHoles] lists each index once when the props are consistent.

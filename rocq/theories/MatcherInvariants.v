@@ -703,6 +703,19 @@ Proof.
       repeat split; reflexivity.
 Qed.
 
+(** A hole whose case split takes the empty branch, as the views of an
+    empty hole being read ask ([V_tentativeViews]), is empty in the
+    props. *)
+Lemma caseHole_emptyBranch (hole : HoleIndex) (hprops : HoleProps Filling) :
+  caseHole hole hprops false true (fun _ => false) (fun _ => false) = true ->
+  IsEmpty hole hprops.
+Proof.
+  unfold IsEmpty, caseHole.
+  destruct (NatSet.member hole (emptyHolesHP hprops)); [reflexivity |].
+  destruct (NatMap.lookup hole (filledHolesHP hprops)); [discriminate |].
+  destruct (NatMap.lookup hole (pluggedHolesHP hprops)); discriminate.
+Qed.
+
 (** Every view of a match on a well-formed schema is well formed. *)
 Theorem matcherView_wellFormed (schemaExpression view : HExp Text Filling) :
   WellFormed schemaExpression -> MatcherView schemaExpression view ->
@@ -723,16 +736,7 @@ Proof.
     | matchedNodes prefixProps schemaProps].
   - exact (chunkView_wellFormed _ _ _ _ _ _ (proj1 invariant)).
   - exact (runView_wellFormed _ _ _ _ _ _ _ _ _ (proj1 invariant)).
-  - (* The hole is empty in the schema props: [caseHole] took that
-       branch. *)
-    assert (isEmpty : IsEmpty hole schemaProps).
-    { unfold IsEmpty. unfold caseHole in emptyThere.
-      destruct (NatSet.member hole (emptyHolesHP schemaProps));
-        [reflexivity |].
-      destruct (NatMap.lookup hole (filledHolesHP schemaProps));
-        [discriminate |].
-      destruct (NatMap.lookup hole (pluggedHolesHP schemaProps));
-        discriminate. }
+  - pose proof (caseHole_emptyBranch _ _ emptyThere) as isEmpty.
     destruct reading as [filling |];
       cbn [tentativeViews filledWith stillEmpty fst snd].
     + (* A filling read so far: the props of the step that reads it. *)
