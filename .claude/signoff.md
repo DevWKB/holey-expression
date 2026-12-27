@@ -2,11 +2,11 @@
 
 ## Where we are
 - Branch `claude-dev` (confirmed at sign-on, 2026-12-27).
-- Last commit: `cd0e87c` (tick of D1.1 and P1.11 part 2a).
-- Last closed task: P1.17. P1.11 is open: parts 1 and 2a are ticked,
-  and 2b is done but unreviewed.
+- Last commit: the tick of P1.11 part 2b (after `5b2935e`, its proofs).
+- Last closed task: P1.17. P1.11 is open: parts 1, 2a and 2b are
+  ticked.
 
-## Uncommitted (P1.11 part 2b, awaiting review)
+## Committed this session (P1.11 part 2b, reviewed)
 - `rocq/theories/MachineFolds.v`: `readUnlessRejected`,
   `readByCharacters`, `foldFilling` with its lawful, shows, keeps and
   holds theorems, `wholeFold`, `wholeFold_shows`, `textFold`, and the
@@ -23,15 +23,13 @@
 - P1.11, one approved plan for parts 2b to 7:
   `~/.claude/plans/serialized-juggling-sedgewick.md`. It was rechecked
   for duplication (`/recheckplan`) before approval.
-- Part 2b: implemented. Awaits the user's review of the off-plan
-  helpers: the name `readByCharacters`, `keepChunk_joined` and
-  `shortestAccepted_none` (see 2b's notes in the plan).
+- Part 2b: reviewed and ticked 2026-12-27, with its off-plan helpers
+  (`readByCharacters`, `keepChunk_joined`, `shortestAccepted_none`).
 - Checks on this tree: `make rocq` 13.1 s, all closed; `make metatheory`
   clean (no undefined references, the same 16 overfull boxes as `HEAD`);
   plan-reference check clean. No Haskell suite: no `.hs` change.
 
 ## Open questions
-- Asked: start part 3 after the 2b review?
 - Still offered: keeping and holding for chunk machines in general and
   for `spanFold`; modelling the eight machines for
   `lem:library-folds-keep`/`-hold`; the `endsAtDelimiter` corollary;

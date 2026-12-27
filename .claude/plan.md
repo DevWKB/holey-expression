@@ -3303,11 +3303,11 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       orFold keeps (part 2 of `lem:or-fold-lawful`) and
       `lem:list-fold-keeps`; lemmas with no paper proof get "proved in
       Rocq" and an outline. Each part still ends at your review.
-    - [ ] 2b. `foldFilling` lawful for every machine, showing
+    - [x] 2b. `foldFilling` lawful for every machine, showing
       `def:folds`; part 3 of the keeping and holding lemmas;
       `wholeFold`, `textFold`; `conj:fold-filling-lawful` becomes
       `lem:fold-filling-lawful`.
-      Done 2026-12-27, awaiting your review.
+      Done 2026-12-27 (reviewed, with the off-plan helpers below).
       - Rocq (`MachineFolds.v`): `readUnlessRejected`,
         `readByCharacters`, `foldFilling`, `foldFilling_lawful`,
         `foldFilling_showsMachineFold`, `foldFilling_keepsFillings`,
