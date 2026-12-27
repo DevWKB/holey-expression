@@ -1,0 +1,35 @@
+== right_end_settled: abz; then ab, zy
+(Left "z; unexpected 'z', expecting a or b",Nothing,Just (Left "ab","z"))
+(Right (Left "ab"),Nothing,Nothing)
+(Left "z; unexpected 'z', expecting a or b",Nothing,Just (Left "ab","zy"))
+== right_end_own_value: aabx; then aa, bx
+(Left "unexpected 'b', expecting a; unexpected 'x', expecting a or b",Nothing,Just (Right "aab","x"))
+(Right (Left "aa"),Nothing,Nothing)
+(Left "unexpected 'b', expecting a; unexpected 'x', expecting a or b",Nothing,Just (Right "aab","x"))
+== rejected_side_read_on: abc, d; then abcd
+(Left "later; no",Just "later; no",Nothing)
+(Left "first; no",Just "first; no",Nothing)
+(Left "first; no",Just "first; no",Nothing)
+== check_rejects_end: ab; then abcd, ef
+(Left "short",Nothing,Nothing)
+(Left "short",Just "short",Nothing)
+(Left "short",Just "short",Nothing)
+== checked_reading_moves: abcd, ef; then abcdef
+(Right 4,Nothing,Just (2,"cd"))
+(Right 6,Nothing,Just (2,"cdef"))
+(Right 6,Nothing,Just (2,"cdef"))
+== inner_rejection_passed_on: xa
+(Left "unexpected 'x', expecting a or b",Just "unexpected 'x', expecting a or b",Nothing)
+== first_ends_early: abcd, ;, b; then abcd;b
+(Left "expecting ';'",Just "expecting ';'",Nothing)
+(Left "odd",Just "odd",Nothing)
+(Left "expecting ';'",Just "expecting ';'",Nothing)
+(Left "expecting ';'",Just "expecting ';'",Nothing)
+== second_reads_separator: ab, ;a, ;
+(Left "expecting ';'",Nothing,Nothing)
+(Right ("ab","a"),Nothing,Nothing)
+(Left "unexpected ';', expecting a or b",Nothing,Just (("ab","a"),";"))
+== first_no_filling_at_separator: a, ;, b
+(Left "odd",Nothing,Nothing)
+(Left "odd",Just "odd",Nothing)
+(Left "odd",Just "odd",Nothing)

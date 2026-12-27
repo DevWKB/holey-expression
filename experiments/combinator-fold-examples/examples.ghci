@@ -5,9 +5,9 @@
 --     < experiments/combinator-fold-examples/examples.ghci
 -- The README gives the question, the guess and the results.
 
--- The public API, and all of the test helpers' top-level names, since
--- foldByTextRead isn't exported.
-:module Data.HoleyExp.Text *Test.Helpers
+-- The public API, the test helpers, and all of QuickCheckHelpers'
+-- top-level names, since RandomFunction's constructor isn't exported.
+:module Data.HoleyExp.Text Test.Helpers *Test.QuickCheckHelpers
 :set -XOverloadedStrings
 
 :{
@@ -24,33 +24,50 @@ anyButZ :: FillingFold Text
 anyButZ = delimitedFold forbidZ ""
 
 -- | The lawful fold that reads a text of even length as itself, and any
--- other as the reason odd, and rejects with first at ab and with later at
--- abc.
-twoReasonsFold :: FillingFold Text
-twoReasonsFold = foldByTextRead soFarOf rejectedOf endedOf ""
+-- other as the reason odd, with the given stop.
+evenFoldStopping :: (String -> LawfulStop) -> FillingFold Text
+evenFoldStopping stopAt =
+    lawfulFoldOf
+        RandomLawfulFold
+            { lawfulReading = RandomFunction evenReading
+            , lawfulStop = RandomFunction stopAt
+            }
   where
-    -- What the fold shows after a text.
-    outputsOf :: Text -> (Either Text Text, Maybe Text, Maybe (Text, Text))
-    outputsOf = textReadOutputs EveryLawfulFold evenReading twoRejections
-    -- Its whole reading.
-    soFarOf :: Text -> Either Text Text
-    soFarOf text = let (soFar, _, _) = outputsOf text in soFar
-    -- Its rejection.
-    rejectedOf :: Text -> Maybe Text
-    rejectedOf text = let (_, rejected, _) = outputsOf text in rejected
-    -- Its end.
-    endedOf :: Text -> Maybe (Text, Text)
-    endedOf text = let (_, _, ended) = outputsOf text in ended
     -- A text of even length as itself.
-    evenReading :: Text -> Either Text Text
+    evenReading :: String -> Either String String
     evenReading text
-        | even (DT.length text) = Right text
+        | even (length text) = Right text
         | otherwise = Left "odd"
+
+-- | The even fold that rejects with first at ab and with later at abc.
+twoReasonsFold :: FillingFold Text
+twoReasonsFold = evenFoldStopping twoRejections
+  where
     -- The stop with two rejections.
-    twoRejections :: Text -> LawfulStop
+    twoRejections :: String -> LawfulStop
     twoRejections "ab" = LawfulRejects "first"
     twoRejections "abc" = LawfulRejects "later"
     twoRejections _ = LawfulReadsOn
+
+-- | The even fold that, having read abcd, ends at ab: position 4 among
+-- the 3 prefixes of abcd that make a filling wraps to the second.
+endsAtAb :: FillingFold Text
+endsAtAb = evenFoldStopping endAtAbcd
+  where
+    -- The stop that ends at position 4 at abcd.
+    endAtAbcd :: String -> LawfulStop
+    endAtAbcd "abcd" = LawfulEnds 4
+    endAtAbcd _ = LawfulReadsOn
+
+-- | The check that accepts a text of more than 2 characters.
+longerThanTwo :: Text -> Either Text Text
+longerThanTwo text
+    | DT.length text > 2 = Right text
+    | otherwise = Left "short"
+
+-- | The check that gives a text's length.
+lengthOf :: Text -> Either Text Int
+lengthOf text = Right (DT.length text)
 
 -- | Print what a fold shows after each piece, read in turn.
 printPieces :: (Show filling) => FillingFold filling -> [Text] -> IO ()
@@ -69,3 +86,24 @@ printPieces (eitherFold lettersA lettersAB) ["aa", "bx"]
 putStrLn "== rejected_side_read_on: abc, d; then abcd"
 printPieces (orFold twoReasonsFold (rejectedFold "no")) ["abc", "d"]
 printPieces (orFold twoReasonsFold (rejectedFold "no")) ["abcd"]
+
+putStrLn "== check_rejects_end: ab; then abcd, ef"
+printPieces (validateFold longerThanTwo endsAtAb) ["ab"]
+printPieces (validateFold longerThanTwo endsAtAb) ["abcd", "ef"]
+
+putStrLn "== checked_reading_moves: abcd, ef; then abcdef"
+printPieces (validateFold lengthOf endsAtAb) ["abcd", "ef"]
+printPieces (validateFold lengthOf endsAtAb) ["abcdef"]
+
+putStrLn "== inner_rejection_passed_on: xa"
+printPieces (validateFold longerThanTwo lettersAB) ["xa"]
+
+putStrLn "== first_ends_early: abcd, ;, b; then abcd;b"
+printPieces (pairFold ';' endsAtAb lettersAB) ["abcd", ";", "b"]
+printPieces (pairFold ';' endsAtAb lettersAB) ["abcd;b"]
+
+putStrLn "== second_reads_separator: ab, ;a, ;"
+printPieces (pairFold ';' lettersAB lettersAB) ["ab", ";a", ";"]
+
+putStrLn "== first_no_filling_at_separator: a, ;, b"
+printPieces (pairFold ';' endsAtAb lettersAB) ["a", ";", "b"]

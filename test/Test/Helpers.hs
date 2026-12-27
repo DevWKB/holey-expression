@@ -81,6 +81,7 @@ module Test.Helpers (
     randomFoldTables,
     rejectingAlways,
     keepingRandomFoldOf,
+    holdingRandomFoldOf,
     feedPieces,
     feedAll,
     delimitedOrRandom,
@@ -860,40 +861,86 @@ rejectingAlways reason holeFold =
 -- text it hands back is a suffix of the text after the longest such
 -- prefix. It need not be lawful. The change leaves a fold that keeps its
 -- fillings as it is, so every such fold shows what one of these shows
--- after each text read whole. Each output after n characters costs O(n²):
--- a call of the filling function at each prefix.
+-- after each text read whole. It costs what 'promisingRandomFoldOf' costs.
 keepingRandomFoldOf :: RandomFold -> FillingFold Text
-keepingRandomFoldOf randomFold =
-    foldByTextRead (randomSoFarOf randomFold) rejectedAt endedAt ""
-  where
-    -- The text after the longest prefix of the text read that shows a
-    -- filling, if a prefix does.
-    afterLastFilling :: Text -> Maybe Text
-    afterLastFilling textRead =
-        listToMaybe
-            [ afterPrefix
-            | (prefix, afterPrefix) <-
-                reverse (zip (DT.inits textRead) (DT.tails textRead))
-            , isRight (randomSoFarOf randomFold prefix)
-            ]
+keepingRandomFoldOf = promisingRandomFoldOf Left
 
+-- | The fold of 'randomFoldOf', made to hold its fillings
+-- (@def:holds-fillings@ in the metatheory): changed as
+-- 'keepingRandomFoldOf' changes it, and once a prefix of the text read
+-- shows a filling, a reason is shown as a filling (its text) unless the
+-- fold has ended. It need not be lawful. The change leaves a fold that
+-- holds its fillings as it is, so every such fold shows what one of these
+-- shows after each text read whole. It costs what 'promisingRandomFoldOf'
+-- costs.
+holdingRandomFoldOf :: RandomFold -> FillingFold Text
+holdingRandomFoldOf = promisingRandomFoldOf Right
+
+-- | The fold of 'randomFoldOf', made to keep its fillings, with the whole
+-- reading it shows for a drawn reason once a shorter prefix shows a
+-- filling and the fold has not ended: the reason still ('Left'), or its
+-- text as a filling ('Right'). Each output after n characters costs
+-- O(n²): a call of the filling function and of the end's at each prefix.
+promisingRandomFoldOf
+    :: (Text -> Either Text Text) -> RandomFold -> FillingFold Text
+promisingRandomFoldOf shownForReason randomFold =
+    foldByTextRead (fst3 . shownAt) rejectedAt (snd3 . shownAt) ""
+  where
     -- The drawn rejection, unless a prefix shows a filling.
     rejectedAt :: Text -> Maybe Text
-    rejectedAt textRead = case afterLastFilling textRead of
+    rejectedAt textRead = case thd3 (shownAt textRead) of
         Just _ -> Nothing
         Nothing ->
             DT.pack
                 <$> applyRandom (randomRejected randomFold) (DT.unpack textRead)
 
-    -- The drawn end, unless it hands back more than the text after the
-    -- longest prefix that shows a filling.
-    endedAt :: Text -> Maybe (Text, Text)
-    endedAt textRead = do
-        end@(_, handedBack) <- randomEndedOf randomFold textRead
-        case afterLastFilling textRead of
-            Just afterFilling
-                | not (handedBack `DT.isSuffixOf` afterFilling) -> Nothing
-            _ -> Just end
+    -- What the fold shows at the text read, its rejection apart: its whole
+    -- reading, its end, and the length of the longest prefix that shows a
+    -- filling. A walk over the prefixes, shortest first, since a filling
+    -- shown for a reason counts for the longer ones.
+    shownAt :: Text -> (Either Text Text, Maybe (Text, Text), Maybe Int)
+    shownAt textRead =
+        foldl'
+            (\(_, _, fillingLength) -> shownAtPrefix fillingLength)
+            (shownAtPrefix Nothing "")
+            (drop 1 (DT.inits textRead))
+
+    -- What 'shownAt' gives at a prefix, from the length of the longest
+    -- shorter prefix that shows a filling.
+    shownAtPrefix
+        :: Maybe Int
+        -> Text
+        -> (Either Text Text, Maybe (Text, Text), Maybe Int)
+    shownAtPrefix shorterLength prefix =
+        (readingShown, endShown, longestWith readingShown)
+      where
+        -- The drawn whole reading, and the one shown.
+        readingDrawn, readingShown :: Either Text Text
+        readingDrawn = randomSoFarOf randomFold prefix
+        readingShown = case (readingDrawn, shorterLength, endShown) of
+            (Left reason, Just _, Nothing) -> shownForReason reason
+            _ -> readingDrawn
+
+        -- The drawn end, unless it hands back more than the text after the
+        -- longest prefix that shows a filling.
+        endShown :: Maybe (Text, Text)
+        endShown = do
+            end@(_, handedBack) <- randomEndedOf randomFold prefix
+            case longestWith readingDrawn of
+                Just fillingLength
+                    | not
+                        ( handedBack
+                            `DT.isSuffixOf` DT.drop fillingLength prefix
+                        ) ->
+                        Nothing
+                _ -> Just end
+
+        -- The length of the longest prefix that shows a filling, this one
+        -- included, with the given whole reading.
+        longestWith :: Either Text Text -> Maybe Int
+        longestWith reading
+            | isRight reading = Just (DT.length prefix)
+            | otherwise = shorterLength
 
 -- | A random fold's filling so far, by the text read.
 randomSoFarOf :: RandomFold -> Text -> Either Text Text

@@ -11,6 +11,9 @@
     its fillings when both sides are lawful and keep theirs. Keeping them
     alone is not enough ([OrFoldExamples.orFold_keeping_needsLawful]).
 
+    Both commute with mapping over the fillings, whether or not the sides
+    are lawful ([orFold_mapped], [eitherFold_mapped]).
+
     The shapes differ from the library's in three places:
     - the join of two reasons, the library's [bothReasons], is an
       argument: any function will do;
@@ -663,6 +666,183 @@ Qed.
 
 End OrFold.
 
+(** ** The either fold commutes with mapping *)
+
+Section OrFoldMapped.
+
+(** [Mapped] is the type of the mapped fillings. *)
+Context {Character Filling Mapped : Type}.
+
+(** Joins the reasons of two alternatives that both fail. *)
+Context (bothReasons : list Character -> list Character -> list Character).
+
+(** The map over the fillings. *)
+Context (change : Filling -> Mapped).
+
+(** The table of outputs commutes with mapping: it only passes fillings
+    on, and otherwise looks at which outputs are there, at reasons and at
+    the texts handed back. *)
+Lemma eitherOutputs_mapped
+    (leftOutputs rightOutputs :
+       (list Character + Filling) * option (list Character)
+       * option (Filling * list Character)) :
+  eitherOutputs bothReasons (mapOutputs change leftOutputs)
+    (mapOutputs change rightOutputs)
+  = mapOutputs change (eitherOutputs bothReasons leftOutputs rightOutputs).
+Proof.
+  destruct leftOutputs
+    as [[[leftReason | leftValue] [leftRejected |]] [[leftEnd leftBack] |]],
+    rightOutputs
+    as [[[rightReason | rightValue] [rightRejected |]]
+          [[rightEnd rightBack] |]];
+    unfold eitherOutputs, longerEnd, mapReason, mapOutputs, mapFilling,
+      option_map, mapEnded; cbn [fst snd];
+    try reflexivity;
+    destruct (length rightBack <? length leftBack); reflexivity.
+Qed.
+
+(** Replacing the value of a fold's end commutes with mapping. *)
+Lemma withEndValue_mapped (endValue : Filling)
+    (sideFold : FillingFold Character Filling)
+    (mappedSide : FillingFold Character Mapped) :
+  ShowsMapped change sideFold mappedSide ->
+  ShowsMapped change (withEndValue endValue sideFold)
+    (withEndValue (change endValue) mappedSide).
+Proof.
+  intros sideMapped pieces.
+  induction pieces as [| piece laterPieces laterSame]
+    in sideFold, mappedSide, sideMapped |- *; cbn [fold_left].
+  - destruct (showsMapped_outputs _ _ _ sideMapped)
+      as (soFarIs & rejectedIs & endedIs).
+    unfold foldOutputs, mapOutputs.
+    cbn [withEndValue fillingSoFar fillingRejected fillingEnded].
+    rewrite soFarIs, rejectedIs, endedIs.
+    destruct (fillingEnded sideFold); reflexivity.
+  - exact (laterSame _ _ (showsMapped_more _ _ _ piece sideMapped)).
+Qed.
+
+(** The settled value of the right fold's end commutes with mapping. *)
+Lemma settledRightValue_mapped
+    (leftStart : FillingFold Character Filling)
+    (mappedStart : FillingFold Character Mapped)
+    (chunksRead : list (list Character)) (rightValue : Filling)
+    (handedBack : list Character) :
+  ShowsMapped change leftStart mappedStart ->
+  settledRightValue mappedStart chunksRead (change rightValue) handedBack
+  = change (settledRightValue leftStart chunksRead rightValue handedBack).
+Proof.
+  intros startMapped. unfold settledRightValue, runFold.
+  destruct (showsMapped_outputs _ _ _
+    (showsMapped_more _ _ _
+       (dropEnd (length handedBack) (concatReversed chunksRead))
+       startMapped)) as [readingIs _].
+  rewrite readingIs.
+  destruct (fillingSoFar (foldMore leftStart _)); reflexivity.
+Qed.
+
+(** What the mapped either fold keeps of its left fold's past corresponds
+    to what the either fold keeps. *)
+Inductive PastShowsMapped :
+  LeftPast (Character := Character) (Filling := Filling) ->
+  LeftPast (Character := Character) (Filling := Mapped) -> Prop :=
+(** Both keep a past: the same chunks, and starts of which the one shows
+    the map of the other. *)
+| SinceMapped (leftStart : FillingFold Character Filling)
+    (mappedStart : FillingFold Character Mapped)
+    (chunksRead : list (list Character)) :
+    ShowsMapped change leftStart mappedStart ->
+    PastShowsMapped (LeftSince leftStart chunksRead)
+      (LeftSince mappedStart chunksRead)
+(** Neither keeps anything. *)
+| ForgottenMapped : PastShowsMapped LeftForgotten LeftForgotten.
+
+(** Settling the right fold's end commutes with mapping: the pasts kept
+    still correspond, and the settled right folds do too. *)
+Lemma settledSides_mapped
+    (leftPast : LeftPast (Character := Character) (Filling := Filling))
+    (mappedPast : LeftPast (Character := Character) (Filling := Mapped))
+    (rightFold : FillingFold Character Filling)
+    (mappedRight : FillingFold Character Mapped) :
+  PastShowsMapped leftPast mappedPast ->
+  ShowsMapped change rightFold mappedRight ->
+  PastShowsMapped (fst (settledSides leftPast rightFold))
+    (fst (settledSides mappedPast mappedRight))
+  /\ ShowsMapped change (snd (settledSides leftPast rightFold))
+       (snd (settledSides mappedPast mappedRight)).
+Proof.
+  intros pastMapped rightMapped.
+  destruct pastMapped as [leftStart mappedStart chunksRead startMapped |];
+    [| split; [constructor | exact rightMapped]].
+  destruct (showsMapped_outputs _ _ _ rightMapped)
+    as (_ & rejectedIs & endedIs).
+  unfold settledSides. rewrite rejectedIs, endedIs.
+  destruct (fillingRejected rightFold);
+    [split; [constructor | exact rightMapped] |].
+  destruct (fillingEnded rightFold) as [[rightValue handedBack] |];
+    [| split; [constructor; exact startMapped | exact rightMapped]].
+  unfold option_map, mapEnded. cbn [fst snd]. split; [constructor |].
+  rewrite (settledRightValue_mapped leftStart mappedStart _ _ _ startMapped).
+  apply withEndValue_mapped. exact rightMapped.
+Qed.
+
+(** The pasts kept still correspond a chunk later. *)
+Lemma pastAfter_mapped
+    (leftPast : LeftPast (Character := Character) (Filling := Filling))
+    (mappedPast : LeftPast (Character := Character) (Filling := Mapped))
+    (chunk : list Character) :
+  PastShowsMapped leftPast mappedPast ->
+  PastShowsMapped (pastAfter leftPast chunk) (pastAfter mappedPast chunk).
+Proof.
+  intros [leftStart mappedStart chunksRead startMapped |]; constructor.
+  exact startMapped.
+Qed.
+
+(** The either fold, at any point of its reading, commutes with
+    mapping. *)
+Lemma alternativesWith_mapped
+    (leftPast : LeftPast (Character := Character) (Filling := Filling))
+    (mappedPast : LeftPast (Character := Character) (Filling := Mapped))
+    (leftFold rightFold : FillingFold Character Filling)
+    (mappedLeft mappedRight : FillingFold Character Mapped) :
+  PastShowsMapped leftPast mappedPast ->
+  ShowsMapped change leftFold mappedLeft ->
+  ShowsMapped change rightFold mappedRight ->
+  ShowsMapped change
+    (alternativesWith bothReasons leftPast leftFold rightFold)
+    (alternativesWith bothReasons mappedPast mappedLeft mappedRight).
+Proof.
+  intros pastMapped leftMapped rightMapped pieces.
+  induction pieces as [| piece laterPieces laterSame]
+    in leftPast, mappedPast, leftFold, mappedLeft, rightFold, mappedRight,
+       pastMapped, leftMapped, rightMapped |- *; cbn [fold_left];
+    destruct (settledSides_mapped _ _ _ _ pastMapped rightMapped)
+      as [settledPast settledRight].
+  - rewrite !alternativesWith_outputs, <- eitherOutputs_mapped.
+    f_equal; [exact (leftMapped []) | exact (settledRight [])].
+  - exact (laterSame _ _ _ _ _ _
+      (pastAfter_mapped _ _ piece settledPast)
+      (showsMapped_more _ _ _ piece leftMapped)
+      (showsMapped_more _ _ _ piece settledRight)).
+Qed.
+
+(** [orFold] commutes with mapping: [orFold] of two folds that show the
+    maps of the sides shows the map of [orFold] of the sides. No fold need
+    be lawful. Each hypothesis is needed: beside a side rejected from the
+    start, [orFold] shows the other side's filling, so the claim fails
+    when that side shows any filling but the mapped one. *)
+Theorem orFold_mapped (leftFold rightFold : FillingFold Character Filling)
+    (mappedLeft mappedRight : FillingFold Character Mapped) :
+  ShowsMapped change leftFold mappedLeft ->
+  ShowsMapped change rightFold mappedRight ->
+  ShowsMapped change (orFold bothReasons leftFold rightFold)
+    (orFold bothReasons mappedLeft mappedRight).
+Proof.
+  intros leftMapped rightMapped.
+  apply alternativesWith_mapped; [constructor | |]; assumption.
+Qed.
+
+End OrFoldMapped.
+
 (** ** Alternatives of different fillings *)
 
 Section EitherFold.
@@ -701,6 +881,39 @@ Proof.
 Qed.
 
 End EitherFold.
+
+(** A function on each side of a sum. *)
+Definition mapSides {Left Right MappedLeft MappedRight : Type}
+    (changeLeft : Left -> MappedLeft) (changeRight : Right -> MappedRight)
+    (side : Left + Right) : MappedLeft + MappedRight :=
+  match side with
+  | inl leftValue => inl (changeLeft leftValue)
+  | inr rightValue => inr (changeRight rightValue)
+  end.
+
+(** [eitherFold] commutes with mapping, with a function for each side:
+    [eitherFold] of two folds that show the maps of the sides shows the
+    map of [eitherFold] of the sides. No fold need be lawful; the
+    hypotheses are needed as in [orFold_mapped]. *)
+Theorem eitherFold_mapped
+    {Character Left Right MappedLeft MappedRight : Type}
+    (bothReasons : list Character -> list Character -> list Character)
+    (changeLeft : Left -> MappedLeft) (changeRight : Right -> MappedRight)
+    (leftFold : FillingFold Character Left)
+    (mappedLeft : FillingFold Character MappedLeft)
+    (rightFold : FillingFold Character Right)
+    (mappedRight : FillingFold Character MappedRight) :
+  ShowsMapped changeLeft leftFold mappedLeft ->
+  ShowsMapped changeRight rightFold mappedRight ->
+  ShowsMapped (mapSides changeLeft changeRight)
+    (eitherFold bothReasons leftFold rightFold)
+    (eitherFold bothReasons mappedLeft mappedRight).
+Proof.
+  intros leftMapped rightMapped. apply orFold_mapped;
+    [apply (showsMapped_through changeLeft)
+    | apply (showsMapped_through changeRight)];
+    try assumption; reflexivity.
+Qed.
 
 (** ** Worked examples
 

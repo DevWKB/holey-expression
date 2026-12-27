@@ -2246,9 +2246,10 @@ by the counterexample after the proof.
   ``shows the fold's outputs, mapped'' (\hs{FillingFoldsSpec}), for
   part~1: any fold, from three families as often as each other: a
   lawful fold drawn as for ``validateFold over any lawful fold'' (the
-  record of \cref{conj:folds-lawful}); a random fold by the text read
-  (the test helper \hs{RandomFold}), whose outputs are random functions
-  of all the text read, so that it need not be lawful; and a random fold
+  record of \cref{lem:validate-fold-lawful}); a random fold by the text
+  read (the test helper \hs{RandomFold}), whose outputs are random
+  functions of all the text read, so that it need not be lawful; and a
+  random fold
   by the chunks read (\hs{RandomChunksFold}), whose outputs are random
   functions of the list of chunks read, so that it may also depend on
   how its text was cut, and which reaches every fold, since a fold is
@@ -2361,11 +2362,17 @@ value as its filling and as its end, and is lawful.
           \hs{validateFold}\;k'\;(g\cdot\phi)$.
   \end{enumerate}
 \end{conjecture}
-\record{conjecture. Parts~1 and~2 are proved on paper for lawful $\phi$
-  and $\psi$; the proof follows.}{none: \hs{orFold} and
-  \hs{eitherFold} are modelled (\cref{fact:fold-translation}), but
-  parts~1 and~2 are not stated in Rocq; the other combinators are not
-  modelled.}{%
+\record{conjecture. Parts~1, 2, 3 and~5 are proved in Rocq, for all
+  folds, lawful or not; proofs follow. Part~4 is open.}{in part
+  (\cref{fact:fold-translation}), for all types, folds and functions,
+  every join of two reasons and all checks. \hs{HoleyExp.OrFold} proves
+  part~1 in \hs{orFold\_mapped} and part~2 in \hs{eitherFold\_mapped};
+  \hs{HoleyExp.PairFold} proves part~3 in \hs{pairFold\_mapped};
+  \hs{HoleyExp.ValidateFold} proves part~5 in \hs{validateFold\_mapped},
+  and that its hypothesis is needed in \hs{validateFold\_mapped\_onlyIf}.
+  Each is stated for any folds that show the maps of the inner folds
+  (\hs{ShowsMapped}), as $g\cdot\phi$ does by \hs{showsMapped\_mapFold}.
+  \hs{listFold} is not modelled.}{%
   ``commutes with orFold'', ``commutes with eitherFold'', ``commutes
   with pairFold'', ``commutes with listFold'', and, for part~5, ``commutes
   with validateFold: a check after the map'' and ``commutes with
@@ -2403,100 +2410,104 @@ value as its filling and as its end, and is lawful.
   and 47\% with the map changing a filling shown. For (b): 15\% ended,
   26\% rejected, and 28\% with the map changing a checked filling
   shown.}{%
-  \cref{lem:fold-map}, for the proof of parts~1 and~2.}
+  \cref{lem:fold-map}, for parts~1, 2, 3 and~5.}
 
-\begin{proof}[Proof of parts~1 and~2 for lawful folds]
-  For lawful $\phi$ and $\psi$, \cref{def:or-fold} gives the outputs of
-  $\phi\vee\psi$ after a text $x$, read in any pieces, from the outputs
-  of $\phi\langle x\rangle$ and $\psi\langle x\rangle$ and from
-  $\mathit{run}(\phi,c)$. Its clauses ask only whether an output is a
-  filling, a reason or $\bot$, join reasons, compare the lengths of the
-  texts handed back, and pass fillings on unchanged. By
-  \cref{lem:fold-map}, $g\cdot\phi$ and $g\cdot\psi$ are lawful, their
-  outputs after $x$ are $\hat g$ of $\phi$'s and $\psi$'s, and
-  $\mathit{run}(g\cdot\phi,c)=\hat g(\mathit{run}(\phi,c))$; $\hat g$
-  leaves reasons, $\bot$ and texts as they are. So each clause gives, for
-  $(g\cdot\phi)\vee(g\cdot\psi)$, $\hat g$ of what it gives for
-  $\phi\vee\psi$, which is what $g\cdot(\phi\vee\psi)$ shows after $x$,
-  by \cref{lem:fold-map} again. That is part~1. For part~2,
-  \hs{eitherFold} $\phi$ $\psi$ is
-  $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$; by part~1,
-  $(g+h)\cdot$ of it shows what
-  $((g+h)\cdot(\mathsf{Left}\cdot\phi))\vee
-  ((g+h)\cdot(\mathsf{Right}\cdot\psi))$ shows. By \cref{lem:fold-map}
-  (part~1, twice), $(g+h)\cdot(\mathsf{Left}\cdot\phi)$ shows what
-  $\mathsf{Left}\cdot(g\cdot\phi)$ shows, since $(g+h)(\mathsf{Left}\;v)
-  =\mathsf{Left}\;g(v)$; likewise on the right. All four are lawful, and
-  \cref{def:or-fold} gives the either fold of lawful folds from their
-  outputs alone, so the two either folds show the same, which is
-  \hs{eitherFold} $(g\cdot\phi)$ $(h\cdot\psi)$.
+\begin{proof}[Proof of parts~1 and~2]
+  Let $\phi'\approx g\cdot\phi$ and $\psi'\approx g\cdot\psi$. We show
+  $\phi'\vee\psi'\approx g\cdot(\phi\vee\psi)$, which gives part~1. By
+  \cref{lem:fold-map} (part~1), $\phi'$ shows $\hat g$ of what $\phi$
+  shows, before any text and after each piece, and so it does from any
+  piece on; likewise $\psi'$ and $\psi$.
+
+  Compare what the two either folds keep (\cref{def:or-fold}): the left
+  fold before any text with the chunks read since, or nothing, and the
+  two sides as they now are, the right one with its end perhaps settled.
+  By induction on the pieces, both keep the same chunks, or both nothing,
+  and each fold that $\phi'\vee\psi'$ keeps shows $\hat g$ of what its
+  counterpart in $\phi\vee\psi$ shows. This holds before any text. At
+  each piece, the right side's end is settled when that side has ended
+  and not rejected, which is so in both or in neither, as $\hat g$ leaves
+  reasons, $\bot$ and texts as they are. The texts handed back are the
+  same, so both settle it by reading the same $c$, and
+  $\mathit{run}(\phi',c)=\hat g(\mathit{run}(\phi,c))$. So if
+  $\phi\vee\psi$ settles the value $v'$, then $\phi'\vee\psi'$ settles
+  $g(v')$, and the two settled right folds still correspond, as do all
+  the folds kept once the next piece is read.
+
+  What an either fold shows follows from what its two sides show, the
+  right one settled, by the cases of \cref{def:or-fold}. These ask only
+  whether an output is a filling, a reason or $\bot$, join reasons,
+  compare the lengths of the texts handed back, and pass fillings on
+  unchanged. So each gives, for $\phi'\vee\psi'$, $\hat g$ of what it
+  gives for $\phi\vee\psi$.
+
+  For part~2, \hs{eitherFold} $\phi$ $\psi$ is
+  $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$. Since
+  $(g+h)(\mathsf{Left}\;v)=\mathsf{Left}\;g(v)$, \cref{lem:fold-map}
+  (part~1, twice) gives $\mathsf{Left}\cdot(g\cdot\phi)\approx
+  (g+h)\cdot(\mathsf{Left}\cdot\phi)$, and likewise on the right. By what
+  was shown for part~1, with $g+h$ for $g$, \hs{eitherFold}
+  $(g\cdot\phi)$ $(h\cdot\psi)$ shows what
+  $(g+h)\cdot\hs{eitherFold}\;\phi\;\psi$ shows.
 \end{proof}
 
-\begin{conjecture}[The library's folds are lawful]\label{conj:folds-lawful}
-  Every fold the library provides is lawful (\cref{def:folds}):
-  \hs{textFold}, \hs{wholeFold}, \hs{rejectedFold}, \hs{naturalFold},
-  \hs{integerFold}, \hs{boundedFold}, \hs{realFloatFold},
-  \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold},
-  \hs{charFold}, \hs{spanFold} and \hs{nonEmptyFold}; the folds that
-  \hs{pairFold} and \hs{listFold} build from lawful folds; the folds that
-  \hs{validateFold} builds from lawful folds; and the folds that
-  \hs{orFold} and \hs{eitherFold} build from lawful folds
-  (\cref{lem:or-fold-lawful}).
-\end{conjecture}
-\record{conjecture.}{in part (\cref{fact:fold-translation}).
-  \hs{HoleyExp.Folds} proves \hs{rejectedFold} lawful, in
-  \hs{rejectedFold\_lawful}; \hs{HoleyExp.MachineFolds} proves
-  \hs{wholeFold} and \hs{textFold} lawful, in \hs{wholeFold\_lawful}
-  and \hs{textFold\_lawful}, and the fold of every machine lawful, in
-  \hs{foldFilling\_lawful} (\cref{lem:fold-filling-lawful}). That
-  covers \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
-  \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and
-  \hs{charFold}, which the library builds with \hs{foldFilling} from
-  total functions (\hs{enumFold} through \hs{keywordFold}). It also
-  proves \hs{spanFold} lawful for every test and any messages, in
-  \hs{spanFold\_lawful}; \hs{nonEmptyFold}, in
-  \hs{nonEmptyFold\_lawful}; and \hs{realFloatFold} for every character
-  automaton and every conversion of the text, so at every number type, in
-  \hs{realFloatFold\_lawful}. \hs{HoleyExp.OrFold} proves that
-  \hs{orFold} and \hs{eitherFold} build lawful folds from lawful folds,
-  in \hs{orFold\_lawful} and \hs{eitherFold\_lawful}
-  (\cref{lem:or-fold-lawful}). \hs{pairFold}, \hs{listFold} and
-  \hs{validateFold} are not modelled yet.}{%
-  ``the fold laws'' (\hs{FillingFoldsSpec}), each over a text read
-  whole, in pieces (\cref{sec:folds}), and then read further: for
-  \hs{textFold}; the tests' fold that rejects at its first z;
-  \hs{naturalFold}; \hs{integerFold}; \hs{boundedFold} at \hs{Int},
-  \hs{Int8}, \hs{Word8} and \hs{Word}; \hs{realFloatFold} at
-  \hs{Double} and \hs{Float}; \hs{decimalFold}; \hs{clockFold};
-  \hs{keywordFold}; \hs{enumFold} at \hs{Ordering}; \hs{charFold};
-  \hs{spanFold}; \hs{nonEmptyFold}; one fold each from \hs{orFold},
-  \hs{eitherFold} and \hs{validateFold}; and \hs{pairFold} over
-  \hs{naturalFold} and the \hs{keywordFold} of units, and \hs{listFold}
-  over \hs{naturalFold}, each with a separator of any character, half the
-  time one of the characters their parts use, a space or a comma, at
-  least 46\% with a separator other than a space and a comma and 20\%
-  with one that a part also uses. For \hs{listFold}, the texts hold as
-  many items as the size allows, half the time natural numbers only, at
-  least 42\% with more than four items.
-  For \hs{charFold}, \hs{spanFold}, \hs{nonEmptyFold} and
-  \hs{keywordFold}, the parameters and texts are drawn as in the record
-  of \cref{conj:text-folds-read}, with the same covers.
+Part~3 holds since the pair cuts each piece at the separator without
+looking at a filling. Compare the pair of $\phi$ and $\psi$ with the pair
+of $g\cdot\phi$ and $h\cdot\psi$, by induction on the pieces. Until the
+separator comes, both show $\phi$'s reason, or the same reason that $s$ is
+missing, and both have found $\phi$ ended early or neither has, as $\hat
+g$ leaves reasons and the texts handed back as they are
+(\cref{lem:fold-map}, part~1). At the separator, both reject with the same
+reason, or $\phi$ makes $v$ there and $g\cdot\phi$ makes $g(v)$. From then
+on the first pair shows what $\psi$ shows, each filling $w$ as $(v,w)$,
+and the second what $h\cdot\psi$ shows, each filling $h(w)$ as
+$(g(v),h(w))=(g\times h)(v,w)$.
+
+Part~5 holds since \hs{validateFold} reads only through its inner fold:
+what it shows, and whether it has settled an end,
+follow from what $\phi$ shows at each piece, and $g\cdot\phi$ shows
+$\hat g$ of that (\cref{lem:fold-map}, part~1). The checks agree on every
+filling, so both sides settle an end at the same piece and in the same
+way. The hypothesis is needed at every filling $v$: let $\phi$ show $v$
+whatever it reads (\hs{wholeFold} with the parser that always gives $v$),
+which is lawful. Then the left side shows $\hat h(k(v))$ and the right
+side $k'(g(v))$.
+
+\begin{lemma}[A fold with a check is lawful]
+  \label{lem:validate-fold-lawful}
+  For every lawful fold $\phi$ over $\Phi$ and every check
+  $k:\Phi\to\Phi'\uplus R$, the fold $\hs{validateFold}\;k\;\phi$ is
+  lawful.
+\end{lemma}
+The inner fold has to be lawful. Under the check that accepts every
+filling as it is, the delimited fold of the counterexample in
+\cref{lem:delimited-fold-lawful} still breaks law~1.
+\record{proved in Rocq; an outline follows.}{proved, in
+  \hs{HoleyExp.ValidateFold}, for every type of characters, fillings and
+  checked values and every check (\cref{fact:fold-translation}):
+  \hs{validateFold\_lawful}, from what the fold shows after any pieces,
+  \hs{validateFold\_reached}, and the laws of those outputs,
+  \hs{validateOutputsAt\_lawfulByTextRead}. The counterexample is
+  \hs{validateFold\_needsLawful}.}{%
   ``validateFold over any lawful fold'' (\hs{FillingFoldsSpec}):
   \hs{validateFold} with a random check (a QuickCheck random function,
-  \hs{RandomFunction}, from texts to a text or a reason), over a random fold by the text read
-  (\cref{def:text-read-folds}), a delimited fold $\delta^{\zeta_Z}_d$, or
+  \hs{RandomFunction}, from texts to a text or a reason), over a random
+  fold by the text read (\cref{def:text-read-folds}), a delimited fold
+  $\delta^{\zeta_Z}_d$, or
   the fold of a random machine over \hs{Int} with its fillings shown as
   text, at least 15\%, 16\% and 16\%; at fold input drawn as that
   family's own laws draw it, of any characters, every length growing with
   QuickCheck's size, read whole, in pieces (\cref{sec:folds}) and then
-  further. By \cref{lem:text-read-folds} (part~2), the folds by the text read reach
-  every lawful fold. Fillings and checked values are texts, which stand
+  further. By \cref{lem:text-read-folds} (part~2), the folds by the text
+  read reach every lawful fold. Fillings and checked values are texts, which
+  stand
   for any countable $\Phi$ and $\Phi'$: for one-to-one maps
   $g:\Phi\to\Text$ and $h:\Phi'\to\Text$, a check $k$ on $\Phi$, and a
   check $k'$ on texts with $k'(g(v))=\hat h(k(v))$ (\cref{def:folds}),
   $\hs{validateFold}\;k'\;(g\cdot\phi)$ shows what
-  $h\cdot(\hs{validateFold}\;k\;\phi)$ shows (\cref{conj:fold-map-commutes}),
-  and by \cref{lem:fold-map} the one is lawful exactly when
+  $h\cdot(\hs{validateFold}\;k\;\phi)$ shows
+  (\cref{conj:fold-map-commutes}, part~5), and by \cref{lem:fold-map}
+  the one is lawful exactly when
   $\hs{validateFold}\;k\;\phi$ is, and $g\cdot\phi$ is lawful when $\phi$
   is. At least 21\% ended, 11\% with the check rejecting the ended
   filling, 2.6\% with the check rejecting the ended filling but
@@ -2508,67 +2519,35 @@ value as its filling and as its end, and is lawful.
   with a character other than a, b, x, z and a comma. That
   \hs{validateFold} passes on the inner fold's rejection is not a law;
   ``stops as soon as no text can complete it'' checks it for
-  \hs{validateFold} over \hs{naturalFold} only.
-  ``pairFold over any lawful folds'' and ``listFold over any lawful
-  fold'' (\hs{FillingFoldsSpec}): \hs{pairFold} over two lawful folds,
-  and \hs{listFold} over one, each drawn as for \hs{validateFold}, with a
-  separator of any character, half the time a, b or z, the characters
-  the families' biased texts use. The texts are the inner folds' own
-  texts joined by the separator, as many parts as the size allows,
-  sharing the size; for \hs{listFold}, half the time every part but the
-  last is a copy of the first, and the last takes half the size, so that
-  the list often reaches its last item with text left after the item
-  stops. For \hs{listFold}, that is half the cases; in the other half the
-  text is a first item, the separator and a last item. The first item is
-  one of the fold's own texts without the separator, at half the size,
-  searched for among such draws so that the list reads on past the
-  separator after it (a drawn one when none is found): most first items
-  that the fold reads through have a reason as their whole reading, and
-  the list rejects at the separator. The last item is one of the fold's
-  own texts at the whole size, so that a later item often stops with
-  text left after its stop. Only texts are searched for, never the fold,
-  so each family stays as likely. The texts are read in pieces
-  (\cref{sec:folds}) and then further.
-  Fillings are texts, and pairs and lists of texts, in the same
-  way: mapping one-to-one functions over the inner folds' fillings maps
-  the pair's or the list's fillings by them
-  (\cref{conj:fold-map-commutes}), which keeps and reflects lawfulness
-  (\cref{lem:fold-map}). For
-  \hs{pairFold}: at least 16\%, 17\% and 14\% with a first part of each
-  family, and 16\%, 16\% and 15\% with a second part of each; 4\%
-  ended, 37\% rejected and 7\% reading on; 39\% with a separator in the
-  text; 5.3\% with the first part ended before the separator with a
-  whole reading that is a filling (the case of the second counterexample
-  below); 14\% with the first part ended early with a whole reading
-  other than its value; 38\% with a text of more than 9 characters; and
-  46\% with a character other than the separator, a, b and z. For
-  \hs{listFold}: at least 16\%, 17\% and 14\% of each family; 23\%
-  ended, 16\% rejected and 8\% reading on; 47\% with more than one item;
-  12\% with the item where the list stops ended early with a whole
-  reading other than its value; 1.5\% with the first item rejected and
-  0.85\% with a later item rejected, each showing something else at the
-  end of its text than when it first rejected; 43\% with a text of more
-  than 9 characters; and 46\% with a character other than the separator,
-  a, b and z. ``orFold and eitherFold over any lawful folds''
-  (\hs{FillingFoldsSpec}), as the record of \cref{lem:or-fold-lawful}
-  says. ``the fold laws, for any parser'' under ``wholeFold''
-  (\hs{FillingFoldsSpec}): \hs{wholeFold} over a random parser, drawn as
-  for ``wholeFold keeps its fillings, for any parser'' (the record of
-  \cref{lem:library-folds-keep}), over texts of any characters read
-  whole, in pieces (\cref{sec:folds}) and then further, at least 25\% with
-  a filling at the text; it never rejects or ends, so laws~1 and~2 are
-  the ones that say something. ``rejectedFold shows only its reason,
-  before and after any text'' (\hs{FillingFoldsSpec}):
-  \hs{rejectedFold}~$r$ for a reason $r$ of any
-  characters, at least 47\% not empty, over texts of any characters, at
-  least 33\% of more than 9, read in pieces (\cref{sec:folds}) and then
-  further: before any text and
-  after each piece, its whole reading is $r$, it is rejected with $r$,
-  and it has not ended. The laws follow: every output is the same
-  (laws~1 and~2), a rejection with a reason as the whole reading
-  (law~3), and no end (laws~4 to~6). The fold never makes a filling, so
-  its filling type is parametric, and texts are enough.}{%
-  \cref{lem:or-fold-lawful}, for \hs{orFold} and \hs{eitherFold}.}
+  \hs{validateFold} over \hs{naturalFold} only.}{%
+  nothing.}
+
+\begin{proof}[Outline]
+  Let $\phi_x=\phi\langle x\rangle$, and for $e\in\Phi\uplus R$ let
+  $\bar k(e)$ be $k(e)$ when $e\in\Phi$ and $e$ when $e\in R$. Having
+  read $x$, in any pieces, the fold shows:
+  \begin{itemize}
+    \item if $\phi_x$ has not ended: the whole reading
+          $\bar k(\mathit{soFar}(\phi_x))$ and $\phi_x$'s rejection, and
+          no end;
+    \item if it has ended with $(v,b)$ and $k(v)$ is a reason: rejected
+          with $k(v)$, which is also the whole reading;
+    \item if it has ended with $(v,b)$ and $k(v)\in\Phi'$: the whole
+          reading $\bar k(\mathit{soFar}(\phi_x))$ and the end
+          $(k(v),b)$, and no rejection.
+  \end{itemize}
+  The case is settled when $\phi$ first ends, and stays the same
+  afterwards by law~4 of $\phi$, which keeps $v$. So what the fold shows
+  is a function of $x$, which gives laws~1 and~2. Law~5 is read off the
+  cases. Law~3: in the first case it is $\phi$'s, since $\bar k$ leaves a
+  reason as it is, and $\phi$, still rejected, never ends (law~5); in the
+  second, $\phi$ stays ended with $v$. Law~4 is $\phi$'s. Law~6: let the
+  fold have ended with $(k(v),b)$ and $x=cb$. By $\phi$'s law~6,
+  $\mathit{run}(\phi,c)=v$, so $\bar k$ of it is $k(v)$. That is the
+  whole reading after $c$ unless $\phi_c$ has ended with a value the
+  check rejects; but by law~4 a $\phi_c$ that has ended has ended with
+  $v$, which the check accepts.
+\end{proof}
 
 When the check rejects the value an inner fold has ended with,
 \hs{validateFold} is rejected, and its whole reading is the check's
@@ -2592,10 +2571,80 @@ so it is lawful (\cref{lem:text-read-folds}). Under the check that
 accepts every filling, reading axb whole gives the whole reading axb,
 while reading ax and then b would keep ax, the reading at the end.
 
-When the first part of \hs{pairFold} ends before the separator, the pair
-is rejected, and its reason is the first part's whole reading if that is
-a reason, or else that the separator is missing, as the first part's
-fold reads every later text. Two other ways would break law~1. A reason
+\begin{lemma}[A pair of lawful folds is lawful]\label{lem:pair-fold-lawful}
+  For every separator $s\in C$ and all lawful folds $\phi$ over $\Phi$
+  and $\psi$ over $\Phi'$, the fold $\hs{pairFold}\;s\;\phi\;\psi$ over
+  $\Phi\times\Phi'$ is lawful.
+\end{lemma}
+Both folds have to be lawful. Take the delimited fold of the
+counterexample in \cref{lem:delimited-fold-lawful}, which rejects a text
+that ends in a. As the first part, it breaks law~1 at the pieces a and b,
+before any separator; as the second, after \hs{textFold} and with the
+separator \hs{;}, it breaks law~1 at the pieces ;a and b.
+\record{proved in Rocq; an outline follows.}{proved, in
+  \hs{HoleyExp.PairFold}, for every type of characters and fillings,
+  every separator and every reason for a missing separator
+  (\cref{fact:fold-translation}): \hs{pairFold\_lawful}, from what the
+  pair shows after any pieces, \hs{pairFold\_reached}, and the laws of
+  those outputs, \hs{pairFold\_lawfulByTextRead}. The counterexamples are
+  \hs{pairFold\_needsLawfulFirst} and
+  \hs{pairFold\_needsLawfulSecond}.}{%
+  ``pairFold over any lawful folds'' (\hs{FillingFoldsSpec}):
+  \hs{pairFold} over two lawful folds, each drawn as for ``validateFold
+  over any lawful fold'' (the record of \cref{lem:validate-fold-lawful}),
+  with a separator of any character, half the time a, b or z, the
+  characters the families' biased texts use. The texts are the two folds'
+  own texts joined by the separator, as many parts as the size allows,
+  sharing the size, read in pieces (\cref{sec:folds}) and then further.
+  Fillings are texts, and pairs of texts: mapping one-to-one functions
+  over the two folds' fillings maps the pair's fillings by them
+  (\cref{conj:fold-map-commutes}, part~3), which keeps and reflects
+  lawfulness (\cref{lem:fold-map}). At least 16\%, 17\% and 14\% with a
+  first part of each family, and 16\%, 16\% and 15\% with a second part
+  of each; 4\% ended, 37\% rejected and 7\% reading on; 39\% with a
+  separator in the text; 5.3\% with the first part ended before the
+  separator with a whole reading that is a filling (the case of the
+  second counterexample below); 14\% with the first part ended early with
+  a whole reading other than its value; 38\% with a text of more than 9
+  characters; and 46\% with a character other than the separator, a, b
+  and z. ``the fold laws'' (\hs{FillingFoldsSpec}) also check it over
+  \hs{naturalFold} and the \hs{keywordFold} of units, as the record of
+  \cref{conj:folds-lawful} says.}{%
+  nothing.}
+
+\begin{proof}[Outline]
+  Let $\pi$ be the pair, and let $\phi$ \emph{end early} at a text when
+  $\phi$, having read it, has ended handing back at least one character.
+  Let $a$ be the text read before the first $s$, or all of $x$ when $x$
+  has no $s$. Having read $x$, in any pieces, $\pi$ shows:
+  \begin{itemize}
+    \item if $\phi$ ends early at $a$: rejected, with
+          $\mathit{run}(\phi,x)$ when that is a reason, and otherwise
+          that $s$ is missing; this is also the whole reading;
+    \item otherwise, if $x$ has no $s$: a whole reading with that same
+          reason, $\phi$'s rejection, and no end;
+    \item otherwise, with $x=a\,s\,z$, if $\phi$ makes no filling at $a$
+          (its value if it has ended there, and its whole reading if
+          not): rejected with $\phi$'s reason at $a$;
+    \item otherwise, with $v$ that filling: what $\psi\langle z\rangle$
+          shows, each filling $w$ as $(v,w)$.
+  \end{itemize}
+  A piece that holds the first $s$ is cut there, and by laws~1 and~2
+  $\phi$ and $\psi$ show the same in any pieces, so this is a function of
+  $x$, which gives laws~1 and~2 of $\pi$. More text leaves the first $s$
+  where it is, and $\phi$, having ended early, stays so by law~4. So the
+  first, third and fourth cases stay as they are, and the second can turn
+  into any. Laws~3 to~6 are read off the cases, and in the fourth they
+  are $\psi$'s, mapped (\cref{lem:fold-map}); law~6 there adds $a\,s$
+  before the text $\psi$ ends at. The one case left is law~3 in the
+  second: when $\phi$ is rejected before $s$, it is still rejected at
+  $s$, so it has not ended (law~5) and its whole reading there is a
+  reason (law~3), and $\pi$ rejects.
+\end{proof}
+
+When the first part ends before the separator, the pair's reason follows
+the first part's fold as it reads every later text. Two other ways would
+break law~1. A reason
 kept from the end: let $\epsilon$ read all its text $c$, with the whole
 reading a filling when $c$ has an even number of characters and
 otherwise the reason $c$, and end at the first x with the text before
@@ -2607,6 +2656,119 @@ part and the separator \hs{;}, reading ax;b whole would go on with the
 first part ax, since $\gamma$'s whole reading of ax is a filling,
 while reading ax and then ;b rejects. ``pairFold over any lawful folds''
 falsified code that did either.
+
+\begin{conjecture}[The library's folds are lawful]\label{conj:folds-lawful}
+  Every fold the library provides is lawful (\cref{def:folds}):
+  \hs{textFold}, \hs{wholeFold}, \hs{rejectedFold}, \hs{naturalFold},
+  \hs{integerFold}, \hs{boundedFold}, \hs{realFloatFold},
+  \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold},
+  \hs{charFold}, \hs{spanFold} and \hs{nonEmptyFold}; the folds that
+  \hs{listFold} builds from lawful folds; the folds that \hs{pairFold}
+  builds from lawful folds (\cref{lem:pair-fold-lawful}); the folds that
+  \hs{validateFold} builds from lawful folds
+  (\cref{lem:validate-fold-lawful}); and the folds that \hs{orFold} and
+  \hs{eitherFold} build from lawful folds (\cref{lem:or-fold-lawful}).
+\end{conjecture}
+\record{conjecture.}{in part (\cref{fact:fold-translation}).
+  \hs{HoleyExp.Folds} proves \hs{rejectedFold} lawful, in
+  \hs{rejectedFold\_lawful}; \hs{HoleyExp.MachineFolds} proves
+  \hs{wholeFold} and \hs{textFold} lawful, in \hs{wholeFold\_lawful}
+  and \hs{textFold\_lawful}, and the fold of every machine lawful, in
+  \hs{foldFilling\_lawful} (\cref{lem:fold-filling-lawful}). That
+  covers \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
+  \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and
+  \hs{charFold}, which the library builds with \hs{foldFilling} from
+  total functions (\hs{enumFold} through \hs{keywordFold}). It also
+  proves \hs{spanFold} lawful for every test and any messages, in
+  \hs{spanFold\_lawful}; \hs{nonEmptyFold}, in
+  \hs{nonEmptyFold\_lawful}; and \hs{realFloatFold} for every character
+  automaton and every conversion of the text, so at every number type, in
+  \hs{realFloatFold\_lawful}. \hs{HoleyExp.OrFold} proves that
+  \hs{orFold} and \hs{eitherFold} build lawful folds from lawful folds,
+  in \hs{orFold\_lawful} and \hs{eitherFold\_lawful}
+  (\cref{lem:or-fold-lawful}); \hs{HoleyExp.ValidateFold} the same of
+  \hs{validateFold}, in \hs{validateFold\_lawful}
+  (\cref{lem:validate-fold-lawful}); and \hs{HoleyExp.PairFold} the same
+  of \hs{pairFold}, in \hs{pairFold\_lawful}
+  (\cref{lem:pair-fold-lawful}). Only \hs{listFold} is left, and it is not
+  modelled yet.}{%
+  ``the fold laws'' (\hs{FillingFoldsSpec}), each over a text read
+  whole, in pieces (\cref{sec:folds}), and then read further: for
+  \hs{textFold}; the tests' fold that rejects at its first z;
+  \hs{naturalFold}; \hs{integerFold}; \hs{boundedFold} at \hs{Int},
+  \hs{Int8}, \hs{Word8} and \hs{Word}; \hs{realFloatFold} at
+  \hs{Double} and \hs{Float}; \hs{decimalFold}; \hs{clockFold};
+  \hs{keywordFold}; \hs{enumFold} at \hs{Ordering}; \hs{charFold};
+  \hs{spanFold}; \hs{nonEmptyFold}; one fold each from \hs{orFold},
+  \hs{eitherFold} and \hs{validateFold}; and \hs{pairFold} over
+  \hs{naturalFold} and the \hs{keywordFold} of units, and \hs{listFold}
+  over \hs{naturalFold}, each with a separator of any character, half the
+  time one of the characters their parts use, a space or a comma, at
+  least 46\% with a separator other than a space and a comma and 20\%
+  with one that a part also uses. For \hs{listFold}, the texts hold as
+  many items as the size allows, half the time natural numbers only, at
+  least 42\% with more than four items.
+  For \hs{charFold}, \hs{spanFold}, \hs{nonEmptyFold} and
+  \hs{keywordFold}, the parameters and texts are drawn as in the record
+  of \cref{conj:text-folds-read}, with the same covers.
+  ``listFold over any lawful fold'' (\hs{FillingFoldsSpec}):
+  \hs{listFold} over a lawful fold, drawn as for ``validateFold over any
+  lawful fold'' (the record of \cref{lem:validate-fold-lawful}), with a
+  separator drawn as for ``pairFold over any lawful folds'' (the record
+  of \cref{lem:pair-fold-lawful}). The texts are of two kinds, as often
+  as each other. The first is the item fold's own texts joined by the
+  separator, as many parts as the size allows, sharing the size; half the
+  time every part but the last is a copy of the first, and the last takes
+  half the size, so that the list often reaches its last item with text
+  left after the item stops. The second is a first item, the separator
+  and a last item. The first item is
+  one of the fold's own texts without the separator, at half the size,
+  searched for among such draws so that the list reads on past the
+  separator after it (a drawn one when none is found): most first items
+  that the fold reads through have a reason as their whole reading, and
+  the list rejects at the separator. The last item is one of the fold's
+  own texts at the whole size, so that a later item often stops with
+  text left after its stop. Only texts are searched for, never the fold,
+  so each family stays as likely. The texts are read in pieces
+  (\cref{sec:folds}) and then further.
+  Fillings are texts, and lists of texts: mapping a one-to-one function
+  over the item fold's fillings maps the list's fillings by it
+  (\cref{conj:fold-map-commutes}, part~4), which keeps and reflects
+  lawfulness (\cref{lem:fold-map}). At least 16\%, 17\% and 14\% of each
+  family; 23\%
+  ended, 16\% rejected and 8\% reading on; 47\% with more than one item;
+  12\% with the item where the list stops ended early with a whole
+  reading other than its value; 1.5\% with the first item rejected and
+  0.85\% with a later item rejected, each showing something else at the
+  end of its text than when it first rejected; 43\% with a text of more
+  than 9 characters; and 46\% with a character other than the separator,
+  a, b and z. ``orFold and eitherFold over any lawful folds''
+  (\hs{FillingFoldsSpec}), as the record of \cref{lem:or-fold-lawful}
+  says, ``pairFold over any lawful folds'' (\hs{FillingFoldsSpec}), as
+  the record of \cref{lem:pair-fold-lawful} says, and ``validateFold over
+  any lawful fold''
+  (\hs{FillingFoldsSpec}), as the record of
+  \cref{lem:validate-fold-lawful} says. ``the fold laws, for any
+  parser'' under ``wholeFold'' (\hs{FillingFoldsSpec}): \hs{wholeFold} over
+  a random parser, drawn as
+  for ``wholeFold keeps its fillings, for any parser'' (the record of
+  \cref{lem:library-folds-keep}), over texts of any characters read
+  whole, in pieces (\cref{sec:folds}) and then further, at least 25\% with
+  a filling at the text; it never rejects or ends, so laws~1 and~2 are
+  the ones that say something. ``rejectedFold shows only its reason,
+  before and after any text'' (\hs{FillingFoldsSpec}):
+  \hs{rejectedFold}~$r$ for a reason $r$ of any
+  characters, at least 47\% not empty, over texts of any characters, at
+  least 33\% of more than 9, read in pieces (\cref{sec:folds}) and then
+  further: before any text and
+  after each piece, its whole reading is $r$, it is rejected with $r$,
+  and it has not ended. The laws follow: every output is the same
+  (laws~1 and~2), a rejection with a reason as the whole reading
+  (law~3), and no end (laws~4 to~6). The fold never makes a filling, so
+  its filling type is parametric, and texts are enough.}{%
+  \cref{lem:or-fold-lawful}, for \hs{orFold} and \hs{eitherFold},
+  \cref{lem:pair-fold-lawful}, for \hs{pairFold}, and
+  \cref{lem:validate-fold-lawful}, for \hs{validateFold}.}
 
 When an item of \hs{listFold} ends before its text's end, or is
 rejected, the list stops, and its whole reading is the item's whole
@@ -3249,8 +3411,8 @@ where a claim is over every lawful fold.
   definition.}{%
   \cref{lem:text-read-folds}.}
 
-Part~3 needs its hypothesis. The fold $\beta$ of the record of
-\cref{conj:folds-lawful} is a machine's fold, built with
+Part~3 needs its hypothesis. The fold $\beta$ of the remarks after
+\cref{lem:validate-fold-lawful} is a machine's fold, built with
 \hs{foldFilling}. Reading ax, it ends at a with the whole reading a!, a
 filling, which its first rejected state makes: at ax it shows a
 filling, yet it has ended before ax.
@@ -3378,8 +3540,9 @@ filling, yet it has ended before ax.
   (\hs{FillingFoldsSpec}), for parts~1 and~3: either combinator, at
   least 24\% each, with eitherFold's fillings shown as text
   (one-to-one); each side drawn as for ``validateFold over any lawful
-  fold'' (random folds by the text read, which reach every lawful fold by
-  part~2 of \cref{lem:text-read-folds}, delimited folds and machines'
+  fold'' (the record of \cref{lem:validate-fold-lawful}: random folds by
+  the text read, which reach every lawful fold by part~2 of
+  \cref{lem:text-read-folds}, delimited folds and machines'
   folds, which need not keep their fillings), at least 16\% each on the
   left, and 15\%, 16\% and 15\% on the right. Over texts drawn by one
   side's generator or the other's, half each, read whole, in pieces
@@ -3395,8 +3558,8 @@ filling, yet it has ended before ax.
   and is lawful'' (\hs{FillingFoldsSpec}), for parts~2 and~3: its family
   of two keeping folds as alternatives, nested at half the size, at least
   12\%. The fillings are texts, which stand for any countable $\Phi$: by
-  \cref{conj:fold-map-commutes}, one-to-one maps over the sides'
-  fillings map the alternatives' fillings, and by \cref{lem:fold-map}
+  \cref{conj:fold-map-commutes} (parts~1 and~2), one-to-one maps over
+  the sides' fillings map the alternatives' fillings, and by \cref{lem:fold-map}
   that keeps and reflects lawfulness.}{%
   \cref{lem:fold-map}.}
 
@@ -3581,16 +3744,24 @@ a rejected side on.
     \item For every separator $s\in C$, every fold $\phi$, lawful or
           not, and every fold $\psi$ that keeps its fillings,
           \hs{pairFold} $s$ $\phi$ $\psi$ keeps its fillings.
+          Conversely, when the pair keeps its fillings and $\phi$
+          \emph{reaches} $s$, $\psi$ keeps its fillings. Here $\phi$
+          reaches $s$ when there is a text $a$ without $s$ such that
+          $\phi$ has ended handing back a character neither before any
+          text nor after $a$, and after $a$ it makes a filling: its value
+          if it has ended there, and its whole reading if not.
   \end{enumerate}
 \end{lemma}
 \record{proved on paper; the proof follows.}{in part.
   \hs{HoleyExp.Folds} proves \hs{rejectedFold} keeps its fillings, in
   \hs{rejectedFold\_keepsFillings} (\cref{fact:fold-translation}).
+  \hs{HoleyExp.PairFold} proves part~2, in \hs{pairFold\_keepsFillings}
+  and \hs{pairFold\_keepsFillings\_onlyIf}.
   \hs{textFold}, \hs{wholeFold}, \hs{spanFold}, \hs{nonEmptyFold} and
   \hs{realFloatFold} are modelled, but this is not proved of them. The
   others are folds of machines, which \hs{foldFilling\_keepsFillings}
-  covers in general (\cref{lem:keeping-text-read-folds}); their machines,
-  and \hs{pairFold}, are not modelled.}{%
+  covers in general (\cref{lem:keeping-text-read-folds}); their machines
+  are not modelled.}{%
   ``keeps its fillings'' (\hs{FillingFoldsSpec}), for part~1, beside the
   fold laws of each fold and over the same fold input, with $x$ the text
   and $y$ the further text: \hs{naturalFold}; \hs{integerFold};
@@ -3617,7 +3788,7 @@ a rejected side on.
   ``pairFold keeps its fillings when its second fold does''
   (\hs{FillingFoldsSpec}), for part~2: a separator drawn as for
   ``pairFold over any lawful folds'' (the record of
-  \cref{conj:folds-lawful}); as $\phi$, any fold, drawn as for ``shows
+  \cref{lem:pair-fold-lawful}); as $\phi$, any fold, drawn as for ``shows
   the fold's outputs, mapped'' (the record of \cref{lem:fold-map}), at
   least 16\% each of the lawful folds, the folds by the text read and the
   folds by the chunks read, the last of which reach every fold; as
@@ -3667,7 +3838,9 @@ at 1000, \hs{naturalFold} ends with 1000, which the check rejects, so
 $\phi_{100}$ rejects. As the second part, \hs{pairFold ';' naturalFold}
 $\phi_{100}$ shows the filling $(1,10)$ at 1;10 and rejects at 1;1000,.
 Part~2 asks nothing of $\phi$: with $\phi_{100}$ as the first part and
-\hs{naturalFold} as the second, the pair keeps its fillings.
+\hs{naturalFold} as the second, the pair keeps its fillings. Its converse
+needs $\phi$ to reach $s$: with \hs{rejectedFold} as the first part, the
+pair shows no filling, so it keeps its fillings with any $\psi$.
 
 \hs{listFold} need not keep its fillings, even when its item fold does.
 \Cref{lem:list-fold-keeps} shows that it keeps them when its item fold
@@ -3733,6 +3906,12 @@ keeps its fillings without holding them.
   has ended, it hands back a suffix of $y$. Pairing with $v$ changes
   neither the rejection nor the text handed back (\cref{lem:fold-map},
   part~1). Nothing here uses the laws of $\phi$ or of $\psi$.
+
+  Conversely, let $\phi$ reach $s$ at $a$ with the filling $v$. For every
+  text $z$, $\pi\langle a\,s\,z\rangle$ is $\psi\langle z\rangle$ with its
+  fillings paired with $v$. So when $\mathit{run}(\psi,x)\in\Phi$, $\pi$
+  shows a filling at $a\,s\,x$, and what $\pi$ keeps after $a\,s\,xy$ is
+  what $\psi$ has to keep after $xy$.
 \end{proof}
 
 \begin{definition}[Folds that hold their fillings]\label{def:holds-fillings}
@@ -3889,12 +4068,21 @@ makes a filling.
           \hs{Ordering} and \hs{Bool} do.
     \item \hs{wholeFold} $P$ holds its fillings exactly when, for all
           texts $x$ and $y$ with $P(x)\in\Phi$, $P(xy)\in\Phi$.
+    \item For every separator $s\in C$, every fold $\phi$, lawful or
+          not, and every fold $\psi$ that holds its fillings,
+          \hs{pairFold} $s$ $\phi$ $\psi$ holds its fillings. Conversely,
+          when the pair holds its fillings and $\phi$ reaches $s$
+          (\cref{lem:library-folds-keep}, part~2), $\psi$ holds its
+          fillings.
   \end{itemize}
 \end{lemma}
 \record{proved on paper; the proof follows.}{in part.
   \hs{HoleyExp.Folds} defines holding as \hs{HoldsFillings}, and proves
   that \hs{rejectedFold} holds its fillings, in
   \hs{rejectedFold\_holdsFillings} (\cref{fact:fold-translation}).
+  \hs{HoleyExp.PairFold} proves the claims about \hs{pairFold}, in
+  \hs{pairFold\_holdsFillings} and
+  \hs{pairFold\_holdsFillings\_onlyIf}.
   \hs{textFold}, \hs{wholeFold}, \hs{spanFold} and \hs{nonEmptyFold} are
   modelled, but this is not proved of them. The others are folds of
   machines, which \hs{foldFilling\_holdsFillings} covers in general
@@ -3929,9 +4117,26 @@ makes a filling.
   reason at $xy$ that the change makes a filling. ``rejectedFold shows
   only its reason, before and after any text'' (\hs{FillingFoldsSpec}),
   as the record of \cref{conj:folds-lawful} says: it shows no filling,
-  so it holds its fillings. The unit tests under ``Folds that need not
-  hold their fillings'' (\hs{FillingFoldsSpec}) check the six
-  examples below.}{%
+  so it holds its fillings. ``pairFold holds its fillings when its second
+  fold does'' (\hs{FillingFoldsSpec}), which checks keeping too: a
+  separator, a first fold $\phi$ and fold input drawn as for ``pairFold
+  keeps its fillings when its second fold does'' (the record of
+  \cref{lem:library-folds-keep}), except that the text $y$ searched for
+  is one after which the pair has neither rejected nor ended, where
+  holding says more than keeping; as $\psi$, at least 25\% each of the
+  families of the record of \cref{lem:holding-text-read-folds}, and of a
+  random fold by the text read made to hold its fillings (the test helper
+  \hs{holdingRandomFoldOf}), which need not be lawful: it is changed as
+  the one made to keep them is, and once a prefix of the text read shows
+  a filling, a reason is shown as its text, a filling, unless the fold
+  has ended. That change leaves a fold that holds its fillings as it is,
+  so the family reaches every such fold, after each text read whole,
+  which is all the claim reads of $\psi$. At least 38\% with a separator
+  in $x$, 16\% with a filling at $x$, 11\% with that and a $\phi$ that
+  need not be lawful, 14\% with a filling at $x$ and the pair reading on
+  after $xy$, and 11\% with that and a separator in $y$. The unit tests
+  under ``Folds that need not hold their fillings''
+  (\hs{FillingFoldsSpec}) check the seven examples below.}{%
   \cref{lem:fold-filling-lawful}, \cref{lem:library-folds-keep},
   \cref{lem:holding-text-read-folds} and
   \cref{lem:whole-fold-shows-parser}.}
@@ -3949,6 +4154,8 @@ rejected nor ended.
         word, so its condition fails.
   \item \hs{wholeFold} over \hs{naturalFold}'s whole reading as the
         parser, at 5 and then 5a.
+  \item \hs{pairFold ';' naturalFold decimalFold}, at 1;5 and then 1;5.:
+        the second part's fold need not hold its fillings.
   \item \hs{listFold ',' naturalFold}, at 1 and then 1,: the item after
         the separator is empty, which \hs{naturalFold} reads as a reason.
         Its item fold holds its fillings, so holding does not pass
@@ -3998,6 +4205,14 @@ ended.
   fillings exactly when $P$ meets the condition; \hs{textFold} is
   \hs{wholeFold} with every text its own filling. \hs{rejectedFold} $r$
   shows no filling.
+
+  Let $\pi$ be \hs{pairFold} $s$ $\phi$ $\psi$, with $\psi$ holding its
+  fillings. It keeps them, so $\pi$ does (\cref{lem:library-folds-keep},
+  part~2). By the proof there, a text at which $\pi$ shows a filling is
+  $a\,s\,z$, with $a$ without $s$ and $\mathit{run}(\psi,z)\in\Phi$, and
+  $\pi$ after $a\,s\,zy$ is $\psi\langle zy\rangle$ with its fillings
+  paired. That has ended or shows a filling, as $\psi$ holds its
+  fillings, and so has, or does, $\pi$. The converse is as in that proof.
 \end{proof}
 
 \begin{lemma}[\hs{listFold} keeps its fillings]\label{lem:list-fold-keeps}
@@ -7178,12 +7393,15 @@ behind a proved lemma.
   \hs{spanFold}, \hs{nonEmptyFold} and \hs{realFloatFold}, and
   the spec's model of a machine's fold, \hs{machineExpectedBy}, as
   \hs{machineExpected}. \hs{HoleyExp.OrFold} translates \hs{orFold} and
-  \hs{eitherFold}, with the definitions they are built from.
+  \hs{eitherFold}, with the definitions they are built from,
+  \hs{HoleyExp.ValidateFold} translates \hs{validateFold}, and
+  \hs{HoleyExp.PairFold} translates \hs{pairFold}.
   Each Rocq definition implements part of
   \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:holds-fillings},
   \cref{def:guarded-fold}, \cref{lem:prefix-fold-lawful},
-  \cref{def:text-read-folds}, \cref{lem:text-read-folds} or
-  \cref{def:or-fold}:
+  \cref{def:text-read-folds}, \cref{lem:text-read-folds},
+  \cref{def:or-fold}, \cref{lem:validate-fold-lawful} or
+  \cref{lem:pair-fold-lawful}:
   \begin{center}
     \begin{tabular}{@{}lll@{}}
       \toprule
@@ -7260,6 +7478,8 @@ behind a proved lemma.
       \hs{orFold} & same name & $\phi\vee\psi$\\
       \hs{eitherFold} & same name
         & $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$\\
+      --- & \hs{mapSides} & $g+h$\\
+      --- & \hs{ShowsMapped} & $\psi\approx g\cdot\phi$\\
       \hs{alternativesWith} & same name & $\phi\vee\psi$, having read\\
       \hs{LeftPast} & same name & what it keeps of $\phi$\\
       local \hs{pastKept}, \hs{settledRight} & \hs{settledSides}
@@ -7271,6 +7491,19 @@ behind a proved lemma.
         & the four cases\\
       & \hs{longerEnd} & \\
       --- & \hs{orOutputsAt} & what $\phi\vee\psi$ shows after $x$\\
+      \hs{validateFold} & same name & $\hs{validateFold}\;k\;\phi$\\
+      \hs{>>= check} & \hs{checkReading} & $\bar k$\\
+      local \hs{checkedEnd} & same name & it, ended\\
+      its branch for an end & \hs{validatedEnd} & it, once $\phi$ has ended\\
+      --- & \hs{checkedOutputs}, & what it shows\\
+      & \hs{validateOutputsAt} & after $x$\\
+      \hs{pairFold} & same name & $\hs{pairFold}\;s\;\phi\;\psi$\\
+      \hs{readingAt} & same name & what $\phi$ makes at $s$\\
+      \hs{endsEarly} & same name & $\phi$ ends early\\
+      local \hs{endedEarly} & same name & the pair, $\phi$ ended early\\
+      local \hs{soFar}, \hs{reason} & \hs{missingReason}
+        & its reason without $s$\\
+      --- & \hs{mapParts} & $g\times h$\\
       \bottomrule
     \end{tabular}
   \end{center}
@@ -7279,7 +7512,7 @@ behind a proved lemma.
   \hs{breakOn}, \hs{takeEnd} and \hs{dropEnd}, are translated under
   their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
-  differ in fifteen places:
+  differ in seventeen places:
   \begin{itemize}
     \item a fold is a coinductive record, since a fold can read more
           text forever. The laws compare only a fold's outputs, so no
@@ -7355,7 +7588,17 @@ behind a proved lemma.
     \item \hs{alternativesWith}'s local definitions are at the top level,
           and its three outputs are one table, \hs{eitherOutputs}, over
           which sides have rejected, where the library asks that once for
-          each output.
+          each output;
+    \item \hs{validateFold}'s local \hs{checkedEnd}, and its branch for
+          an inner fold that has ended, are at the top level, and
+          \hs{>>=} with the check, on \hs{Either}, is \hs{checkReading},
+          since Rocq's standard library has none on \hs{sum};
+    \item \hs{pairFold} takes the reason for a missing separator, any
+          reason, where the library builds it from the separator. Its
+          local \hs{endedEarly} is at the top level, its local \hs{more}
+          is written inside it, and the reason of a pair without a second
+          part, which the library writes in \hs{soFar} and again in
+          \hs{endedEarly}, is \hs{missingReason}.
   \end{itemize}
   \hs{endedFold} and \hs{rejectedWith} are states that other folds
   reach, not lawful folds on their own. Started with text already handed
@@ -7436,7 +7679,26 @@ behind a proved lemma.
   ended, and the second one's end counts, with its own value aab, as the
   longer reading. A lawful fold that rejects at abc with later and at
   abcd with first, beside \hs{rejectedFold}: the joined reason follows
-  the first one's, read whole or cut after abc.}{nothing.}
+  the first one's, read whole or cut after abc. Three more, in
+  \hs{HoleyExp.ValidateFold}, evaluated in the same way against the
+  library's \hs{validateFold}, in the same experiment. Two are over the
+  lawful fold that reads a text of even length as itself and, having read
+  abcd, ends at ab. The check that accepts a text of more than 2
+  characters fails ab while the fold reads on, and at abcd rejects the
+  end's value ab, though it accepts the whole reading abcd. The check
+  that gives a text's length ends with 2 at abcd, and the whole reading,
+  4 there, is 6 after ef more, read whole or cut after abcd. The third is
+  over a run of a's and b's, whose rejection at xa is passed on. Three
+  more, in \hs{HoleyExp.PairFold}, evaluated in the same way against the
+  library's \hs{pairFold}, in the same experiment, with the separator
+  \hs{;} and a run of a's and b's as the second part. After the fold that
+  ends at ab, the pair is rejected at abcd since \hs{;} is missing, at
+  abcd; with the first part's reason odd, and at abcd;b again since
+  \hs{;} is missing, read whole or cut. After another run of a's and b's,
+  reading ab, ;a and then ; ends with ((ab, a), ;): only the first
+  separator splits. And after the fold that ends at ab, reading a, ; and
+  then b rejects at the separator with odd, since a is no filling, and
+  keeps that reason.}{nothing.}
 
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
@@ -7746,7 +8008,11 @@ proved lemma as closed under the global context.
     \ref{lem:fold-map} & Mapping over a fold's fillings & proved in Rocq
       & proved\\
     \ref{conj:fold-map-commutes} & The combinators commute with mapping
-      & conjecture & none\\
+      & conjecture & in part\\
+    \ref{lem:validate-fold-lawful} & A fold with a check is lawful
+      & proved in Rocq & proved\\
+    \ref{lem:pair-fold-lawful} & A pair of lawful folds is lawful
+      & proved in Rocq & proved\\
     \ref{conj:folds-lawful} & The library's folds are lawful
       & conjecture & in part\\
     \ref{lem:fold-filling-lawful} & Every fold of a machine is lawful

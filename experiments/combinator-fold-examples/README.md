@@ -8,8 +8,8 @@ Its worked examples are proved by evaluation in Rocq. Do the same folds,
 fed the same pieces, give the same outputs with the library? A
 disagreement would mean the translation misreads the library.
 
-So far the examples are those of `orFold` and `eitherFold`
-(`rocq/theories/OrFold.v`). They cover:
+The examples of `orFold` and `eitherFold` (`rocq/theories/OrFold.v`)
+cover:
 
 - an end of the right fold whose value is settled to the left fold's
   filling at the same text;
@@ -18,23 +18,53 @@ So far the examples are those of `orFold` and `eitherFold`
   the longer reading;
 - a rejected side whose reason changes as more is read.
 
-**Guess, written down before running.** All three examples agree.
+Those of `validateFold` (`rocq/theories/ValidateFold.v`) cover:
+
+- an end whose value the check rejects, though it accepts the inner whole
+  reading, and a filling the check rejects while the fold reads on;
+- an end whose value the check accepts, with a whole reading that changes
+  as more is read;
+- a rejection of the inner fold.
+
+Those of `pairFold` (`rocq/theories/PairFold.v`) cover:
+
+- a first part that ends before the separator, whose reason changes as
+  the separator and more are read;
+- a second part that reads a second separator, and ends there;
+- a first part that is no filling when the separator comes.
+
+**Guess, written down before running.** All nine examples agree.
 
 Run on 2026-12-27 on an aarch64-darwin machine, with stack's GHC 9.10.3
-(lts-24.55).
+(lts-24.55), three times: the examples of `orFold` and `eitherFold`, then
+with those of `validateFold` added, and then with those of `pairFold`.
 
 ## Method
 
 `examples.ghci` is a GHCi script. It uses the public API
 (`Data.HoleyExp.Text`) and the test helpers (`Test.Helpers`):
-`delimitedFold`, `textReadOutputs`, `foldByTextRead`, and
-`observePieces`, which gives what a fold shows after each piece.
+`delimitedFold`, `lawfulFoldOf`, and `observePieces`, which gives what a
+fold shows after each piece. `lawfulFoldOf` takes `RandomFunction`s,
+whose constructor isn't exported, so the script loads all of
+`Test.QuickCheckHelpers`' top-level names.
 
 | Rocq example | Combinator | Left side | Right side |
 |---|---|---|---|
 | `right_end_settled` | `eitherFold` | any text with no z | a run of a's and b's |
 | `right_end_own_value` | `eitherFold` | a run of a's | a run of a's and b's |
 | `rejected_side_read_on` | `orFold` | a lawful fold that rejects at `abc` with `later`, and at `abcd` with `first` | `rejectedFold "no"` |
+
+| Rocq example | Check of `validateFold` | Inner fold |
+|---|---|---|
+| `check_rejects_end` | more than 2 characters, or `short` | a lawful fold that reads a text of even length as itself and, having read `abcd`, ends at `ab` |
+| `checked_reading_moves` | the text's length | the same |
+| `inner_rejection_passed_on` | more than 2 characters, or `short` | a run of a's and b's |
+
+| Rocq example | First part of `pairFold ';'` | Second part |
+|---|---|---|
+| `first_ends_early` | the lawful fold of `check_rejects_end` | a run of a's and b's |
+| `second_reads_separator` | a run of a's and b's | the same |
+| `first_no_filling_at_separator` | the lawful fold of `check_rejects_end` | a run of a's and b's |
 
 From the repo root, after `make bt`:
 
@@ -63,14 +93,44 @@ its end. The whole readings agree too; they are in the log.
 | `rejected_side_read_on` | `abc` | `Some (later; no), None` | `Just "later; no",Nothing` |
 | | `abc`, `d` | `Some (first; no), None` | `Just "first; no",Nothing` |
 | | `abcd` | `Some (first; no), None` | `Just "first; no",Nothing` |
+| `check_rejects_end` | `ab` | `None, None` | `Nothing,Nothing` |
+| | `abcd` | `Some short, None` | `Just "short",Nothing` |
+| | `abcd`, `ef` | `Some short, None` | `Just "short",Nothing` |
+| `checked_reading_moves` | `abcd` | `None, Some (2, cd)` | `Nothing,Just (2,"cd")` |
+| | `abcd`, `ef` | `None, Some (2, cdef)` | `Nothing,Just (2,"cdef")` |
+| | `abcdef` | `None, Some (2, cdef)` | `Nothing,Just (2,"cdef")` |
+| `inner_rejection_passed_on` | `xa` | `Some (unexpected 'x', expecting a or b), None` | `Just "unexpected 'x', expecting a or b",Nothing` |
+| `first_ends_early` | `abcd` | `Some (expecting ';'), None` | `Just "expecting ';'",Nothing` |
+| | `abcd`, `;` | `Some odd, None` | `Just "odd",Nothing` |
+| | `abcd`, `;`, `b` | `Some (expecting ';'), None` | `Just "expecting ';'",Nothing` |
+| | `abcd;b` | `Some (expecting ';'), None` | `Just "expecting ';'",Nothing` |
+| `second_reads_separator` | `ab` | `None, None` | `Nothing,Nothing` |
+| | `ab`, `;a` | `None, None` | `Nothing,Nothing` |
+| | `ab`, `;a`, `;` | `None, Some ((ab, a), ;)` | `Nothing,Just (("ab","a"),";")` |
+| `first_no_filling_at_separator` | `a` | `None, None` | `Nothing,Nothing` |
+| | `a`, `;` | `Some odd, None` | `Just "odd",Nothing` |
+| | `a`, `;`, `b` | `Some odd, None` | `Just "odd",Nothing` |
 
 ## Findings
 
-- All three examples agree with the library. The guess held.
+- All nine examples agree with the library. The guess held. The outputs
+  of the earlier examples didn't change between the runs.
 - In `right_end_settled`, the end is the right fold's, but its value is
   the left fold's filling `ab`. The cut at `ab` puts the end's text one
   chunk back, so the left fold's kept past is read again.
 - In `rejected_side_read_on`, a reason kept from the rejection would be
   `later; no` when the text is cut after `abc`, and `first; no` read
   whole. Reading the rejected side on gives `first; no` both ways.
-- The run took 2.3 s, GHCi's load included.
+- In `check_rejects_end`, the inner fold's whole reading of `abcd` is
+  `abcd`, which the check accepts. The fold shows `short` all the same,
+  since its end's value `ab` fails the check.
+- In `checked_reading_moves`, the whole reading is 4 after `abcd` and 6
+  after `ef` more, as it is for `abcdef` read whole. A reading kept from
+  the end would stay 4 when the text is cut there.
+- In `first_ends_early`, the first part ended at `ab`, so the pair is
+  rejected at `abcd`. Its reason follows the first fold's whole reading,
+  `odd` after `;` and a filling again after `b`. A reason kept from the
+  end would differ from the one after `abcd;` read whole.
+- In `second_reads_separator`, only the first separator splits. The
+  second part reads the next one, and ends there.
+- The run took 2.5 s, GHCi's load included.

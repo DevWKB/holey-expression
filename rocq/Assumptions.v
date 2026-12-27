@@ -7,7 +7,7 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
   NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
   NormalFormRenaming MatcherRespectsEquality TopBit TextReadFolds
-  MatchViews MachineFolds OrFold.
+  MatchViews MachineFolds OrFold ValidateFold PairFold.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -231,10 +231,37 @@ Print Assumptions OrFold.orFold_lawful.
 Print Assumptions OrFold.orFold_keepsFillings.
 Print Assumptions OrFold.eitherFold_lawful.
 Print Assumptions OrFold.eitherFold_keepsFillings.
+Print Assumptions OrFold.orFold_mapped.
+Print Assumptions OrFold.eitherFold_mapped.
 Print Assumptions OrFold.OrFoldExamples.right_end_settled.
 Print Assumptions OrFold.OrFoldExamples.right_end_own_value.
 Print Assumptions OrFold.OrFoldExamples.rejected_side_read_on.
 Print Assumptions OrFold.OrFoldExamples.orFold_keeping_needsLawful.
+Print Assumptions ValidateFold.validateFold_reached.
+Print Assumptions ValidateFold.validateOutputsAt_lawfulByTextRead.
+Print Assumptions ValidateFold.validateFold_lawful.
+Print Assumptions ValidateFold.validateFold_mapped.
+Print Assumptions ValidateFold.validateFold_mapped_onlyIf.
+Print Assumptions ValidateFold.ValidateFoldExamples.check_rejects_end.
+Print Assumptions ValidateFold.ValidateFoldExamples.checked_reading_moves.
+Print Assumptions
+  ValidateFold.ValidateFoldExamples.inner_rejection_passed_on.
+Print Assumptions
+  ValidateFold.ValidateFoldExamples.validateFold_needsLawful.
+Print Assumptions PairFold.pairFold_readsSecond.
+Print Assumptions PairFold.pairFold_keepsFillings.
+Print Assumptions PairFold.pairFold_holdsFillings.
+Print Assumptions PairFold.pairFold_keepsFillings_onlyIf.
+Print Assumptions PairFold.pairFold_holdsFillings_onlyIf.
+Print Assumptions PairFold.pairFold_reached.
+Print Assumptions PairFold.pairFold_lawfulByTextRead.
+Print Assumptions PairFold.pairFold_lawful.
+Print Assumptions PairFold.pairFold_mapped.
+Print Assumptions PairFold.PairFoldExamples.first_ends_early.
+Print Assumptions PairFold.PairFoldExamples.second_reads_separator.
+Print Assumptions PairFold.PairFoldExamples.first_no_filling_at_separator.
+Print Assumptions PairFold.PairFoldExamples.pairFold_needsLawfulFirst.
+Print Assumptions PairFold.PairFoldExamples.pairFold_needsLawfulSecond.
 Print Assumptions MatcherFunction.lit_pieces_read.
 Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.

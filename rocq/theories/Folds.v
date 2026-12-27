@@ -10,7 +10,9 @@
     laws when its rejection keeps its reason as the text grows; the
     prefix fold keeps them for every test. Mapping over a fold's
     fillings keeps the laws and keeping its fillings, and a one-to-one
-    map reflects the laws.
+    map reflects the laws. [ShowsMapped] says that a fold shows what the
+    map of another does: the form of the claims that a combinator
+    commutes with mapping.
 
     The input text is a list of characters, by the axiom that the
     library's [Data.Text] is a sequence of characters. The shapes differ
@@ -202,6 +204,20 @@ Proof.
   unfold foldOutputs in chunking. injection chunking as soFarIs rejectedIs
     endedIs.
   split; [exact soFarIs | split; assumption].
+Qed.
+
+(** A lawful fold shows the same read in pieces as read whole:
+    [lawful_pieces], with the three outputs together. *)
+Lemma lawful_outputs (holeFold : FillingFold Character Filling)
+    (pieces : list (list Character)) :
+  Lawful holeFold ->
+  foldOutputs (fold_left foldMore pieces holeFold)
+  = foldOutputs (foldMore holeFold (concat pieces)).
+Proof.
+  intros lawful.
+  destruct (lawful_pieces holeFold lawful pieces)
+    as (soFarIs & rejectedIs & endedIs).
+  unfold foldOutputs. rewrite soFarIs, rejectedIs, endedIs. reflexivity.
 Qed.
 
 (** [holeFold] keeps its fillings: once it shows a filling for a text,
@@ -772,6 +788,26 @@ Proof.
         simpl in needleIs. rewrite length_app in needleIs.
         destruct needleRest; [contradiction | simpl in *; lia].
       * rewrite restExtend; [reflexivity | exact fromNotNil].
+Qed.
+
+(** A text that doesn't hold [character] moves the first occurrence in
+    the text after it by its own length. It needs a needle of one
+    character: a longer one can start in the first text and end in the
+    second. *)
+Lemma breakOn_character_app (character : Character)
+    (text more : list Character) :
+  snd (breakOn [character] text) = [] ->
+  breakOn [character] (text ++ more)
+  = (text ++ fst (breakOn [character] more),
+     snd (breakOn [character] more)).
+Proof.
+  induction text as [| textHead textRest restMoves]; cbn [app].
+  - intros _. destruct (breakOn [character] more); reflexivity.
+  - cbn [breakOn isPrefixOf].
+    destruct (characterEqDec character textHead); [discriminate |].
+    destruct (breakOn [character] textRest) as [beforeNeedle fromNeedle].
+    cbn [fst snd] in *. intros isNil. rewrite restMoves by exact isNil.
+    reflexivity.
 Qed.
 
 (** The first part of [breakOn] holds no occurrence of a non-empty
@@ -1399,6 +1435,69 @@ Proof.
         [discriminate | reflexivity].
     + right. exists (change laterValue).
       rewrite runFold_mapFold, laterRunIs. reflexivity.
+Qed.
+
+(** [mappedFold] shows the map of [holeFold]: before any text, and after
+    each of any pieces read in turn, its outputs are those of [holeFold]
+    with [change] applied to the fillings. [mapFold change holeFold] does
+    so, and so does any fold that shows what it shows. *)
+Definition ShowsMapped {Filling Mapped : Type} (change : Filling -> Mapped)
+    (holeFold : FillingFold Character Filling)
+    (mappedFold : FillingFold Character Mapped) : Prop :=
+  forall pieces : list (list Character),
+    foldOutputs (fold_left foldMore pieces mappedFold)
+    = mapOutputs change (foldOutputs (fold_left foldMore pieces holeFold)).
+
+(** The mapped fold shows the map. *)
+Lemma showsMapped_mapFold {Filling Mapped : Type}
+    (change : Filling -> Mapped) (holeFold : FillingFold Character Filling) :
+  ShowsMapped change holeFold (mapFold change holeFold).
+Proof. intros pieces. rewrite mapFold_reached. reflexivity. Qed.
+
+(** A fold that shows the map of another still does once both have read
+    the same chunk. *)
+Lemma showsMapped_more {Filling Mapped : Type} (change : Filling -> Mapped)
+    (holeFold : FillingFold Character Filling)
+    (mappedFold : FillingFold Character Mapped) (chunk : list Character) :
+  ShowsMapped change holeFold mappedFold ->
+  ShowsMapped change (foldMore holeFold chunk) (foldMore mappedFold chunk).
+Proof. intros showsMapped pieces. exact (showsMapped (chunk :: pieces)). Qed.
+
+(** What a fold that shows the map of another shows now, output by
+    output. *)
+Lemma showsMapped_outputs {Filling Mapped : Type}
+    (change : Filling -> Mapped) (holeFold : FillingFold Character Filling)
+    (mappedFold : FillingFold Character Mapped) :
+  ShowsMapped change holeFold mappedFold ->
+  fillingSoFar mappedFold = mapFilling change (fillingSoFar holeFold)
+  /\ fillingRejected mappedFold = fillingRejected holeFold
+  /\ fillingEnded mappedFold
+     = option_map (mapEnded change) (fillingEnded holeFold).
+Proof.
+  intros showsMapped. pose proof (showsMapped []) as shownNow.
+  injection shownNow as soFarIs rejectedIs endedIs. auto.
+Qed.
+
+(** Showing the map carries through a further map on each side, [outer]
+    and [mappedOuter], when these commute with the maps. *)
+Lemma showsMapped_through {Filling Mapped Outer MappedOuter : Type}
+    (change : Filling -> Mapped) (outer : Filling -> Outer)
+    (mappedOuter : Mapped -> MappedOuter)
+    (changeOuter : Outer -> MappedOuter)
+    (holeFold : FillingFold Character Filling)
+    (mappedFold : FillingFold Character Mapped) :
+  (forall value : Filling,
+     mappedOuter (change value) = changeOuter (outer value)) ->
+  ShowsMapped change holeFold mappedFold ->
+  ShowsMapped changeOuter (mapFold outer holeFold)
+    (mapFold mappedOuter mappedFold).
+Proof.
+  intros commutes showsMapped pieces.
+  rewrite !mapFold_reached, !foldOutputs_mapFold, (showsMapped pieces).
+  destruct (foldOutputs (fold_left foldMore pieces holeFold))
+    as [[[reason | value] rejected] [[endValue handedBack] |]];
+    unfold mapOutputs, mapFilling, option_map, mapEnded; cbn [fst snd];
+    rewrite ?commutes; reflexivity.
 Qed.
 
 (** The delimited fold's arguments: the reason an ended fold's whole
@@ -2187,13 +2286,17 @@ Definition rejectTrailingA (text : list ascii) : option (list ascii) :=
   | _ => None
   end.
 
+(** The delimited fold up to a dot that rejects a text ending in [a]. It
+    is not lawful ([delimitedFold_needs_keepsReason]). It has no twin in
+    the tests: their delimited fold takes only forbidden characters, whose
+    rejection always keeps its reason ([forbiddenRejection_keepsReason]). *)
+Definition rejectsTrailingA : FillingFold ascii (list ascii) :=
+  delimitedFold pastDelimiterReason rejectTrailingA (textOf ".").
+
 (** [delimitedFold_lawful] needs its rejection to keep its reason. With
     [rejectTrailingA], reading [a] then [b] rejects, while reading [ab] at
-    once doesn't, so chunking matters. This one has no twin in the tests:
-    their delimited fold takes only forbidden characters, whose rejection
-    always keeps its reason ([forbiddenRejection_keepsReason]). *)
-Example delimitedFold_needs_keepsReason :
-  ~ Lawful (delimitedFold pastDelimiterReason rejectTrailingA (textOf ".")).
+    once doesn't, so chunking matters. *)
+Example delimitedFold_needs_keepsReason : ~ Lawful rejectsTrailingA.
 Proof.
   intros lawful.
   destruct (lawful [["a"]] ["b"]) as [chunking _].
