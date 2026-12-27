@@ -3548,7 +3548,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Checks: stack 255/0 ×3 (1.08–1.15 s), cabal 255/0 (no warnings), wasm
     255/0 (3.7 s), rocq (147 closed), metatheory clean (only the two
     older overfull boxes), fourmolu, 80 columns, plan references clean.
-- [ ] **P1.17 Properties and lemmas as general as their claims.** Added
+- [x] **P1.17 Properties and lemmas as general as their claims.** Added
   2026-12-18, at your request, with the global rule
   `~/.claude/rules/general-claims.md` and the reworded time limit (a
   watchdog for hangs, not a budget). From an audit by reading: every
@@ -5311,7 +5311,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         duplicates merged); `HandBackChoice`; the property's folds
         delimited, or re-chosen hand-backs over delimited or random
         folds; three covers; `/mutation-check` in the scan.
-      - Done 2026-12-26 (ticked at your request; nightly pending).
+      - Done 2026-12-26 (ticked at your request; nightly green:
+        `logs/nightly/2026-12-26-2138` on `8f1e84b`).
         - Rocq: as planned. `IsPieceSuffix` and `isPieceSuffix_suffix`
           moved to their own section; new `isPieceSuffix_within`;
           `handsBackAfter_more` inlined into `scanFrom_agrees`;
@@ -5344,10 +5345,13 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           16 overfull boxes, no undefined references; the spec alone
           21–65 s (with rebuilds); fourmolu, 80 columns, names, plan
           references clean. `make t` was running when this was
-          committed. Skipped wasm (no word-width change), cabal and
-          `make d`.
+          committed; the first run died of a SIGBUS after 396 s, with the
+          repo volume unmounted, and the rerun on `ee298b5` passed: 367
+          examples, 0 failures, 596 s. Skipped wasm (no word-width
+          change), cabal and `make d`.
   - [x] **P1.17f Test volume, with time not a budget** (T1 to T10 all done by
-    2026-12-26; T7 nightly pending):
+    2026-12-26; T7 nightly green: `logs/nightly/2026-12-26-2138` on
+    `8f1e84b`):
     - [x] T1 every property runs QuickCheck's default 100 tests → raise
       suite-wide (e.g. 1000) through an hspec `SpecHook` module (check
       that the installed `hspec-discover` supports it; a new test module
@@ -5751,7 +5755,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       to keep it, because it is the only branch with more items after the
       separator. Settle it: keep it as decided, or drop it with a cover
       that keeps "more items after the separator" reached.
-      - Done 2026-12-26 (reviewed; nightly pending). Plan:
+      - Done 2026-12-26 (reviewed; nightly green:
+        `logs/nightly/2026-12-26-2138` on `8f1e84b`). Plan:
         `~/.claude/plans/t7-plain-cut-branch.md`. Decisions:
         - The reason to keep it didn't hold: the plain fold-input branch
           also reads on past a separator into later items, and so does
