@@ -2892,9 +2892,14 @@ where a claim is over every lawful fold.
           both, the same holds after any pieces.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows.}{none. \hs{Lawful} in
-  \hs{HoleyExp.Folds} (\cref{fact:fold-translation}) can state both
-  parts, but neither is proved there yet.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.TextReadFolds}: \hs{lawfulFoldOf\_lawful} for part~1,
+  and \hs{lawfulFold\_readOff} for part~2, after any pieces; for every
+  type of characters and of fillings, every whole reading and every
+  stop, with positions any integer (\cref{fact:fold-translation}). Both
+  rest on \hs{foldByTextRead\_lawful}: a fold whose outputs are
+  functions of the text read is lawful exactly when they keep laws~3
+  to~6 as functions of the text read.}{%
   ``a random lawful fold'' (\hs{FillingFoldsSpec}), under ``the fold
   laws'', for part~1: $w$ and $\tau$ random functions of the text
   (QuickCheck's, \hs{RandomFunction}), $\tau$ reading on $k$ times for
@@ -2925,7 +2930,7 @@ where a claim is over every lawful fold.
   are not folds by the text read (the delimited folds and the machines'
   folds) never change their reason once rejected, so a lawful fold that
   does is reached only through the random folds by the text read.}{%
-  nothing.}
+  \cref{ax:text-sequences}.}
 
 \begin{proof}
   Part~1. The fold's outputs depend only on the text read, since
@@ -3013,8 +3018,10 @@ where a claim is over every lawful fold.
           every state $s$ with $\zeta(s)\ne\bot$.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows.}{none: neither folds by
-  the text read nor machines' folds are modelled.}{%
+\record{proved on paper; the proof follows.}{none: the folds by the
+  text read that keep their fillings, and machines' folds, are not
+  modelled; the folds by the text read are
+  (\cref{lem:text-read-folds}).}{%
   ``a fold that keeps its fillings keeps them, and is lawful''
   (\hs{FillingFoldsSpec}), for parts~1 and~3: $\kappa_{w,\tau}$ with $w$
   and $\tau$ drawn as for ``a random lawful fold'' (the record of
@@ -3567,8 +3574,10 @@ makes a filling.
           or is rejected.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows.}{none: neither folds by
-  the text read nor machines' folds are modelled.}{%
+\record{proved on paper; the proof follows.}{none: the folds by the
+  text read that hold their fillings, and machines' folds, are not
+  modelled; the folds by the text read are
+  (\cref{lem:text-read-folds}).}{%
   ``a fold that holds its fillings holds them, and is lawful''
   (\hs{FillingFoldsSpec}), for parts~1 and~3: $\eta_{w,\tau}$ with $w$
   and $\tau$ drawn as for ``a random lawful fold'' (the record of
@@ -6798,9 +6807,13 @@ behind a proved lemma.
   prefix folds of \hs{Test.Helpers}, under the same names, except
   \hs{fmap} on folds, which is \hs{mapFold}, since the model of
   expressions has an \hs{fmap} of its own (\cref{fact:structure-translation})
-  and modules import both. Each Rocq definition implements part of
-  \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:guarded-fold}
-  or \cref{lem:prefix-fold-lawful}:
+  and modules import both. \hs{HoleyExp.TextReadFolds} translates the
+  tests' folds by the text read, of \hs{Test.Helpers}, and the stop
+  \hs{stopOfFold} of \hs{FillingFoldsSpec}, under the same names too.
+  Each Rocq definition implements part of
+  \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:guarded-fold},
+  \cref{lem:prefix-fold-lawful}, \cref{def:text-read-folds} or
+  \cref{lem:text-read-folds}:
   \begin{center}
     \begin{tabular}{@{}lll@{}}
       \toprule
@@ -6819,6 +6832,13 @@ behind a proved lemma.
       the laws of \hs{FillingFold} & \hs{Lawful} & lawful\\
       --- & \hs{KeepsReason} & keeps its reason\\
       --- & \hs{shortestAccepted} & $|\pi_p(x)|$\\
+      \hs{foldByTextRead} & same name & a fold by its outputs\\
+      --- & \hs{LawfulByTextRead} & laws~3 to~6 by the text read\\
+      \hs{LawfulStop} & same name & a stop $\tau$\\
+      \hs{textReadOutputs} & same name & what $\lambda_{w,\tau}$ shows\\
+      \hs{lawfulFoldOf} & same name & $\lambda_{w,\tau}$\\
+      --- & \hs{fillingsOf} & $E(y)$, with the fillings\\
+      \hs{stopOfFold} & same name & $\tau_\phi$\\
       \bottomrule
     \end{tabular}
   \end{center}
@@ -6827,7 +6847,7 @@ behind a proved lemma.
   \hs{breakOn}, \hs{takeEnd} and \hs{dropEnd}, are translated under
   their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
-  differ in four places:
+  differ in eight places:
   \begin{itemize}
     \item a fold is a coinductive record, since a fold can read more
           text forever. The laws compare only a fold's outputs, so no
@@ -6844,7 +6864,27 @@ behind a proved lemma.
           for proofs to use, and the search for the held-back suffix
           goes from the longest candidate down. The prefix fold's local
           \hs{readOn} is at the top level too, as \hs{prefixReadOn},
-          with its \hs{readMore} written inline.
+          with its \hs{readMore} written inline;
+    \item the tests' \hs{textReadOutputs} takes a family of folds by
+          the text read; the Rocq one is the one for
+          \hs{EveryLawfulFold}, and the other families are not
+          modelled;
+    \item the random functions of a \hs{RandomLawfulFold} are any
+          functions, the reading and the stop of \hs{textReadOutputs};
+    \item the tests walk the prefixes of the text read, shortest first,
+          keeping the fillings seen so far (\hs{firstStopOf}); in Rocq
+          the shortest prefix that stops the fold is found by
+          \hs{shortestAccepted}, the prefix fold's search, and the
+          fillings of a prefix's prefixes are \hs{fillingsOf}. The
+          spec's position of a length among the fillings, a
+          \hs{takeWhile}, is \hs{positionIn};
+    \item a position is an integer, $\mathbb{Z}$, which holds every
+          \hs{Int}. For a positive count $n$ of fillings, $x$ \hs{mod}
+          $n$ on \hs{Int} is the $r$ with $0\le r<n$ and $x=nq+r$, $q$
+          the quotient truncated toward negative infinity
+          \cite{ghc-internal-real}, as \hs{Z.modulo} gives it
+          (\hs{Z.mod\_pos\_bound} and \hs{Z.mod\_unique\_pos} of
+          Rocq's Stdlib).
   \end{itemize}
   \hs{endedFold} and \hs{rejectedWith} are states that other folds
   reach, not lawful folds on their own. Started with text already handed
@@ -6871,7 +6911,21 @@ behind a proved lemma.
   test that accepts the texts of two characters reads on after a, its
   filling a, and reading bc then ends with (ab, c); and a test that
   accepts only ab, fed a and then b, ends at the end of a piece with
-  (ab, $\langle\rangle$), handing back nothing.}{nothing.}
+  (ab, $\langle\rangle$), handing back nothing. Five more, in
+  \hs{HoleyExp.TextReadFolds}, evaluated in the same way against the
+  tests' \hs{textReadOutputs} for \hs{EveryLawfulFold} and the spec's
+  \hs{stopOfFold} (\hs{experiments/text-read-fold-examples}). The first
+  four read a text as itself when its length is even, and as the reason
+  odd otherwise. A stop that rejects with first at ab and with later at
+  abc rejects at abc with later, showing odd, and at abcd with first,
+  showing first in place of the filling abcd. A stop that ends at abcd
+  at position $-1$ ends there, since $-1\bmod 3=2$ picks abcd among the
+  prefixes $\langle\rangle$, ab and abcd, and having read abcdef hands
+  back ef; at position 4 it ends at ab, handing back cd. A stop that
+  ends everywhere, with every reading a reason, has no filling to pick,
+  and never stops the fold. The stop read off the delimited fold ending
+  at a dot reads on at ab, and at ab.c ends at position 2, the place of
+  ab among the prefixes $\langle\rangle$, a and ab.}{nothing.}
 
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
@@ -7198,8 +7252,8 @@ proved lemma as closed under the global context.
     \ref{cor:fold-filling-one-state-type}
       & One state type stands for every machine & proved on paper & none\\
     \ref{lem:text-read-folds}
-      & Folds by the text read are every lawful fold & proved on paper
-      & none\\
+      & Folds by the text read are every lawful fold & proved in Rocq
+      & proved\\
     \ref{lem:keeping-text-read-folds}
       & Folds by the text read that keep their fillings & proved on paper
       & none\\
@@ -7462,6 +7516,16 @@ fetched or checked on 2026-12-23.
     \url{https://hackage-content.haskell.org/package/ghc-internal-9.1401.0/docs/src/GHC.Internal.Int.html},
     \url{https://hackage-content.haskell.org/package/ghc-internal-9.1003.0/docs/src/GHC.Internal.Word.html},
     \url{https://hackage-content.haskell.org/package/ghc-internal-9.1401.0/docs/src/GHC.Internal.Word.html}.
+  \bibitem{ghc-internal-real} The source of \hs{GHC.Internal.Real},
+    \hs{ghc-internal} 9.1003.0 (GHC 9.10.3) and 9.1401.0 (GHC 9.14.1),
+    in the same words: the class \hs{Integral} documents \hs{div} as
+    ``Integer division truncated toward negative infinity'' and
+    \hs{mod} as ``Integer modulus, satisfying (x `div` y)*y + (x `mod`
+    y) == x''. In \hs{instance Integral Int}, \hs{mod} by 0 raises
+    \hs{divZeroError}, \hs{mod} by $-1$ is 0, and \hs{mod} by any
+    other divisor is \hs{modInt}. No DOI.
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1003.0/docs/src/GHC.Internal.Real.html},
+    \url{https://hackage-content.haskell.org/package/ghc-internal-9.1401.0/docs/src/GHC.Internal.Real.html}.
 \end{thebibliography}
 
 \paragraph{How the sources were checked.}
@@ -7608,5 +7672,23 @@ remainders (\hs{Z.smod\_inj\_mod}, then the lemmas on \hs{Z.smodulo}),
 and the injectivity of \hs{Z.testbit} (\hs{Z.bits\_inj'}). None states
 that two integers with the same low bits have the same remainder, so
 \hs{lowBits\_mod} proves it.
+For \cite{ghc-internal-real}, the guess written down first was that
+\hs{mod} takes the sign of its divisor, so that a position modulo a
+positive count of fillings is at least 0 and below the count. The
+source of \hs{GHC.Internal.Real} at the two versions the builds use
+(\hs{base} 4.20.2.0 and 4.22.0.0) was fetched on 2026-12-26 by its URL,
+with no web search, and asked to quote the documentation of \hs{div}
+and \hs{mod}, their rounding and laws, and the definitions of \hs{div}
+and \hs{mod} in \hs{instance Integral Int}. Before it, chapter~6 of the
+Report was asked how \hs{quot}, \hs{rem}, \hs{div} and \hs{mod} round
+and what sign \hs{mod} and \hs{rem} take, so that a \hs{mod} truncated
+toward zero would show; it gives the laws and the rounding, and states
+no sign, so the range of \hs{mod} follows from the law with \hs{div}
+truncated toward negative infinity. The documentation pages of
+\hs{Prelude} in \hs{base} 4.20.2.0 and 4.22.0.0 were fetched first, and
+their first part shows only the signatures of the class. The Stdlib
+lemmas behind \hs{HoleyExp.TextReadFolds} were checked by \hs{Check}
+and \hs{Search} in Rocq 9.3.0; Stdlib has no \hs{takeWhile} and no
+search for an element's position, hence \hs{positionIn}.
 
 \end{document}

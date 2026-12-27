@@ -6,7 +6,7 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MonoidLaws HoleKindLaws HoleQueries RenderingAndSchemas Folds
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
   NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
-  NormalFormRenaming MatcherRespectsEquality TopBit.
+  NormalFormRenaming MatcherRespectsEquality TopBit TextReadFolds.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -187,6 +187,9 @@ Print Assumptions Folds.mapFold_lawful.
 Print Assumptions Folds.mapFold_lawful_reflected.
 Print Assumptions Folds.mapFold_keepsFillings.
 Print Assumptions Folds.mapFold_holdsFillings.
+Print Assumptions TextReadFolds.foldByTextRead_lawful.
+Print Assumptions TextReadFolds.lawfulFoldOf_lawful.
+Print Assumptions TextReadFolds.lawfulFold_readOff.
 Print Assumptions MatcherFunction.lit_pieces_read.
 Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.

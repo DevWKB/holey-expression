@@ -1811,6 +1811,22 @@ Proof.
   - apply find_none. rewrite firstIs. exact noneIs.
 Qed.
 
+(** On the prefixes of [firstn count text], the test is the test on the
+    prefixes of [text]: the search in the first [count] characters of
+    [text] is the search of [text]'s prefixes up to [count] long. *)
+Lemma shortestAccepted_firstn (text : list Character) (count : nat) :
+  count <= length text ->
+  shortestAccepted (firstn count text)
+  = find (fun shorter => endsHere (firstn shorter text)) (seq 0 (S count)).
+Proof.
+  intros countBound.
+  unfold shortestAccepted. rewrite firstn_length_le by exact countBound.
+  apply find_ext_in. intros shorter inSeq. apply in_seq in inSeq.
+  rewrite firstn_firstn. replace (Nat.min shorter count) with shorter
+    by lia.
+  reflexivity.
+Qed.
+
 (** The shortest accepted prefix of a text is its own shortest accepted
     prefix. *)
 Lemma shortestAccepted_self (text : list Character) (count : nat) :
@@ -1819,18 +1835,7 @@ Lemma shortestAccepted_self (text : list Character) (count : nat) :
 Proof.
   intros foundIs.
   destruct (shortestAccepted_found text count foundIs) as [countBound _].
-  (* On the prefixes of [firstn count text], the test is the test on
-     the prefixes of [text]. *)
-  assert (sameTest :
-    shortestAccepted (firstn count text)
-    = find (fun shorter => endsHere (firstn shorter text))
-        (seq 0 (S count))).
-  { unfold shortestAccepted. rewrite firstn_length_le by exact countBound.
-    apply find_ext_in. intros shorter inSeq. apply in_seq in inSeq.
-    rewrite firstn_firstn. replace (Nat.min shorter count) with shorter
-      by lia.
-    reflexivity. }
-  rewrite sameTest.
+  rewrite (shortestAccepted_firstn text count countBound).
   unfold shortestAccepted in foundIs.
   replace (S (length text)) with (S count + (length text - count))
     in foundIs by lia.
@@ -1842,6 +1847,28 @@ Proof.
     rewrite find_app_none in foundIs by (apply find_none; exact earlierIs).
     destruct (find_some _ _ foundIs) as [inLater _].
     apply in_seq in inLater. lia.
+Qed.
+
+(** No prefix shorter than the shortest accepted one has an accepted
+    prefix of its own. *)
+Lemma shortestAccepted_before (text : list Character) (count shorter : nat) :
+  shortestAccepted text = Some count -> shorter < count ->
+  shortestAccepted (firstn shorter text) = None.
+Proof.
+  intros foundIs shorterBound.
+  destruct (shortestAccepted_found text count foundIs) as [countBound _].
+  rewrite (shortestAccepted_firstn text shorter) by lia.
+  destruct (find (fun prefixLength => endsHere (firstn prefixLength text))
+              (seq 0 (S shorter))) as [earlier |] eqn:earlierIs;
+    [| reflexivity].
+  (* One found up to [shorter] would be the shortest, before [count]. *)
+  unfold shortestAccepted in foundIs.
+  replace (S (length text)) with (S shorter + (length text - shorter))
+    in foundIs by lia.
+  rewrite seq_app, (find_app_found _ _ _ _ earlierIs) in foundIs.
+  injection foundIs as earlierIsCount.
+  destruct (find_some _ _ earlierIs) as [inSeq _].
+  apply in_seq in inSeq. lia.
 Qed.
 
 (** The prefix fold, having read [textSoFar], no prefix of which the

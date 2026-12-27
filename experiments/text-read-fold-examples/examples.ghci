@@ -1,0 +1,63 @@
+-- An experiment: do the worked examples of the Rocq model of the folds by
+-- the text read (rocq/theories/TextReadFolds.v) give what the tests'
+-- textReadOutputs gives?
+-- Run from the repository root:
+--   stack ghci holeyexp:test:holey-expression-test \
+--     < experiments/text-read-fold-examples/examples.ghci
+-- The README gives the question, the guess and the results.
+
+-- Only the public API and the test helpers, so that no library name
+-- clashes with another.
+:module Data.HoleyExp.Text Test.Helpers
+:set -XOverloadedStrings
+import qualified Data.Text as DT
+
+:{
+-- | The examples' whole reading: the text when its length is even, and
+-- the reason odd otherwise.
+evenReading :: Text -> Either Text Text
+evenReading text
+    | even (DT.length text) = Right text
+    | otherwise = Left "odd"
+
+-- | A stop that rejects with first at ab, and with later at abc.
+twoRejections :: Text -> LawfulStop
+twoRejections "ab" = LawfulRejects "first"
+twoRejections "abc" = LawfulRejects "later"
+twoRejections _ = LawfulReadsOn
+
+-- | A stop that ends at the given position at abcd, and reads on
+-- elsewhere.
+endAtAbcd :: Int -> Text -> LawfulStop
+endAtAbcd position "abcd" = LawfulEnds position
+endAtAbcd _ _ = LawfulReadsOn
+
+-- | What a random lawful fold shows having read a text.
+outputsOf
+    :: (Text -> Either Text Text)
+    -> (Text -> LawfulStop)
+    -> Text
+    -> (Either Text Text, Maybe Text, Maybe (Text, Text))
+outputsOf = textReadOutputs EveryLawfulFold
+:}
+
+putStrLn "== rejection_reason_changes: abc, then abcd"
+outputsOf evenReading twoRejections "abc"
+outputsOf evenReading twoRejections "abcd"
+
+putStrLn "== end_position_negative: abcdef"
+outputsOf evenReading (endAtAbcd (-1)) "abcdef"
+
+putStrLn "== end_position_wraps: abcd"
+outputsOf evenReading (endAtAbcd 4) "abcd"
+
+putStrLn "== end_without_fillings_reads_on: abc"
+outputsOf (const (Left "none")) (const (LawfulEnds 0)) "abc"
+
+-- The spec's stop read off a fold is internal to the spec: bring all of
+-- the spec's top-level names into scope.
+:module + *Data.HoleyExp.FillingFoldsSpec
+
+putStrLn "== stop_read_off_delimited_fold: ab, then ab.c"
+stopOfFold (delimitedFold forbidNothing ".") "ab"
+stopOfFold (delimitedFold forbidNothing ".") "ab.c"

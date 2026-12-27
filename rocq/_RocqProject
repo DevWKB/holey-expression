@@ -17,6 +17,7 @@ theories/HoleKindLaws.v
 theories/HoleQueries.v
 theories/RenderingAndSchemas.v
 theories/Folds.v
+theories/TextReadFolds.v
 theories/MatcherFunction.v
 theories/MatcherFunctionViews.v
 theories/MatcherRejection.v
