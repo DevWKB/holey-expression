@@ -3407,9 +3407,85 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         (the same 16 overfull boxes); plan-reference check clean. No
         Haskell suite: no `.hs` change.
       - Offered: parts 1 and 2 of `conj:fold-map-commutes` in Rocq, from
-        `orOutputsAt`.
-    - [ ] 5. `validateFold`.
-    - [ ] 6. `pairFold`, and whether it holds its fillings.
+        `orOutputsAt`. Done with part 5, by another route.
+    - [x] 5. `validateFold`.
+      Done 2026-12-27 (reviewed). Three approved plans (`/recheckplan`
+      once), each written over the one before; the last, for `orFold` and
+      `eitherFold`, is
+      `~/.claude/plans/wise-dancing-kernighan-of-45efc44a-ca20-4f5b-a53c-421401b80ff9.md`.
+      - Rocq (`ValidateFold.v`, new): `checkReading`, `checkedEnd`,
+        `validatedEnd`, `validateFold`, `checkedOutputs`,
+        `validateOutputsAt`; `validateFold_reached`,
+        `validateOutputsAt_lawfulByTextRead`, `validateFold_lawful`, for
+        every check; three examples; and `validateFold_needsLawful`.
+      - Changed from the parts 2b-7 plan: the proof goes through
+        `outputs_byInvariant` and `lawful_byOutputsAt`; no `bangFold`,
+        as the examples use `lawfulFoldOf`; the counterexample reuses the
+        unlawful delimited fold of `Folds.v`.
+      - Added at your request: parts 1, 2 and 5 of
+        `conj:fold-map-commutes`, for every fold, lawful or not (the
+        paper proof of parts 1 and 2 had lawful folds only).
+        `ShowsMapped` and its lemmas (`Folds.v`); `orFold_mapped`,
+        `mapSides`, `eitherFold_mapped` (`OrFold.v`);
+        `validateFold_mapped`, and `validateFold_mapped_onlyIf`, which
+        shows that the checks have to agree (`ValidateFold.v`). Parts 3
+        and 4 can use `ShowsMapped` once `pairFold` and `listFold` are
+        modelled.
+      - Metatheory: `lem:validate-fold-lawful` (new, proved in Rocq),
+        split off `conj:folds-lawful`; `conj:fold-map-commutes` in part
+        proved in Rocq, with a paper proof for every fold;
+        `fact:fold-translation` (rows, shape differences, examples).
+      - Experiment `combinator-fold-examples`: three examples of
+        `validateFold` added; all six agree with the library.
+      - Checks: `make rocq` 20.3 s (rebuilt from `Folds.v`), 294 closed;
+        `make metatheory` clean (the same 16 overfull boxes);
+        plan-reference check clean. No Haskell suite: no `.hs` change.
+    - [x] 6. `pairFold`, and whether it holds its fillings.
+      Ticked 2026-12-27, at your word; nightly pending. Approved plan
+      (`/recheckplan` once):
+      `~/.claude/plans/snug-shimmying-puppy-of-d28c4078-426b-4945-8f7f-332d1a991d2d.md`.
+      - Answer: `pairFold` holds its fillings when its second fold does,
+        whatever its first fold, lawful or not. With `decimalFold`
+        second it doesn't: `(1,5)` at `1;5`, a reason at `1;5.`.
+      - Rocq (`PairFold.v`, new): `readingAt`, `endsEarly`,
+        `missingReason`, `endedEarly`, `pairFold`; `pairFold_reached`,
+        `pairFold_lawfulByTextRead`, `pairFold_lawful`;
+        `pairFold_readsSecond`, from which `pairFold_keepsFillings` and
+        `pairFold_holdsFillings`, each with its converse (`_onlyIf`, for
+        a first fold that makes a value before some separator);
+        `mapParts` and `pairFold_mapped`, part 3 of
+        `conj:fold-map-commutes`; three examples; and
+        `pairFold_needsLawfulFirst` and `_needsLawfulSecond`.
+      - Shared, in `Folds.v`: `breakOn_character_app`, `lawful_outputs`
+        and `rejectsTrailingA`; `ValidateFold.v` uses the last two
+        instead of its own copies. Part 7 can use `readingAt`,
+        `endsEarly` and `breakOn_character_app`.
+      - Off-plan: the example planned as `second_holds_separator` is
+        `second_reads_separator`, since "holds" has a meaning here.
+      - Tests: `prop_pairHoldsFillings` and `test_pairNeedNotHold`;
+        `holdingRandomFoldOf`, which shares `promisingRandomFoldOf` with
+        `keepingRandomFoldOf`; the pair-keeping code generalized
+        (`genPairCaseWith`, `pairFillingsProperty`, `pairCaseTablesWith`,
+        `genLawfulOrRandom`), and the type `AnyKeepingSource` removed.
+      - `/mutation-check`: four mutants, each caught 3/3 (a late reason
+        in the second part; the split at the last separator;
+        `holdingRandomFoldOf` made only to keep; every drawn end
+        counts, against keeping).
+      - Metatheory: `lem:pair-fold-lawful` (new, proved in Rocq), split
+        off `conj:folds-lawful`, where only `listFold` is left; `pairFold`
+        added to `lem:library-folds-hold`; the converse in
+        `lem:library-folds-keep`; part 3 of `conj:fold-map-commutes`;
+        `fact:fold-translation`.
+      - Experiment `combinator-fold-examples`: three examples of
+        `pairFold` added; all nine agree with the library.
+      - Checks: `make rocq`, 308 closed; `make metatheory`, no undefined
+        reference (the same 16 overfull boxes); plan-reference check clean;
+        `make t` 495.7 s, 370 examples, 0 failures (a comment was
+        reflowed after it, and `make bt` rebuilt).
+      - Findings, open: `prop_fmapKeepsHolding` and
+        `prop_fmapKeepsKeeping` draw lawful folds only, though the claim
+        holds for every fold; the experiment's `logs/run.txt` is
+        gitignored, so it needs `git add -f`.
     - [ ] 7. `listFold`.
 - [x] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
   2026-12-18, from P1.10c's findings. When the inner fold has ended and
