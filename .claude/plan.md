@@ -5248,7 +5248,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       form; update the round trip's metatheory entry, and widen its
       Haskell property's folds to match, as P1.17e3 did (`40f811c`).
       Starts at explain.
-      - Done 2026-12-26 (reviewed; nightly pending). Plan:
+      - Done 2026-12-26 (reviewed; nightly green). Plan:
         `~/.claude/plans/fluffy-petting-giraffe.md`.
         - The weaker form holds; no counterexample. All five results
           widen: the round trip and the prefix claim (which took no
@@ -5638,7 +5638,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       is never lowered, and the domain never narrowed
       (`general-claims.md`). Measure the time before and after.
       Plan: `~/.claude/plans/concurrent-inventing-piglet.md`.
-      - Done 2026-12-26 (reviewed; nightly pending). Decisions:
+      - Done 2026-12-26 (reviewed; nightly green). Decisions:
         - Cause: `Arbitrary LawfulStop` drew the stop at each text on
           its own (8 : 1 : 1), so each prefix stopped with chance about
           1/5, independently: 21 prefixes reading on is 0.8^21, and a
@@ -5690,13 +5690,37 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         at HEAD); `make rocq`, cabal and wasm not run (no `rocq/`
         change; no width dependence: weights stay at most the size
         plus 2; the nightly runs cabal and wasm).
-    - [ ] T7 (added 2026-12-24, from P1.17a4k's open question)
+    - [x] T7 (added 2026-12-24, from P1.17a4k's open question)
       `genKeepingListCase`'s plain cut branch. A probe found that the
       properties still pass without it (reads on 6.0% against 7.2%),
       since the rejected-item branch also cuts. You chose on 2026-12-24
       to keep it, because it is the only branch with more items after the
       separator. Settle it: keep it as decided, or drop it with a cover
       that keeps "more items after the separator" reached.
+      - Done 2026-12-26 (reviewed; nightly pending). Plan:
+        `~/.claude/plans/t7-plain-cut-branch.md`. Decisions:
+        - The reason to keep it didn't hold: the plain fold-input branch
+          also reads on past a separator into later items, and so does
+          the rejected-item branch's fallback (no rejected item found:
+          the cut text keeps its own more text).
+        - New cover in `prop_listKeepsFillings`, "a filling, then the
+          list reads on past a separator into a later item"
+          (`readsPastSeparator`, the name `genListCase` uses for the same
+          notion), minimum 0.7. The more text's split and `afterMore` are
+          shared `where` bindings now, not computed in each cover.
+        - Measured at 10000 tests: the new case 1.57% with the branch,
+          1.46% without; every other cover at least 1.5 × its minimum
+          without it; so dropped, by the rule approved in the plan. The
+          rejected-item cover rose 0.81 → 1.04%; in `make t` the property
+          settled at 1600 tests (6400–25600 in the nightly before).
+        - Probes on the spec, restored (`cmp`): with branch 1's
+          separators removed, the case still came up at 0.90% through
+          the fallback; with the fallback's too, `checkCoverage` failed
+          (0.00% against 0.7).
+        - Haddock and `lem:list-fold-keeps`'s record: two kinds of input,
+          the fallback named, the new cover.
+        - `make t` 367/0 (542.9 s); `make metatheory` clean, 16 overfull
+          boxes; fourmolu, 80 columns, names, plan references clean.
     - [x] T8 (added 2026-12-25, from T3's findings) widen every fixed
       small range in the generators, and share the top-bit test. Plan:
       `~/.claude/plans/tranquil-tinkering-cherny.md`. One task, reviewed
@@ -5776,7 +5800,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       `MachineStop` also draw their stops per argument (9 : 1).
       Plan: `~/.claude/plans/frolicking-stirring-tide.md`, since
       overwritten by T10's plan; T9's decisions are recorded here.
-      - Done 2026-12-26 (reviewed; nightly pending). Decisions:
+      - Done 2026-12-26 (reviewed; nightly green). Decisions:
         - Cause, measured (`experiments/list-later-rejection/`): the
           guess was only part of it. Weight 0–1 folds reach the cover
           2.0% of the time against 5.2% at weight 8, but the biggest
@@ -5815,7 +5839,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       predicate for "a fold has rejected or ended", which was written
       out inline 11 times in `FillingFoldsSpec` and once in `listFold`.
       Plan: `~/.claude/plans/frolicking-stirring-tide.md`.
-      - Done 2026-12-26 (reviewed; nightly pending). Decisions:
+      - Done 2026-12-26 (reviewed; nightly green). Decisions:
         - Your call: export it, and use it in the library too. Name
           `fillingStopped` (beside the fields `fillingSoFar`,
           `fillingRejected`, `fillingEnded`), over `fillingReadsOn`;
@@ -6176,7 +6200,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     wasm 267/0 PASS (162.9 s); `make metatheory` exit 0, 8 overfull
     boxes; fourmolu, naming, plan-reference hook and grep clean; Rocq
     and `make d` skipped (no `rocq/` or library change).
-- [ ] **P1.24 A cut filling ends where its delimiter starts, in Rocq.**
+- [x] **P1.24 A cut filling ends where its delimiter starts, in Rocq.**
   Added 2026-12-23 (your call, through P1.17f T2's plan).
   `lem:cut-before-delimiter` is proved on paper only. For lists `g` and
   a non-empty `d`, let `f` be the part of `g ++ d` before the first
@@ -6187,6 +6211,25 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   Stdlib 9.3.0 may lack. Then list it in `rocq/Assumptions.v`, and move
   the metatheory's entry and table row to "proved in Rocq".
   Independent of P1.17.
+  - Done 2026-12-26 (reviewed). Plan:
+    `~/.claude/plans/fluttering-bouncing-hickey.md`. Decisions:
+    - No new list theory: the existing `breakOn_join`, `breakOn_from`,
+      `breakOn_first`, `breakOn_extend` and `isPrefix_by_length` carry
+      the proof; Stdlib 9.3.0's `app_inv_tail` closes it.
+    - Widened, in place: `delimiterSplit_cut` (`Folds.v`) holds for every
+      delimiter, the empty one included, in the split form
+      `delimiterSplit d (f ++ d) = (f, d)`, which is the round trip's
+      `endsAtDelimiter` hypothesis. The paper lemma drops `d ≠ ⟨⟩` the
+      same way; the non-empty delimiter is needed only for the reading
+      by positions, and that remark stays. The Haskell property already
+      drew the empty delimiter.
+    - `isPrefixOf_self` replaces two inline copies of its proof
+      (`delimiterSplit_self`, `isPrefix_app_cases`).
+    - `make rocq` 15.2 s, all 232 `Print Assumptions` closed;
+      `make metatheory` clean, 16 overfull boxes. No Haskell suite: no
+      `.hs` change.
+    - Offered, not taken: a corollary discharging `endsAtDelimiter` in
+      the round trip for cut fillings.
 - [ ] **P1.25 Folds by the text read, in Rocq.** Added 2026-12-23
   (your call, through P1.17a3's split). `lem:text-read-folds` is proved
   on paper only: the fold of a whole reading and a stop, both functions
@@ -6280,7 +6323,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     80 columns, naming and plan-reference checks pass. Metatheory and
     Rocq skipped: no file under `docs/metatheory/` or `rocq/` changed.
 - [x] **P1.29 `topBit`'s value, in the metatheory.** Done 2026-12-26
-  (reviewed; nightly pending). Approved plan
+  (reviewed; nightly green). Approved plan
   `~/.claude/plans/woolly-stirring-parnas.md`. Notes and decisions:
   - Carried as a tested conjecture, `conj:top-bit-value`; its Rocq proof
     is P1.30. `lem:top-bit-set` now says "v ≥ 2^(n-1)", so it no longer
@@ -6332,7 +6375,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       recommendation: the tested conjecture first, Rocq later.
     - Starts at explain.
 - [x] **P1.30 `topBit`'s value, in Rocq.** Done 2026-12-26 (reviewed;
-  nightly pending). Approved plan
+  nightly green). Approved plan
   `~/.claude/plans/atomic-meandering-stroustrup.md`. Notes and decisions:
   - `conj:top-bit-value` is now `lem:top-bit-value`, proved in Rocq,
     resting on `ax:twos-complement-bits` and `lem:top-bit-set`, with a
