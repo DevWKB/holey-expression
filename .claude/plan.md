@@ -6231,7 +6231,40 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       `.hs` change.
     - Offered, not taken: a corollary discharging `endsAtDelimiter` in
       the round trip for cut fillings.
-- [ ] **P1.25 Folds by the text read, in Rocq.** Added 2026-12-23
+- [x] **P1.25 Folds by the text read, in Rocq.** Done 2026-12-26
+  (reviewed). Approved plan `~/.claude/plans/graceful-wishing-hoare.md`.
+  Notes and decisions:
+  - New module `rocq/theories/TextReadFolds.v` (`HoleyExp.TextReadFolds`,
+    one line in `rocq/_RocqProject`, approved with the plan), not
+    Folds.v: the keeping and holding families will build on it.
+  - `foldByTextRead_lawful`: a fold by its outputs as functions of the
+    text read is lawful exactly when they keep laws 3 to 6
+    (`LawfulByTextRead`); laws 1 and 2 come free. Part 1 is
+    `lawfulFoldOf_lawful`, part 2 `lawfulFold_readOff` (after any
+    pieces, every lawful fold; the hypothesis has a counterexample in its
+    doc). All three listed in `rocq/Assumptions.v`; `make rocq` 11.5 s,
+    235 closed.
+  - The shortest stopping prefix is `shortestAccepted` over
+    `isStoppingPrefix`, so the prefix fold's lemmas carry the case split.
+    Folds.v: the step inside `shortestAccepted_self` became the shared
+    `shortestAccepted_firstn`, used by it and the new
+    `shortestAccepted_before`.
+  - `fillingsOf` keeps each filling with its prefix's length (no
+    unreachable "reading is a reason" branch); `positionIn` translates
+    the spec's `length (takeWhile (/= target) ...)` (Stdlib 9.3.0 has no
+    `takeWhile` or index-of). Positions are `Z`; `Int`'s `mod` by a
+    positive count agrees (new reference `ghc-internal-real`, both
+    `ghc-internal` versions, fetched by URL, prior logged).
+  - Five worked examples, proved by `reflexivity` and checked against the
+    tests in GHCi (`experiments/text-read-fold-examples`): all agree. The
+    fifth, `stopOfFold` on the delimited fold, was added beyond the plan
+    once GHCi could reach the spec's internals.
+  - Metatheory: entry and table row "proved in Rocq", resting on
+    `ax:text-sequences`; `fact:fold-translation` gains seven rows and four
+    shape differences; the keeping and holding records no longer say
+    folds by the text read are unmodelled. `make metatheory` exit 0, 16
+    overfull boxes as before. No Haskell suite run: no `.hs` change.
+  Added 2026-12-23
   (your call, through P1.17a3's split). `lem:text-read-folds` is proved
   on paper only: the fold of a whole reading and a stop, both functions
   of the text read, is lawful; and every lawful fold shows, after every
