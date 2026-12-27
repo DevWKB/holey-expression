@@ -1,46 +1,56 @@
-# Sign-off, 2026-12-26 (seventh session)
+# Sign-off, 2026-12-27 (tenth session)
 
 ## Where we are
-- Branch `claude-dev` (confirmed at sign-on, 2026-12-26).
-- Last commit before sign-off: `efb4391`. This session's work, its tick
-  and this handoff are committed at sign-off, at your request.
-- Closed this session (reviewed): P1.26 (the views of a match, on paper
-  and in Rocq), with the public-schema corollary added after review.
-  No Haskell changed, so it needs no nightly of its own.
+- Branch `claude-dev` (confirmed at sign-on, 2026-12-27).
+- Last commit: `e788290` (tick of P1.17). Nothing committed this
+  session.
+- Last closed task: P1.17. This session: D1.1 ticked in the plan, done
+  with P1.11 as its part 1 (reviewed), but not committed.
 
 ## Uncommitted
-- Nothing, once the sign-off commit lands.
+- `docs/draft/paper.tex`: D1.1, the section "Normal forms and matching"
+  (reviewed).
+- `rocq/theories/MachineFolds.v` (new), `TextReadFolds.v`
+  (`lawful_byOutputs`, three `pickedFilling` lemmas), `_RocqProject`
+  (one line), `Assumptions.v`: P1.11 part 2a.
+- `test/Test/Helpers.hs` (`chunkMachineFoldOf` and friends;
+  `machinePrefixStates` now `NonEmpty`), `FillingFoldsSpec.hs`
+  (`machineExpectedBy`, property "foldChunks over any machine that reads
+  in turn"): part 2a.
+- `docs/metatheory/metatheory.tex`: chunk machines in `def:folds`,
+  `lem:chunk-machine-folds`, translation entries: part 2a.
+- `experiments/machine-fold-examples/` (new; `logs/run.txt` staged with
+  `git add -f`): part 2a.
+- `src/internal/Data/HoleyExp/HExpInternal.hs`: `foldChunks`' Haddock,
+  "lawful when" in place of "only when" (the user's call).
+- `.claude/plan.md`: P1.11 part list and 2a notes; D1.1 ticked.
+
+## In progress
+- P1.11 part 2a: done, reviewed and ticked 2026-12-27, with the
+  `foldChunks` Haddock fix; nightly pending. Plan:
+  `~/.claude/plans/dreamy-meandering-robin.md`. Its notes under P1.11
+  record the off-plan changes the user accepted.
+- Checks: `make rocq` passed (12.3 s); `make metatheory` clean;
+  `make t` green (368 examples, 593.6 s), and again after the
+  empty-chunk fix (368, 517.2 s). The Haddock fix came after: comment
+  only, `make b` and `make d` clean.
+- `/mutation-check`: 4 caught 3/3, 1 equivalent (see the plan's notes).
 
 ## Open questions
-- Still offered and not taken: a corollary discharging the round trip's
-  `endsAtDelimiter` for cut fillings (P1.24's notes); exporting
-  `genIndexPool`; a targeted `foldChunks` mutation search.
-- Not started (your call): `make nightly` for P1.17f T7's tree, still
-  "nightly pending"; P1.17's parent box stays unticked until it passes.
+- Still offered: a corollary discharging `endsAtDelimiter` for cut
+  fillings (P1.24); exporting `genIndexPool`; keeping and holding for
+  chunk machines in general; modelling the eight machines for
+  `lem:library-folds-keep`/`-hold`.
+- Unexplained wasm time of "foldFilling reads only the states it
+  visits" (144 s vs 87 s), probably noise; and the covers that settle
+  past 1000 tests (listed in the previous handoff's notes in git).
 
 ## Next
-- A `make nightly`, then `/nightly-report`. Last measured: 2 h 54 min
-  (`logs/nightly/2026-12-26-1535`); CLAUDE.md's "about 2½ hours" is low.
-- Then not yet picked, each from "explain", in plan mode:
-  - the `thm:fed-suffixes` finding under P1.17e4 (widen to folds that
-    agree until they end; not a task yet);
-  - Rocq proofs of `lem:keeping-text-read-folds` and
-    `lem:holding-text-read-folds` in `HoleyExp.TextReadFolds` (not tasks
-    yet);
-  - D1.1 (a `normalize` example for the paper), or P1.11 (future).
+- P1.11 part 2b (`foldFilling`
+  lawful for every machine, part 3 of keeping/holding, `wholeFold`,
+  `textFold`, relabel `conj:fold-filling-lawful`); its types are fixed
+  in the approved plan's "Part 2b". Parts 3–7 need plans of their own.
 
 ## Notes
-- Last checks, on the final tree: `make rocq` 12.0 s (first full
-  rebuild 13.5 s), 242 closed under the global context; `make
-  metatheory` exit 0, 16 overfull boxes, no undefined references;
-  plan-reference hook clean; changed lines within 80 columns. Haskell
-  suites not run: no `.hs` change.
-- `HoleyExp.MatchViews` imports `MatcherRoundTrip` for `fillEmptyHoles`;
-  its `hPropsOk_kinds_equal` (consistent props with equal kinds are
-  equal) is local, and may belong in a shared module if reused.
-- Finding, not fixed (from before): `endsAt d f` and `prefixes d`
-  (`HExpSpec.hs`) use 1-character names.
-- Checks carried, kept: reuse existing bindings and names for the same
-  notion, and count callers before citing them; recheck a plan for
-  existing notions (this session, `fillEmptyHoles`) before presenting.
-- No background tasks are running.
+- Time estimates: the full stack suite takes about 530–600 s, not 53 s.
+- Run `make nightly` on the tree once 2a is reviewed.

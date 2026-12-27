@@ -3249,6 +3249,63 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
     second fold does". Settle it with a proof or a counterexample, add
     it to `lem:library-folds-hold` with its property, and record any
     counterexample.
+  - Started 2026-12-27, as one task with D1.1 (your call). Approved plan
+    `~/.claude/plans/dreamy-meandering-robin.md`. Your call: the Rocq
+    lemma on `foldChunks` gets a new QuickCheck property over chunk
+    machines (built in `Test.Helpers`, so the spec stays on the public
+    API). Each part ends at your review; parts 3–7 come back to plan
+    mode for their types first.
+    - [x] 1. D1.1: the paper section. Done 2026-12-27 (reviewed).
+    - [x] 2a. `foldChunks` in Rocq (`MachineFolds.v`): lawful when its
+      step reads in turn and a rejected state stays, each hypothesis
+      shown needed; `lawful_byOutputs` generalizes
+      `foldByTextRead_lawful`; the property "foldChunks over any machine
+      that reads in turn"; `def:folds` generalized to chunk machines;
+      `lem:chunk-machine-folds`; experiment `machine-fold-examples`.
+      Done 2026-12-27 (reviewed, with the Haddock fix); nightly
+      pending.
+      - Rocq: `foldChunks_reached`, `foldChunks_lawful`,
+        `machineExpected_lawfulByTextRead`, `readsInTurn_needed`,
+        `rejectionStays_needed`, all closed in `Assumptions.v`
+        (`make rocq` 12.3 s).
+      - Off-plan, for review: the state relation `ObservedAs` came back
+        (the proof needs "a state stands for a text"); new helpers
+        `stateShown`, `completeShown`, `pickedShown`, `latestWithin_step`
+        and three `pickedFilling` lemmas (`_longest_iff`, `_none_iff`,
+        `_snoc`); `machinePrefixStates` returns `NonEmpty` (`DT.initsNE`)
+        so the oracle reads the text and final state off its last entry;
+        `machineReadUnlessRejected` is no longer exported (its only
+        outside use was the old oracle); `ChunkMachineState` holds the
+        text read as one `Text`, not chunks.
+      - Coverage measured over 1000 cases, minimums at about half.
+      - `/mutation-check`: caught 3/3 — `latestWithin` walking past a
+        rejection, `sinceComplete` dropping `lastComplete`, an end showing
+        `result endState`, an empty chunk stepped. The last was missed at
+        first (the test step on an empty chunk was the identity); fixed by
+        making that step reject. Missed, equivalent: `latestWithin` also
+        taking the whole chunk (under the hypotheses `completeAt next`
+        covers it, and a rejected end state stops the walk).
+      - Experiment: all five examples agree with the library.
+      - `make t` green (368 examples, 593.6 s), and again after the
+        empty-chunk fix (368, 517.2 s). My 1–1½ min estimate misread the
+        handoff: the full stack suite takes 520–600 s.
+      - Your call 2026-12-27: `foldChunks`' Haddock said "lawful only
+        when"; reworded to "lawful when", with the conditions as Rocq
+        states them, that neither can be dropped, and that the step never
+        sees an empty chunk. The metatheory's paragraph before
+        `conj:text-folds-read` made the same claim and now cites
+        `lem:chunk-machine-folds`. Comment only: `make b` and `make d`
+        clean, `make t` not rerun. No CHANGELOG entry: `foldChunks` isn't
+        public.
+    - [ ] 2b. `foldFilling` lawful for every machine, showing
+      `def:folds`; part 3 of the keeping and holding lemmas;
+      `wholeFold`, `textFold`; `conj:fold-filling-lawful` becomes
+      `lem:fold-filling-lawful`.
+    - [ ] 3. `spanFold`/`nonEmptyFold`, `realFloatFold`.
+    - [ ] 4. `orFold`, `eitherFold`, `withEndValue`.
+    - [ ] 5. `validateFold`.
+    - [ ] 6. `pairFold`, and whether it holds its fillings.
+    - [ ] 7. `listFold`.
 - [x] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
   2026-12-18, from P1.10c's findings. When the inner fold has ended and
   the check rejects its value, `validateFold` becomes
@@ -6625,7 +6682,7 @@ in its text.
 
 ### Tasks
 
-- [ ] **D1.1 An example of `normalize` and the ambiguity case.** Added
+- [x] **D1.1 An example of `normalize` and the ambiguity case.** Added
   2026-12-22, from P1.10e4c2b's review. Show in the paper:
   - the schema `"a" +> empty 1 +> "-" +> empty 2 +> empty 3`, which is
     `==` to `"a" +> empty 1 +> "-" +> empty 2`, since the normal form
@@ -6643,6 +6700,20 @@ in its text.
   settled); P1.20 is done, so this can start. Its own plan decides the
   section, and whether the example goes into the Ott spec or the prose
   only. Check: the draft builds with its `Makefile`.
+  - Done together with P1.11, as its part 1 (your call, 2026-12-27);
+    see P1.11 for the plan and the parts. Decided there: prose only, in
+    a new section "Normal forms and matching" of `paper.tex` itself, so
+    the draft's `Makefile` doesn't change.
+  - Done 2026-12-27 (reviewed). The section shows the equality by the
+    normal form, the two matches of `ax-zz`, why filling a hole breaks
+    the merge (three filled holes against two: no `==`), and
+    `normalize`. Each claim was checked on the library in GHCi (script in
+    the session scratchpad only), and the closing sentence says what
+    backs them: the unit tests check the two matches, and Rocq proves
+    the general results. No unit test checks the example's `==` itself;
+    the properties of `normalize` and its Rocq laws cover it in general.
+    Checks: the draft's `Makefile`, two passes, no errors, overfull boxes
+    or undefined references; plan references clean.
 
 ## Tooling
 
