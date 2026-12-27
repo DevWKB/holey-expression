@@ -680,8 +680,19 @@ use the names of its definitions where they have one.
   first state $s_0\in S$. It reads a text a character at a time from
   $s_0$ and stops at the first state that $\zeta$ rejects: $s_{\langle
   \rangle}=s_0$, and $s_{xa}=s_x$ if $\zeta(s_x)\ne\bot$, and
-  $s_{xa}=\sigma(s_x,a)$ otherwise. The \emph{fold of the machine},
-  built by \hs{foldFilling}, shows after reading $x$:
+  $s_{xa}=\sigma(s_x,a)$ otherwise. A \emph{chunk machine}
+  $(\sigma^+,\rho,\zeta,s_0)$ has instead a step $\sigma^+:S\times
+  C^+\to S$ on a non-empty chunk, the step of the library's
+  \hs{foldChunks}, and its state after a text is the step from $s_0$ on
+  all of it: $s_{\langle\rangle}=s_0$, and $s_x=\sigma^+(s_0,x)$ for
+  $x\ne\langle\rangle$. Its step \emph{reads in turn} when, for every
+  state $s$ with $\zeta(s)=\bot$ and all non-empty $x$ and $y$,
+  $\sigma^+(\sigma^+(s,x),y)$ and $\sigma^+(s,xy)$ have the same result
+  and the same rejection; and it \emph{keeps its rejections} when, for
+  every state $s$ with $\zeta(s)\ne\bot$ and every non-empty $x$,
+  $\rho(\sigma^+(s,x))=\rho(s)$ and $\zeta(\sigma^+(s,x))=\zeta(s)$.
+  The \emph{fold of the machine}, of either kind, shows after reading
+  $x$:
   \begin{itemize}
     \item if $\zeta(s_y)=\bot$ for every prefix $y$ of $x$: the whole
           reading $\rho(s_x)$, neither rejected nor ended;
@@ -692,6 +703,10 @@ use the names of its definitions where they have one.
           is $\rho(s_p)$; and if there is none, it is rejected with $r$,
           which is also its whole reading.
   \end{itemize}
+  \hs{foldFilling} builds it for a machine
+  (\cref{conj:fold-filling-lawful}), and \hs{foldChunks} for a chunk
+  machine whose step reads in turn and keeps its rejections
+  (\cref{lem:chunk-machine-folds}).
 
   The tests read empty holes with a \emph{delimited fold}
   $\delta^\zeta_d$, the test helper \hs{delimitedFold}, for a delimiter
@@ -2593,10 +2608,9 @@ fold'' falsified code that did either.
 \hs{charFold} are folds of machines (\cref{conj:fold-filling-lawful}).
 \hs{wholeFold}, \hs{spanFold} and \hs{realFloatFold} keep their text a
 chunk at a time, so they are built with an internal builder whose step
-takes a whole chunk. That builder is lawful only when reading two chunks
-one after the other gives a state with the same result and rejection as
-reading them joined, and a rejected state stays as it is; the three
-folds meet both.
+takes a whole chunk, \hs{foldChunks}. That builder is lawful when its
+step reads in turn and keeps its rejections, and neither condition can
+be dropped (\cref{lem:chunk-machine-folds}); the three folds meet both.
 
 \begin{conjecture}[The text folds read what they should, and stop at
   once]\label{conj:text-folds-read}
@@ -2695,6 +2709,126 @@ whole, abcde ended with (abc, de) and the whole reading abcde. Read as
 abcd and then e, it ended the same way, but with the whole reading abcd,
 so law~1 failed. With a step on one character, both readings stop at
 abcd.
+
+The library's \hs{foldChunks} still steps on whole chunks, for the folds
+whose step is cheaper on a chunk than a character at a time. Which chunk
+steps give a lawful fold is said exactly by the next lemma.
+
+\begin{lemma}[The folds of chunk machines]\label{lem:chunk-machine-folds}
+  Let $(\sigma^+,\rho,\zeta,s_0)$ be a chunk machine (\cref{def:folds}).
+  \begin{enumerate}
+    \item If its step reads in turn and keeps its rejections, then after
+          any text, read in any pieces, \hs{foldChunks} shows what the
+          fold of the machine shows.
+    \item The fold of every machine, of either kind, is lawful, as a
+          fold whose outputs after any pieces are those that
+          \cref{def:folds} gives for the text they join to.
+    \item Neither hypothesis of part~1 can be dropped. A step that keeps
+          its rejections but doesn't read in turn: the state is the text
+          read, or $\bot$ once a chunk of more than 3 characters is read;
+          each text is its own filling, and $\bot$ is rejected with the
+          reason long. Read whole, abcd has ended with (abc, d); read as
+          ab and then cd, it reads on, so law~1 fails. A step that reads
+          in turn but doesn't keep its rejections: the state is the
+          text read, each text is its own filling, and a text holding a z
+          is rejected with the reason z. Read whole, azb has ended with
+          (a, zb) and the whole reading azb; read as az and then b, it
+          has ended the same way, but with the whole reading az, so
+          law~1 fails.
+  \end{enumerate}
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.MachineFolds}: part~1 by \hs{foldChunks\_reached}, after
+  any pieces; part~2 by \hs{machineExpected\_lawfulByTextRead} (with
+  \hs{lawful\_byOutputs} of \hs{HoleyExp.TextReadFolds}), and for the
+  folds of part~1 by \hs{foldChunks\_lawful}; part~3 by
+  \hs{readsInTurn\_needed} and \hs{rejectionStays\_needed}. Their
+  machines keep the other hypothesis (\hs{chunkBoundary\_rejectionStays},
+  \hs{changingRejected\_readsInTurn}). For every type of characters,
+  states and fillings (\cref{fact:fold-translation}).}{%
+  ``foldChunks over any machine that reads in turn''
+  (\hs{FillingFoldsSpec}), under ``the fold laws'', for parts~1 and~2:
+  the chunk machine of a random fold by the text read
+  (\hs{chunkMachineFoldOf} of \hs{Test.Helpers}), whose state is the
+  text read, or its shortest prefix whose stop $\tau$ rejects, with
+  the reason; whose result is the whole reading $w$ of that text; and
+  whose stops that end read on. Its step reads in turn and keeps its
+  rejections. On an empty chunk, which \hs{foldChunks} never steps on
+  and the hypotheses leave free, it rejects, so that a fold that steps
+  on one shows something else. What the fold of a chunk machine shows depends only on
+  $\rho(s_x)$ and $\zeta(s_x)$ for each text $x$, and here these are
+  any functions of $x$ that give a rejected prefix's result and reason
+  to every longer text, which is all that part~1's hypotheses allow. $w$
+  and $\tau$ are drawn as in the record of \cref{lem:text-read-folds},
+  over texts of any characters, every length growing with QuickCheck's
+  size, read whole, in pieces (\cref{sec:folds}) and then read further;
+  it checks the fold laws and the definition, at least 26\% ended, 11\%
+  rejected, 12\% neither, 7\% with the first state rejected, 7.5\% ended
+  inside the piece in which the first rejection falls, 19\% ended at or
+  before the start of that piece, 26\% ended with a whole reading other
+  than its value, and 13\% with the first rejection inside a piece, not
+  at its end. Part~3 has no test: the tests' machines keep both
+  hypotheses.}{%
+  \cref{ax:text-sequences}.}
+
+\begin{proof}
+  Part~1. Say that a state $t$ \emph{stands for} a text $x$ when
+  $\zeta(t)=\bot$, $t$ has the result and rejection of $s_x$, and for
+  every non-empty $c$, $\sigma^+(t,c)$ has those of $s_{xc}$. The first
+  state stands for $\langle\rangle$ when it isn't rejected, since
+  $\sigma^+(s_0,c)=s_c$. If $t$ stands for $x$ and $\sigma^+(t,c)$ isn't
+  rejected, then $\sigma^+(t,c)$ stands for $xc$: by reading in turn,
+  from $t$, $\sigma^+(\sigma^+(t,c),d)$ has the result and rejection of
+  $\sigma^+(t,cd)$, which are those of $s_{xcd}$. Next, once $s_p$ is
+  rejected, every $s_{pq}$ has its result and rejection: for $p$ empty
+  by keeping rejections, and otherwise because $s_{pq}$ has those of
+  $\sigma^+(s_p,q)$, by reading in turn from $s_0$ if $s_0$ isn't
+  rejected, and then by keeping rejections. So $s_x$ is rejected
+  exactly when some prefix of $x$ is.
+
+  \hs{foldChunks} starts rejected with $\zeta(s_0)$ when that is
+  defined, as the definition says for $p=\langle\rangle$. Otherwise it
+  reads with a state $t$ that stands for the text $x$ read, and with
+  the longest prefix of $x$ whose state makes a filling, if there is
+  one, and the text after it. An empty chunk changes nothing. On a
+  non-empty chunk $c$, the next state $\sigma^+(t,c)$ has the result and
+  rejection of $s_{xc}$. \hs{latestWithin} steps from $t$ through $c$ a
+  character at a time, along the non-empty proper prefixes of $c$, and
+  stops at the first state that is rejected; each state it passes stands
+  for $x$ followed by that prefix, and it keeps the latest that makes a
+  filling. If $s_{xc}$ isn't rejected, no prefix of $xc$ is, so the
+  longest prefix of $xc$ whose state makes a filling is $xc$, or one
+  that \hs{latestWithin} finds, or the one kept before; that is the one
+  \hs{foldChunks} keeps. If $s_{xc}$ is rejected, the shortest rejected
+  prefix $p$ is $x$ followed by a non-empty prefix of $c$, and
+  \hs{latestWithin} finds the longest prefix shorter than $p$ that
+  makes a filling within $c$, or else the one kept before is the
+  longest. With such a prefix $c'$ and $xc=c'b$, the fold ends with its
+  filling and $b$, its whole reading the result of $\sigma^+(t,c)$,
+  which is $\rho(s_{xc})=\rho(s_p)$; with none, it is rejected with
+  $\zeta(s_{xc})=\zeta(s_p)$. An ended fold adds what it reads to the
+  text it hands back, and a rejected one stays as it is, as the
+  definition says for longer texts, whose shortest rejected prefix is
+  still $p$.
+
+  Part~2. The outputs after any pieces are functions of the text read,
+  so laws~1 and~2 hold, and laws~3 to~6 need checking only as functions
+  of the text read (\hs{lawful\_byOutputs}, as in the proof of
+  \cref{lem:text-read-folds}). If the shortest rejected prefix of $x$ is
+  $p$, it is also that of $xy$, and the prefixes shorter than $p$ are the
+  same; so after $xy$ the fold is in the case it was in after $x$. Law~3:
+  rejected after $x$, its whole reading is the reason, and after $xy$
+  it is still rejected. Law~4: ended with $(v,b)$ after $x=cb$, after
+  $xy$ the same $c$ gives $(v,by)$, not rejected. Law~5: the cases
+  exclude each other. Law~6: if it has ended after $x=cb$, then $c$ is
+  shorter than $p$, so no prefix of $c$ is rejected, and
+  $\mathit{run}(\phi,c)=\rho(s_c)=v$.
+
+  Part~3. Both are computations, for the readings given; each fold
+  breaks law~1 with the pieces given and nothing read after them. The
+  first machine keeps its rejections, since $\bot$ steps to $\bot$; the
+  second reads in turn, since its state after two chunks is their text.
+\end{proof}
 
 \begin{lemma}[The delimited fold is lawful]
   \label{lem:delimited-fold-lawful}
@@ -2898,9 +3032,10 @@ where a claim is over every lawful fold.
   and \hs{lawfulFold\_readOff} for part~2, after any pieces; for every
   type of characters and of fillings, every whole reading and every
   stop, with positions any integer (\cref{fact:fold-translation}). Both
-  rest on \hs{foldByTextRead\_lawful}: a fold whose outputs are
-  functions of the text read is lawful exactly when they keep laws~3
-  to~6 as functions of the text read.}{%
+  rest on \hs{foldByTextRead\_lawful}, an instance of
+  \hs{lawful\_byOutputs}: a fold whose outputs after any pieces are
+  functions of the text they join to is lawful exactly when those
+  functions keep laws~3 to~6 as functions of the text read.}{%
   ``a random lawful fold'' (\hs{FillingFoldsSpec}), under ``the fold
   laws'', for part~1: $w$ and $\tau$ random functions of the text
   (QuickCheck's, \hs{RandomFunction}), $\tau$ reading on $k$ times for
@@ -6953,6 +7088,9 @@ behind a proved lemma.
   and modules import both. \hs{HoleyExp.TextReadFolds} translates the
   tests' folds by the text read, of \hs{Test.Helpers}, and the stop
   \hs{stopOfFold} of \hs{FillingFoldsSpec}, under the same names too.
+  \hs{HoleyExp.MachineFolds} translates \hs{foldChunks}, with its local
+  definitions, and the spec's model of a machine's fold,
+  \hs{machineExpectedBy}, as \hs{machineExpected}.
   Each Rocq definition implements part of
   \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:holds-fillings},
   \cref{def:guarded-fold}, \cref{lem:prefix-fold-lawful},
@@ -6993,6 +7131,16 @@ behind a proved lemma.
       \hs{heldFoldOf} & same name & $\eta_{w,\tau}$\\
       --- & \hs{fillingsOf} & $E(y)$, with the fillings\\
       \hs{stopOfFold} & same name & $\tau_\phi$\\
+      \hs{foldChunks} & same name & a chunk machine's fold\\
+      local \hs{reading}, \hs{more} & \hs{reading} & it, at a state\\
+      local \hs{completeAt} & same name & a complete state\\
+      local \hs{latestWithin}, \hs{go} & \hs{latestWithin}
+        & the latest in a chunk\\
+      --- & \hs{ReadsInTurn} & reads in turn\\
+      --- & \hs{RejectionStays} & keeps its rejections\\
+      --- & \hs{stateAfter} & $s_x$\\
+      \hs{machineExpectedBy} & \hs{machineExpected}
+        & a machine's fold\\
       \bottomrule
     \end{tabular}
   \end{center}
@@ -7001,7 +7149,7 @@ behind a proved lemma.
   \hs{breakOn}, \hs{takeEnd} and \hs{dropEnd}, are translated under
   their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
-  differ in nine places:
+  differ in eleven places:
   \begin{itemize}
     \item a fold is a coinductive record, since a fold can read more
           text forever. The laws compare only a fold's outputs, so no
@@ -7044,6 +7192,17 @@ behind a proved lemma.
           \cite{ghc-internal-real}, as \hs{Z.modulo} gives it
           (\hs{Z.mod\_pos\_bound} and \hs{Z.mod\_unique\_pos} of
           Rocq's Stdlib).
+    \item \hs{foldChunks}' local \hs{more} is written inside
+          \hs{reading}, and \hs{latestWithin} is its worker \hs{go},
+          started at no state found. Rocq has no \hs{seq}: the Haskell
+          forces each next state, which matters only for a state that
+          diverges;
+    \item \hs{machineExpectedBy} takes each prefix of the text with its
+          state; \hs{machineExpected} takes the chunk machine and the
+          text, with the state after a prefix \hs{stateAfter}, the
+          shortest rejected prefix found by \hs{shortestAccepted}, and
+          the longest shorter one that makes a filling picked by
+          \hs{pickedFilling} at position $-1$.
   \end{itemize}
   \hs{endedFold} and \hs{rejectedWith} are states that other folds
   reach, not lawful folds on their own. Started with text already handed
@@ -7095,7 +7254,20 @@ behind a proved lemma.
   a filling, where $\lambda_{w,\tau}$ ends at $\langle\rangle$. A
   reading that makes a filling only of $\langle\rangle$, held, shows its
   reason no as a filling at abc, and with that stop ends at abcd at the
-  held filling of abc, handing back d.}{nothing.}
+  held filling of abc, handing back d. Five more, the machines of
+  \cref{lem:chunk-machine-folds}, part~3, in \hs{HoleyExp.MachineFolds},
+  evaluated in the same way against the library's \hs{foldChunks}
+  (\hs{experiments/machine-fold-examples}). They end in both of its
+  ways: inside the chunk whose step rejects, found by
+  \hs{latestWithin}, and at the end of an earlier chunk, the last state
+  kept. The machine that rejects a chunk of more than 3 characters, read
+  abcd whole, ends inside it with (abc, d) and the whole reading long;
+  read as ab and then cd, it reads on, with the whole reading abcd. The
+  machine whose text is rejected once it holds a z, read azb whole, ends
+  inside it with (a, zb) and the whole reading azb; read as az and then
+  b, it ends inside az with the same end, and the whole reading az; and
+  read as a and then zb, it ends at the end of a, with (a, zb) and the
+  whole reading azb.}{nothing.}
 
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}

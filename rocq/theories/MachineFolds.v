@@ -1,0 +1,1126 @@
+(** * Folds of machines
+    The library's [foldChunks]: a fold from a machine that reads a chunk
+    at a time. Its step, the filling a state makes, why a state is
+    rejected for good, and its first state are any functions and any
+    state. When the step reads in turn ([ReadsInTurn]) and a rejected
+    state stays as it is ([RejectionStays]), the fold shows, after any
+    pieces, what the fold of the machine shows for their text
+    ([machineExpected], the tests' [machineExpectedBy]); and so it is
+    lawful. Neither hypothesis can be dropped: a fold for each breaks
+    the first law.
+    The translation of [foldChunks] follows the library's code:
+    [completeAt], [latestWithin] with its worker [go] as one function,
+    and [reading] with its [more] inline. The shapes differ from the
+    library's in three places:
+    - a text is a list of characters, as in [HoleyExp.Folds];
+    - Rocq has no [seq]: the library forces each state it reaches, which
+      changes nothing for states that converge;
+    - the library's [<|>] on [Maybe] is a [match].
+    Type parameters: [Character] is the type of the characters,
+    [Filling] the type of the fillings, [State] the type of the
+    machine's states, and [Element] the type of a list's elements. *)
+
+From Stdlib Require Import List Bool Arith ZArith Lia.
+From Stdlib Require Ascii String.
+From HoleyExp Require Import Folds TextReadFolds.
+Import ListNotations.
+
+(** The step that keeps each chunk, latest first: the library's
+    [flip (:)] in [wholeFold]. *)
+Definition keepChunk {Element : Type} (chunks : list (list Element))
+    (chunk : list Element) : list (list Element) :=
+  chunk :: chunks.
+
+(** ** The fold of a chunk machine *)
+
+Section ChunkFold.
+Context {Character Filling State : Type}.
+
+(** The step on a chunk, the filling a state makes, and why a state is
+    rejected for good: the first three arguments of the library's
+    [foldChunks]. *)
+Context (step : State -> list Character -> State)
+  (result : State -> list Character + Filling)
+  (rejection : State -> option (list Character)).
+
+(** The state, if it makes a filling, with nothing read since: the
+    library's [completeAt]. *)
+Definition completeAt (state : State)
+  : option (State * list (list Character)) :=
+  match result state with
+  | inl _ => None
+  | inr _ => Some (state, [])
+  end.
+
+(** The latest state that makes a filling after a non-empty proper
+    prefix of [remaining], read from [state] a character at a time,
+    before a state is rejected, with the rest of [remaining]; or [found]
+    if there is none: the library's [latestWithin], with its worker [go]
+    as one function, which the library starts at [None]. *)
+Fixpoint latestWithin (found : option (State * list (list Character)))
+    (state : State) (remaining : list Character)
+  : option (State * list (list Character)) :=
+  match remaining with
+  | character :: (_ :: _) as later =>
+      (* The state after the character. *)
+      let afterCharacter : State := step state [character] in
+      match rejection afterCharacter with
+      | None =>
+          latestWithin
+            match completeAt afterCharacter with
+            | Some _ => Some (afterCharacter, [later])
+            | None => found
+            end
+            afterCharacter later
+      | Some _ => found
+      end
+  | _ => found
+  end.
+
+(** The fold at a state that isn't rejected, with the last state that
+    made a filling and the text read since it, latest chunk first: the
+    library's [reading], with its [more] inline. On a chunk that takes
+    it to a rejected state, it ends at the latest state that made a
+    filling, if there is one, handing back what follows it, and rejects
+    otherwise. *)
+CoFixpoint reading (state : State)
+    (lastComplete : option (State * list (list Character)))
+  : FillingFold Character Filling :=
+  MkFillingFold (result state) None None
+    (fun newText =>
+       match newText with
+       | [] => reading state lastComplete
+       | _ :: _ =>
+           (* The state after the chunk. *)
+           let next : State := step state newText in
+           (* The last complete point before the end of the chunk. *)
+           let sinceComplete : option (State * list (list Character)) :=
+             match latestWithin None state newText with
+             | Some found => Some found
+             | None =>
+                 match lastComplete with
+                 | Some (endState, handedBack) =>
+                     Some (endState, newText :: handedBack)
+                 | None => None
+                 end
+             end in
+           match rejection next with
+           | None =>
+               reading next
+                 match completeAt next with
+                 | Some complete => Some complete
+                 | None => sinceComplete
+                 end
+           | Some reason =>
+               match sinceComplete with
+               | Some (endState, handedBack) =>
+                   match result endState with
+                   | inr value => endedFold value (result next) handedBack
+                   | inl _ => rejectedFold reason
+                   end
+               | None => rejectedFold reason
+               end
+           end
+       end).
+
+(** The fold of the machine from [start]: the library's [foldChunks]. *)
+Definition foldChunks (start : State) : FillingFold Character Filling :=
+  match rejection start with
+  | Some reason => rejectedFold reason
+  | None => reading start (completeAt start)
+  end.
+
+(** Reading two non-empty chunks one after the other, from a state that
+    isn't rejected, gives a state with the same result and rejection as
+    reading them joined. *)
+Definition ReadsInTurn : Prop :=
+  forall (state : State) (firstChunk secondChunk : list Character),
+    rejection state = None -> firstChunk <> [] -> secondChunk <> [] ->
+    result (step (step state firstChunk) secondChunk)
+      = result (step state (firstChunk ++ secondChunk))
+    /\ rejection (step (step state firstChunk) secondChunk)
+      = rejection (step state (firstChunk ++ secondChunk)).
+
+(** A rejected state keeps its result and its reason, whatever non-empty
+    chunk it reads. *)
+Definition RejectionStays : Prop :=
+  forall (state : State) (chunk : list Character),
+    rejection state <> None -> chunk <> [] ->
+    result (step state chunk) = result state
+    /\ rejection (step state chunk) = rejection state.
+
+(** The state after [text] read whole from [start]: [start] itself for
+    the empty text. *)
+Definition stateAfter (start : State) (text : list Character) : State :=
+  match text with
+  | [] => start
+  | _ :: _ => step start text
+  end.
+
+(** Whether a state is rejected. *)
+Definition isRejected (state : State) : bool :=
+  match rejection state with
+  | Some _ => true
+  | None => false
+  end.
+
+(** What the state after [text] makes. *)
+Definition readingAfter (start : State) (text : list Character)
+  : list Character + Filling :=
+  result (stateAfter start text).
+
+(** The length of the shortest prefix of [text] whose state is
+    rejected, if one is. *)
+Definition firstRejected (start : State) (text : list Character)
+  : option nat :=
+  shortestAccepted (fun prefix => isRejected (stateAfter start prefix)) text.
+
+(** The longest prefix of [text] shorter than [count] whose state makes
+    a filling, with that filling and the prefix's length: none when
+    [count] is 0. *)
+Definition fillingBefore (start : State) (count : nat)
+    (text : list Character) : option (Filling * nat) :=
+  match count with
+  | 0 => None
+  | S shorter => pickedFilling (readingAfter start) (firstn shorter text) (-1)
+  end.
+
+(** What the fold of the machine from [start] shows, having read
+    [text]: with no prefix whose state is rejected, what the text's
+    state makes; otherwise, with the shortest such prefix, ended at the
+    longest shorter prefix whose state makes a filling, handing back the
+    rest, with the rejected prefix's result as its whole reading; or,
+    with none, rejected with the reason, which is also its whole reading:
+    the tests' [machineExpectedBy]. *)
+Definition machineExpected (start : State) (text : list Character)
+  : (list Character + Filling) * option (list Character)
+    * option (Filling * list Character) :=
+  match firstRejected start text with
+  | None => (result (stateAfter start text), None, None)
+  | Some count =>
+      (* The state of the shortest rejected prefix. *)
+      let rejectedState : State := stateAfter start (firstn count text) in
+      match fillingBefore start count text with
+      | Some (value, endLength) =>
+          (result rejectedState, None, Some (value, skipn endLength text))
+      | None =>
+          match rejection rejectedState with
+          | Some reason => (inl reason, Some reason, None)
+          | None => (result rejectedState, None, None)
+          end
+      end
+  end.
+
+End ChunkFold.
+
+(** ** What the fold of a chunk machine shows *)
+
+Section ChunkFoldLaws.
+Context {Character Filling State : Type}.
+
+(** The machine. *)
+Context (step : State -> list Character -> State)
+  (result : State -> list Character + Filling)
+  (rejection : State -> option (list Character)).
+
+(** What the fold shows of a state: its result and its rejection. *)
+Definition stateShown (state : State)
+  : (list Character + Filling) * option (list Character) :=
+  (result state, rejection state).
+
+(** [state], which isn't rejected, shows what the state after
+    [textRead] from [start] shows, and so does the state it reaches on
+    each non-empty chunk, for the text read and the chunk. *)
+Definition ObservedAs (start : State) (textRead : list Character)
+    (state : State) : Prop :=
+  rejection state = None
+  /\ stateShown state = stateShown (stateAfter step start textRead)
+  /\ forall chunk : list Character,
+       chunk <> [] ->
+       stateShown (step state chunk)
+       = stateShown (stateAfter step start (textRead ++ chunk)).
+
+(** A first state that isn't rejected is observed as the empty text. *)
+Lemma observedAs_start (start : State) :
+  rejection start = None -> ObservedAs start [] start.
+Proof.
+  intros notRejected. split; [exact notRejected |]. split; [reflexivity |].
+  intros chunk nonEmpty.
+  destruct chunk as [| character laterCharacters];
+    [contradiction nonEmpty; reflexivity | reflexivity].
+Qed.
+
+(** Read in turn, a non-empty chunk that leaves the state unrejected
+    takes a state observed as a text to one observed as the text and
+    the chunk. *)
+Lemma observedAs_step (readsInTurn : ReadsInTurn step result rejection)
+    (start : State) (textRead chunk : list Character) (state : State) :
+  ObservedAs start textRead state -> chunk <> [] ->
+  rejection (step state chunk) = None ->
+  ObservedAs start (textRead ++ chunk) (step state chunk).
+Proof.
+  intros (notRejected & _ & shownAfter) nonEmpty nextNotRejected.
+  split; [exact nextNotRejected |].
+  split; [exact (shownAfter chunk nonEmpty) |].
+  intros laterChunk laterNonEmpty.
+  destruct (readsInTurn state chunk laterChunk notRejected nonEmpty
+              laterNonEmpty) as [resultSame rejectionSame].
+  unfold stateShown at 1. rewrite resultSame, rejectionSame.
+  rewrite <- app_assoc. apply shownAfter.
+  destruct chunk; [contradiction nonEmpty; reflexivity | discriminate].
+Qed.
+
+(** Once the state after a prefix is rejected, the state after any
+    longer text shows the same. *)
+Lemma stateAfter_rejectedStays
+    (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (start : State) (prefix more : list Character) :
+  rejection (stateAfter step start prefix) <> None ->
+  stateShown (stateAfter step start (prefix ++ more))
+  = stateShown (stateAfter step start prefix).
+Proof.
+  intros prefixRejected.
+  destruct more as [| moreCharacter laterMore];
+    [rewrite app_nil_r; reflexivity |].
+  (* The more text is not empty. *)
+  assert (moreNonEmpty : moreCharacter :: laterMore <> []) by discriminate.
+  destruct prefix as [| prefixCharacter laterPrefix].
+  - cbn [stateAfter app] in *.
+    destruct (rejectionStays start _ prefixRejected moreNonEmpty)
+      as [resultSame rejectionSame].
+    unfold stateShown. rewrite resultSame, rejectionSame. reflexivity.
+  - cbn [stateAfter app] in *.
+    (* The prefix is not empty. *)
+    assert (prefixNonEmpty : prefixCharacter :: laterPrefix <> [])
+      by discriminate.
+    destruct (rejection start) as [startReason |] eqn:startRejection.
+    + (* A rejected first state stays as it is on both texts. *)
+      assert (startRejected : rejection start <> None)
+        by (rewrite startRejection; discriminate).
+      destruct (rejectionStays start _ startRejected prefixNonEmpty)
+        as [prefixResult prefixReason].
+      destruct (rejectionStays start
+                  (prefixCharacter :: laterPrefix ++ moreCharacter
+                     :: laterMore) startRejected ltac:(discriminate))
+        as [wholeResult wholeReason].
+      unfold stateShown. rewrite prefixResult, prefixReason, wholeResult,
+        wholeReason.
+      reflexivity.
+    + destruct (readsInTurn start _ _ startRejection prefixNonEmpty
+                  moreNonEmpty) as [resultSame rejectionSame].
+      destruct (rejectionStays _ _ prefixRejected moreNonEmpty)
+        as [stayResult stayReason].
+      cbn [app] in resultSame, rejectionSame, stayResult, stayReason.
+      unfold stateShown. rewrite <- resultSame, <- rejectionSame.
+      rewrite stayResult, stayReason. reflexivity.
+Qed.
+
+(** With the state after the text not rejected, no prefix of the text
+    has a rejected state. *)
+Lemma firstRejected_none
+    (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (start : State) (text : list Character) :
+  rejection (stateAfter step start text) = None ->
+  firstRejected step rejection start text = None.
+Proof.
+  intros textNotRejected.
+  destruct (firstRejected step rejection start text) as [count |]
+    eqn:foundIs; [exfalso | reflexivity].
+  unfold firstRejected in foundIs.
+  destruct (shortestAccepted_found _ _ _ foundIs) as [_ rejectedAt].
+  unfold isRejected in rejectedAt.
+  destruct (rejection (stateAfter step start (firstn count text)))
+    as [reason |] eqn:prefixRejection; [| discriminate rejectedAt].
+  pose proof (stateAfter_rejectedStays readsInTurn rejectionStays start
+    (firstn count text) (skipn count text)
+    ltac:(rewrite prefixRejection; discriminate)) as shownSame.
+  rewrite firstn_skipn in shownSame. unfold stateShown in shownSame.
+  injection shownSame as _ rejectionSame. congruence.
+Qed.
+
+(** A non-empty chunk read after a text whose state isn't rejected, to a
+    rejected state: the shortest rejected prefix ends inside the chunk. *)
+Lemma firstRejected_within
+    (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (start : State) (textRead chunk : list Character) :
+  rejection (stateAfter step start textRead) = None -> chunk <> [] ->
+  rejection (stateAfter step start (textRead ++ chunk)) <> None ->
+  exists count : nat,
+    firstRejected step rejection start (textRead ++ chunk) = Some count
+    /\ length textRead < count <= length textRead + length chunk.
+Proof.
+  intros textNotRejected nonEmpty wholeRejected.
+  pose proof (firstRejected_none readsInTurn rejectionStays start textRead
+    textNotRejected) as noneBefore.
+  unfold firstRejected in *.
+  rewrite (shortestAccepted_after_none _ _ _ noneBefore).
+  destruct (find (fun count => isRejected rejection
+                     (stateAfter step start (textRead ++ firstn count chunk)))
+              (seq 1 (length chunk))) as [offset |] eqn:offsetIs.
+  - exists (length textRead + offset). split; [reflexivity |].
+    destruct (find_some _ _ offsetIs) as [inSeq _].
+    apply in_seq in inSeq. lia.
+  - exfalso.
+    (* The whole chunk is among the offsets, and its state is rejected. *)
+    assert (wholeIn : In (length chunk) (seq 1 (length chunk))).
+    { apply in_seq. destruct chunk; [contradiction nonEmpty; reflexivity |].
+      cbn [length]. lia. }
+    pose proof (find_none _ _ offsetIs _ wholeIn) as notRejectedThere.
+    cbv beta in notRejectedThere.
+    rewrite firstn_all in notRejectedThere. unfold isRejected in *.
+    destruct (rejection (stateAfter step start (textRead ++ chunk)));
+      [discriminate notRejectedThere | contradiction wholeRejected;
+                                       reflexivity].
+Qed.
+
+(** Once a prefix of the text is rejected, the same one is the shortest
+    rejected prefix of any longer text. *)
+Lemma firstRejected_extends (start : State) (text more : list Character)
+    (count : nat) :
+  firstRejected step rejection start text = Some count ->
+  firstRejected step rejection start (text ++ more) = Some count
+  /\ firstn count (text ++ more) = firstn count text.
+Proof.
+  intros foundIs. unfold firstRejected in *.
+  destruct (shortestAccepted_found _ _ _ foundIs) as [countBound _].
+  split; [apply shortestAccepted_extends; exact foundIs |].
+  rewrite firstn_app. replace (count - length text) with 0 by lia.
+  apply app_nil_r.
+Qed.
+
+(** The filling before a count is that of a prefix shorter than the
+    count and no longer than the text. *)
+Lemma fillingBefore_found (start : State) (count : nat)
+    (text : list Character) (value : Filling) (endLength : nat) :
+  fillingBefore step result start count text = Some (value, endLength) ->
+  endLength < count /\ endLength <= length text
+  /\ readingAfter step result start (firstn endLength text) = inr value.
+Proof.
+  destruct count as [| shorter]; [discriminate |].
+  intros foundIs. cbn [fillingBefore] in foundIs.
+  pose proof (proj1 (fillingsOf_in _ _ _ _)
+    (pickedFilling_in _ _ _ _ _ foundIs)) as [endBound readingIs].
+  rewrite firstn_firstn, length_firstn in *.
+  replace (Nat.min endLength shorter) with endLength in readingIs by lia.
+  split; [lia |]. split; [lia | exact readingIs].
+Qed.
+
+(** The filling before a count no longer than the text is the same in
+    any longer text. *)
+Lemma fillingBefore_extends (start : State) (count : nat)
+    (text more : list Character) :
+  count <= length text ->
+  fillingBefore step result start count (text ++ more)
+  = fillingBefore step result start count text.
+Proof.
+  intros countBound. destruct count as [| shorter]; [reflexivity |].
+  cbn [fillingBefore]. rewrite firstn_app.
+  replace (shorter - length text) with 0 by lia. rewrite app_nil_r.
+  reflexivity.
+Qed.
+
+(** Once a prefix of the text is rejected, the fold shows the same after
+    more text, but for the text it hands back, which gains the more
+    text. *)
+Lemma machineExpected_extends (start : State) (text more : list Character)
+    (count : nat) :
+  firstRejected step rejection start text = Some count ->
+  machineExpected step result rejection start (text ++ more)
+  = match machineExpected step result rejection start text with
+    | (soFar, rejected, ended) =>
+        (soFar, rejected,
+         match ended with
+         | Some (value, handedBack) => Some (value, handedBack ++ more)
+         | None => None
+         end)
+    end.
+Proof.
+  intros foundIs.
+  destruct (firstRejected_extends start text more count foundIs)
+    as [wholeFound prefixSame].
+  destruct (shortestAccepted_found _ _ _ foundIs) as [countBound _].
+  unfold machineExpected. rewrite wholeFound, foundIs, prefixSame.
+  rewrite (fillingBefore_extends start count text more countBound).
+  destruct (fillingBefore step result start count text)
+    as [[value endLength] |] eqn:fillingIs.
+  - destruct (fillingBefore_found _ _ _ _ _ fillingIs)
+      as (_ & endBound & _).
+    rewrite skipn_app. replace (endLength - length text) with 0 by lia.
+    reflexivity.
+  - destruct (rejection (stateAfter step start (firstn count text)));
+      reflexivity.
+Qed.
+
+(** What the fold of a machine shows is one of three things: a whole
+    reading alone; rejected, with its reason as its whole reading; or
+    ended, not rejected, with the filling of the prefix before what it
+    hands back. *)
+Lemma machineExpected_shapes (start : State) (text : list Character) :
+  match machineExpected step result rejection start text with
+  | (soFar, rejected, ended) =>
+      (forall reason : list Character,
+         rejected = Some reason -> soFar = inl reason)
+      /\ (rejected = None \/ ended = None)
+      /\ forall (value : Filling) (handedBack : list Character),
+           ended = Some (value, handedBack) ->
+           exists endLength : nat,
+             handedBack = skipn endLength text
+             /\ firstRejected step rejection start (firstn endLength text)
+                = None
+             /\ readingAfter step result start (firstn endLength text)
+                = inr value
+  end.
+Proof.
+  unfold machineExpected.
+  destruct (firstRejected step rejection start text) as [count |]
+    eqn:foundIs.
+  - destruct (fillingBefore step result start count text)
+      as [[value endLength] |] eqn:fillingIs.
+    + split; [intros reason; discriminate |].
+      split; [left; reflexivity |].
+      intros endValue handedBack endedIs.
+      injection endedIs as sameValue sameBack. subst endValue handedBack.
+      destruct (fillingBefore_found _ _ _ _ _ fillingIs)
+        as (endBefore & _ & readingIs).
+      exists endLength. split; [reflexivity |].
+      split; [| exact readingIs].
+      unfold firstRejected in *.
+      exact (shortestAccepted_before _ _ _ _ foundIs endBefore).
+    + destruct (rejection (stateAfter step start (firstn count text)))
+        as [reason |].
+      * split; [intros sameReason rejectedIs;
+                injection rejectedIs as sameIs; subst; reflexivity |].
+        split; [right; reflexivity | intros; discriminate].
+      * split; [intros; discriminate |].
+        split; [left; reflexivity | intros; discriminate].
+  - split; [intros; discriminate |].
+    split; [left; reflexivity | intros; discriminate].
+Qed.
+
+(** What the fold of a machine shows keeps the last four fold laws, as
+    functions of the text read, for every machine. *)
+Theorem machineExpected_lawfulByTextRead (start : State) :
+  LawfulByTextRead
+    (fun text => fst (fst (machineExpected step result rejection start text)))
+    (fun text => snd (fst (machineExpected step result rejection start text)))
+    (fun text => snd (machineExpected step result rejection start text)).
+Proof.
+  intros text more.
+  pose proof (machineExpected_shapes start text) as shapesNow.
+  (* What the fold shows after the more text, from what it shows now. *)
+  assert (afterMore :
+    firstRejected step rejection start text <> None ->
+    machineExpected step result rejection start (text ++ more)
+    = match machineExpected step result rejection start text with
+      | (soFar, rejected, ended) =>
+          (soFar, rejected,
+           match ended with
+           | Some (value, handedBack) => Some (value, handedBack ++ more)
+           | None => None
+           end)
+      end).
+  { destruct (firstRejected step rejection start text) as [count |]
+      eqn:foundIs; [| intros noneIs; contradiction noneIs; reflexivity].
+    intros _. exact (machineExpected_extends start text more count foundIs). }
+  (* With no rejected prefix, the fold is neither rejected nor ended. *)
+  assert (readsOn :
+    firstRejected step rejection start text = None ->
+    snd (fst (machineExpected step result rejection start text)) = None
+    /\ snd (machineExpected step result rejection start text) = None).
+  { intros noneIs. unfold machineExpected. rewrite noneIs.
+    split; reflexivity. }
+  destruct (machineExpected step result rejection start text)
+    as [[soFar rejected] ended] eqn:expectedIs.
+  destruct shapesNow as (rejectedReason & neverBoth & endedAt).
+  cbn [fst snd] in *.
+  destruct (firstRejected step rejection start text) as [count |]
+    eqn:foundIs.
+  - rewrite (afterMore ltac:(discriminate)). cbn [fst snd].
+    split.
+    { intros rejectedNow.
+      destruct rejected as [reason |]; [| contradiction rejectedNow;
+                                         reflexivity].
+      split; [exists reason; exact (rejectedReason reason eq_refl) |].
+      exact rejectedNow. }
+    split.
+    { intros value handedBack endedIs. subst ended.
+      destruct neverBoth as [notRejected | noEnd]; [| discriminate noEnd].
+      split; [reflexivity | exact notRejected]. }
+    split; [exact neverBoth |].
+    intros value handedBack endedIs.
+    destruct (endedAt value handedBack endedIs)
+      as (endLength & backIs & noneBefore & readingIs).
+    exists (firstn endLength text). split.
+    { rewrite backIs. symmetry. apply firstn_skipn. }
+    unfold machineExpected. rewrite noneBefore. exact readingIs.
+  - destruct (readsOn eq_refl) as [noRejection noEnd].
+    subst rejected ended.
+    split; [intros notNone; contradiction notNone; reflexivity |].
+    split; [intros; discriminate |].
+    split; [left; reflexivity | intros; discriminate].
+Qed.
+
+
+(** A latest complete point, as the fold shows it: what its state makes,
+    and the text read since it. *)
+Definition completeShown (found : option (State * list (list Character)))
+  : option ((list Character + Filling) * list Character) :=
+  match found with
+  | Some (endState, handedBack) =>
+      Some (result endState, concatReversed handedBack)
+  | None => None
+  end.
+
+(** A picked prefix of [text], as the fold shows it: its filling, and
+    the rest of [text]. *)
+Definition pickedShown (text : list Character)
+    (picked : option (Filling * nat))
+  : option ((list Character + Filling) * list Character) :=
+  match picked with
+  | Some (value, endLength) => Some (inr value, skipn endLength text)
+  | None => None
+  end.
+
+(** One step of [latestWithin]: on two or more characters, it reads the
+    first, and scans on from its state unless that state is rejected. *)
+Lemma latestWithin_step (found : option (State * list (list Character)))
+    (state : State) (character nextCharacter : Character)
+    (laterCharacters : list Character) :
+  latestWithin step result rejection found state
+    (character :: nextCharacter :: laterCharacters)
+  = match rejection (step state [character]) with
+    | None =>
+        latestWithin step result rejection
+          match completeAt result (step state [character]) with
+          | Some _ =>
+              Some (step state [character],
+                    [nextCharacter :: laterCharacters])
+          | None => found
+          end
+          (step state [character]) (nextCharacter :: laterCharacters)
+    | Some _ => found
+    end.
+Proof. reflexivity. Qed.
+
+(** [latestWithin] from a point found so far gives the latest point it
+    finds itself, or that point if it finds none. *)
+Lemma latestWithin_orElse (found : option (State * list (list Character)))
+    (state : State) (remaining : list Character) :
+  latestWithin step result rejection found state remaining
+  = match latestWithin step result rejection None state remaining with
+    | Some latest => Some latest
+    | None => found
+    end.
+Proof.
+  revert found state.
+  induction remaining as [| character laterRemaining laterOrElse];
+    intros found state; [reflexivity |].
+  destruct laterRemaining as [| nextCharacter laterCharacters];
+    [reflexivity |].
+  rewrite !latestWithin_step.
+  destruct (rejection (step state [character])); [reflexivity |].
+  destruct (completeAt result (step state [character])).
+  - rewrite (laterOrElse (Some _)).
+    destruct (latestWithin step result rejection None _ _); reflexivity.
+  - rewrite laterOrElse. reflexivity.
+Qed.
+
+(** The latest complete point [latestWithin] finds, from a state
+    observed as [textRead], is the longest prefix of the text read and
+    [remaining] that makes a filling and comes before its first rejected
+    prefix, or before its last character, when [found] is the longest
+    prefix of [textRead] that makes a filling. *)
+Lemma latestWithin_scan (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (start : State) (remaining : list Character) :
+  forall (textRead : list Character) (state : State)
+         (found : option (State * list (list Character))),
+    ObservedAs start textRead state -> remaining <> [] ->
+    completeShown found
+    = pickedShown (textRead ++ remaining)
+        (pickedFilling (readingAfter step result start) textRead (-1)) ->
+    completeShown (latestWithin step result rejection found state remaining)
+    = pickedShown (textRead ++ remaining)
+        (pickedFilling (readingAfter step result start)
+           (firstn
+              match firstRejected step rejection start
+                      (textRead ++ remaining) with
+              | Some count => count - 1
+              | None => length (textRead ++ remaining) - 1
+              end
+              (textRead ++ remaining))
+           (-1)).
+Proof.
+  induction remaining as [| character laterRemaining laterScan];
+    intros textRead state found observed nonEmpty foundShown;
+    [contradiction nonEmpty; reflexivity |].
+  pose proof observed as (notRejected & shownNow & shownAfter).
+  (* No prefix of the text read is rejected. *)
+  assert (noneBefore : firstRejected step rejection start textRead = None).
+  { apply firstRejected_none; [exact readsInTurn | exact rejectionStays |].
+    unfold stateShown in shownNow. injection shownNow as _ rejectionSame.
+    congruence. }
+  (* The text read is the first characters of any longer text. *)
+  assert (textReadFirst : forall more : list Character,
+            firstn (length textRead) (textRead ++ more) = textRead).
+  { intros more. rewrite firstn_app, Nat.sub_diag, firstn_O, app_nil_r.
+    apply firstn_all. }
+  unfold firstRejected in noneBefore |- *.
+  destruct laterRemaining as [| nextCharacter laterCharacters].
+  - (* One character: nothing is scanned. *)
+    rewrite (shortestAccepted_after_none _ _ _ noneBefore).
+    cbn [latestWithin length seq find].
+    replace (match option_map (Nat.add (length textRead))
+                     (if isRejected rejection
+                           (stateAfter step start
+                              (textRead ++ firstn 1 [character]))
+                      then Some 1 else None) with
+             | Some count => count - 1
+             | None => length (textRead ++ [character]) - 1
+             end) with (length textRead).
+    + rewrite textReadFirst. exact foundShown.
+    + rewrite length_app. cbn [length].
+      destruct (isRejected rejection _); cbn [option_map]; lia.
+  - rewrite latestWithin_step.
+    (* The state after the character shows what the state after the
+       text read and the character shows. *)
+    pose proof (shownAfter [character] ltac:(discriminate)) as shownChar.
+    unfold stateShown in shownChar.
+    injection shownChar as resultChar rejectionChar.
+    destruct (rejection (step state [character])) as [reason |]
+      eqn:charRejection.
+    + (* The character's state is rejected: the scan stops there. *)
+      rewrite (shortestAccepted_after_none _ _ _ noneBefore).
+      cbn [length seq find firstn].
+      unfold isRejected at 1. rewrite <- rejectionChar.
+      cbn [option_map]. replace (length textRead + 1 - 1)
+        with (length textRead) by lia.
+      rewrite textReadFirst. exact foundShown.
+    + (* The scan goes on from the character's state. *)
+      pose proof (observedAs_step readsInTurn start textRead [character]
+        state observed ltac:(discriminate) charRejection) as observedNext.
+      (* The longer text read. *)
+      replace (textRead ++ character :: nextCharacter :: laterCharacters)
+        with ((textRead ++ [character]) ++ nextCharacter :: laterCharacters)
+        by (rewrite <- app_assoc; reflexivity).
+      apply laterScan; [exact observedNext | discriminate |].
+      rewrite pickedFilling_snoc.
+      unfold readingAfter at 1. rewrite <- resultChar.
+      unfold completeAt.
+      destruct (result (step state [character])) as [charReason | value]
+        eqn:charResult.
+      * rewrite <- app_assoc. exact foundShown.
+      * cbn [completeShown pickedShown concatReversed rev concat].
+        rewrite charResult, skipn_app, length_app. cbn [length].
+        rewrite skipn_all2 by (rewrite length_app; cbn [length]; lia).
+        replace (S (length textRead) - (length textRead + 1)) with 0
+          by lia.
+        cbn [app concat skipn]. rewrite app_nil_r. reflexivity.
+Qed.
+
+(** Extending the latest complete point of the text read by a chunk
+    read past it: it is the longest prefix of the text read that makes a
+    filling, now with the chunk in what it hands back. *)
+Lemma extendedShown (start : State) (textRead chunk : list Character)
+    (lastComplete : option (State * list (list Character))) :
+  completeShown lastComplete
+  = pickedShown textRead
+      (pickedFilling (readingAfter step result start) textRead (-1)) ->
+  completeShown
+    match lastComplete with
+    | Some (endState, handedBack) => Some (endState, chunk :: handedBack)
+    | None => None
+    end
+  = pickedShown (textRead ++ chunk)
+      (pickedFilling (readingAfter step result start) textRead (-1)).
+Proof.
+  intros lastShown.
+  destruct lastComplete as [[endState handedBack] |];
+    destruct (pickedFilling (readingAfter step result start) textRead (-1))
+      as [[value endLength] |] eqn:pickedIs;
+    cbn [completeShown pickedShown] in *; try discriminate lastShown;
+    [| reflexivity].
+  injection lastShown as resultIs backIs.
+  pose proof (proj1 (fillingsOf_in _ _ _ _)
+    (pickedFilling_in _ _ _ _ _ pickedIs)) as [endBound _].
+  unfold concatReversed in *. cbn [rev]. rewrite concat_app, backIs.
+  cbn [concat]. rewrite app_nil_r, resultIs, skipn_app.
+  replace (endLength - length textRead) with 0 by lia. reflexivity.
+Qed.
+
+(** The fold at a state observed as [textRead], with the longest prefix
+    of [textRead] that makes a filling as its last complete point, shows
+    after any pieces what the fold of the machine shows for the text
+    read and the pieces' text. *)
+Lemma reading_reached (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (start : State) (pieces : list (list Character)) :
+  forall (textRead : list Character) (state : State)
+         (lastComplete : option (State * list (list Character))),
+    ObservedAs start textRead state ->
+    completeShown lastComplete
+    = pickedShown textRead
+        (pickedFilling (readingAfter step result start) textRead (-1)) ->
+    foldOutputs
+      (fold_left foldMore pieces
+         (reading step result rejection state lastComplete))
+    = machineExpected step result rejection start
+        (textRead ++ concat pieces).
+Proof.
+  induction pieces as [| piece laterPieces laterReached];
+    intros textRead state lastComplete observed lastShown.
+  - pose proof observed as (notRejected & shownNow & _).
+    unfold stateShown in shownNow.
+    injection shownNow as resultSame rejectionSame.
+    cbn [fold_left concat]. rewrite app_nil_r.
+    unfold machineExpected.
+    rewrite (firstRejected_none readsInTurn rejectionStays start textRead
+               ltac:(congruence)).
+    unfold foldOutputs. cbn. rewrite resultSame. reflexivity.
+  - cbn [fold_left concat].
+    destruct piece as [| character laterCharacters].
+    + (* An empty piece changes nothing. *)
+      change (foldMore (reading step result rejection state lastComplete) [])
+        with (reading step result rejection state lastComplete).
+      cbn [app]. apply laterReached; [exact observed | exact lastShown].
+    + pose proof observed as (notRejected & shownNow & shownAfter).
+      (* The chunk read is not empty. *)
+      assert (nonEmpty : character :: laterCharacters <> [])
+        by discriminate.
+      pose proof (shownAfter _ nonEmpty) as shownNext.
+      unfold stateShown in shownNext.
+      injection shownNext as resultNext rejectionNext.
+      (* The text read up to the end of the chunk. *)
+      set (chunk := character :: laterCharacters) in *.
+      (* The last complete point before the end of the chunk. *)
+      pose proof (latestWithin_scan readsInTurn rejectionStays start chunk
+        textRead state
+        match lastComplete with
+        | Some (endState, handedBack) => Some (endState, chunk :: handedBack)
+        | None => None
+        end observed nonEmpty
+        (extendedShown start textRead chunk lastComplete lastShown))
+        as sinceShown.
+      change (foldMore (reading step result rejection state lastComplete)
+                chunk)
+        with (match rejection (step state chunk) with
+              | None =>
+                  reading step result rejection (step state chunk)
+                    match completeAt result (step state chunk) with
+                    | Some complete => Some complete
+                    | None =>
+                        match latestWithin step result rejection None state
+                                chunk with
+                        | Some found => Some found
+                        | None =>
+                            match lastComplete with
+                            | Some (endState, handedBack) =>
+                                Some (endState, chunk :: handedBack)
+                            | None => None
+                            end
+                        end
+                    end
+              | Some reason =>
+                  match match latestWithin step result rejection None state
+                                chunk with
+                        | Some found => Some found
+                        | None =>
+                            match lastComplete with
+                            | Some (endState, handedBack) =>
+                                Some (endState, chunk :: handedBack)
+                            | None => None
+                            end
+                        end with
+                  | Some (endState, handedBack) =>
+                      match result endState with
+                      | inr value =>
+                          endedFold value (result (step state chunk))
+                            handedBack
+                      | inl _ => rejectedFold reason
+                      end
+                  | None => rejectedFold reason
+                  end
+              end).
+      rewrite <- (latestWithin_orElse
+                    match lastComplete with
+                    | Some (endState, handedBack) =>
+                        Some (endState, chunk :: handedBack)
+                    | None => None
+                    end state chunk).
+      rewrite app_assoc.
+      destruct (rejection (step state chunk)) as [reason |]
+        eqn:nextRejection.
+      * (* The chunk takes the fold to a rejected state. *)
+        destruct (firstRejected_within readsInTurn rejectionStays start
+                    textRead chunk
+                    ltac:(unfold stateShown in shownNow;
+                          injection shownNow as _ rejectionSame;
+                          congruence)
+                    nonEmpty
+                    ltac:(rewrite <- rejectionNext; discriminate))
+          as (count & foundIs & countBounds).
+        rewrite foundIs in sinceShown.
+        rewrite (machineExpected_extends start _ _ _ foundIs).
+        unfold machineExpected. rewrite foundIs.
+        destruct count as [| shorter]; [lia |].
+        cbn [fillingBefore]. replace (S shorter - 1) with shorter
+          in sinceShown by lia.
+        (* The shortest rejected prefix shows what the whole text
+           shows. *)
+        pose proof (shortestAccepted_found _ _ _ foundIs)
+          as [_ prefixRejected].
+        unfold isRejected in prefixRejected.
+        pose proof (stateAfter_rejectedStays readsInTurn rejectionStays
+          start (firstn (S shorter) (textRead ++ chunk))
+          (skipn (S shorter) (textRead ++ chunk))
+          ltac:(destruct (rejection (stateAfter step start
+                                        (firstn (S shorter)
+                                           (textRead ++ chunk))));
+                [discriminate | discriminate prefixRejected]))
+          as shownPrefix.
+        rewrite firstn_skipn in shownPrefix. unfold stateShown in shownPrefix.
+        injection shownPrefix as resultPrefix rejectionPrefix.
+        destruct (latestWithin step result rejection _ state chunk)
+          as [[endState handedBack] |] eqn:sinceIs;
+          destruct (pickedFilling (readingAfter step result start)
+                      (firstn shorter (textRead ++ chunk)) (-1))
+            as [[value endLength] |] eqn:pickedIs;
+          cbn [completeShown pickedShown] in sinceShown;
+          try discriminate sinceShown.
+        -- injection sinceShown as resultEnd backIs.
+           rewrite resultEnd, endedFold_reached.
+           unfold foldOutputs. cbn.
+           rewrite <- resultPrefix, resultNext.
+           unfold concatReversed in *.
+           rewrite rev_app_distr, rev_involutive, concat_app, backIs.
+           reflexivity.
+        -- unfold rejectedFold. rewrite rejectedWith_reached.
+           (* The prefix's state as [rejectionPrefix] has it. *)
+           cbn [firstn].
+           rewrite <- rejectionPrefix, <- rejectionNext.
+           reflexivity.
+      * (* The chunk leaves the fold reading. *)
+        pose proof (observedAs_step readsInTurn start textRead chunk state
+          observed nonEmpty nextRejection) as observedNext.
+        apply laterReached; [exact observedNext |].
+        rewrite (firstRejected_none readsInTurn rejectionStays start
+                   (textRead ++ chunk) ltac:(congruence)) in sinceShown.
+        (* The text read is its first characters and its last one. *)
+        destruct (exists_last (l := textRead ++ chunk)
+                    ltac:(unfold chunk; destruct textRead; discriminate))
+          as (firstCharacters & lastCharacter & wholeIs).
+        rewrite wholeIs in sinceShown |- *.
+        rewrite length_app in sinceShown. cbn [length] in sinceShown.
+        replace (length firstCharacters + 1 - 1)
+          with (length firstCharacters) in sinceShown by lia.
+        rewrite firstn_app, Nat.sub_diag, firstn_O, app_nil_r, firstn_all
+          in sinceShown.
+        rewrite pickedFilling_snoc.
+        unfold readingAfter at 1. rewrite <- wholeIs, <- resultNext.
+        unfold completeAt.
+        destruct (result (step state chunk)) as [nextReason | value]
+          eqn:nextResult.
+        -- rewrite wholeIs. exact sinceShown.
+        -- cbn [completeShown pickedShown concatReversed rev concat].
+           rewrite nextResult, wholeIs.
+           rewrite skipn_all2 by (rewrite length_app; cbn [length]; lia).
+           reflexivity.
+Qed.
+
+(** When its step reads in turn and a rejected state stays as it is,
+    the fold of the machine from [start] shows, after any pieces, what
+    the fold of the machine shows for their text. *)
+Theorem foldChunks_reached (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (start : State) (pieces : list (list Character)) :
+  foldOutputs
+    (fold_left foldMore pieces (foldChunks step result rejection start))
+  = machineExpected step result rejection start (concat pieces).
+Proof.
+  unfold foldChunks.
+  destruct (rejection start) as [reason |] eqn:startRejection.
+  - (* The first state is rejected: so is the empty prefix. *)
+    unfold rejectedFold. rewrite rejectedWith_reached.
+    unfold machineExpected, firstRejected, shortestAccepted.
+    cbn [seq find firstn stateAfter fillingBefore].
+    unfold isRejected at 1. rewrite startRejection.
+    cbn [firstn stateAfter]. rewrite startRejection. reflexivity.
+  - apply (reading_reached readsInTurn rejectionStays start pieces []);
+      [exact (observedAs_start start startRejection) |].
+    unfold completeAt, pickedFilling, fillingsOf, readingAfter.
+    cbn [length seq flat_map firstn stateAfter app].
+    destruct (result start) as [startReason | startValue] eqn:startResult;
+      cbn; rewrite ?startResult; reflexivity.
+Qed.
+
+(** When its step reads in turn and a rejected state stays as it is,
+    the fold of the machine from [start] is lawful. *)
+Theorem foldChunks_lawful (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (start : State) :
+  Lawful (foldChunks step result rejection start).
+Proof.
+  apply (proj2 (lawful_byOutputs _
+    (fun text => fst (fst (machineExpected step result rejection start text)))
+    (fun text => snd (fst (machineExpected step result rejection start text)))
+    (fun text => snd (machineExpected step result rejection start text))
+    ltac:(intros pieces;
+          rewrite (foldChunks_reached readsInTurn rejectionStays start pieces);
+          destruct (machineExpected step result rejection start
+                      (concat pieces)) as [[soFar rejected] ended];
+          reflexivity))).
+  apply machineExpected_lawfulByTextRead.
+Qed.
+
+End ChunkFoldLaws.
+
+(** ** Each hypothesis is needed
+
+    Two machines over [ascii], each keeping one hypothesis of
+    [foldChunks_lawful] and breaking the other, and so the first law.
+    Their computations are also the worked examples of the translation:
+    the experiment [machine-fold-examples] evaluates the same machines on
+    the same pieces with the library's [foldChunks], with the same
+    results. They end in both of [foldChunks]' ways: inside the chunk
+    that rejects, found by [latestWithin], and at an earlier chunk, the
+    last complete point. *)
+
+Module MachineFoldExamples.
+Import Ascii String.
+Import FoldExamples.
+
+(** A machine whose step looks at whole chunks: its state is the text
+    read, or none once a chunk of more than three characters is read. *)
+Definition chunkBoundaryStep (state : option (list ascii))
+    (chunk : list ascii) : option (list ascii) :=
+  match state with
+  | Some textRead =>
+      if Nat.ltb 3 (List.length chunk) then None
+      else Some (textRead ++ chunk)
+  | None => None
+  end.
+
+(** Each state's filling is its text; the rejected state makes the
+    reason [long]. *)
+Definition chunkBoundaryResult (state : option (list ascii))
+  : list ascii + list ascii :=
+  match state with
+  | Some textRead => inr textRead
+  | None => inl (textOf "long")
+  end.
+
+(** Only the state of none is rejected, with the reason [long]. *)
+Definition chunkBoundaryRejection (state : option (list ascii))
+  : option (list ascii) :=
+  match state with
+  | Some _ => None
+  | None => Some (textOf "long")
+  end.
+
+(** The fold of the machine that looks at whole chunks. *)
+Definition chunkBoundaryFold : FillingFold ascii (list ascii) :=
+  foldChunks chunkBoundaryStep chunkBoundaryResult chunkBoundaryRejection
+    (Some []).
+
+(** Its rejected state stays as it is. *)
+Lemma chunkBoundary_rejectionStays :
+  RejectionStays chunkBoundaryStep chunkBoundaryResult
+    chunkBoundaryRejection.
+Proof.
+  intros [textRead |] chunk rejected _;
+    [contradiction rejected; reflexivity | split; reflexivity].
+Qed.
+
+(** Read whole, [abcd] is a chunk of four characters: the fold ends
+    inside it at [abc], the latest prefix before the rejection, handing
+    back [d]. Read as [ab] and [cd], no chunk is too long, and the fold
+    reads on. *)
+Example chunkBoundary_cut :
+  (foldOutputs (foldMore chunkBoundaryFold (textOf "abcd")),
+   foldOutputs (foldMore (foldMore chunkBoundaryFold (textOf "ab"))
+                  (textOf "cd")))
+  = ((inl (textOf "long"), None, Some (textOf "abc", textOf "d")),
+     (inr (textOf "abcd"), None, None)).
+Proof. reflexivity. Qed.
+
+(** So a step that doesn't read in turn can break the first law, though
+    its rejected state stays as it is. *)
+Theorem readsInTurn_needed : ~ Lawful chunkBoundaryFold.
+Proof.
+  intros lawful.
+  destruct (lawful [textOf "ab"] (textOf "cd")) as [chunking _].
+  (* Both sides compute, as in the example above. *)
+  vm_compute in chunking. discriminate chunking.
+Qed.
+
+(** Whether a text holds a z. *)
+Definition holdsZ (text : list ascii) : bool :=
+  existsb (fun character => if ascii_dec character "z"%char then true
+                            else false) text.
+
+(** The text read, kept as its chunks, is its filling, as in
+    [textFold]. *)
+Definition changingRejectedResult (chunks : list (list ascii))
+  : list ascii + list ascii :=
+  inr (concatReversed chunks).
+
+(** A state is rejected, with the reason [z], once its text holds a
+    z. *)
+Definition changingRejectedRejection (chunks : list (list ascii))
+  : option (list ascii) :=
+  if holdsZ (concatReversed chunks) then Some (textOf "z") else None.
+
+(** The fold of the machine whose rejected states change: each keeps
+    reading the chunks, so its filling grows. *)
+Definition changingRejectedFold : FillingFold ascii (list ascii) :=
+  foldChunks keepChunk changingRejectedResult changingRejectedRejection [].
+
+(** Its step reads in turn: the state is the text read. *)
+Lemma changingRejected_readsInTurn :
+  ReadsInTurn keepChunk changingRejectedResult changingRejectedRejection.
+Proof.
+  intros chunks firstChunk secondChunk _ _ _.
+  (* Two chunks kept one after the other join to the chunks joined. *)
+  assert (joinedIs : concatReversed (keepChunk (keepChunk chunks firstChunk)
+                                        secondChunk)
+                     = concatReversed (keepChunk chunks
+                                         (firstChunk ++ secondChunk))).
+  { unfold keepChunk, concatReversed. cbn [rev].
+    rewrite <- app_assoc. cbn [app]. rewrite !concat_app.
+    (* [String] is imported here, so the lists' [concat] is named in
+       full. *)
+    cbn [List.concat]. rewrite ?app_nil_r. reflexivity. }
+  unfold changingRejectedResult, changingRejectedRejection.
+  rewrite joinedIs. split; reflexivity.
+Qed.
+
+(** Read whole, [azb] ends at [a], with the whole reading [azb]. Read as
+    [az] and [b], it ends at [a] inside the first chunk, whose state
+    makes [az], and that stays its whole reading. Read as [a] and [zb],
+    it ends at [a], the last complete point before the chunk that
+    rejects, as it does read whole. *)
+Example changingRejected_cut :
+  (foldOutputs (foldMore changingRejectedFold (textOf "azb")),
+   foldOutputs (foldMore (foldMore changingRejectedFold (textOf "az"))
+                  (textOf "b")),
+   foldOutputs (foldMore (foldMore changingRejectedFold (textOf "a"))
+                  (textOf "zb")))
+  = ((inr (textOf "azb"), None, Some (textOf "a", textOf "zb")),
+     (inr (textOf "az"), None, Some (textOf "a", textOf "zb")),
+     (inr (textOf "azb"), None, Some (textOf "a", textOf "zb"))).
+Proof. reflexivity. Qed.
+
+(** So a rejected state that changes can break the first law, though the
+    step reads in turn. *)
+Theorem rejectionStays_needed : ~ Lawful changingRejectedFold.
+Proof.
+  intros lawful.
+  destruct (lawful [textOf "az"] (textOf "b")) as [chunking _].
+  (* Both sides compute, as in the example above. *)
+  vm_compute in chunking. discriminate chunking.
+Qed.
+
+End MachineFoldExamples.

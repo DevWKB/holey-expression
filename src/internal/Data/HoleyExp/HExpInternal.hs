@@ -1606,10 +1606,14 @@ foldFilling readCharacter result rejection =
 -- is forced after every chunk. Looking at 'fillingRejected' costs what the
 -- rejection function costs, so keep it O(1).
 --
--- It is lawful only when the step reads in turn (reading two chunks one
--- after the other gives a state with the same result and rejection as
--- reading them joined) and a rejected state stays as it is. 'foldFilling'
--- needs neither, so use it unless the step must take whole chunks.
+-- It is lawful when the step reads in turn (from a state that isn't
+-- rejected, reading two non-empty chunks one after the other gives a
+-- state with the same result and rejection as reading them joined) and a
+-- rejected state keeps its result and its reason, whatever non-empty
+-- chunk it reads. Neither condition can be dropped: a step that breaks
+-- either can make chunking matter. The step is never called on an empty
+-- chunk. 'foldFilling' needs neither condition, so use it unless the step
+-- must take whole chunks.
 --
 -- When a chunk takes the fold to a rejected state, the fold ends at the
 -- longest text it has read that makes a filling, and hands back the rest;

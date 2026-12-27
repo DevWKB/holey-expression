@@ -1,0 +1,7 @@
+chunkBoundary_cut: abcd whole; then ab, cd
+(Left "long",Nothing,Just ("abc","d"))
+(Right "abcd",Nothing,Nothing)
+changingRejected_cut: azb whole; then az, b; then a, zb
+(Right "azb",Nothing,Just ("a","zb"))
+(Right "az",Nothing,Just ("a","zb"))
+(Right "azb",Nothing,Just ("a","zb"))

@@ -25,10 +25,12 @@ import Data.Char              (isAlpha,
 import Data.Either            (isLeft,
                                isRight)
 import Data.Either.Extra      (eitherToMaybe)
+import Data.Foldable          (toList)
 import Data.HoleyExp.Text
 import Data.Int               (Int8)
 import Data.List              (find,
                                nub)
+import Data.List.NonEmpty     qualified as NE
 import Data.Map.Strict        (Map)
 import Data.Map.Strict        qualified as Map
 import Data.Set               (Set)
@@ -46,10 +48,15 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                RandomChunksFold,
                                RandomFold,
                                RandomLawfulFold,
+                               ChunkMachineState,
                                RandomMachine (..),
                                TextReadFamily (..),
                                UnitTest (..),
                                allPrefixes,
+                               chunkMachineFoldOf,
+                               chunkMachinePrefixStates,
+                               chunkMachineRejection,
+                               chunkMachineResult,
                                chunksMayRead,
                                delimitedFold,
                                eitherByText,
@@ -63,7 +70,6 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                machineFold,
                                machineFoldWith,
                                machinePrefixStates,
-                               machineReadUnlessRejected,
                                machineRejection,
                                machineResult,
                                machineStateRecurs,
@@ -183,6 +189,11 @@ spec = do
                     genMachineCase
                     (showWithTables machineCaseTables)
                     prop_machineFoldLaws
+            prop "foldChunks over any machine that reads in turn" $
+                forAllShow
+                    genLawfulFoldCase
+                    (showWithTables lawfulFoldCaseTables)
+                    prop_chunkMachineFoldLaws
             prop "a random lawful fold" $
                 forAllShow
                     genLawfulFoldCase
@@ -1041,7 +1052,7 @@ keepingResult machine state =
 visitedStateNumbers
     :: forall state. (Ord state) => RandomMachine state -> Text -> Map state Int
 visitedStateNumbers machine text =
-    foldl' numberIfNew Map.empty (map snd (machinePrefixStates machine text))
+    foldl' numberIfNew Map.empty (snd <$> machinePrefixStates machine text)
   where
     -- The numbering, with the state given the next number if it has none.
     numberIfNew :: Map state Int -> state -> Map state Int
@@ -1103,54 +1114,60 @@ numberedCopyFold machine machineElsewhere stateNumbers =
             (machineStart machineElsewhere)
             (Map.lookup (machineStart machine) stateNumbers)
 
--- | The shortest prefix of a text whose state the machine rejects, if one
--- is, with that state and the reason.
-machineFirstRejection :: RandomMachine Int -> Text -> Maybe (Text, Int, Text)
-machineFirstRejection machine text =
+-- | The shortest prefix of a text whose state is rejected, if one is,
+-- with that state and the reason, given why a state is rejected and each
+-- prefix of the text with its state, shortest first.
+machineFirstRejectionBy
+    :: (state -> Maybe Text)
+    -> NE.NonEmpty (Text, state)
+    -> Maybe (Text, state, Text)
+machineFirstRejectionBy rejectionOf prefixStates =
     listToMaybe
         [ (prefix, state, reason)
-        | (prefix, state) <- machinePrefixStates machine text
-        , Just reason <- [machineRejection machine state]
+        | (prefix, state) <- toList prefixStates
+        , Just reason <- [rejectionOf state]
         ]
 
--- | What a machine's fold shows after reading a text, by the model of
--- 'foldFilling': with no rejected prefix, what the text's state makes;
+-- | What the fold of a machine shows after reading a text, by the model
+-- of 'foldChunks', given what a state makes, why a state is rejected, and
+-- each prefix of the text with its state, shortest first, the text
+-- itself last: with no rejected prefix, what the text's state makes;
 -- otherwise, ended at the longest shorter prefix whose state makes a
 -- filling, with the first rejected state's result as its whole reading;
--- or, with none, rejected with that state's reason.
-machineExpected
-    :: RandomMachine Int
-    -> Text
-    -> (Either Text Int, Maybe Text, Maybe (Int, Text))
-machineExpected machine text = case machineFirstRejection machine text of
-    Nothing -> (machineResult machine finalState, Nothing, Nothing)
-    Just (firstRejected, rejectedState, reason) ->
-        case listToMaybe (reverse (fillingsBefore firstRejected)) of
-            Just (prefix, value) ->
-                ( machineResult machine rejectedState
-                , Nothing
-                , Just (value, DT.drop (DT.length prefix) text)
-                )
-            Nothing -> (Left reason, Just reason, Nothing)
+-- or, with none, rejected with that state's reason. It serves the
+-- machines of 'foldFilling', with their states after each prefix as
+-- 'machinePrefixStates' gives them, and every chunk machine whose step
+-- reads in turn and keeps its rejections.
+machineExpectedBy
+    :: forall state filling
+     . (state -> Either Text filling)
+    -> (state -> Maybe Text)
+    -> NE.NonEmpty (Text, state)
+    -> (Either Text filling, Maybe Text, Maybe (filling, Text))
+machineExpectedBy resultOf rejectionOf prefixStates =
+    case machineFirstRejectionBy rejectionOf prefixStates of
+        Nothing -> (resultOf finalState, Nothing, Nothing)
+        Just (firstRejected, rejectedState, reason) ->
+            case listToMaybe (reverse (fillingsBefore firstRejected)) of
+                Just (prefix, value) ->
+                    ( resultOf rejectedState
+                    , Nothing
+                    , Just (value, DT.drop (DT.length prefix) text)
+                    )
+                Nothing -> (Left reason, Just reason, Nothing)
   where
-    -- The state after the whole text.
-    finalState :: Int
-    finalState =
-        foldl
-            (machineReadUnlessRejected machine)
-            (machineStart machine)
-            (DT.unpack text)
+    -- The whole text, and the state after it.
+    text :: Text
+    finalState :: state
+    (text, finalState) = NE.last prefixStates
 
     -- The prefixes shorter than the given one whose states make a
     -- filling, shortest first, with their fillings.
-    fillingsBefore :: Text -> [(Text, Int)]
+    fillingsBefore :: Text -> [(Text, filling)]
     fillingsBefore firstRejected =
         [ (prefix, value)
-        | (prefix, state) <-
-            take
-                (DT.length firstRejected)
-                (machinePrefixStates machine text)
-        , Right value <- [machineResult machine state]
+        | (prefix, state) <- NE.take (DT.length firstRejected) prefixStates
+        , Right value <- [resultOf state]
         ]
 
 -- | What the tested 'pairFold' reads with the separator: a number, the
@@ -4110,7 +4127,11 @@ prop_machineFoldLaws (machine, input@(DT.concat -> text, _)) =
             45
             (DT.any (`notElem` ("ab" :: String)) text)
             "a character other than a and b"
-        $ observeFold afterText === machineExpected machine text
+        $ observeFold afterText
+            === machineExpectedBy
+                (machineResult machine)
+                (machineRejection machine)
+                (machinePrefixStates machine text)
             .&&. prop_foldLaws
                 fewerSplitsChecked
                 (\splitInput -> machineCaseTables (machine, splitInput))
@@ -4127,7 +4148,10 @@ prop_machineFoldLaws (machine, input@(DT.concat -> text, _)) =
 
     -- The shortest rejected prefix of the text, with its state and reason.
     firstRejection :: Maybe (Text, Int, Text)
-    firstRejection = machineFirstRejection machine text
+    firstRejection =
+        machineFirstRejectionBy
+            (machineRejection machine)
+            (machinePrefixStates machine text)
 
     -- Whether the first rejected state makes a filling.
     rejectedMakesFilling :: Bool
@@ -4150,6 +4174,118 @@ prop_machineFoldLaws (machine, input@(DT.concat -> text, _)) =
                         (DT.unpack text)
                     )
                 )
+
+-- | The fold laws for the fold that 'foldChunks' builds from a chunk
+-- machine whose step reads in turn and keeps its rejections, and that it
+-- shows the model of 'foldChunks', read whole. The machines are those of
+-- random lawful folds ('chunkMachineFoldOf'), which reach what every such
+-- machine shows. Reading in pieces is checked by the laws, the first of
+-- which says that the fold shows the same after the pieces as read whole.
+prop_chunkMachineFoldLaws :: (RandomLawfulFold, ([Text], Text)) -> Property
+prop_chunkMachineFoldLaws (lawfulFold, input@(pieces, _)) =
+    checkCoverage
+        . cover 26 (isJust (fillingEnded afterText)) "ended"
+        . cover 11 (isJust (fillingRejected afterText)) "rejected"
+        . cover 12 (not (fillingStopped afterText)) "neither"
+        . cover
+            7
+            (isJust (chunkMachineRejection (snd (NE.head prefixStates))))
+            "the first state is rejected"
+        . cover 7.5 endsInRejectingPiece "an end inside the rejecting piece"
+        . cover 19 endsBeforeRejectingPiece "an end at an earlier piece"
+        . cover
+            26
+            wholeReadingDiffers
+            "a whole reading after the end other than its value"
+        . cover 13 rejectsInsidePiece "a rejection inside a piece"
+        $ observeFold afterText
+            === machineExpectedBy
+                (chunkMachineResult lawfulFold)
+                chunkMachineRejection
+                prefixStates
+            .&&. prop_foldLaws
+                fewerSplitsChecked
+                (\splitInput -> lawfulFoldCaseTables (lawfulFold, splitInput))
+                holeFold
+                input
+  where
+    -- The chunk machine's fold.
+    holeFold :: FillingFold Text
+    holeFold = chunkMachineFoldOf lawfulFold
+
+    -- The text the pieces make.
+    text :: Text
+    text = DT.concat pieces
+
+    -- The fold, having read the text.
+    afterText :: FillingFold Text
+    afterText = foldMore holeFold text
+
+    -- Each prefix of the text with the machine's state after it.
+    prefixStates :: NE.NonEmpty (Text, ChunkMachineState)
+    prefixStates = chunkMachinePrefixStates lawfulFold text
+
+    -- How long the shortest rejected prefix is, if there is one.
+    rejectionLength :: Maybe Int
+    rejectionLength =
+        (\(prefix, _, _) -> DT.length prefix)
+            <$> machineFirstRejectionBy chunkMachineRejection prefixStates
+
+    -- Where each piece starts and ends in the text.
+    pieceBounds :: [(Int, Int)]
+    pieceBounds =
+        zip
+            (scanl (+) 0 pieceLengths)
+            (drop 1 (scanl (+) 0 pieceLengths))
+      where
+        -- How long each piece is.
+        pieceLengths :: [Int]
+        pieceLengths = map DT.length pieces
+
+    -- Where the piece in which the rejection falls starts and ends: the
+    -- piece whose last character the shortest rejected prefix ends at,
+    -- or ends within.
+    rejectingPiece :: Maybe (Int, Int)
+    rejectingPiece = do
+        rejectedAt <- rejectionLength
+        find
+            ( \(pieceStart, pieceEnd) ->
+                pieceStart < rejectedAt && rejectedAt <= pieceEnd
+            )
+            pieceBounds
+
+    -- Where the fold ended: how much of the text its filling takes. The
+    -- first law makes it the same read in the pieces.
+    endLength :: Maybe Int
+    endLength =
+        (\(_, handedBack) -> DT.length text - DT.length handedBack)
+            <$> fillingEnded afterText
+
+    -- Whether the fold ended inside the piece in which it is rejected.
+    endsInRejectingPiece :: Bool
+    endsInRejectingPiece = case (endLength, rejectingPiece) of
+        (Just endAt, Just (pieceStart, _)) -> endAt > pieceStart
+        _ -> False
+
+    -- Whether the fold ended at or before the start of the piece in which
+    -- it is rejected.
+    endsBeforeRejectingPiece :: Bool
+    endsBeforeRejectingPiece = case (endLength, rejectingPiece) of
+        (Just endAt, Just (pieceStart, _)) -> endAt <= pieceStart
+        _ -> False
+
+    -- Whether the fold ended, with a whole reading other than its value.
+    wholeReadingDiffers :: Bool
+    wholeReadingDiffers = case fillingEnded afterText of
+        Just (value, _) -> fillingSoFar afterText /= Right value
+        Nothing -> False
+
+    -- Whether the shortest rejected prefix ends inside a piece, not at
+    -- its end.
+    rejectsInsidePiece :: Bool
+    rejectsInsidePiece = case (rejectionLength, rejectingPiece) of
+        (Just rejectedAt, Just (_, pieceEnd)) -> rejectedAt < pieceEnd
+        _ -> False
 
 -- | A machine's fold depends only on the states it visits: after each
 -- piece, and after reading further, the fold of a machine over lists of

@@ -7,7 +7,7 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
   NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
   NormalFormRenaming MatcherRespectsEquality TopBit TextReadFolds
-  MatchViews.
+  MatchViews MachineFolds.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -196,6 +196,19 @@ Print Assumptions TextReadFolds.keepingFoldOf_keepsFillings.
 Print Assumptions TextReadFolds.keepingFold_readOff.
 Print Assumptions TextReadFolds.heldFoldOf_holdsFillings.
 Print Assumptions TextReadFolds.heldFold_readOff.
+Print Assumptions TextReadFolds.lawful_byOutputs.
+Print Assumptions TextReadFolds.pickedFilling_longest_iff.
+Print Assumptions TextReadFolds.pickedFilling_none_iff.
+Print Assumptions TextReadFolds.pickedFilling_snoc.
+Print Assumptions MachineFolds.machineExpected_lawfulByTextRead.
+Print Assumptions MachineFolds.foldChunks_reached.
+Print Assumptions MachineFolds.foldChunks_lawful.
+Print Assumptions MachineFolds.MachineFoldExamples.chunkBoundary_cut.
+Print Assumptions MachineFolds.MachineFoldExamples.readsInTurn_needed.
+Print Assumptions
+  MachineFolds.MachineFoldExamples.changingRejected_readsInTurn.
+Print Assumptions MachineFolds.MachineFoldExamples.changingRejected_cut.
+Print Assumptions MachineFolds.MachineFoldExamples.rejectionStays_needed.
 Print Assumptions MatcherFunction.lit_pieces_read.
 Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.

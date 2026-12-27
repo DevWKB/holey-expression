@@ -47,6 +47,11 @@ module Test.Helpers (
     TextReadFamily (..),
     lawfulFoldOf,
     lawfulFoldTables,
+    ChunkMachineState,
+    chunkMachineFoldOf,
+    chunkMachineResult,
+    chunkMachineRejection,
+    chunkMachinePrefixStates,
     keepingFoldOf,
     heldFoldOf,
     growingReasons,
@@ -65,7 +70,6 @@ module Test.Helpers (
     machineStepOn,
     machineResult,
     machineRejection,
-    machineReadUnlessRejected,
     machinePrefixStates,
     machineStateRecurs,
     machineTables,
@@ -150,7 +154,8 @@ import Data.List                  (find,
 import Data.List.NonEmpty         qualified as NE
 import Data.Maybe                 (fromMaybe,
                                    isJust,
-                                   listToMaybe)
+                                   listToMaybe,
+                                   mapMaybe)
 import Data.NatMap                qualified as NatMap
 import Data.NatSet                qualified as NatSet
 import Data.Set                   (Set)
@@ -713,11 +718,12 @@ machineReadUnlessRejected machine state character
 
 -- | Each prefix of the text, shortest first, with the state after it, by
 -- the model: n + 1 of them for n characters.
-machinePrefixStates :: RandomMachine state -> Text -> [(Text, state)]
+machinePrefixStates
+    :: RandomMachine state -> Text -> NE.NonEmpty (Text, state)
 machinePrefixStates machine text =
-    zip
-        (DT.inits text)
-        ( scanl
+    NE.zip
+        (DT.initsNE text)
+        ( NE.scanl
             (machineReadUnlessRejected machine)
             (machineStart machine)
             (DT.unpack text)
@@ -742,7 +748,7 @@ machineStateRecurs machine text = repeatsAfter Set.empty statesToRejection
             (unrejected, fromRejection) =
                 break
                     (isJust . machineRejection machine)
-                    (map snd (machinePrefixStates machine text))
+                    (map snd (toList (machinePrefixStates machine text)))
          in
             unrejected <> take 1 fromRejection
 
@@ -776,7 +782,7 @@ machineTables texts machine =
   where
     -- The states after each prefix of a text, shortest first.
     statesAlong :: Text -> [state]
-    statesAlong text = map snd (machinePrefixStates machine text)
+    statesAlong text = map snd (toList (machinePrefixStates machine text))
 
     -- Each state visited along the texts.
     visitedStates :: [state]
@@ -1190,6 +1196,111 @@ lawfulFoldTables texts lawfulFold =
     , "the stop, by the text read: "
         <> randomTableOn (lawfulStop lawfulFold) (allPrefixes texts)
     ]
+
+-- | Where the chunk machine of a random lawful fold has got to: the text
+-- it has read, or the shortest prefix of it whose stop rejects, with the
+-- reason. Its states are the texts read, up to the first rejection, so
+-- that its step reads in turn and a rejected state stays as it is.
+data ChunkMachineState
+    = -- | No prefix of the text read, which this is, rejects.
+      ChunkMachineReading Text
+    | -- | This prefix of the text read is the shortest whose stop
+      -- rejects, for this reason.
+      ChunkMachineRejected Text Text
+    deriving (Show)
+
+-- | The fold that 'foldChunks' builds from the chunk machine of a random
+-- lawful fold. The machine's step is 'chunkMachineStep', each state makes
+-- the fold's whole reading of its text ('chunkMachineResult'), and a
+-- state is rejected at the shortest prefix whose stop rejects
+-- ('chunkMachineRejection'); the stops that end are read as reading on.
+-- Its step reads in turn and a rejected state stays as it is, so the fold
+-- is lawful and shows the fold of the machine
+-- (@lem:chunk-machine-folds@ in the metatheory). Every such machine
+-- shows what one of these shows: what the fold of a machine shows depends
+-- only on the result and the rejection of the state after each text,
+-- and a random lawful fold's whole reading and stop are any functions of
+-- the text read. A chunk of m characters after n costs m calls of the
+-- stop, on texts of up to n + m characters.
+chunkMachineFoldOf :: RandomLawfulFold -> FillingFold Text
+chunkMachineFoldOf lawfulFold =
+    foldChunks
+        (chunkMachineStep lawfulFold)
+        (chunkMachineResult lawfulFold)
+        chunkMachineRejection
+        (chunkMachineStart lawfulFold)
+
+-- | The chunk machine's first state: rejected if the stop at the empty
+-- text rejects.
+chunkMachineStart :: RandomLawfulFold -> ChunkMachineState
+chunkMachineStart lawfulFold =
+    fromMaybe (ChunkMachineReading "") (chunkMachineRejectedAt lawfulFold "")
+
+-- | The chunk machine's step: a rejected state stays as it is; otherwise
+-- it is rejected at the shortest of the new prefixes the chunk adds whose
+-- stop rejects, and with none, it has read the chunk. On an empty chunk,
+-- which 'foldChunks' never steps on and the hypotheses on its step leave
+-- free, it rejects with the reason @an empty chunk@, so that a fold that
+-- steps on one shows something else.
+chunkMachineStep
+    :: RandomLawfulFold -> ChunkMachineState -> Text -> ChunkMachineState
+chunkMachineStep _ rejected@(ChunkMachineRejected _ _) _ = rejected
+chunkMachineStep lawfulFold (ChunkMachineReading textRead) chunk
+    | DT.null chunk = ChunkMachineRejected textRead "an empty chunk"
+    | otherwise =
+        fromMaybe
+            (ChunkMachineReading textAfter)
+            ( listToMaybe
+                ( mapMaybe
+                    (chunkMachineRejectedAt lawfulFold)
+                    (drop (DT.length textRead + 1) (DT.inits textAfter))
+                )
+            )
+  where
+    -- The text read, with the chunk.
+    textAfter :: Text
+    textAfter = textRead <> chunk
+
+-- | The chunk machine's state rejected at a text, if the stop there
+-- rejects.
+chunkMachineRejectedAt :: RandomLawfulFold -> Text -> Maybe ChunkMachineState
+chunkMachineRejectedAt lawfulFold text =
+    case applyRandom (lawfulStop lawfulFold) (DT.unpack text) of
+        LawfulRejects reason -> Just (ChunkMachineRejected text reason)
+        LawfulReadsOn -> Nothing
+        LawfulEnds _ -> Nothing
+
+-- | What a chunk machine's state makes: the fold's whole reading of its
+-- text, or of its rejected prefix.
+chunkMachineResult
+    :: RandomLawfulFold -> ChunkMachineState -> Either Text Text
+chunkMachineResult lawfulFold (ChunkMachineReading textRead) =
+    eitherByText (lawfulReading lawfulFold) textRead
+chunkMachineResult lawfulFold (ChunkMachineRejected rejectedPrefix _) =
+    eitherByText (lawfulReading lawfulFold) rejectedPrefix
+
+-- | Why a chunk machine's state is rejected, if it is.
+chunkMachineRejection :: ChunkMachineState -> Maybe Text
+chunkMachineRejection (ChunkMachineReading _) = Nothing
+chunkMachineRejection (ChunkMachineRejected _ reason) = Just reason
+
+-- | Each prefix of the text, shortest first, with the chunk machine's
+-- state after it, read whole: n + 1 of them for n characters. The states
+-- come from stepping one character at a time, which, since the step reads
+-- in turn, gives the same results and rejections as stepping each prefix
+-- whole, at O(n) calls of the stop instead of O(n²).
+chunkMachinePrefixStates
+    :: RandomLawfulFold -> Text -> NE.NonEmpty (Text, ChunkMachineState)
+chunkMachinePrefixStates lawfulFold text =
+    NE.zip
+        (DT.initsNE text)
+        ( NE.scanl
+            ( \state character ->
+                chunkMachineStep lawfulFold state (DT.singleton character)
+            )
+            (chunkMachineStart lawfulFold)
+            (DT.unpack text)
+        )
 
 -- | What a fold by the text read in a family shows having read a text,
 -- given its whole reading and its stop at each text: as 'observeFold'

@@ -1,0 +1,78 @@
+-- An experiment: do the worked examples of the Rocq model of foldChunks
+-- (rocq/theories/MachineFolds.v) give what the library's foldChunks
+-- gives?
+-- Run from the repository root:
+--   stack ghci holeyexp:test:holey-expression-test \
+--     < experiments/machine-fold-examples/examples.ghci
+-- The README gives the question, the guess and the results.
+
+-- Only the public API and the test helpers, so that no library name
+-- clashes with another; foldChunks, which isn't public, comes qualified.
+:module Data.HoleyExp.Text Test.Helpers
+:set -XOverloadedStrings
+import qualified Data.Text as DT
+import qualified Data.HoleyExp.HExpInternal as Internal
+
+:{
+-- | The step of the machine that looks at whole chunks: the text read,
+-- or none once a chunk of more than three characters is read.
+chunkBoundaryStep :: Maybe Text -> Text -> Maybe Text
+chunkBoundaryStep (Just textRead) newChunk
+    | DT.length newChunk > 3 = Nothing
+    | otherwise = Just (textRead <> newChunk)
+chunkBoundaryStep Nothing _ = Nothing
+
+-- | Each state's filling is its text; the rejected state makes the
+-- reason long.
+chunkBoundaryResult :: Maybe Text -> Either Text Text
+chunkBoundaryResult = maybe (Left "long") Right
+
+-- | Only the state of none is rejected, with the reason long.
+chunkBoundaryRejection :: Maybe Text -> Maybe Text
+chunkBoundaryRejection = maybe (Just "long") (const Nothing)
+
+-- | The fold of the machine that looks at whole chunks.
+chunkBoundaryFold :: FillingFold Text
+chunkBoundaryFold =
+    Internal.foldChunks
+        chunkBoundaryStep
+        chunkBoundaryResult
+        chunkBoundaryRejection
+        (Just "")
+
+-- | The text read, kept as its chunks, latest first, is its filling.
+changingRejectedResult :: [Text] -> Either Text Text
+changingRejectedResult chunks = Right (DT.concat (reverse chunks))
+
+-- | A state is rejected, with the reason z, once its text holds a z.
+changingRejectedRejection :: [Text] -> Maybe Text
+changingRejectedRejection chunks
+    | DT.any (== 'z') (DT.concat chunks) = Just "z"
+    | otherwise = Nothing
+
+-- | The fold of the machine whose rejected states change: each keeps
+-- reading the chunks.
+changingRejectedFold :: FillingFold Text
+changingRejectedFold =
+    Internal.foldChunks
+        (flip (:))
+        changingRejectedResult
+        changingRejectedRejection
+        []
+
+-- | What a fold shows after reading the pieces in turn.
+afterPieces
+    :: FillingFold Text
+    -> [Text]
+    -> (Either Text Text, Maybe Text, Maybe (Text, Text))
+afterPieces holeFold pieces = observeFold (foldl foldMore holeFold pieces)
+:}
+
+putStrLn "chunkBoundary_cut: abcd whole; then ab, cd"
+afterPieces chunkBoundaryFold ["abcd"]
+afterPieces chunkBoundaryFold ["ab", "cd"]
+
+putStrLn "changingRejected_cut: azb whole; then az, b; then a, zb"
+afterPieces changingRejectedFold ["azb"]
+afterPieces changingRejectedFold ["az", "b"]
+afterPieces changingRejectedFold ["a", "zb"]

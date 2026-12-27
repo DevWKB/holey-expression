@@ -55,6 +55,67 @@
 \input{introduction}
 % section introduction (end)
 
+\section{Normal forms and matching}
+\label{sec:normal-forms-and-matching}
+
+Two holey expressions are equal when their normal forms are, up to a
+one-to-one renaming of hole indices. The normal form merges each stretch
+of consecutive empty holes in a run into the first hole of the stretch:
+two adjacent empty holes can only stand for one stretch of text, so they
+say no more than one hole does. The soundness theorem states that no two
+empty holes are adjacent in a normal form. So the schema
+\begin{center}
+  \verb|"a" +> empty 1 +> "-" +> empty 2 +> empty 3|
+\end{center}
+is equal (\verb|==|) to
+\begin{center}
+  \verb|"a" +> empty 1 +> "-" +> empty 2|,
+\end{center}
+whose hole~2 stands for the merged stretch of holes~2 and~3.
+
+Matching, though, is structural: it reads a schema as it is written, not
+its normal form. Match the input \verb|ax-zz| against both schemas, each
+empty hole read up to the text that follows it in the schema, and the
+last one to the end of the input. Against the merged schema the match is
+done, with hole~1 filled with \verb|x| and hole~2 with \verb|zz|:
+\verb|a$1(x)-$2(zz)|. Against the first, it fails at hole~2 with
+\verb|ambiguous hole 2: followed by another empty hole|, since nothing in
+the schema says where hole~2 ends and hole~3 begins. The function
+\verb|ambiguousHoles| reports this ahead of any match: it gives \verb|[2]|
+for the first schema and \verb|[]| for the merged one. Equal schemas can
+therefore match differently. Matching respects equality only on schemas
+with no ambiguous hole.
+
+Why not let the matcher merge the stretch itself? Because filling a hole
+breaks the merge. The normal form merges only empty holes; filled holes
+stay as they are. Every result of the first schema that fills holes~1, 2
+and~3 has three filled holes, where the merged schema's result has two,
+and no one-to-one renaming of indices turns the one into the other. For
+example, neither of
+\begin{center}
+  \verb|a$1(x)-$2(z)$3(z)| \quad and \quad \verb|a$1(x)-$2(zz)$3()|
+\end{center}
+is equal to \verb|a$1(x)-$2(zz)|. A matcher that merged on its own would
+return a result that is not a filling of the schema it was given.
+
+The merge is instead a step the user takes. The function
+\verb|normalize| merges each stretch of consecutive empty holes in a run
+into its first hole, and gives an expression equal to the one it is
+given:
+\begin{center}
+  \verb|normalize schema == schema|.
+\end{center}
+Matching \verb|ax-zz| against
+\verb|normalize| of the first schema reads \verb|zz| into hole~2, and
+gives the merged schema's result, \verb|a$1(x)-$2(zz)|.
+
+The library's unit tests check the two matches on this example. Its
+Rocq development proves the general results behind the rest: the
+soundness theorem, the laws of \verb|normalize|, among them that it
+keeps an expression equal, and that matching respects equality on
+schemas with no ambiguous hole.
+% section normal-forms-and-matching (end)
+
 \section{Solving the math problem}
 
 We maintain the following constraints:

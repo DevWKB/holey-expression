@@ -111,6 +111,120 @@ Definition LawfulByTextRead
           exists beforeEnd : list Character,
             textRead = beforeEnd ++ back /\ soFarOf beforeEnd = inr value).
 
+(** [holeFold]'s outputs are functions of the text it has read: after
+    any pieces, they are [soFarOf], [rejectedOf] and [endedOf] of the
+    pieces' joined text. *)
+Definition OutputsByTextRead (holeFold : FillingFold Character Filling)
+    (soFarOf : list Character -> list Character + Filling)
+    (rejectedOf : list Character -> option (list Character))
+    (endedOf : list Character -> option (Filling * list Character)) : Prop :=
+  forall pieces : list (list Character),
+    foldOutputs (fold_left foldMore pieces holeFold)
+    = (soFarOf (concat pieces), rejectedOf (concat pieces),
+       endedOf (concat pieces)).
+
+(** A fold whose outputs are functions of the text it has read shows,
+    after any pieces and then more text, those functions of the pieces'
+    text and the more text. *)
+Lemma outputsByTextRead_more (holeFold : FillingFold Character Filling)
+    (soFarOf : list Character -> list Character + Filling)
+    (rejectedOf : list Character -> option (list Character))
+    (endedOf : list Character -> option (Filling * list Character)) :
+  OutputsByTextRead holeFold soFarOf rejectedOf endedOf ->
+  forall (pieces : list (list Character)) (more : list Character),
+    fillingSoFar (foldMore (fold_left foldMore pieces holeFold) more)
+      = soFarOf (concat pieces ++ more)
+    /\ fillingRejected (foldMore (fold_left foldMore pieces holeFold) more)
+      = rejectedOf (concat pieces ++ more)
+    /\ fillingEnded (foldMore (fold_left foldMore pieces holeFold) more)
+      = endedOf (concat pieces ++ more).
+Proof.
+  intros byTextRead pieces more.
+  pose proof (byTextRead (pieces ++ [more])) as outputsAfter.
+  rewrite fold_left_app, concat_app in outputsAfter.
+  cbn [fold_left concat] in outputsAfter. rewrite app_nil_r in outputsAfter.
+  unfold foldOutputs in outputsAfter.
+  injection outputsAfter as soFarIs rejectedIs endedIs.
+  split; [exact soFarIs |]. split; [exact rejectedIs | exact endedIs].
+Qed.
+
+(** A fold whose outputs are functions of the text it has read is lawful
+    exactly when those functions keep the last four fold laws. The first
+    two laws, chunking and the empty text, hold of every such fold. *)
+Theorem lawful_byOutputs (holeFold : FillingFold Character Filling)
+    (soFarOf : list Character -> list Character + Filling)
+    (rejectedOf : list Character -> option (list Character))
+    (endedOf : list Character -> option (Filling * list Character)) :
+  OutputsByTextRead holeFold soFarOf rejectedOf endedOf ->
+  Lawful holeFold <-> LawfulByTextRead soFarOf rejectedOf endedOf.
+Proof.
+  intros byTextRead.
+  (* The outputs after the pieces, and after more text: the functions
+     of the text read. *)
+  pose proof (byTextRead) as outputsAt.
+  pose proof (outputsByTextRead_more holeFold soFarOf rejectedOf endedOf
+    byTextRead) as outputsMore.
+  split.
+  - intros lawful textRead more.
+    pose proof (lawful [textRead] more) as lawsAt. cbv zeta in lawsAt.
+    destruct (outputsMore [] textRead) as (soFarIs & rejectedIs & endedIs).
+    destruct (outputsMore [textRead] more)
+      as (soFarMore & rejectedMore & endedMore).
+    cbn [fold_left concat app] in *. rewrite app_nil_r in *.
+    unfold runFold in lawsAt.
+    (* Under the laws' binders, so [setoid_rewrite]. *)
+    setoid_rewrite soFarIs in lawsAt; setoid_rewrite rejectedIs in lawsAt;
+      setoid_rewrite endedIs in lawsAt;
+      setoid_rewrite rejectedMore in lawsAt;
+      setoid_rewrite endedMore in lawsAt.
+    destruct lawsAt as (_ & _ & rejectionFinal & endFinal & neverBoth
+      & endFilling).
+    split; [exact rejectionFinal |].
+    split; [exact endFinal |].
+    split; [exact neverBoth |].
+    intros value back endedAt.
+    destruct (endFilling value back endedAt)
+      as (beforeEnd & textSplit & beforeEndFilling).
+    exists beforeEnd. split; [exact textSplit |].
+    destruct (outputsMore [] beforeEnd) as (soFarBefore & _ & _).
+    cbn [fold_left concat app] in soFarBefore.
+    rewrite <- soFarBefore. exact beforeEndFilling.
+  - intros lawfulByText pieces more. cbv zeta.
+    unfold runFold, foldOutputs.
+    destruct (outputsMore pieces more)
+      as (soFarMore & rejectedMore & endedMore).
+    destruct (outputsMore [] (concat pieces ++ more))
+      as (soFarWhole & rejectedWhole & endedWhole).
+    destruct (outputsMore pieces [])
+      as (soFarEmpty & rejectedEmpty & endedEmpty).
+    pose proof (outputsAt pieces) as outputsReached.
+    unfold foldOutputs in outputsReached.
+    injection outputsReached as soFarReached rejectedReached endedReached.
+    cbn [fold_left concat app] in soFarWhole, rejectedWhole, endedWhole.
+    rewrite app_nil_r in soFarEmpty, rejectedEmpty, endedEmpty.
+    (* Under the laws' binders, so [setoid_rewrite]. *)
+    setoid_rewrite soFarMore; setoid_rewrite rejectedMore;
+      setoid_rewrite endedMore; setoid_rewrite soFarWhole;
+      setoid_rewrite rejectedWhole; setoid_rewrite endedWhole;
+      setoid_rewrite soFarEmpty; setoid_rewrite rejectedEmpty;
+      setoid_rewrite endedEmpty; setoid_rewrite soFarReached;
+      setoid_rewrite rejectedReached; setoid_rewrite endedReached.
+    destruct (lawfulByText (concat pieces) more)
+      as (rejectionFinal & endFinal & neverBoth & endFilling).
+    split; [reflexivity |].
+    split; [reflexivity |].
+    split; [exact rejectionFinal |].
+    split; [exact endFinal |].
+    split; [exact neverBoth |].
+    intros value back endedAt.
+    destruct (endFilling value back endedAt)
+      as (beforeEnd & textSplit & beforeEndFilling).
+    exists beforeEnd. split; [exact textSplit |].
+    destruct (outputsMore [] beforeEnd) as (soFarBefore & _ & _).
+    cbn [fold_left concat app] in soFarBefore.
+    rewrite soFarBefore. exact beforeEndFilling.
+Qed.
+
 (** A fold by the text read, started at the empty text, is lawful exactly
     when its outputs keep the last four fold laws as functions of the
     text read. The first two laws, chunking and the empty text, hold of
@@ -122,30 +236,8 @@ Theorem foldByTextRead_lawful
   Lawful (foldByTextRead soFarOf rejectedOf endedOf [])
   <-> LawfulByTextRead soFarOf rejectedOf endedOf.
 Proof.
-  split.
-  - intros lawful textRead more.
-    pose proof (lawful [textRead] more) as lawsAt. cbv zeta in lawsAt.
-    rewrite foldByTextRead_reached in lawsAt.
-    unfold runFold in lawsAt.
-    cbn [concat app foldMore fillingSoFar fillingRejected fillingEnded
-      foldByTextRead] in lawsAt.
-    rewrite app_nil_r in lawsAt.
-    destruct lawsAt as (_ & _ & rejectionFinal & endFinal & neverBoth
-      & endFilling).
-    split; [exact rejectionFinal |].
-    split; [exact endFinal |].
-    split; [exact neverBoth | exact endFilling].
-  - intros byTextRead pieces more. cbv zeta.
-    rewrite foldByTextRead_reached. unfold runFold, foldOutputs.
-    cbn [app foldMore fillingSoFar fillingRejected fillingEnded
-      foldByTextRead].
-    destruct (byTextRead (concat pieces) more)
-      as (rejectionFinal & endFinal & neverBoth & endFilling).
-    split; [reflexivity |].
-    split; [rewrite app_nil_r; reflexivity |].
-    split; [exact rejectionFinal |].
-    split; [exact endFinal |].
-    split; [exact neverBoth | exact endFilling].
+  apply lawful_byOutputs. intros pieces.
+  rewrite foldByTextRead_reached. reflexivity.
 Qed.
 
 (** A lawful fold's outputs, as functions of the text it has read whole,
@@ -487,6 +579,131 @@ Proof.
            - length shorterFillings)
     with (length laterFillings - 1) in pickedIs by lia.
   apply nth_error_In in pickedIs. exact (laterLonger _ _ pickedIs).
+Qed.
+
+(** An end at position -1 picks the longest prefix of [prefix] whose
+    reading is a filling: the one with that filling, no longer prefix of
+    [prefix] having a filling. *)
+Lemma pickedFilling_longest_iff (prefix : list Character) (value : Filling)
+    (endLength : nat) :
+  pickedFilling prefix (-1) = Some (value, endLength)
+  <-> endLength <= length prefix
+      /\ readingOf (firstn endLength prefix) = inr value
+      /\ forall longer : nat,
+           endLength < longer -> longer <= length prefix ->
+           isFilling (readingOf (firstn longer prefix)) = false.
+Proof.
+  split.
+  - intros pickedIs.
+    pose proof (proj1 (fillingsOf_in _ _ _)
+      (pickedFilling_in _ _ _ _ pickedIs)) as [endBound readingIs].
+    split; [exact endBound |]. split; [exact readingIs |].
+    intros longer longerAfter longerBound.
+    destruct (readingOf (firstn longer prefix)) as [reason | longerValue]
+      eqn:longerReading; [reflexivity |].
+    (* A longer prefix with a filling would be picked over the end. *)
+    assert (longerIn : In (longerValue, longer) (fillingsOf prefix))
+      by (apply fillingsOf_in; split; [exact longerBound | exact longerReading]).
+    pose proof (pickedFilling_longest _ _ _ pickedIs _ _ longerIn). lia.
+  - intros (endBound & readingIs & noLonger).
+    assert (endIn : In (value, endLength) (fillingsOf prefix))
+      by (apply fillingsOf_in; split; [exact endBound | exact readingIs]).
+    destruct (pickedFilling prefix (-1)) as [[pickedValue pickedLength] |]
+      eqn:pickedIs.
+    + pose proof (pickedFilling_longest _ _ _ pickedIs _ _ endIn)
+        as notShorter.
+      pose proof (proj1 (fillingsOf_in _ _ _)
+        (pickedFilling_in _ _ _ _ pickedIs))
+        as [pickedBound pickedReading].
+      destruct (Nat.eq_dec pickedLength endLength) as [sameLength | longer].
+      * subst pickedLength. rewrite readingIs in pickedReading.
+        injection pickedReading as sameValue. subst pickedValue.
+        reflexivity.
+      * (* The picked prefix is longer, and has a filling. *)
+        pose proof (noLonger pickedLength ltac:(lia) pickedBound)
+          as notFilling.
+        rewrite pickedReading in notFilling. discriminate notFilling.
+    + (* The end's entry makes the fillings non-empty, so an end picks
+         one. *)
+      exfalso. apply (proj2 (pickedFilling_some_iff prefix (-1))).
+      * intros noFillings. rewrite noFillings in endIn. exact endIn.
+      * exact pickedIs.
+Qed.
+
+(** An end at position -1 picks nothing exactly when no prefix of
+    [prefix] has a filling. *)
+Lemma pickedFilling_none_iff (prefix : list Character) :
+  pickedFilling prefix (-1) = None
+  <-> forall count : nat,
+        count <= length prefix ->
+        isFilling (readingOf (firstn count prefix)) = false.
+Proof.
+  split.
+  - intros noneIs count countBound.
+    destruct (readingOf (firstn count prefix)) as [reason | value]
+      eqn:readingIs; [reflexivity |].
+    exfalso. apply (proj2 (pickedFilling_some_iff prefix (-1))).
+    + intros noFillings.
+      assert (countIn : In (value, count) (fillingsOf prefix))
+        by (apply fillingsOf_in; split; [exact countBound | exact readingIs]).
+      rewrite noFillings in countIn. exact countIn.
+    + exact noneIs.
+  - intros noFilling.
+    destruct (pickedFilling prefix (-1)) as [[value endLength] |]
+      eqn:pickedIs; [| reflexivity].
+    apply pickedFilling_in, fillingsOf_in in pickedIs.
+    destruct pickedIs as [endBound readingIs].
+    pose proof (noFilling endLength endBound) as notFilling.
+    rewrite readingIs in notFilling. discriminate notFilling.
+Qed.
+
+(** Reading one more character: an end at position -1 picks the longer
+    text itself when its reading is a filling, and what it picked before
+    otherwise. *)
+Lemma pickedFilling_snoc (prefix : list Character) (character : Character) :
+  pickedFilling (prefix ++ [character]) (-1)
+  = match readingOf (prefix ++ [character]) with
+    | inr value => Some (value, S (length prefix))
+    | inl _ => pickedFilling prefix (-1)
+    end.
+Proof.
+  (* The prefixes of the longer text no longer than [prefix] are those
+     of [prefix]. *)
+  assert (shorterPrefixes : forall count : nat,
+            count <= length prefix ->
+            firstn count (prefix ++ [character]) = firstn count prefix).
+  { intros count countBound. rewrite firstn_app.
+    replace (count - length prefix) with 0 by lia. apply app_nil_r. }
+  (* The longer text is its own longest prefix. *)
+  assert (wholeIs : firstn (S (length prefix)) (prefix ++ [character])
+                    = prefix ++ [character]).
+  { apply firstn_all2. rewrite length_app. cbn [length]. lia. }
+  destruct (readingOf (prefix ++ [character])) as [reason | value]
+    eqn:longerReading.
+  - destruct (pickedFilling prefix (-1)) as [[value endLength] |]
+      eqn:pickedIs.
+    + apply pickedFilling_longest_iff in pickedIs.
+      destruct pickedIs as (endBound & readingIs & noLonger).
+      apply pickedFilling_longest_iff.
+      rewrite length_app. cbn [length].
+      split; [lia |].
+      split; [rewrite shorterPrefixes by lia; exact readingIs |].
+      intros longer longerAfter longerBound.
+      destruct (Nat.eq_dec longer (S (length prefix))) as [isWhole | notWhole].
+      * subst longer. rewrite wholeIs, longerReading. reflexivity.
+      * rewrite shorterPrefixes by lia. apply noLonger; lia.
+    + pose proof (proj1 (pickedFilling_none_iff prefix) pickedIs) as noFilling.
+      apply (proj2 (pickedFilling_none_iff (prefix ++ [character]))).
+      rewrite length_app. cbn [length].
+      intros count countBound.
+      destruct (Nat.eq_dec count (S (length prefix))) as [isWhole | notWhole].
+      * subst count. rewrite wholeIs, longerReading. reflexivity.
+      * rewrite shorterPrefixes by lia. apply noFilling; lia.
+  - apply pickedFilling_longest_iff.
+    rewrite length_app. cbn [length].
+    split; [lia |].
+    split; [rewrite wholeIs; exact longerReading |].
+    intros longer longerAfter longerBound. lia.
 Qed.
 
 (** The shortest stopping prefix of a text stays the shortest as more
