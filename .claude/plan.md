@@ -7103,9 +7103,10 @@ in its text.
   - Checks: stack, cabal, wasm 290/0 each, no GHC warnings; metatheory;
     rocq skipped (no `rocq/` change); fourmolu, 80 columns, import
     layout, names, plan references clean.
-- [ ] **Shrink the cases that carry random functions.** Added 2026-12-24
-  (your call: put off until later), from the faster-test-suite task. It
-  starts at "explain".
+- [x] **Shrink the cases that carry random functions.** Added 2026-12-24
+  (your call: put off until later), from the faster-test-suite task. Done
+  2026-12-27 (`78d57a3`, reviewed); nightly pending. Approved plan
+  `~/.claude/plans/purring-giggling-firefly-of-b54c97c5-9c1a-480c-b6e3-3ab522767cb0.md`.
   - Today no property with a random function shrinks: each runs through
     `forAll` or `forAllShow`, which never shrink, and a
     `RandomFunction` has no table to shrink. A failing case prints its
@@ -7121,6 +7122,39 @@ in its text.
     `DT.unpack` on each call (as in `randomFoldOf`). Both changes rework
     `RandomFunction` in `Test.QuickCheckHelpers`, so they are done
     together.
+  - Your calls: schemas shrink too, all in one task; no new type, and
+    existing functions reused (`/recheckplan`).
+  - Change: 53 runners use `forAllShrinkShow` or `forAllShrink`. Fold
+    cases shrink their input with QuickCheck's `shrink`. `Test.Helpers`
+    gains `expParts`, `shrinkSchema`, `shrinkMatchRun`, `shrinkWithViews`
+    and `undelimitedHoles`; `HExpSpec` has one shrinker per case type.
+    `rename` is now `renameIndices` on each part.
+  - `Text` keys and results everywhere; `eitherByText` and `textByText`
+    deleted.
+  - Differs from the plan:
+    - `shrinkingStaysInside` (`Test.QuickCheckHelpers`) checks every case
+      on a walk of shrinking steps, in place of `genShrunk`, whose last
+      case was too small to show planted mistakes;
+    - `shrinkFilledSchema` takes its candidates in turn from the schema
+      and each filling;
+    - texts checked against `read` only drop characters, since a replaced
+      one may become a space, which `read` accepts and the folds reject.
+  - Five new properties, in the "shrinking" groups. Mutations of the
+    shrinkers: six, each caught 3/3, in a scratch copy of the tree, since
+    the contract rules out mutating the specs.
+  - Evidence: `experiments/shrinking-random-cases`. Three planted library
+    bugs: largest cases 1.4 to 15 times shorter; the longest run with
+    shrinking 3.7 s, so there is no limit on shrinks.
+  - Checks: stack 376/0 twice, 773 s alone; then one cover minimum
+    corrected (2 to 1.6, set from too small a sample) and only the two
+    properties that use it rerun. The existing tests take as long as
+    before (522 s against 529 s). wasm, rocq and metatheory skipped:
+    nothing they check changed.
+  - Findings, not acted on: about 25 properties with no random functions
+    don't shrink either; `shrinkSchema` would do it with a small change
+    to each. "listFold keeps its fillings when its item fold holds them"
+    had not ended after 80 s with a planted `listFold` bug; cause
+    unknown.
 - [x] **One test run while developing, three of each build overnight.**
   Done 2026-12-26 (reviewed). Approved plan
   `~/.claude/plans/glittery-singing-clover.md`. Your calls (asked
