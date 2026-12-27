@@ -12,11 +12,11 @@
   nightly-testing task are now "nightly green" in the plan.
 
 ## Uncommitted
-- Nothing, once the sign-off commit is made.
+- Nothing. P1.17e and P1.17f were ticked after the first sign-off
+  commits and committed with this handoff (your call; P1.17f notes T7
+  as nightly pending).
 
 ## Open questions
-- P1.17e and P1.17f: every subtask is ticked, but neither parent is.
-  Close them (P1.17f after the next nightly, for T7)?
 - Offered and not taken: a corollary discharging the round trip's
   `endsAtDelimiter` for cut fillings (P1.24's notes); exporting
   `genIndexPool`; a targeted `foldChunks` mutation search.

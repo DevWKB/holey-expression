@@ -5081,7 +5081,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       warnings), wasm 335/0 PASS (288.4 s), side by side; `make
       metatheory` and `make rocq` skipped (no `docs/` or `rocq/`
       change); fourmolu, columns, names and plan references clean.
-  - [ ] **P1.17e Rocq hypotheses** (e1 to e3 done 2026-12-25;
+  - [x] **P1.17e Rocq hypotheses** (e1 to e3 done 2026-12-25;
     reopened 2026-12-25 for e4, your call): try `WellFormed` for `Reachable` in
     `reachable_render_defined`, `reachable_repeatedHoles_compose`,
     `matchIncrementalWith_reachable`; record counterexamples for
@@ -5293,7 +5293,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Finding: `thm:fed-suffixes` (`MatcherFedSuffixes.v`) still asks
         for exactly the delimited folds; it may widen the same way. Not
         a task yet.
-  - [ ] **P1.17f Test volume, with time not a budget:**
+  - [x] **P1.17f Test volume, with time not a budget** (T1 to T10 all done by
+    2026-12-26; T7 nightly pending):
     - [x] T1 every property runs QuickCheck's default 100 tests → raise
       suite-wide (e.g. 1000) through an hspec `SpecHook` module (check
       that the installed `hspec-discover` supports it; a new test module
