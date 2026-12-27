@@ -6271,7 +6271,43 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   text, what the one read off it shows. State it with `Lawful` in
   `HoleyExp.Folds`, list it in `rocq/Assumptions.v`, and move the
   metatheory's entry and table row to "proved in Rocq".
-- [ ] **P1.26 The views of a match, on paper and in Rocq.** Added
+- [x] **P1.26 The views of a match, on paper and in Rocq.** Done
+  2026-12-26 (reviewed). Approved plan
+  `~/.claude/plans/stateless-whistling-flute.md`. Notes and decisions:
+  - Your call: the plan rechecked for duplication before approval. The
+    first draft's new "props filled from the start" relation was replaced
+    by the existing `fillEmptyHoles` (`MatcherRoundTrip`), imported as
+    `MatcherFedSuffixes` does, so no lemma moved.
+  - New module `rocq/theories/MatchViews.v` (`HoleyExp.MatchViews`, one
+    line in `rocq/_RocqProject`, approved with the plan). Part 1 is
+    `matchIncrementalWith_schemaViewFilled` (with the tests'
+    `filledByMatch` and their `foldM emptyAgain` as `emptyHolesAgain`),
+    part 2 `matchIncrementalWith_viewsAgree`; both from `viewPair_kinds`
+    over `kindInvariant_reachable`. No hypothesis on the schema, folds or
+    input: kinds are compared by `holeKind`, so the claim holds on schemas
+    that are not well formed (widened from `Reachable`; the tests' gap is
+    recorded).
+  - Beyond the plan: `SchemaPropsFilled` has a "the schema's own props"
+    case, since `Filling` may have no value for a `fillingOf` at the
+    start; `emptyHolesAgain` is a `Fixpoint` (Stdlib 9.3.0 has no option
+    bind: only `RingMicromega.map_option`); `caseHole_emptyBranch` pulled
+    out of `matcherView_wellFormed` (`MatcherInvariants`) and shared;
+    `allHoles_isDefined` pulled out of `allHoles_holeIndices`
+    (`HoleQueries`); `reachedKindsAgree_filledWith` lost a hypothesis
+    with no counterexample.
+  - Your call, after review: the sentence "on a public schema, part 1
+    gives back the schema itself" proved in Rocq too, as
+    `matchIncrementalWith_emptiedAgainIsSchema`, from
+    `hPropsOk_kinds_equal` (consistent props with the same kinds are
+    equal) and `emptyHolesAgain_reachable`.
+  - Checks: `make rocq` 12.0 s, 242 closed under the global context;
+    `make metatheory` exit 0, 16 overfull boxes as before;
+    plan-reference hook clean; 80 columns. No Haskell suite run: no
+    `.hs` change, so no nightly needed.
+  - Metatheory: `conj:match-views` → `thm:match-views`, stated for any
+    schema, proof on paper over two invariants, table row "proved in
+    Rocq"; the experiment README `match-views-domain` cites the new label.
+  Added
   2026-12-24 (your call, from P1.17b2). `conj:match-views` is a
   conjecture, tested over every reachable schema, every fold and any
   input in pieces. It should follow from `lem:matcher-function-views`
