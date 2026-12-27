@@ -4184,15 +4184,24 @@ by cutting a random text, so that no draw is ever thrown away.
 
 \begin{lemma}[A cut filling ends where its delimiter starts]
   \label{lem:cut-before-delimiter}
-  Let $g,d\in C^*$ with $d\ne\langle\rangle$, and let $f$ be the text
-  before the first occurrence of $d$ in $gd$: by
-  \cref{ax:text-sequences}, \hs{fst (breakOn d (g <> d))}, which
-  \hs{genEndingBefore} of \hs{HExpSpec} computes, and through which the
-  generators \hs{genFillingEndingAt} and \hs{genBracketFilling} draw
-  their fillings. Then $f\sqsubseteq g$, and the first occurrence of $d$
-  in $fd$ starts at position $|f|$.
+  Let $g,d\in C^*$. The \emph{split} of a text $y$ at $d$ is the text of
+  $y$ before the first occurrence of $d$ and the rest, from that
+  occurrence on, when $d\ne\langle\rangle$; and $(y,\langle\rangle)$
+  when $d=\langle\rangle$. Let $f$ be the first part of the split of
+  $gd$ at $d$: by \cref{ax:text-sequences}, \hs{fst (breakOn d (g <>
+  d))} when $d\ne\langle\rangle$, and $g$ when $d=\langle\rangle$,
+  which is what \hs{genEndingBefore} of \hs{HExpSpec} computes, and
+  through which the generators \hs{genFillingEndingAt} and
+  \hs{genBracketFilling} draw their fillings. Then $f\sqsubseteq g$, and
+  the split of $fd$ at $d$ is $(f,d)$. When $d\ne\langle\rangle$, this
+  says that the first occurrence of $d$ in $fd$ starts at position
+  $|f|$.
 \end{lemma}
-\record{proved on paper; the proof follows.}{none.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved, over
+  every $d$: \hs{delimiterSplit\_cut} of \hs{HoleyExp.Folds}, with
+  \hs{delimiterSplit} the split. For every filling cut this way, its
+  conclusion is \hs{endsAtDelimiter}, the hypothesis of the round trip
+  in \hs{HoleyExp.MatcherRoundTrip}.}{%
   ``a cut filling ends where its delimiter starts'' (\hs{HExpSpec}):
   $d$ and $g$ of any characters, every length growing with QuickCheck's
   size, half the delimiters over the alphabet \hs{ab}, so that they
@@ -4205,26 +4214,31 @@ by cutting a random text, so that no draw is ever thrown away.
   before its delimiter''. No gap.}{\cref{ax:text-sequences}.}
 
 \begin{proof}
+  When $d=\langle\rangle$, $f=g$, and the split of $g$ at $d$ is
+  $(g,\langle\rangle)$. Otherwise,
   $d$ occurs in $gd$ at position $|g|$, so its first occurrence there
   is at a position $p\le|g|$. The text $f$ is the first $p$ characters
   of $gd$, which are characters of $g$, so $f\sqsubseteq g$. Since $d$
   occurs in $gd$ at $p$, $fd$ is the first $p+|d|$ characters of $gd$,
   so $fd\sqsubseteq gd$. An occurrence of $d$ in $fd$ at a position $q$
   is then one in $gd$ at $q$, so $q\ge p=|f|$; and $d$ occurs in $fd$
-  at $|f|$.
+  at $|f|$. So the split of $fd$ at $d$ is $(f,d)$.
 \end{proof}
-Both conditions are needed:
+The appended delimiter is needed, and the non-empty delimiter only for
+the reading by positions:
 \begin{itemize}
   \item \emph{The delimiter appended.} Cutting $g$ alone, before the
         first occurrence of $d$ in $g$, is not enough: with
         $d=\hs{aa}$ and $g=\hs{xa}$, $d$ doesn't occur in $g$, so that
         cut keeps \hs{xa}; but $d$ first occurs in $\hs{xa}d=\hs{xaaa}$
         at position 1, not 2.
-  \item \emph{A non-empty delimiter.} The empty text occurs in $fd$ at
-        position 0, which is not $|f|$ when $f\ne\langle\rangle$; and
-        \hs{breakOn} needs a non-empty pattern. With
-        $d=\langle\rangle$ the code keeps all of $g$, which is what the
-        settings below ask of a filling whose delimiter is empty.
+  \item \emph{A non-empty delimiter, for positions only.} The empty
+        text occurs in $fd$ at position 0, which is not $|f|$ when
+        $f\ne\langle\rangle$; and \hs{breakOn} needs a non-empty
+        pattern. The split needs neither: with $d=\langle\rangle$ the
+        code keeps all of $g$, which is what the settings below ask of
+        a filling whose delimiter is empty, and the lemma holds for
+        every $d$.
 \end{itemize}
 
 The claims below hold in the \emph{delimited setting}, which the
@@ -7210,8 +7224,8 @@ proved lemma as closed under the global context.
     & Claim & Status & Rocq\\
     \midrule
     \ref{lem:cut-before-delimiter}
-      & A cut filling ends where its delimiter starts & proved on paper
-      & none\\
+      & A cut filling ends where its delimiter starts & proved in Rocq
+      & proved\\
     \ref{thm:round-trip} & The matcher recovers the fillings
       & proved in Rocq & proved\\
     \ref{thm:prefix-partial}

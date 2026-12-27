@@ -503,6 +503,13 @@ Proof.
         contradiction (different (eq_sym headIs)).
 Qed.
 
+(** Every text starts itself. *)
+Lemma isPrefixOf_self (text : list Character) :
+  isPrefixOf text text = true.
+Proof.
+  apply isPrefixOf_spec. exists []. symmetry. apply app_nil_r.
+Qed.
+
 (** A delimiter, split at itself, has nothing before it. *)
 Lemma delimiterSplit_self (delimiterText : list Character) :
   delimiterSplit delimiterText delimiterText = ([], delimiterText).
@@ -511,10 +518,7 @@ Proof.
   destruct delimiterText as [| delimiterHead delimiterRest];
     [reflexivity |].
   cbn [breakOn].
-  assert (selfPrefix : isPrefixOf (delimiterHead :: delimiterRest)
-                         (delimiterHead :: delimiterRest) = true)
-    by (apply isPrefixOf_spec; exists []; rewrite app_nil_r; reflexivity).
-  rewrite selfPrefix. reflexivity.
+  rewrite isPrefixOf_self. reflexivity.
 Qed.
 
 (** [stripPrefix] gives what follows [prefix] in [text], when [prefix]
@@ -587,9 +591,7 @@ Proof.
   - exists middle. split; [exact needleIs |].
     intros isNil. subst middle. rewrite app_nil_r in needleIs.
     subst needle.
-    assert (inText : isPrefixOf text text = true)
-      by (apply isPrefixOf_spec; exists []; symmetry; apply app_nil_r).
-    rewrite inText in notInText. discriminate.
+    rewrite isPrefixOf_self in notInText. discriminate.
 Qed.
 
 (** A proper prefix of [wanted ++ more] is a proper prefix of [wanted],
@@ -742,6 +744,81 @@ Proof.
         apply isPrefixOf_spec in startsBefore.
         rewrite startsBefore in starts. discriminate.
       * rewrite restBefore. reflexivity.
+Qed.
+
+(** A text cut before the first occurrence of the delimiter in the text
+    followed by the delimiter, as the tests' [genEndingBefore] cuts it,
+    is a prefix of the text, and the delimiter first occurs right after
+    it: split at the delimiter, the cut followed by the delimiter is the
+    cut and the delimiter. For any delimiter, the empty one included,
+    which cuts nothing. *)
+Lemma delimiterSplit_cut (delimiterText text cutText : list Character) :
+  cutText = fst (delimiterSplit delimiterText (text ++ delimiterText)) ->
+  IsPrefix cutText text
+  /\ delimiterSplit delimiterText (cutText ++ delimiterText)
+     = (cutText, delimiterText).
+Proof.
+  intros cutIs. unfold delimiterSplit in *.
+  destruct delimiterText as [| delimiterHead delimiterRest].
+  - simpl in cutIs. rewrite app_nil_r in cutIs. subst cutText.
+    rewrite app_nil_r.
+    split; [exists []; symmetry; apply app_nil_r | reflexivity].
+  - remember (delimiterHead :: delimiterRest) as delimiterWhole
+      eqn:delimiterIs.
+    assert (delimiterNotNil : delimiterWhole <> [])
+      by (subst delimiterWhole; discriminate).
+    pose proof (breakOn_join delimiterWhole (text ++ delimiterWhole))
+      as wholeJoin.
+    destruct (breakOn delimiterWhole (text ++ delimiterWhole))
+      as [beforeDelimiter fromDelimiter] eqn:wholeSplit.
+    simpl in cutIs, wholeJoin. subst beforeDelimiter.
+    (* The delimiter starts where the text ends, so the cut is no longer
+       than the text. *)
+    assert (cutShorter : length cutText <= length text).
+    { destruct (Nat.le_gt_cases (length cutText) (length text))
+        as [shorter | longer]; [exact shorter | exfalso].
+      pose proof (breakOn_first delimiterWhole (text ++ delimiterWhole)
+                    text delimiterWhole eq_refl) as notStarts.
+      rewrite wholeSplit, isPrefixOf_self in notStarts.
+      discriminate (notStarts longer). }
+    assert (cutPrefix : IsPrefix cutText text).
+    { apply (isPrefix_by_length _ _ (text ++ delimiterWhole));
+        [exists fromDelimiter; exact wholeJoin
+        | exists delimiterWhole; reflexivity
+        | exact cutShorter]. }
+    split; [exact cutPrefix |].
+    (* What follows the cut is not empty, so it starts with the
+       delimiter. *)
+    assert (fromNotNil : fromDelimiter <> []).
+    { intros isNil. subst fromDelimiter.
+      apply (f_equal (@length Character)) in wholeJoin.
+      rewrite !length_app in wholeJoin. simpl in wholeJoin.
+      destruct delimiterWhole; [contradiction | simpl in *; lia]. }
+    destruct (breakOn_from delimiterWhole (text ++ delimiterWhole))
+      as [isNil | [afterDelimiter fromIs]];
+      rewrite wholeSplit in *; simpl in *; [contradiction |].
+    (* The delimiter is found in the cut followed by it, since it starts
+       right after the cut; so reading on past it moves neither part. *)
+    pose proof (breakOn_join delimiterWhole (cutText ++ delimiterWhole))
+      as cutJoin.
+    assert (foundIn :
+              snd (breakOn delimiterWhole (cutText ++ delimiterWhole))
+              <> []).
+    { intros isNil. rewrite isNil, app_nil_r in cutJoin.
+      pose proof (breakOn_first delimiterWhole (cutText ++ delimiterWhole)
+                    cutText delimiterWhole eq_refl) as notStarts.
+      rewrite <- cutJoin, isPrefixOf_self, length_app in notStarts.
+      destruct delimiterWhole as [| firstCharacter laterCharacters];
+        [contradiction | simpl in notStarts].
+      discriminate (notStarts ltac:(lia)). }
+    pose proof (breakOn_extend delimiterWhole (cutText ++ delimiterWhole)
+                  afterDelimiter foundIn) as extended.
+    rewrite <- app_assoc, <- fromIs, <- wholeJoin, wholeSplit in extended.
+    destruct (breakOn delimiterWhole (cutText ++ delimiterWhole))
+      as [cutBefore cutFrom].
+    simpl in extended. injection extended as beforeIs fromIsDelimiter.
+    rewrite fromIs in fromIsDelimiter.
+    apply app_inv_tail in fromIsDelimiter. subst. reflexivity.
 Qed.
 
 End TextLemmas.
