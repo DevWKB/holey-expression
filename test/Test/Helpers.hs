@@ -207,8 +207,10 @@ data UnitTest a = UnitTest
     -- ^ Expected result of the test
     }
 
-parseTest :: Parsec e t a -> t -> Maybe a
-parseTest p = eitherToMaybe . flip parse "" p
+-- | What a parser reads from the start of a text, or 'Nothing' when it
+-- fails.
+parseTest :: Parsec customError Text result -> Text -> Maybe result
+parseTest parser = eitherToMaybe . parse parser ""
 
 -- | The parser of expressions with t'Text' fillings.
 testParseHExp :: Parser (HExp Text Text)

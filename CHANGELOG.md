@@ -72,6 +72,7 @@ and this project adheres to the
   the given distinct indices, onto those indices and fresh ones.
 
 ### Changed
+- megaparsec 10.0 is allowed: the bound is now `megaparsec < 10.1`.
 - `ambiguousHoles`' documentation: it is exact whenever no empty index
   repeats, not only when no index repeats. With a repeated empty index it
   can list a later occurrence that the matcher reads as a literal; such a
