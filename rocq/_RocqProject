@@ -22,6 +22,7 @@ theories/MachineFolds.v
 theories/OrFold.v
 theories/ValidateFold.v
 theories/PairFold.v
+theories/ListFold.v
 theories/MatcherFunction.v
 theories/MatcherFunctionViews.v
 theories/MatcherRejection.v

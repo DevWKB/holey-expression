@@ -1,19 +1,30 @@
-# Sign-off, 2026-12-27 (fifteenth session)
+# Sign-off, 2026-12-27 (sixteenth session)
 
 ## Where we are
-- Branch `claude-dev` (confirmed at sign-on, 2026-12-27).
-- Last commits: "Prove validateFold and pairFold lawful" (parts 5 and 6
-  of P1.11, whose changes share files), then the tick that holds this
-  file.
-- Last closed: P1.11 part 6 (`pairFold`), ticked at your word; nightly
-  pending. P1.11 is open: only part 7 is left.
-- Last checks, on part 6's state: `make t` 495.7 s, 370 examples, 0
-  failures (then one test comment was reflowed, and `make bt` rebuilt);
-  `make rocq`, 308 closed; `make metatheory`, no undefined reference (16
-  overfull boxes, as before); plan-reference check clean. No `make wasm`:
-  nothing depends on the word width.
+- Branch `claude-dev` (confirmed 2026-12-27).
+- Last commit: `4424ca8`, the tick of parts 5 and 6 of P1.11. This
+  session's work is uncommitted.
+- Last closed: P1.11 part 7 (`listFold`), ticked at your word; nightly
+  pending. All of P1.11's parts are done; P1.11 itself stays open until a
+  green nightly.
+- Last checks, on part 7's state: `make t` 566.8 s (beside other builds),
+  371 examples, 0 failures; then `make bt` after two reworded comments;
+  `make rocq`, 322 closed; `make metatheory`, no undefined reference (16
+  overfull boxes, as before); fourmolu and plan references clean. No
+  `make wasm`: nothing depends on the word width.
+
+## Uncommitted
+- `rocq/theories/ListFold.v` (new, untracked: needs `git add`),
+  `Folds.v`, `_RocqProject`, `Assumptions.v`: the `listFold` proofs.
+- `docs/metatheory/metatheory.tex`: the claims, two of them now lemmas.
+- `test/Data/HoleyExp/FillingFoldsSpec.hs`: one unit test, and labels.
+- `experiments/combinator-fold-examples/`: three examples and the log.
+- `.claude/plan.md`, `.claude/signoff.md`: the tick and this file.
 
 ## Open questions
+- Offered: a property for the converse of `lem:list-fold-keeps`, which
+  has only a unit test (recorded as a gap). It needs a search for a
+  filling that is lost before a separator.
 - Fix `spanFold`'s Haddock example (`FillingFolds.hs`)? Its expected
   output is on the same line as the `>>>` expression.
 - Offered: widen `prop_fmapKeepsHolding` and `prop_fmapKeepsKeeping` to
@@ -27,30 +38,24 @@
   exporting `genIndexPool`.
 
 ## Next
-- P1.11 part 7: `listFold` lawful, the last fold in
-  `conj:folds-lawful`. Read "Part 7" of
-  `~/.claude/plans/serialized-juggling-sedgewick.md` first, then
-  `PairFold.v` for the shape to follow.
-- Plan it on its own in plan mode (`/bcplan`), then `/recheckplan`.
-- Reuse from `PairFold.v`: `readingAt`, `endsEarly` and their lemmas;
-  from `Folds.v`: `breakOn_character_app` and `lawful_outputs`. The proof
-  goes through `outputs_byInvariant` and `lawful_byOutputsAt`.
-- `lem:list-fold-keeps` is proved on paper only, and part 4 of
-  `conj:fold-map-commutes` is open: both can be stated once `listFold` is
-  modelled. Not yet asked for.
+- Run `make nightly` on this tree (about 2½ hours), then
+  `/nightly-report`. If it is green, tick P1.11.
+- Then the next task is yours to pick. Two are open in the plan's
+  "Tooling" section, both starting at "explain": "One set of Hackage
+  library versions across stack, cabal and wasm" (changes build config,
+  needs its own plan), and "Shrink the cases that carry random
+  functions".
 
 ## Notes
-- Nightly pending for parts 2a and 6: the latest run
-  (`logs/nightly/2026-12-26-2138`) tested `8f1e84b`, and `test/` has
-  changed since.
-- Before adding a type or helper to a plan, look for an existing one, or
-  a built-in one such as `Either` (`/recheckplan` found some in parts 5
-  and 6).
-- Rocq: `cbn` unfolds too far on folds; use the `_more` and `_outputs`
-  lemmas. In `representsPair_step` it unfolded `fold_left` over a
-  `foldMore`: assert the equation in the wanted form instead.
-- The metatheory's first translation table fills its page: put
-  combinators' rows in the second table.
-- `experiments/*/logs/` is gitignored: add a cited log with `git add -f`.
-- Times: `make bt` 20 s after a `Test.Helpers` change; the experiment's
-  ghci script 2.5 s; `make metatheory` a few seconds.
+- Nightly pending for P1.11 parts 2a, 6 and 7: the latest run
+  (`logs/nightly/2026-12-26-2138`, PASS) tested `8f1e84b`, and `test/`
+  has changed since.
+- Rocq: `cbn` unfolds too far on folds. Speak of the fold reached through
+  a predicate (`HasRead` in `ListFold.v`), not as `fold_left foldMore`,
+  or `rewrite` finds no subterm.
+- In `_ :: _ as name`, `as` binds only the tail: write
+  `(_ :: _) as name`.
+- `experiments/*/logs/` is gitignored, so a new log needs `git add -f`;
+  `combinator-fold-examples/logs/run.txt` is tracked already.
+- Times: `make rocq` 19 s from `Folds.v`; `make bt` 12 s; the
+  experiment's ghci script 2.5 s; `make metatheory` a few seconds.

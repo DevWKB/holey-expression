@@ -3486,7 +3486,44 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `prop_fmapKeepsKeeping` draw lawful folds only, though the claim
         holds for every fold; the experiment's `logs/run.txt` is
         gitignored, so it needs `git add -f`.
-    - [ ] 7. `listFold`.
+    - [x] 7. `listFold`, and when it keeps its fillings.
+      Ticked 2026-12-27, at your word; nightly pending. Approved plan:
+      `~/.claude/plans/federated-pondering-garden-of-069b9649-894e-4a08-b124-11c99da86425.md`.
+      - Rocq (`ListFold.v`, new): `readItems`, the walk through a chunk,
+        with the library's equation for a chunk as `afterItems_more`,
+        since the library's recursion under `foldMore` isn't guarded;
+        `listFold_reached`, `listFold_lawfulByTextRead`,
+        `listFold_lawful`; `listFold_mapped`, part 4 of
+        `lem:fold-map-commutes`; three examples; and
+        `listFold_needsLawful`. In `Folds.v`: `concatReversed_cons`.
+      - Keeping: over a lawful item fold that keeps its fillings, the
+        list keeps its own exactly when the item fold, on texts without
+        the separator, shows a filling until it ends (`HoldsBefore`):
+        `listFold_keepsFillings` and `_onlyIf`. So `listFold '.'
+        decimalFold` keeps them, and `listFold ',' decimalFold` doesn't.
+        Needed hypotheses: `listFold_keeping_needsLawful` and
+        `_needsKeeping`, and the unit test `test_listDropsFilling`.
+      - Metatheory: `lem:list-fold-lawful` (new, proved in Rocq);
+        `lem:list-fold-keeps` sharper, with its converse;
+        `conj:folds-lawful` and `conj:fold-map-commutes` are lemmas now,
+        `lem:folds-lawful` and `lem:fold-map-commutes`;
+        `fact:fold-translation`. Eight folds rest on a design fact: the
+        library builds them with `foldFilling` from total functions.
+      - Tests: `test_listKeepsDecimals`; labels in comments. No new
+        property, so no `/mutation-check`.
+      - Experiment `combinator-fold-examples`: three examples of
+        `listFold` added; all twelve agree with the library.
+      - Off-plan: the example planned as `later_item_ends_at_once` is
+        `later_item_rejected`, since the item is rejected.
+      - Checks: `make rocq`, 322 closed; `make metatheory`, no undefined
+        reference (the same 16 overfull boxes); plan-reference check clean;
+        `make t` 566.8 s beside the other builds, 371 examples, 0
+        failures (two comments were reworded during it, and `make bt`
+        rebuilt after).
+      - Gap, open: the converse of keeping has a unit test and no
+        property.
+    - All parts are done; this task is ticked after a green nightly run on
+      the tree with part 7.
 - [x] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
   2026-12-18, from P1.10c's findings. When the inner fold has ended and
   the check rejects its value, `validateFold` becomes

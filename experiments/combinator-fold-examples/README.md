@@ -33,11 +33,19 @@ Those of `pairFold` (`rocq/theories/PairFold.v`) cover:
 - a second part that reads a second separator, and ends there;
 - a first part that is no filling when the separator comes.
 
-**Guess, written down before running.** All nine examples agree.
+Those of `listFold` (`rocq/theories/ListFold.v`) cover:
+
+- an item that ends before its separator, with a whole reading that
+  changes as the separator and more are read;
+- an item after a separator that is no filling when the next one comes;
+- an item after a separator that its fold rejects.
+
+**Guess, written down before running.** All twelve examples agree.
 
 Run on 2026-12-27 on an aarch64-darwin machine, with stack's GHC 9.10.3
-(lts-24.55), three times: the examples of `orFold` and `eitherFold`, then
-with those of `validateFold` added, and then with those of `pairFold`.
+(lts-24.55), four times: the examples of `orFold` and `eitherFold`, then
+with those of `validateFold` added, then with those of `pairFold`, and
+then with those of `listFold`.
 
 ## Method
 
@@ -65,6 +73,12 @@ whose constructor isn't exported, so the script loads all of
 | `first_ends_early` | the lawful fold of `check_rejects_end` | a run of a's and b's |
 | `second_reads_separator` | a run of a's and b's | the same |
 | `first_no_filling_at_separator` | the lawful fold of `check_rejects_end` | a run of a's and b's |
+
+| Rocq example | Item fold of `listFold ';'` |
+|---|---|
+| `item_ends_early` | the lawful fold of `check_rejects_end` |
+| `item_no_filling_at_separator` | the same |
+| `later_item_rejected` | a run of a's and b's |
 
 From the repo root, after `make bt`:
 
@@ -110,10 +124,20 @@ its end. The whole readings agree too; they are in the log.
 | `first_no_filling_at_separator` | `a` | `None, None` | `Nothing,Nothing` |
 | | `a`, `;` | `Some odd, None` | `Just "odd",Nothing` |
 | | `a`, `;`, `b` | `Some odd, None` | `Just "odd",Nothing` |
+| `item_ends_early` | `ab;abcd` | `None, Some ([ab, ab], cd)` | `Nothing,Just (["ab","ab"],"cd")` |
+| | `ab;abcd`, `;` | `None, Some ([ab, ab], cd;)` | `Nothing,Just (["ab","ab"],"cd;")` |
+| | `ab;abcd`, `;`, `b` | `None, Some ([ab, ab], cd;b)` | `Nothing,Just (["ab","ab"],"cd;b")` |
+| | `ab;abcd;b` | `None, Some ([ab, ab], cd;b)` | `Nothing,Just (["ab","ab"],"cd;b")` |
+| `item_no_filling_at_separator` | `ab;a` | `None, None` | `Nothing,Nothing` |
+| | `ab;a`, `;b` | `None, Some ([ab], ;a;b)` | `Nothing,Just (["ab"],";a;b")` |
+| | `ab;a`, `;b`, `c` | `None, Some ([ab], ;a;bc)` | `Nothing,Just (["ab"],";a;bc")` |
+| `later_item_rejected` | `ab;b` | `None, None` | `Nothing,Nothing` |
+| | `ab;b`, `;xa` | `None, Some ([ab, b], ;xa)` | `Nothing,Just (["ab","b"],";xa")` |
+| | `ab;b`, `;xa`, `;b` | `None, Some ([ab, b], ;xa;b)` | `Nothing,Just (["ab","b"],";xa;b")` |
 
 ## Findings
 
-- All nine examples agree with the library. The guess held. The outputs
+- All twelve examples agree with the library. The guess held. The outputs
   of the earlier examples didn't change between the runs.
 - In `right_end_settled`, the end is the right fold's, but its value is
   the left fold's filling `ab`. The cut at `ab` puts the end's text one
@@ -133,4 +157,9 @@ its end. The whole readings agree too; they are in the log.
   end would differ from the one after `abcd;` read whole.
 - In `second_reads_separator`, only the first separator splits. The
   second part reads the next one, and ends there.
+- In `item_ends_early`, the second item ended at `ab`, so the list hands
+  back `cd`. Its whole reading follows the item's fold: a filling, `odd`
+  after `;`, and a filling again after `b`, as read whole.
+- In `item_no_filling_at_separator`, the reason `odd` is that of the item
+  `a` at the separator, and stays when `b` and `c` are read.
 - The run took 2.5 s, GHCi's load included.

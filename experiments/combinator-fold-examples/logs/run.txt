@@ -33,3 +33,16 @@
 (Left "odd",Nothing,Nothing)
 (Left "odd",Just "odd",Nothing)
 (Left "odd",Just "odd",Nothing)
+== item_ends_early: ab;abcd, ;, b; then ab;abcd;b
+(Right ["ab","abcd"],Nothing,Just (["ab","ab"],"cd"))
+(Left "odd",Nothing,Just (["ab","ab"],"cd;"))
+(Right ["ab","abcd;b"],Nothing,Just (["ab","ab"],"cd;b"))
+(Right ["ab","abcd;b"],Nothing,Just (["ab","ab"],"cd;b"))
+== item_no_filling_at_separator: ab;a, ;b, c
+(Left "odd",Nothing,Nothing)
+(Left "odd",Nothing,Just (["ab"],";a;b"))
+(Left "odd",Nothing,Just (["ab"],";a;bc"))
+== later_item_rejected: ab;b, ;xa, ;b
+(Right ["ab","b"],Nothing,Nothing)
+(Left "unexpected 'x', expecting a or b",Nothing,Just (["ab","b"],";xa"))
+(Left "unexpected 'x', expecting a or b",Nothing,Just (["ab","b"],";xa;b"))

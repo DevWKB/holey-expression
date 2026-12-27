@@ -107,3 +107,13 @@ printPieces (pairFold ';' lettersAB lettersAB) ["ab", ";a", ";"]
 
 putStrLn "== first_no_filling_at_separator: a, ;, b"
 printPieces (pairFold ';' endsAtAb lettersAB) ["a", ";", "b"]
+
+putStrLn "== item_ends_early: ab;abcd, ;, b; then ab;abcd;b"
+printPieces (listFold ';' endsAtAb) ["ab;abcd", ";", "b"]
+printPieces (listFold ';' endsAtAb) ["ab;abcd;b"]
+
+putStrLn "== item_no_filling_at_separator: ab;a, ;b, c"
+printPieces (listFold ';' endsAtAb) ["ab;a", ";b", "c"]
+
+putStrLn "== later_item_rejected: ab;b, ;xa, ;b"
+printPieces (listFold ';' lettersAB) ["ab;b", ";xa", ";b"]

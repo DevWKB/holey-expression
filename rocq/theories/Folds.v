@@ -135,6 +135,15 @@ Definition concatReversed {Element : Type} (chunks : list (list Element))
   : list Element :=
   concat (rev chunks).
 
+(** A chunk put first is the last one in reading order. *)
+Lemma concatReversed_cons {Element : Type} (chunk : list Element)
+    (chunks : list (list Element)) :
+  concatReversed (chunk :: chunks) = concatReversed chunks ++ chunk.
+Proof.
+  unfold concatReversed. cbn [rev]. rewrite concat_app. cbn [concat].
+  rewrite app_nil_r. reflexivity.
+Qed.
+
 Section Folds.
 Context {Character Filling : Type}.
 

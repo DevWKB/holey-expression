@@ -630,6 +630,10 @@ spec = do
                 "listFold: an item that is no filling at a separator"
                 test_listDropsFilling
             test_case
+                "listFold: an item fold that drops a filling only at the \
+                \separator"
+                test_listKeepsDecimals
+            test_case
                 "listFold: an unlawful item fold that rejects after its end"
                 test_listNeedsLawfulItems
         describe "Folds that need not hold their fillings:" $ do
@@ -2903,10 +2907,10 @@ prop_prefixFoldLaws (prefixTest, input@(DT.concat -> text, _)) =
     afterText = foldMore holeFold text
 
 -- | The fold laws for 'validateFold', with a random check, over a lawful
--- fold of each family the tests build (@conj:folds-lawful@ in the
+-- fold of each family the tests build (@lem:folds-lawful@ in the
 -- metatheory). Fillings and checked values are texts, which stand for any
 -- countable types: one-to-one maps over the fillings commute with
--- 'validateFold' (@conj:fold-map-commutes@), and keep and reflect the laws
+-- 'validateFold' (@lem:fold-map-commutes@), and keep and reflect the laws
 -- (@lem:fold-map@).
 prop_validateFoldLaws
     :: ( LawfulSource
@@ -2998,10 +3002,10 @@ prop_validateFoldLaws (source, checkFunction, input@(DT.concat -> text, more)) =
     family = sourceFamily source
 
 -- | The fold laws for 'pairFold', with a random separator, over two lawful
--- folds of the families the tests build (@conj:folds-lawful@ in the
+-- folds of the families the tests build (@lem:folds-lawful@ in the
 -- metatheory). Fillings are texts, which stand for any countable types:
 -- one-to-one maps over the parts commute with 'pairFold'
--- (@conj:fold-map-commutes@), and keep and reflect the laws
+-- (@lem:fold-map-commutes@), and keep and reflect the laws
 -- (@lem:fold-map@).
 prop_pairFoldLaws
     :: ((Char, LawfulSource, LawfulSource), ([Text], Text))
@@ -3104,10 +3108,10 @@ prop_pairFoldLaws ((separator, firstSource, secondSource), input) =
     firstFamily = sourceFamily firstSource
 
 -- | The fold laws for 'listFold', with a random separator, over a lawful
--- fold of each family the tests build (@conj:folds-lawful@ in the
+-- fold of each family the tests build (@lem:list-fold-lawful@ in the
 -- metatheory). Items are texts, which stand for any countable type:
 -- one-to-one maps over the items commute with 'listFold'
--- (@conj:fold-map-commutes@), and keep and reflect the laws
+-- (@lem:fold-map-commutes@), and keep and reflect the laws
 -- (@lem:fold-map@).
 prop_listFoldLaws :: ((Char, LawfulSource), ([Text], Text)) -> Property
 prop_listFoldLaws ((separator, source), input@(DT.concat -> text, _)) =
@@ -3805,7 +3809,13 @@ pairFillingsProperty
         showsFilling = isRight (runFold pairOfSources text)
 
 -- | 'listFold' keeps its fillings when its item fold is lawful and holds
--- them, for any separator (@lem:list-fold-keeps@ in the metatheory).
+-- them, for any separator (@lem:list-fold-keeps@ in the metatheory). The
+-- lemma asks less of the item fold: that it keeps its fillings, and shows
+-- one until it ends on texts without the separator only. The folds drawn
+-- here are enough: the list reads an item on past a separator only once the
+-- item has stopped before it, so for each fold the lemma allows, some lawful
+-- fold that holds its fillings on every text makes a list that shows the
+-- same.
 prop_listKeepsFillings
     :: ((Char, HoldingSource), ([Text], Text)) -> Property
 prop_listKeepsFillings ((separator, source), input@(DT.concat -> text, more)) =
@@ -3917,7 +3927,7 @@ prop_wholeFoldHoldsFillings (parserFunction, input@(DT.concat -> text, more)) =
     parserFold :: FillingFold Text
     parserFold = wholeFold (acceptingLonger drawnParser)
 
--- | The fold laws for 'wholeFold' over any parser (@conj:folds-lawful@ in
+-- | The fold laws for 'wholeFold' over any parser (@lem:folds-lawful@ in
 -- the metatheory). It never rejects or ends, so the laws that say
 -- something are that the cuts of the text, and an empty text, change
 -- nothing.
@@ -4027,7 +4037,7 @@ prop_fillingStoppedWhenRejectedOrEnded
 -- | 'rejectedFold' shows only its reason, before any text and after each
 -- piece of any text and the more text after it: its whole reading is the
 -- reason, it is rejected with the reason, and it has not ended. The laws,
--- keeping and holding its fillings follow (@conj:folds-lawful@,
+-- keeping and holding its fillings follow (@lem:folds-lawful@,
 -- @lem:library-folds-keep@ and @lem:library-folds-hold@ in the
 -- metatheory). Fillings are texts: the fold never makes one, so its
 -- filling type is parametric and one instance is enough.
@@ -4070,7 +4080,7 @@ acceptingLonger parser text
 -- machines' folds beside them need not keep their fillings, so the end is
 -- often the right fold's at a text where the left fold shows a filling.
 -- Fillings are texts, which stand for any countable type: one-to-one maps
--- over the fillings commute with both (@conj:fold-map-commutes@), and keep
+-- over the fillings commute with both (@lem:fold-map-commutes@), and keep
 -- and reflect the laws (@lem:fold-map@).
 prop_orFoldLaws
     :: ((OrCombinator, LawfulSource, LawfulSource), ([Text], Text))
@@ -5121,7 +5131,7 @@ prop_fmapKeepsHolding ((source, mappingFunction), input) =
 
 -- | 'orFold' commutes with a map over the fillings: mapping over the
 -- alternatives shows what the alternatives of the mapped folds show. Any
--- folds and any function (@conj:fold-map-commutes@ in the metatheory).
+-- folds and any function (@lem:fold-map-commutes@ in the metatheory).
 prop_orFoldCommutes
     :: ( ( RandomFunction String String
          , RandomFunction String String
@@ -5193,7 +5203,7 @@ prop_orFoldCommutes
 
 -- | 'eitherFold' commutes with maps over the fillings: mapping over its
 -- 'Left' and 'Right' fillings shows what 'eitherFold' of the mapped folds
--- shows. Any folds and any functions (@conj:fold-map-commutes@ in the
+-- shows. Any folds and any functions (@lem:fold-map-commutes@ in the
 -- metatheory).
 prop_eitherFoldCommutes
     :: ( ( RandomFunction String String
@@ -5260,7 +5270,7 @@ prop_eitherFoldCommutes
 
 -- | 'pairFold' commutes with maps over the fillings: mapping over the
 -- pair's two parts shows what the pair of the mapped folds shows. Any
--- folds, any functions and any separator (@conj:fold-map-commutes@ in the
+-- folds, any functions and any separator (@lem:fold-map-commutes@ in the
 -- metatheory).
 prop_pairFoldCommutes
     :: ( ( Char
@@ -5324,7 +5334,7 @@ prop_pairFoldCommutes
 
 -- | 'listFold' commutes with a map over the fillings: mapping over the
 -- list's items shows what the list of the mapped fold shows. Any fold, any
--- function and any separator (@conj:fold-map-commutes@ in the metatheory).
+-- function and any separator (@lem:fold-map-commutes@ in the metatheory).
 prop_listFoldCommutes
     :: ( (Char, RandomFunction String String, AnyFoldSource)
        , ([Text], Text)
@@ -5376,7 +5386,7 @@ prop_listFoldCommutes
 
 -- | 'validateFold' commutes with a map over the fillings it checks: a check
 -- after the map, over the fold, shows what the check shows over the mapped
--- fold. Any fold, any function and any check (@conj:fold-map-commutes@ in
+-- fold. Any fold, any function and any check (@lem:fold-map-commutes@ in
 -- the metatheory, the instance with no map after the check).
 prop_validateCheckAfterMap
     :: ( ( AnyFoldSource
@@ -5430,7 +5440,7 @@ prop_validateCheckAfterMap
 
 -- | 'validateFold' commutes with a map over the fillings the check gives: a
 -- map after 'validateFold' shows what the map inside the check shows. Any
--- fold, any function and any check (@conj:fold-map-commutes@ in the
+-- fold, any function and any check (@lem:fold-map-commutes@ in the
 -- metatheory, the instance with no map before the check).
 prop_validateMapAfterCheck
     :: ( ( AnyFoldSource
@@ -5854,6 +5864,31 @@ test_listDropsFilling =
     -- Decimals, separated by commas.
     decimalList :: FillingFold [Rational]
     decimalList = listFold ',' decimalFold
+
+-- | 'listFold' keeps its fillings over an item fold that shows a filling
+-- until it ends only on texts without the separator (@lem:list-fold-keeps@
+-- in the metatheory). 'decimalFold' shows a filling at @5@ and a reason at
+-- @5.@. With @.@ as the separator no item holds one, so the list shows
+-- @[5]@ at @5@, and at @5.@ it has neither rejected nor ended.
+test_listKeepsDecimals
+    :: UnitTest
+        ( Either Text [Rational]
+        , Maybe Text
+        , Maybe ([Rational], Text)
+        )
+test_listKeepsDecimals =
+    UnitTest
+        { test_output =
+            ( runFold decimalList "5"
+            , fillingRejected (foldMore decimalList "5.")
+            , fillingEnded (foldMore decimalList "5.")
+            )
+        , test_result = (Right [5], Nothing, Nothing)
+        }
+  where
+    -- Decimals, separated by points.
+    decimalList :: FillingFold [Rational]
+    decimalList = listFold '.' decimalFold
 
 -- | 'listFold' needs its item fold to be lawful, not only to hold its
 -- fillings (@lem:list-fold-keeps@ in the metatheory): over

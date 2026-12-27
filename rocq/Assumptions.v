@@ -7,7 +7,7 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
   NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
   NormalFormRenaming MatcherRespectsEquality TopBit TextReadFolds
-  MatchViews MachineFolds OrFold ValidateFold PairFold.
+  MatchViews MachineFolds OrFold ValidateFold PairFold ListFold.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -262,6 +262,20 @@ Print Assumptions PairFold.PairFoldExamples.second_reads_separator.
 Print Assumptions PairFold.PairFoldExamples.first_no_filling_at_separator.
 Print Assumptions PairFold.PairFoldExamples.pairFold_needsLawfulFirst.
 Print Assumptions PairFold.PairFoldExamples.pairFold_needsLawfulSecond.
+Print Assumptions ListFold.afterItems_more.
+Print Assumptions ListFold.listFold_reached.
+Print Assumptions ListFold.listFold_lawfulByTextRead.
+Print Assumptions ListFold.listFold_lawful.
+Print Assumptions ListFold.holdsFillings_holdsBefore.
+Print Assumptions ListFold.listFold_keepsFillings.
+Print Assumptions ListFold.listFold_keepsFillings_onlyIf.
+Print Assumptions ListFold.listFold_mapped.
+Print Assumptions ListFold.ListFoldExamples.item_ends_early.
+Print Assumptions ListFold.ListFoldExamples.item_no_filling_at_separator.
+Print Assumptions ListFold.ListFoldExamples.later_item_rejected.
+Print Assumptions ListFold.ListFoldExamples.listFold_needsLawful.
+Print Assumptions ListFold.ListFoldExamples.listFold_keeping_needsLawful.
+Print Assumptions ListFold.ListFoldExamples.listFold_keeping_needsKeeping.
 Print Assumptions MatcherFunction.lit_pieces_read.
 Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.
