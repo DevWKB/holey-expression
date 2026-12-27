@@ -3340,7 +3340,37 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Checks: `make rocq` 13.1 s, closed; `make metatheory` clean (no
         undefined references, the same 16 overfull boxes as `HEAD`);
         plan-reference check clean. No Haskell suite: no `.hs` change.
-    - [ ] 3. `spanFold`/`nonEmptyFold`, `realFloatFold`.
+    - [x] 3. `spanFold`/`nonEmptyFold`, `realFloatFold`.
+      Done 2026-12-27 (reviewed). Approved plan (part 3 rechecked
+      against the code, `/recheckplan` once):
+      `~/.claude/plans/atomic-swimming-moonbeam-of-5849a330-7994-4fe5-9fbd-78196364f2e7.md`.
+      - Rocq (`MachineFolds.v`): `SpanReading`, `spanStep`, `spanResult`,
+        `spanRejection`, `spanFold`, `nonEmptyFold`; `keptTextStep`,
+        `keptTextResult`, `keptTextRejection`, `realFloatFold`, over any
+        automaton and conversion; `spanFold_lawful`,
+        `nonEmptyFold_lawful`, `realFloatFold_lawful`, with no
+        hypotheses, and the example `span_cut`, all closed in
+        `Assumptions.v`.
+      - Changed from the parts 2b-7 sketch: the step reuses
+        `readByCharacters` and `keepChunk`; `advance` is
+        `readCharacter`, since the model's argument is total.
+      - No new experiment: `span_cut` replays the `lettersAB` traces of
+        `experiments/validatefold-rejection`. That script no longer
+        loads (its README said so; the plan missed it), so the three
+        traces were evaluated on their own in ghci: they match the old
+        log. `experiments/combinator-fold-examples/` starts in part 4.
+      - `realFloatFold` has no worked example: its automaton is an
+        argument, so an example would mostly test a toy automaton. Its
+        model is checked by reading only; the metatheory says so.
+      - Metatheory: the record of `conj:folds-lawful` (only the five
+        combinators are left), the `foldChunks` paragraph,
+        `fact:fold-translation` (rows, two shape differences, example).
+      - Checks: `make rocq` 13.6 s, 269 closed; `make metatheory` clean
+        (the same 16 overfull boxes); plan-reference check clean. No
+        Haskell suite: no `.hs` change.
+      - Findings, open: `spanFold`'s Haddock example has its output on
+        the `>>>` line; `conj:text-folds-read` can now be proved for
+        `spanFold` and `nonEmptyFold` (offered as a task).
     - [ ] 4. `orFold`, `eitherFold`, `withEndValue`.
     - [ ] 5. `validateFold`.
     - [ ] 6. `pairFold`, and whether it holds its fillings.
