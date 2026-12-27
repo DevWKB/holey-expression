@@ -19,6 +19,7 @@ theories/RenderingAndSchemas.v
 theories/Folds.v
 theories/TextReadFolds.v
 theories/MachineFolds.v
+theories/OrFold.v
 theories/MatcherFunction.v
 theories/MatcherFunctionViews.v
 theories/MatcherRejection.v

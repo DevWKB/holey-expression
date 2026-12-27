@@ -7,7 +7,7 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
   NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
   NormalFormRenaming MatcherRespectsEquality TopBit TextReadFolds
-  MatchViews MachineFolds.
+  MatchViews MachineFolds OrFold.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -171,6 +171,9 @@ Print Assumptions RenderingAndSchemas.repeatedHoles_compose.
 Print Assumptions RenderingAndSchemas.reachable_repeatedHoles_compose.
 Print Assumptions
   RenderingAndSchemas.repeatedHoles_compose_needs_agreeing_props.
+Print Assumptions Folds.isSuffix_by_length.
+Print Assumptions Folds.dropEnd_app.
+Print Assumptions Folds.lawful_pieces.
 Print Assumptions Folds.rejectedFold_lawful.
 Print Assumptions Folds.rejectedFold_keepsFillings.
 Print Assumptions Folds.rejectedFold_holdsFillings.
@@ -197,6 +200,8 @@ Print Assumptions TextReadFolds.keepingFold_readOff.
 Print Assumptions TextReadFolds.heldFoldOf_holdsFillings.
 Print Assumptions TextReadFolds.heldFold_readOff.
 Print Assumptions TextReadFolds.lawful_byOutputs.
+Print Assumptions TextReadFolds.lawful_byOutputsAt.
+Print Assumptions TextReadFolds.outputs_byInvariant.
 Print Assumptions TextReadFolds.pickedFilling_longest_iff.
 Print Assumptions TextReadFolds.pickedFilling_none_iff.
 Print Assumptions TextReadFolds.pickedFilling_snoc.
@@ -220,6 +225,16 @@ Print Assumptions
 Print Assumptions MachineFolds.MachineFoldExamples.changingRejected_cut.
 Print Assumptions MachineFolds.MachineFoldExamples.rejectionStays_needed.
 Print Assumptions MachineFolds.SpanFoldExamples.span_cut.
+Print Assumptions OrFold.orFold_reached.
+Print Assumptions OrFold.orOutputsAt_lawfulByTextRead.
+Print Assumptions OrFold.orFold_lawful.
+Print Assumptions OrFold.orFold_keepsFillings.
+Print Assumptions OrFold.eitherFold_lawful.
+Print Assumptions OrFold.eitherFold_keepsFillings.
+Print Assumptions OrFold.OrFoldExamples.right_end_settled.
+Print Assumptions OrFold.OrFoldExamples.right_end_own_value.
+Print Assumptions OrFold.OrFoldExamples.rejected_side_read_on.
+Print Assumptions OrFold.OrFoldExamples.orFold_keeping_needsLawful.
 Print Assumptions MatcherFunction.lit_pieces_read.
 Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.
@@ -236,7 +251,6 @@ Print Assumptions MatcherRejection.rejects_at_end.
 Print Assumptions MatcherFunction.scan_pieces_ended.
 Print Assumptions MatcherFunction.scan_pieces_rejected.
 Print Assumptions MatcherFunction.scan_pieces_reading.
-Print Assumptions MatcherFunction.lawful_pieces.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_round_trip.
 Print Assumptions MatcherRoundTrip.matchIncrementalWith_prefix_partial.
 Print Assumptions MatcherRoundTrip.delimited_matches.

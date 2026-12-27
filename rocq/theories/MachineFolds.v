@@ -976,16 +976,9 @@ Theorem foldChunks_lawful (readsInTurn : ReadsInTurn step result rejection)
     (start : State) :
   Lawful (foldChunks step result rejection start).
 Proof.
-  apply (proj2 (lawful_byOutputs _
-    (fun text => fst (fst (machineExpected step result rejection start text)))
-    (fun text => snd (fst (machineExpected step result rejection start text)))
-    (fun text => snd (machineExpected step result rejection start text))
-    ltac:(intros pieces;
-          rewrite (foldChunks_reached readsInTurn rejectionStays start pieces);
-          destruct (machineExpected step result rejection start
-                      (concat pieces)) as [[soFar rejected] ended];
-          reflexivity))).
-  apply machineExpected_lawfulByTextRead.
+  apply (lawful_byOutputsAt _ (machineExpected step result rejection start)).
+  - exact (foldChunks_reached readsInTurn rejectionStays start).
+  - apply machineExpected_lawfulByTextRead.
 Qed.
 
 End ChunkFoldLaws.
@@ -1739,17 +1732,22 @@ Module SpanFoldExamples.
 Import Ascii String.
 Import FoldExamples.
 
+(** The library's message for a character that is not what
+    [description] says. *)
+Definition unexpectedCharacter (description : list ascii)
+    (character : ascii) : list ascii :=
+  (textOf "unexpected '" ++ [character] ++ textOf "', expecting "
+     ++ description)%list.
+
+(** The library's [spanFold] with the description [a or b], and the test
+    for those letters. *)
+Definition lettersAB : FillingFold ascii (list ascii) :=
+  spanFold (textOf "expecting a or b") (memberOf (textOf "ab"))
+    (unexpectedCharacter (textOf "a or b")).
+
 (** A run of a's and b's ends before an x, and hands back the x, with
     what is read after it. *)
 Example span_cut :
-  (* The library's message for a character that is no a or b. *)
-  let unexpected (character : ascii) : list ascii :=
-    (textOf "unexpected '" ++ [character]
-       ++ textOf "', expecting a or b")%list in
-  (* The library's [spanFold] with the description [a or b]. *)
-  let lettersAB : FillingFold ascii (list ascii) :=
-    spanFold (textOf "expecting a or b") (memberOf (textOf "ab"))
-      unexpected in
   (foldOutputs (foldMore lettersAB (textOf "ab")),
    foldOutputs (foldMore lettersAB (textOf "abx")),
    foldOutputs (foldMore (foldMore lettersAB (textOf "abx")) (textOf "yz")))

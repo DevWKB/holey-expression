@@ -225,6 +225,56 @@ Proof.
     rewrite soFarBefore. exact beforeEndFilling.
 Qed.
 
+(** [lawful_byOutputs] with the three functions given as one: a fold that
+    shows [outputsAt] of the text read, after any pieces, is lawful
+    exactly when [outputsAt] keeps the last four fold laws. *)
+Theorem lawful_byOutputsAt (holeFold : FillingFold Character Filling)
+    (outputsAt : list Character
+      -> (list Character + Filling) * option (list Character)
+         * option (Filling * list Character)) :
+  (forall pieces : list (list Character),
+     foldOutputs (fold_left foldMore pieces holeFold)
+     = outputsAt (concat pieces)) ->
+  Lawful holeFold
+  <-> LawfulByTextRead (fun text => fst (fst (outputsAt text)))
+        (fun text => snd (fst (outputsAt text)))
+        (fun text => snd (outputsAt text)).
+Proof.
+  intros reachedShows. apply lawful_byOutputs. intros pieces.
+  rewrite reachedShows.
+  destruct (outputsAt (concat pieces)) as [[soFar rejected] ended].
+  reflexivity.
+Qed.
+
+(** A fold shows [outputsAt] of the text read, after any pieces, when an
+    invariant [Represents] holds of it before any piece, is kept by
+    reading a chunk, and gives those outputs. [Represents pieces reached]
+    says that [reached] is a fold reached by reading [pieces]. *)
+Theorem outputs_byInvariant (holeFold : FillingFold Character Filling)
+    (Represents : list (list Character) -> FillingFold Character Filling
+      -> Prop)
+    (outputsAt : list Character
+      -> (list Character + Filling) * option (list Character)
+         * option (Filling * list Character)) :
+  Represents [] holeFold ->
+  (forall (pieces : list (list Character))
+      (reached : FillingFold Character Filling) (chunk : list Character),
+     Represents pieces reached ->
+     Represents (pieces ++ [chunk]) (foldMore reached chunk)) ->
+  (forall (pieces : list (list Character))
+      (reached : FillingFold Character Filling),
+     Represents pieces reached ->
+     foldOutputs reached = outputsAt (concat pieces)) ->
+  forall pieces : list (list Character),
+    foldOutputs (fold_left foldMore pieces holeFold)
+    = outputsAt (concat pieces).
+Proof.
+  intros startHolds stepHolds givesOutputs pieces. apply givesOutputs.
+  induction pieces as [| chunk pieces reachedHolds] using rev_ind;
+    [exact startHolds |].
+  rewrite fold_left_app. exact (stepHolds _ _ chunk reachedHolds).
+Qed.
+
 (** A fold by the text read, started at the empty text, is lawful exactly
     when its outputs keep the last four fold laws as functions of the
     text read. The first two laws, chunking and the empty text, hold of
@@ -603,7 +653,8 @@ Proof.
       eqn:longerReading; [reflexivity |].
     (* A longer prefix with a filling would be picked over the end. *)
     assert (longerIn : In (longerValue, longer) (fillingsOf prefix))
-      by (apply fillingsOf_in; split; [exact longerBound | exact longerReading]).
+      by (apply fillingsOf_in;
+          split; [exact longerBound | exact longerReading]).
     pose proof (pickedFilling_longest _ _ _ pickedIs _ _ longerIn). lia.
   - intros (endBound & readingIs & noLonger).
     assert (endIn : In (value, endLength) (fillingsOf prefix))

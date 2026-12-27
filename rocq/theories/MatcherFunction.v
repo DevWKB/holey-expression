@@ -779,42 +779,14 @@ End LiteralPieces.
 
 (** ** An empty hole read in pieces *)
 
-Section LawfulPieces.
+Section ReadingOn.
 Context {Character Filling : Type}.
 
 (** Whether a fold reads on: it has neither rejected nor ended. *)
 Definition ReadsOn (holeFold : FillingFold Character Filling) : Prop :=
   fillingRejected holeFold = None /\ fillingEnded holeFold = None.
 
-(** [holeFold] reads pieces as their text at once: having read any
-    pieces in turn, it shows the outputs it shows having read their text
-    in one piece. Laws 1 and 2 of [Lawful] give it ([lawful_pieces]); a
-    fold that both rejects and ends on every text has it, and is not
-    lawful. *)
-Definition ReadsPiecesAtOnce (holeFold : FillingFold Character Filling)
-  : Prop :=
-  forall pieces : list (list Character),
-    fillingSoFar (fold_left foldMore pieces holeFold)
-    = fillingSoFar (foldMore holeFold (concat pieces))
-    /\ fillingRejected (fold_left foldMore pieces holeFold)
-       = fillingRejected (foldMore holeFold (concat pieces))
-    /\ fillingEnded (fold_left foldMore pieces holeFold)
-       = fillingEnded (foldMore holeFold (concat pieces)).
-
-(** A lawful fold reads pieces as their text at once. *)
-Lemma lawful_pieces (holeFold : FillingFold Character Filling) :
-  Lawful holeFold -> ReadsPiecesAtOnce holeFold.
-Proof.
-  intros lawful pieces.
-  destruct (lawful pieces []) as [chunking [emptyRead _]].
-  cbv zeta in chunking, emptyRead.
-  rewrite emptyRead, app_nil_r in chunking.
-  unfold foldOutputs in chunking. injection chunking as soFarIs rejectedIs
-    endedIs.
-  split; [exact soFarIs | split; assumption].
-Qed.
-
-End LawfulPieces.
+End ReadingOn.
 
 Section ScanPieces.
 Context {Text Filling Character : Type}.

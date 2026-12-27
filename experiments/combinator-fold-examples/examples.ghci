@@ -1,0 +1,71 @@
+-- An experiment: do the worked examples of the Rocq models of the fold
+-- combinators give what the library's combinators give?
+-- Run from the repository root:
+--   stack ghci holeyexp:test:holey-expression-test \
+--     < experiments/combinator-fold-examples/examples.ghci
+-- The README gives the question, the guess and the results.
+
+-- The public API, and all of the test helpers' top-level names, since
+-- foldByTextRead isn't exported.
+:module Data.HoleyExp.Text *Test.Helpers
+:set -XOverloadedStrings
+
+:{
+-- | A run of a's.
+lettersA :: FillingFold Text
+lettersA = spanFold "a" (== 'a')
+
+-- | A run of a's and b's.
+lettersAB :: FillingFold Text
+lettersAB = spanFold "a or b" (`elem` ['a', 'b'])
+
+-- | Any text with no z.
+anyButZ :: FillingFold Text
+anyButZ = delimitedFold forbidZ ""
+
+-- | The lawful fold that reads a text of even length as itself, and any
+-- other as the reason odd, and rejects with first at ab and with later at
+-- abc.
+twoReasonsFold :: FillingFold Text
+twoReasonsFold = foldByTextRead soFarOf rejectedOf endedOf ""
+  where
+    -- What the fold shows after a text.
+    outputsOf :: Text -> (Either Text Text, Maybe Text, Maybe (Text, Text))
+    outputsOf = textReadOutputs EveryLawfulFold evenReading twoRejections
+    -- Its whole reading.
+    soFarOf :: Text -> Either Text Text
+    soFarOf text = let (soFar, _, _) = outputsOf text in soFar
+    -- Its rejection.
+    rejectedOf :: Text -> Maybe Text
+    rejectedOf text = let (_, rejected, _) = outputsOf text in rejected
+    -- Its end.
+    endedOf :: Text -> Maybe (Text, Text)
+    endedOf text = let (_, _, ended) = outputsOf text in ended
+    -- A text of even length as itself.
+    evenReading :: Text -> Either Text Text
+    evenReading text
+        | even (DT.length text) = Right text
+        | otherwise = Left "odd"
+    -- The stop with two rejections.
+    twoRejections :: Text -> LawfulStop
+    twoRejections "ab" = LawfulRejects "first"
+    twoRejections "abc" = LawfulRejects "later"
+    twoRejections _ = LawfulReadsOn
+
+-- | Print what a fold shows after each piece, read in turn.
+printPieces :: (Show filling) => FillingFold filling -> [Text] -> IO ()
+printPieces holeFold pieces =
+    mapM_ print (drop 1 (observePieces holeFold pieces))
+:}
+
+putStrLn "== right_end_settled: abz; then ab, zy"
+printPieces (eitherFold anyButZ lettersAB) ["abz"]
+printPieces (eitherFold anyButZ lettersAB) ["ab", "zy"]
+
+putStrLn "== right_end_own_value: aabx; then aa, bx"
+printPieces (eitherFold lettersA lettersAB) ["aabx"]
+printPieces (eitherFold lettersA lettersAB) ["aa", "bx"]
+
+putStrLn "== rejected_side_read_on: abc, d; then abcd"
+printPieces (orFold twoReasonsFold (rejectedFold "no")) ["abc", "d"]
+printPieces (orFold twoReasonsFold (rejectedFold "no")) ["abcd"]

@@ -2362,7 +2362,9 @@ value as its filling and as its end, and is lawful.
   \end{enumerate}
 \end{conjecture}
 \record{conjecture. Parts~1 and~2 are proved on paper for lawful $\phi$
-  and $\psi$; the proof follows.}{none: the combinators are not
+  and $\psi$; the proof follows.}{none: \hs{orFold} and
+  \hs{eitherFold} are modelled (\cref{fact:fold-translation}), but
+  parts~1 and~2 are not stated in Rocq; the other combinators are not
   modelled.}{%
   ``commutes with orFold'', ``commutes with eitherFold'', ``commutes
   with pairFold'', ``commutes with listFold'', and, for part~5, ``commutes
@@ -2455,9 +2457,11 @@ value as its filling and as its end, and is lawful.
   \hs{spanFold\_lawful}; \hs{nonEmptyFold}, in
   \hs{nonEmptyFold\_lawful}; and \hs{realFloatFold} for every character
   automaton and every conversion of the text, so at every number type, in
-  \hs{realFloatFold\_lawful}. \hs{pairFold}, \hs{listFold},
-  \hs{validateFold}, \hs{orFold} and \hs{eitherFold} are not modelled
-  yet.}{%
+  \hs{realFloatFold\_lawful}. \hs{HoleyExp.OrFold} proves that
+  \hs{orFold} and \hs{eitherFold} build lawful folds from lawful folds,
+  in \hs{orFold\_lawful} and \hs{eitherFold\_lawful}
+  (\cref{lem:or-fold-lawful}). \hs{pairFold}, \hs{listFold} and
+  \hs{validateFold} are not modelled yet.}{%
   ``the fold laws'' (\hs{FillingFoldsSpec}), each over a text read
   whole, in pieces (\cref{sec:folds}), and then read further: for
   \hs{textFold}; the tests' fold that rejects at its first z;
@@ -3363,8 +3367,13 @@ filling, yet it has ended before ax.
           does (\cref{lem:fold-map}, part~2).
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows.}{none: \hs{orFold} is not
-  modelled.}{%
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.OrFold}, for every type of characters and fillings and
+  every function that joins two reasons (\cref{fact:fold-translation}):
+  part~1 by \hs{orFold\_lawful}, from what $\phi\vee\psi$ shows after any
+  pieces, \hs{orFold\_reached}; part~2 by \hs{orFold\_keepsFillings}; and
+  part~3 by \hs{eitherFold\_lawful} and
+  \hs{eitherFold\_keepsFillings}.}{%
   ``orFold and eitherFold over any lawful folds''
   (\hs{FillingFoldsSpec}), for parts~1 and~3: either combinator, at
   least 24\% each, with eitherFold's fillings shown as text
@@ -3420,6 +3429,21 @@ Part~2 needs both: with
 \hs{rejectedFold} on one side, which keeps its fillings since it shows
 none, and that $\phi$ on the other, the either fold shows the filling 10
 after 10 and rejects after 1000,.
+
+Lawful sides are needed too. Let $\nu$ be the fold that shows, after
+every text, a reason as its whole reading, no rejection, and an end that
+hands back z, whatever it has read. It breaks laws~4 and~6. Part~1 needs
+both sides lawful: with \hs{rejectedFold} on the other side,
+$\nu\vee\hs{rejectedFold}\;r$ and $\hs{rejectedFold}\;r\vee\nu$ show
+$\nu$'s end as it is, so they break law~4. For part~2, $\nu$ keeps its
+fillings, since it shows none. Let $\phi$ be the keeping fold
+$\kappa_{w,\tau}$ (\cref{def:text-read-folds}) whose reading $w$ makes a
+filling of each text of even length and whose stop $\tau$ rejects at ab
+and at abc; it is lawful and keeps its fillings. After abcd it has ended
+at ab, handing back cd. So $\phi\vee\nu$ shows the filling ab after ab,
+and after cd more it ends with $\nu$'s end, which hands back less. That
+is z, not a suffix of cd. Rocq proves this example, in
+\hs{orFold\_keeping\_needsLawful}.
 
 Both sides are read on after they reject, because a lawful fold's reason
 may change after it rejects. Let $\zeta$ be the fold whose whole reading
@@ -3561,8 +3585,12 @@ a rejected side on.
 \end{lemma}
 \record{proved on paper; the proof follows.}{in part.
   \hs{HoleyExp.Folds} proves \hs{rejectedFold} keeps its fillings, in
-  \hs{rejectedFold\_keepsFillings} (\cref{fact:fold-translation}); the
-  other folds are not modelled.}{%
+  \hs{rejectedFold\_keepsFillings} (\cref{fact:fold-translation}).
+  \hs{textFold}, \hs{wholeFold}, \hs{spanFold}, \hs{nonEmptyFold} and
+  \hs{realFloatFold} are modelled, but this is not proved of them. The
+  others are folds of machines, which \hs{foldFilling\_keepsFillings}
+  covers in general (\cref{lem:keeping-text-read-folds}); their machines,
+  and \hs{pairFold}, are not modelled.}{%
   ``keeps its fillings'' (\hs{FillingFoldsSpec}), for part~1, beside the
   fold laws of each fold and over the same fold input, with $x$ the text
   and $y$ the further text: \hs{naturalFold}; \hs{integerFold};
@@ -3866,8 +3894,12 @@ makes a filling.
 \record{proved on paper; the proof follows.}{in part.
   \hs{HoleyExp.Folds} defines holding as \hs{HoldsFillings}, and proves
   that \hs{rejectedFold} holds its fillings, in
-  \hs{rejectedFold\_holdsFillings} (\cref{fact:fold-translation}); the
-  other folds are not modelled.}{%
+  \hs{rejectedFold\_holdsFillings} (\cref{fact:fold-translation}).
+  \hs{textFold}, \hs{wholeFold}, \hs{spanFold} and \hs{nonEmptyFold} are
+  modelled, but this is not proved of them. The others are folds of
+  machines, which \hs{foldFilling\_holdsFillings} covers in general
+  (\cref{lem:holding-text-read-folds}); their machines are not
+  modelled.}{%
   ``holds its fillings'' (\hs{FillingFoldsSpec}), beside ``keeps its
   fillings'' and the fold laws of each fold: \hs{naturalFold};
   \hs{integerFold}; \hs{boundedFold} at \hs{Int}, \hs{Int8}, \hs{Word8}
@@ -6507,8 +6539,8 @@ Under law~5 the last hypothesis follows from $\mathit{end}(\psi_j)\ne
   characters, with $\approx$ as \hs{SameResult}
   (\cref{fact:matcher-function-rocq}) and the pieces after $x_j$ as a
   list of their own, for any fold that reads pieces as their text at
-  once (\hs{ReadsPiecesAtOnce}). Every lawful fold does
-  (\hs{lawful\_pieces}). Part~4 is not stated in Rocq. Its
+  once (\hs{ReadsPiecesAtOnce}, of \hs{HoleyExp.Folds}). Every lawful
+  fold does (\hs{lawful\_pieces}, there too). Part~4 is not stated in Rocq. Its
   \hs{MatcherFunctionExamples} compute a fold ending inside a piece
   (\hs{hole\_ends\_inside\_a\_piece}), rejecting in a later piece
   (\hs{hole\_rejects\_in\_a\_later\_piece}) and reading on to the end of
@@ -7145,11 +7177,13 @@ behind a proved lemma.
   definitions, \hs{foldFilling}, \hs{wholeFold}, \hs{textFold},
   \hs{spanFold}, \hs{nonEmptyFold} and \hs{realFloatFold}, and
   the spec's model of a machine's fold, \hs{machineExpectedBy}, as
-  \hs{machineExpected}.
+  \hs{machineExpected}. \hs{HoleyExp.OrFold} translates \hs{orFold} and
+  \hs{eitherFold}, with the definitions they are built from.
   Each Rocq definition implements part of
   \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:holds-fillings},
   \cref{def:guarded-fold}, \cref{lem:prefix-fold-lawful},
-  \cref{def:text-read-folds} or \cref{lem:text-read-folds}:
+  \cref{def:text-read-folds}, \cref{lem:text-read-folds} or
+  \cref{def:or-fold}:
   \begin{center}
     \begin{tabular}{@{}lll@{}}
       \toprule
@@ -7217,12 +7251,35 @@ behind a proved lemma.
       \bottomrule
     \end{tabular}
   \end{center}
+  The combinators:
+  \begin{center}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
+      \hs{orFold} & same name & $\phi\vee\psi$\\
+      \hs{eitherFold} & same name
+        & $(\mathsf{Left}\cdot\phi)\vee(\mathsf{Right}\cdot\psi)$\\
+      \hs{alternativesWith} & same name & $\phi\vee\psi$, having read\\
+      \hs{LeftPast} & same name & what it keeps of $\phi$\\
+      local \hs{pastKept}, \hs{settledRight} & \hs{settledSides}
+        & it, and $\psi_x$ settled\\
+      local \hs{pastAfter} & same name & it, a chunk later\\
+      \hs{settledRightValue} & same name & $v'$\\
+      \hs{withEndValue} & same name & a fold, its end settled\\
+      local \hs{soFar}, \hs{ended} & \hs{eitherOutputs},
+        & the four cases\\
+      & \hs{longerEnd} & \\
+      --- & \hs{orOutputsAt} & what $\phi\vee\psi$ shows after $x$\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
   The builders \hs{rejectedWith}, \hs{rejectedFold} and \hs{endedFold},
   and the text operations \hs{isPrefixOf}, \hs{stripPrefix},
   \hs{breakOn}, \hs{takeEnd} and \hs{dropEnd}, are translated under
   their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
-  differ in thirteen places:
+  differ in fifteen places:
   \begin{itemize}
     \item a fold is a coinductive record, since a fold can read more
           text forever. The laws compare only a fold's outputs, so no
@@ -7292,7 +7349,13 @@ behind a proved lemma.
           agree, since its \hs{rejection} is a \hs{Just} exactly there.
           As in the library, a rejected state stays as it is, now by
           \hs{readUnlessRejected}, and its reason is its whole reading,
-          whatever the text.
+          whatever the text;
+    \item \hs{orFold} and \hs{eitherFold} take the function that joins two
+          reasons, any function, where the library has \hs{bothReasons};
+    \item \hs{alternativesWith}'s local definitions are at the top level,
+          and its three outputs are one table, \hs{eitherOutputs}, over
+          which sides have rejected, where the library asks that once for
+          each output.
   \end{itemize}
   \hs{endedFold} and \hs{rejectedWith} are states that other folds
   reach, not lawful folds on their own. Started with text already handed
@@ -7364,7 +7427,16 @@ behind a proved lemma.
   reading the reason for the x; and reading yz then hands back xyz, with
   the same reason. \hs{realFloatFold} has no worked example, since its
   automaton is an argument: its step, result and rejection are read off
-  the code.}{nothing.}
+  the code. Three more, in \hs{HoleyExp.OrFold}, evaluated in the same way
+  against the library's \hs{orFold} and \hs{eitherFold}
+  (\hs{experiments/combinator-fold-examples}). Any text with no z, or a
+  run of a's and b's: at abz the first rejects and the second ends, and
+  the end's value is settled to the first one's filling ab, read whole or
+  cut after ab. A run of a's, or a run of a's and b's: at aabx both have
+  ended, and the second one's end counts, with its own value aab, as the
+  longer reading. A lawful fold that rejects at abc with later and at
+  abcd with first, beside \hs{rejectedFold}: the joined reason follows
+  the first one's, read whole or cut after abc.}{nothing.}
 
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
@@ -7697,7 +7769,7 @@ proved lemma as closed under the global context.
       & Folds by the text read that keep their fillings & proved on paper
       & proved\\
     \ref{lem:or-fold-lawful}
-      & The either fold is lawful & proved on paper & none\\
+      & The either fold is lawful & proved in Rocq & proved\\
     \ref{lem:library-folds-keep}
       & Which of the library's folds keep their fillings & proved on paper
       & in part\\

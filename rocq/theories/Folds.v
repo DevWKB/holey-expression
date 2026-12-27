@@ -176,6 +176,34 @@ Definition Lawful (holeFold : FillingFold Character Filling) : Prop :=
             readText = beforeEnd ++ back
             /\ runFold holeFold beforeEnd = inr value).
 
+(** [holeFold] reads pieces as their text at once: having read any
+    pieces in turn, it shows the outputs it shows having read their text
+    in one piece. Laws 1 and 2 of [Lawful] give it ([lawful_pieces]); a
+    fold that both rejects and ends on every text has it, and is not
+    lawful. *)
+Definition ReadsPiecesAtOnce (holeFold : FillingFold Character Filling)
+  : Prop :=
+  forall pieces : list (list Character),
+    fillingSoFar (fold_left foldMore pieces holeFold)
+    = fillingSoFar (foldMore holeFold (concat pieces))
+    /\ fillingRejected (fold_left foldMore pieces holeFold)
+       = fillingRejected (foldMore holeFold (concat pieces))
+    /\ fillingEnded (fold_left foldMore pieces holeFold)
+       = fillingEnded (foldMore holeFold (concat pieces)).
+
+(** A lawful fold reads pieces as their text at once. *)
+Lemma lawful_pieces (holeFold : FillingFold Character Filling) :
+  Lawful holeFold -> ReadsPiecesAtOnce holeFold.
+Proof.
+  intros lawful pieces.
+  destruct (lawful pieces []) as [chunking [emptyRead _]].
+  cbv zeta in chunking, emptyRead.
+  rewrite emptyRead, app_nil_r in chunking.
+  unfold foldOutputs in chunking. injection chunking as soFarIs rejectedIs
+    endedIs.
+  split; [exact soFarIs | split; assumption].
+Qed.
+
 (** [holeFold] keeps its fillings: once it shows a filling for a text,
     reading on from it never rejects, and an end hands back only text
     read after that one. *)
@@ -575,6 +603,38 @@ Proof.
     + exists []. rewrite !app_nil_r. reflexivity.
     + simpl in shorterLength. lia.
   - exists middle. exact longerIs.
+Qed.
+
+(** Of two suffixes of one text, the shorter is a suffix of the
+    longer. *)
+Lemma isSuffix_by_length (shorter longer text : list Character) :
+  IsSuffix shorter text -> IsSuffix longer text ->
+  length shorter <= length longer -> IsSuffix shorter longer.
+Proof.
+  intros [beforeShorter shorterIn] [beforeLonger longerIn] shorterLength.
+  (* The text before the longer one starts the text before the shorter. *)
+  destruct (isPrefix_by_length beforeLonger beforeShorter text)
+    as [between betweenIs].
+  - exists longer. exact longerIn.
+  - exists shorter. exact shorterIn.
+  - pose proof (f_equal (@length Character) shorterIn) as shorterLengths.
+    rewrite longerIn, !length_app in shorterLengths. lia.
+  - exists between. apply (app_inv_head beforeLonger).
+    rewrite app_assoc, <- betweenIs, <- shorterIn. symmetry. exact longerIn.
+Qed.
+
+(** The text before the end [back] is the same when more is read and
+    handed back. *)
+Lemma dropEnd_app (back text more : list Character) :
+  dropEnd (length (back ++ more)) (text ++ more)
+  = dropEnd (length back) text.
+Proof.
+  unfold dropEnd. rewrite !length_app.
+  replace (length text + length more - (length back + length more))
+    with (length text - length back) by lia.
+  rewrite firstn_app.
+  replace (length text - length back - length text) with 0 by lia.
+  apply app_nil_r.
 Qed.
 
 (** If [needle] starts [text ++ more] but not [text], then [text] is a
