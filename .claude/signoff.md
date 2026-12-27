@@ -1,19 +1,21 @@
-# Sign-off, 2026-12-27 (seventeenth session)
+# Sign-off, 2026-12-27 (eighteenth session)
 
 ## Where we are
 - Branch `claude-dev` (confirmed 2026-12-27), not pushed this session.
-- Last work commit: `78d57a3`, "Shrink the cases that carry random
-  functions". The commit after it holds only the tick and this file.
-- Last closed: the Tooling task "Shrink the cases that carry random
-  functions", reviewed and ticked; nightly pending.
+- Last work commit: the one that holds this file, "Pin one set of library
+  versions for cabal and wasm". The one before it is `51adb21`.
+- Last closed: the Tooling task "One set of Hackage library versions
+  across stack, cabal and wasm", reviewed and ticked; nightly pending.
 - P1.11 stays open until a green nightly; all its parts are done.
-- Last checks: `make t`'s suite, 376 examples, 0 failures, 773 s alone.
-  After it, one cover minimum changed in `GeneratorsSpec` (2 to 1.6);
-  only the two properties that use it were rerun, 3 seeds each, green.
-  fourmolu, 80 columns and plan references clean. No wasm, rocq or
-  metatheory run: nothing they check changed.
+- Last checks, on this commit's build files, one run each, side by side:
+  stack 376/0 (718 s), cabal 376/0 (741 s), wasm 376/0 (2964 s). No
+  metatheory or rocq run: nothing they check changed.
 
 ## Open questions
+- New: allow QuickCheck 2.19 (it is on Hackage; the bounds say `< 2.19`)?
+- New: `CLAUDE.md` says the nightly takes about 2½ hours. From this
+  session's times it should now take over 3. Update it after the next
+  nightly gives a measured time?
 - Offered: make the other properties shrink too, about 25 over
   `forAll genReachable` and its like, with `shrinkSchema`.
 - Offered: a property for the converse of `lem:list-fold-keeps`, which
@@ -32,20 +34,17 @@
   exporting `genIndexPool`.
 
 ## Next
-- The one open Tooling task: "One set of Hackage library versions across
-  stack, cabal and wasm" (plan, "Tooling"). It starts at "explain",
-  changes build config, and needs its own plan. The trade-off to decide
-  is in its entry: today's mismatch tests both ends of the bounds.
 - When a nightly newer than this file is green (`/nightly-report`), tick
-  P1.11.
+  P1.11 (plan, "P1"). It is the only unticked task.
+- No other task is on the plan. Ask the user what comes next: one of the
+  offers above, or work towards release 0.5.0.0 (plan, "R2").
 
 ## Notes
 - The nightly runs at night: don't offer it in a session.
 - The latest nightly (`logs/nightly/2026-12-26-2138`, PASS) tested
-  `8f1e84b`; `test/` has changed since.
-- The suite now takes about 11 to 12 minutes on stack (an estimate): the
-  new "shrinking" properties add about 2½ to 3. Expect wasm to grow too;
-  it was not measured.
+  `8f1e84b`; `test/` and the build files have changed since.
+- Cabal and wasm take their versions from the date in `cabal.project`.
+  The warning that the package list is old is harmless now.
 - Mutate spec files only in a scratch copy of the tree (the contract);
   the copy builds in about 30 s.
 - `experiments/*/logs/` is gitignored, so a new log needs `git add -f`.

@@ -1,3 +1,7 @@
+# Kept on purpose at the oldest versions that holeyexp.cabal allows of
+# its Hackage dependencies: this build tests the lower bounds, and the
+# cabal builds (cabal.project) test the newest versions. A snapshot with
+# newer versions means raising the lower bounds too.
 snapshot: lts-24.55
 
 # User packages to be built.
@@ -19,9 +23,6 @@ packages:
 # - acme-missiles-0.3
 # - git: https://github.com/commercialhaskell/stack.git
 #   commit: e7b331f14bcffb8367cd58fbfc8b40ec7642100a
-#
-extra-deps:
-- type-natural-1.3.0.2
 
 # When building tests, but not running don't tell us about it.
 notify-if-no-run-tests: false

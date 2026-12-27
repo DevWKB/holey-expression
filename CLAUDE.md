@@ -26,6 +26,20 @@ wasmtime), builds into `dist-wasm`, and runs the suite under wasmtime. A
 wasm build can't run the `hspec-discover` cabal builds for it, so the
 target takes a native one from stack.
 
+The builds test two sets of Hackage library versions, on purpose:
+
+- **The oldest** that `holeyexp.cabal` allows: stack, from its snapshot. A
+  newer snapshot means raising the lower bounds too.
+- **The newest** it allowed when last pinned: cabal and wasm, from the
+  Hackage index as of `index-state` in `cabal.project`. Move that date
+  forward on purpose, never to get past a failure. When a build says its
+  index is older than the date, run `cabal update`, or for wasm
+  `wasm32-wasi-cabal update` inside `nix shell` with the Makefile's
+  toolchain.
+
+Libraries that ship with GHC (`base`, `text`, `containers`) follow each
+build's compiler.
+
 During development, a change gets one `make t` run, plus one `make wasm`
 run when working on wasm. "Working on wasm" means the task is about
 wasm32 support (32-bit `Word`/`Int` behaviour, the `wasm` target, the
@@ -234,6 +248,8 @@ three times.
   the exact commit that was uploaded. The cabal file's
   `source-repository this` names the tag of the version being released.
 - The last Hackage release is 0.4.0.0 (commit `bf7d505`, tag `v0.4.0.0`).
+- Before a release, move `index-state` in `cabal.project` forward, so that
+  the newest library versions the bounds allow are the ones tested.
 - `/hackage-release` (global) in this repo:
   - the sdist and docs come from `make hackage`;
   - the sdist must contain the `quickcheck` sources and every test

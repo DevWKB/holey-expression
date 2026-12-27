@@ -7020,8 +7020,10 @@ in its text.
     `quickcheck/` and all ten test files, and unpacked in the scratchpad
     it builds with no warnings and tests at 255/0. Plan references clean.
 
-- [ ] **One set of Hackage library versions across stack, cabal and
-  wasm.** Added 2026-12-23 (your call, while planning P1.17f T1). It
+- [x] **One set of Hackage library versions across stack, cabal and
+  wasm.** Added 2026-12-23 (your call, while planning P1.17f T1). Done
+  2026-12-27 (reviewed); nightly pending. Approved plan:
+  `~/.claude/plans/enchanted-forging-fern-of-09bd7d04-3813-4f23-9eb7-685993c0ee5b.md`. It
   needs its own plan, since it changes build config (`stack.yaml`
   `extra-deps`, a new `cabal.project` with `constraints:`, which
   `wasm32-wasi-cabal` reads too). It starts at "explain".
@@ -7044,6 +7046,36 @@ in its text.
     loses that unless one build stays on the oldest versions on purpose
     (for example, cabal and wasm on one set, and stack on its
     snapshot).
+  - Your calls (2026-12-27): two sets, on purpose. Cabal and wasm share
+    one pinned newest set; stack stays on its snapshot, which holds the
+    oldest version the bounds allow of each direct Hackage dependency.
+    Ruled out: one set everywhere (about 16 `extra-deps`, and the lower
+    bounds untested), and one set plus a nightly `--prefer-oldest` suite.
+    Also: remove `type-natural` from `stack.yaml`, which nothing used.
+  - Cause of the cabal/wasm difference: each keeps its own copy of the
+    Hackage index, downloaded on different days. Native cabal at
+    2026-11-26 resolved to exactly wasm's versions.
+  - Change: a new `cabal.project` with `index-state:
+    2026-12-07T13:50:29Z`, the native index's state then, in place of
+    `constraints:` (one date covers indirect dependencies too).
+    `stack.yaml` says why its snapshot stays. `CLAUDE.md` describes the
+    two sets, and says to move the date forward before a release. The
+    wasm index was updated once (`wasm32-wasi-cabal update`); an index
+    older than the date makes cabal stop with an error.
+  - Result: wasm moved to parser-combinators 1.4.0 and
+    unordered-containers 0.2.21.1. Cabal and wasm now differ only in
+    `terminal-size` and `unbounded-delays`, which depend on the platform.
+    Stack's and native cabal's versions didn't change.
+  - Checks, one run each, side by side: stack 376/0 (718 s), cabal 376/0
+    (741 s), wasm 376/0 (2964 s). Plan references clean. Metatheory,
+    rocq and the Haskell format checks skipped: nothing they check
+    changed.
+  - Still untested, and no longer needed: whether the newest versions
+    build on GHC 9.10. They do resolve there.
+  - Findings, not acted on: QuickCheck 2.19.0.0 is on Hackage, and the
+    bounds exclude it (`< 2.19`). `make nightly` should now take over 3
+    hours (an estimate from these times), against the "about 2½ hours"
+    in `CLAUDE.md`.
 
 - [x] **A faster test suite, with the same tests.** Added and done
   2026-12-24 (reviewed), from a P1.17a4d finding. Approved plan:
