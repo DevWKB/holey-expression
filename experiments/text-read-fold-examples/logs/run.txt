@@ -1,0 +1,12 @@
+== rejection_reason_changes: abc, then abcd
+(Left "odd",Just "later",Nothing)
+(Left "first",Just "first",Nothing)
+== end_position_negative: abcdef
+(Right "abcdef",Nothing,Just ("abcd","ef"))
+== end_position_wraps: abcd
+(Right "abcd",Nothing,Just ("ab","cd"))
+== end_without_fillings_reads_on: abc
+(Left "none",Nothing,Nothing)
+== stop_read_off_delimited_fold: ab, then ab.c
+LawfulReadsOn
+LawfulEnds 2
