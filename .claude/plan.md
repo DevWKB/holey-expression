@@ -5292,7 +5292,60 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           `agreeingUntilEnded` generalized, not wrapped).
       - Finding: `thm:fed-suffixes` (`MatcherFedSuffixes.v`) still asks
         for exactly the delimited folds; it may widen the same way. Not
-        a task yet.
+        a task yet. Taken up as P1.17e5.
+    - [x] **P1.17e5 `thm:fed-suffixes`, folds that hand back fed
+      suffixes** (added 2026-12-26, your call; the finding from P1.17e4).
+      Widest form (your call): each empty hole's fold is any fold that,
+      whenever it ends after reading on, hands back a suffix of its
+      hole's first delimiter, then a suffix of one of the texts it was
+      fed; the fresh fold's "not ended" premise goes (the scan feeds
+      before it looks). Plan: `~/.claude/plans/cheeky-marinating-squid.md`.
+      - Rocq: `HandsBackAfter` restated in place in the shape of
+        `FoldsAgreeOnPieces` (`HandsBackOnPieces`, reusing
+        `IsPieceSuffix`); `scanFrom_agrees` and `node_agrees` over any
+        `givenFolds` with `emptyHandsBack`.
+      - Metatheory: `def:fed-suffix-hand-back`; the theorem, its
+        counterexamples, proof and record.
+      - Tests: `holeDelimiter`, `mapEnds`, `resultsDiffer`,
+        `randomAtSomeHole` generalized from existing code (three
+        duplicates merged); `HandBackChoice`; the property's folds
+        delimited, or re-chosen hand-backs over delimited or random
+        folds; three covers; `/mutation-check` in the scan.
+      - Done 2026-12-26 (ticked at your request; nightly pending).
+        - Rocq: as planned. `IsPieceSuffix` and `isPieceSuffix_suffix`
+          moved to their own section; new `isPieceSuffix_within`;
+          `handsBackAfter_more` inlined into `scanFrom_agrees`;
+          `delimitedFold_not_ended` and `pendingInput_no_input` deleted
+          (unused); `readFrom_hands_back` takes "delimiter not read so
+          far". The walk's `plainFolds` is a `Variable` with
+          `emptyHandsBack`.
+        - Metatheory: `def:fed-suffix-hand-back`; the theorem, its
+          counterexamples, the proof's empty-hole paragraph and the
+          record changed in place.
+        - Tests: `holeDelimiter` (Helpers; `delimitedFolds`,
+          `genFillings`), `mapEnds`, `resultsDiffer`, `randomAtSomeHole`
+          (`randomAtLiteralHole`, `randomLater`, `randomEmptyHole`) from
+          existing code; `HandBackChoice`; one case field. Weights: 2/3
+          delimited, else delimited or random 1:1 (QuickCheck's `Maybe`
+          gave the delimited base only a quarter). Covers (measured →
+          minimum): random fold at an empty hole 53.7 → 28, at a filled
+          or plugged hole 54.8 → 27, random fold ended before it is fed
+          20.3 → 10, re-chosen hand-back changes the match 6.4 → 3.
+        - Finding from `/mutation-check`, fixed: the first generator
+          re-chose fresh ends too, so a scan that goes on from a fold's
+          end before feeding it passed (0/3). Fresh ends now keep the
+          fold's own hand-back after a random suffix of the delimiter
+          (any text, biased to pass the literal), with a cover.
+        - Mutations in `scan` (`HExpInternal.hs`): end before feeding,
+          HEAD's spec 0/3, widened 3/3 (all `Falsified`); held text
+          re-fed, HEAD 3/3, widened 3/3. Files restored and checked
+          with `cmp`.
+        - Checks: `make rocq` 11.9 s, closed; `make metatheory` exit 0,
+          16 overfull boxes, no undefined references; the spec alone
+          21–65 s (with rebuilds); fourmolu, 80 columns, names, plan
+          references clean. `make t` was running when this was
+          committed. Skipped wasm (no word-width change), cabal and
+          `make d`.
   - [x] **P1.17f Test volume, with time not a budget** (T1 to T10 all done by
     2026-12-26; T7 nightly pending):
     - [x] T1 every property runs QuickCheck's default 100 tests → raise
