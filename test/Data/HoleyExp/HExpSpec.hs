@@ -12,7 +12,8 @@ Various properties of the holey-expressions API.
 module Data.HoleyExp.HExpSpec (spec) where
 
 {- FOURMOLU_DISABLE -}
-import Control.Monad          (foldM)
+import Control.Monad          (foldM,
+                               mfilter)
 import Data.Char              (isAlpha,
                                isAscii,
                                isDigit,
@@ -23,10 +24,13 @@ import Data.HoleyExp.Text
 import Data.List              (find,
                                findIndex,
                                group,
+                               inits,
                                isSubsequenceOf,
                                nub,
                                sort,
-                               stripPrefix)
+                               stripPrefix,
+                               tails,
+                               transpose)
 import Data.Maybe             (fromMaybe,
                                isJust,
                                isNothing,
@@ -62,6 +66,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                delimitedOrRandom,
                                delimiters,
                                describeRandomFold,
+                               expParts,
                                feedAll,
                                feedPieces,
                                firstEmptyAmbiguous,
@@ -75,6 +80,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                hasPluggedHole,
                                holeChoiceTables,
                                holeDelimiter,
+                               isEmptyPart,
                                kindOf,
                                machineFold,
                                machineStateRecurs,
@@ -93,11 +99,16 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                renameIndices,
                                runHasRandomFold,
                                schemaPieces,
+                               shrinkForbidden,
+                               shrinkMatchRun,
+                               shrinkPart,
+                               shrinkSchema,
                                testParseHExp,
-                               test_case)
+                               test_case,
+                               undelimitedHoles)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
-import Test.QuickCheck        (Arbitrary (arbitrary),
+import Test.QuickCheck        (Arbitrary (arbitrary, shrink),
                                Gen,
                                NonNegative (..),
                                Property,
@@ -110,13 +121,15 @@ import Test.QuickCheck        (Arbitrary (arbitrary),
                                cover,
                                elements,
                                forAll,
-                               forAllShow,
+                               forAllShrink,
+                               forAllShrinkShow,
                                frequency,
                                generate,
                                listOf,
                                oneof,
                                property,
                                scale,
+                               shrinkList,
                                sized,
                                sublistOf,
                                suchThat,
@@ -145,6 +158,7 @@ import Test.QuickCheckHelpers (Check,
                                mostSplitsChecked,
                                onSomeSplit,
                                showWithTables,
+                               shrinkingStaysInside,
                                withAnEmptyPiece)
 {- FOURMOLU_ENABLE -}
 
@@ -252,6 +266,13 @@ spec = do
             prop
                 "a cut filling ends where its delimiter starts"
                 prop_cutEndsAtDelimiter
+        describe "shrinking" $ do
+            prop "a shrunk delimited input still gives back its fillings" $
+                prop_shrunkDelimitedInput
+            prop "a shrunk rejecting case still fails at its hole" $
+                prop_shrunkRejectingCase
+            prop "a shrunk ambiguous case still fails at its hole" $
+                prop_shrunkAmbiguousCase
         describe "text types" $ do
             prop "the text laws hold at Text" $
                 prop_textLaws
@@ -1061,49 +1082,56 @@ isDone _ = False
 -- not used.
 prop_matchKindsDisjoint :: Property
 prop_matchKindsDisjoint =
-    forAllShow genKindsRun (showWithTables matchRunTables) $ \run ->
-        let
-            -- The schema matched.
-            expSchema :: HExp Text Text
-            expSchema = expRunSchema run
+    forAllShrinkShow
+        genKindsRun
+        shrinkMatchRun
+        (showWithTables matchRunTables)
+        $ \run ->
+            let
+                -- The schema matched.
+                expSchema :: HExp Text Text
+                expSchema = expRunSchema run
 
-            -- The results after each piece of the split, then after the
-            -- finish.
-            matchResults :: [Text] -> [IncResult Text Text]
-            matchResults pieces =
-                stepResults
-                    (matchRunFolds (delimitedFolds forbidNothing expSchema) run)
-                    expSchema
-                    pieces
-         in
-            checkCoverage
-                . cover
-                    11
-                    (firstEmptyAmbiguous expSchema)
-                    "the first empty hole is ambiguous"
-                . cover
-                    13
-                    (runHasRandomFold run)
-                    "an empty hole has a random fold"
-                . cover
-                    12
-                    (runInputSource run == InputAnyText)
-                    "the input is any text"
-                $ forDrawnAndListedSplits
-                    fewerSplitsChecked
-                    (runPieces run)
-                    [ onSomeSplit 10 "matched" (any isDone . matchResults)
-                    , inThreeOrMorePieces 40
-                    , withAnEmptyPiece 41
-                    , everySplitChecked 8
-                    ]
-                    ( \pieces ->
-                        conjoin
-                            [ disjointKinds (view result)
-                            | result <- matchResults pieces
-                            , view <- [incSchema, incPrefix]
-                            ]
-                    )
+                -- The results after each piece of the split, then after the
+                -- finish.
+                matchResults :: [Text] -> [IncResult Text Text]
+                matchResults pieces =
+                    stepResults
+                        ( matchRunFolds
+                            (delimitedFolds forbidNothing expSchema)
+                            run
+                        )
+                        expSchema
+                        pieces
+             in
+                checkCoverage
+                    . cover
+                        11
+                        (firstEmptyAmbiguous expSchema)
+                        "the first empty hole is ambiguous"
+                    . cover
+                        13
+                        (runHasRandomFold run)
+                        "an empty hole has a random fold"
+                    . cover
+                        12
+                        (runInputSource run == InputAnyText)
+                        "the input is any text"
+                    $ forDrawnAndListedSplits
+                        fewerSplitsChecked
+                        (runPieces run)
+                        [ onSomeSplit 10 "matched" (any isDone . matchResults)
+                        , inThreeOrMorePieces 40
+                        , withAnEmptyPiece 41
+                        , everySplitChecked 8
+                        ]
+                        ( \pieces ->
+                            conjoin
+                                [ disjointKinds (view result)
+                                | result <- matchResults pieces
+                                , view <- [incSchema, incPrefix]
+                                ]
+                        )
   where
     -- A reachable schema, and a match on it.
     genKindsRun :: Gen MatchRun
@@ -1553,6 +1581,18 @@ genMatch = do
             , matchRejection = timing
             }
 
+-- | Smaller match cases: the match shrunk ('shrinkMatchRun'), whose schema
+-- then comes from no source but any reachable one, or the forbidden
+-- characters.
+shrinkMatchCase :: MatchCase -> [MatchCase]
+shrinkMatchCase matchCase =
+    [ matchCase{matchRun = runShrunk, matchSource = FromReachable}
+    | runShrunk <- shrinkMatchRun (matchRun matchCase)
+    ]
+        <> [ matchCase{matchForbidden = forbidden}
+           | forbidden <- shrinkForbidden (matchForbidden matchCase)
+           ]
+
 -- | The case's result: its run, with the delimited folds forbidding the
 -- case's characters at the case's timing.
 matchCaseResult :: MatchCase -> IncResult Text Text
@@ -1679,39 +1719,43 @@ shape expr =
 prop_schemaViewShape :: Property
 prop_schemaViewShape =
     checkCoverage
-        ( forAllShow genMatch (showWithTables matchCaseTables) $ \matchCase ->
-            let
-                -- The schema matched.
-                expSchema :: HExp Text Text
-                expSchema = expRunSchema (matchRun matchCase)
+        ( forAllShrinkShow
+            genMatch
+            shrinkMatchCase
+            (showWithTables matchCaseTables)
+            $ \matchCase ->
+                let
+                    -- The schema matched.
+                    expSchema :: HExp Text Text
+                    expSchema = expRunSchema (matchRun matchCase)
 
-                -- The schema's empty holes that the result's schema view has
-                -- filled.
-                filledByMatch :: IncResult Text Text -> [HoleIndex]
-                filledByMatch result =
-                    filter
-                        (`elem` filledHoles (incSchema result))
-                        (emptyHoles expSchema)
-             in
-                forMatchCaseSplits
-                    fewerSplitsChecked
-                    matchCase
-                    [ atLeast
-                        11
-                        "a hole filled by the match"
-                        (not . null . filledByMatch)
-                    , atLeast 6 "partial" ((== OPartial) . outcome)
-                    , atLeast 37 "failed" (isJust . failMsg)
-                    ]
-                    ( \result ->
-                        ( shape
-                            <$> foldM
-                                emptyAgain
-                                (incSchema result)
-                                (filledByMatch result)
+                    -- The schema's empty holes that the result's schema view
+                    -- has filled.
+                    filledByMatch :: IncResult Text Text -> [HoleIndex]
+                    filledByMatch result =
+                        filter
+                            (`elem` filledHoles (incSchema result))
+                            (emptyHoles expSchema)
+                 in
+                    forMatchCaseSplits
+                        fewerSplitsChecked
+                        matchCase
+                        [ atLeast
+                            11
+                            "a hole filled by the match"
+                            (not . null . filledByMatch)
+                        , atLeast 6 "partial" ((== OPartial) . outcome)
+                        , atLeast 37 "failed" (isJust . failMsg)
+                        ]
+                        ( \result ->
+                            ( shape
+                                <$> foldM
+                                    emptyAgain
+                                    (incSchema result)
+                                    (filledByMatch result)
+                            )
+                                === Just (shape expSchema)
                         )
-                            === Just (shape expSchema)
-                    )
         )
   where
     -- The expression with the hole emptied again.
@@ -1727,27 +1771,39 @@ prop_schemaViewShape =
 prop_viewsAgree :: Property
 prop_viewsAgree =
     checkCoverage
-        ( forAllShow genMatch (showWithTables matchCaseTables) $ \matchCase ->
-            forMatchCaseSplits
-                mostSplitsChecked
-                matchCase
-                [ atLeast
-                    18
-                    "the prefix fills a hole"
-                    (not . null . filledHoles . incPrefix)
-                ]
-                ( \result ->
-                    conjoin
-                        [ kindOf (incSchema result) index
-                            === kindOf (incPrefix result) index
-                        | index <- allHoles (incPrefix result)
-                        ]
-                )
+        ( forAllShrinkShow
+            genMatch
+            shrinkMatchCase
+            (showWithTables matchCaseTables)
+            $ \matchCase ->
+                forMatchCaseSplits
+                    mostSplitsChecked
+                    matchCase
+                    [ atLeast
+                        18
+                        "the prefix fills a hole"
+                        (not . null . filledHoles . incPrefix)
+                    ]
+                    ( \result ->
+                        conjoin
+                            [ kindOf (incSchema result) index
+                                === kindOf (incPrefix result) index
+                            | index <- allHoles (incPrefix result)
+                            ]
+                    )
         )
 
 -- | The text of a schema with every empty hole given the empty filling.
 emptyFilled :: HExp Text Text -> Text
 emptyFilled = renderWith FilledAsPlugged (const "")
+
+-- | The text of a schema with each empty hole given its filling (the empty
+-- text if it has none).
+renderedWith :: [(HoleIndex, Text)] -> HExp Text Text -> Text
+renderedWith fillings =
+    renderWith
+        FilledAsPlugged
+        (\hole -> fromMaybe "" (lookup hole fillings))
 
 -- | The matcher's message for an ambiguous hole.
 ambiguousMsg :: HoleIndex -> String
@@ -1867,15 +1923,86 @@ genFilledInput :: Gen (HExp Text Text, [(HoleIndex, Text)], Text)
 genFilledInput = do
     expSchema <- genLinearDelimited
     fillings <- genFillings expSchema (map fst (delimiters expSchema))
-    let
-        -- The schema's text with the fillings.
-        inputText :: Text
-        inputText =
-            renderWith
-                FilledAsPlugged
-                (\hole -> fromMaybe "" (lookup hole fillings))
-                expSchema
-    pure (expSchema, fillings, inputText)
+    pure (expSchema, fillings, renderedWith fillings expSchema)
+
+-- | Smaller schemas with fillings: the schema shrunk ('shrinkSchema'),
+-- keeping the fillings of the empty holes it still has, or one filling
+-- shrunk. Each filling still ends where its hole's delimiter starts
+-- ('endsAt').
+shrinkFilledSchema
+    :: (HExp Text Text, [(HoleIndex, Text)])
+    -> [(HExp Text Text, [(HoleIndex, Text)])]
+shrinkFilledSchema (expSchema, fillings) =
+    -- One of the schema and of each filling in turn: a large schema has
+    -- thousands of candidates, and a long filling may be all that is left
+    -- to shrink.
+    filter fillingsEnd . concat . transpose $
+        withSchemaShrunk : withFillingShrunk
+  where
+    -- The candidates with a smaller schema.
+    withSchemaShrunk :: [(HExp Text Text, [(HoleIndex, Text)])]
+    withSchemaShrunk =
+        [ (expShrunk, filter ((`elem` emptyKept) . fst) fillings)
+        | expShrunk <- shrinkSchema expSchema
+        , let
+            -- The empty holes the smaller schema still has.
+            emptyKept :: [HoleIndex]
+            emptyKept = emptyHoles expShrunk
+        ]
+
+    -- For each filling, the candidates with that one smaller.
+    withFillingShrunk :: [[(HExp Text Text, [(HoleIndex, Text)])]]
+    withFillingShrunk =
+        [ [ (expSchema, fillingsBefore <> ((hole, shorter) : fillingsAfter))
+          | shorter <- shrink filling
+          ]
+        | (fillingsBefore, (hole, filling) : fillingsAfter) <-
+            zip (inits fillings) (tails fillings)
+        ]
+
+    -- Whether each filling ends where its hole's delimiter starts.
+    fillingsEnd :: (HExp Text Text, [(HoleIndex, Text)]) -> Bool
+    fillingsEnd (expCandidate, candidateFillings) =
+        all
+            ( \(hole, filling) ->
+                maybe True (`endsAt` filling) (lookup hole holeDelimiters)
+            )
+            candidateFillings
+      where
+        -- Each empty hole's delimiter, found in one pass for all fillings.
+        holeDelimiters :: [(HoleIndex, Text)]
+        holeDelimiters = delimiters expCandidate
+
+-- | The empty holes before the first occurrence of the empty hole given, in
+-- order: those a match reads before it.
+emptyHolesBefore :: HExp Text Text -> HoleIndex -> [HoleIndex]
+emptyHolesBefore expSchema hole =
+    [ holeBefore
+    | Left holeBefore <- takeWhile (/= Left hole) (schemaPieces expSchema)
+    ]
+
+-- | Smaller schemas with fillings ('shrinkFilledSchema') whose match still
+-- reaches the hole given: it is still an empty hole, and each empty hole
+-- before it is delimited and has its filling. Only those fillings are kept.
+shrinkUpToHole
+    :: HoleIndex
+    -> (HExp Text Text, [(HoleIndex, Text)])
+    -> [(HExp Text Text, [(HoleIndex, Text)])]
+shrinkUpToHole hole schemaAndFillings =
+    [ (expShrunk, filter ((`elem` holesBefore) . fst) fillings)
+    | (expShrunk, fillings) <- shrinkFilledSchema schemaAndFillings
+    , hole `elem` emptyHoles expShrunk
+    , let
+        -- The empty holes the match reads first.
+        holesBefore :: [HoleIndex]
+        holesBefore = emptyHolesBefore expShrunk hole
+
+        -- The holes a match can't tell the end of.
+        holesUndelimited :: [HoleIndex]
+        holesUndelimited = undelimitedHoles expShrunk
+    , all (`elem` map fst fillings) holesBefore
+    , all (`notElem` holesUndelimited) holesBefore
+    ]
 
 -- | A renaming of the given occurrences, in order: each one after the
 -- first, now and then, takes the index of an earlier one that keeps its
@@ -1959,15 +2086,8 @@ genAmbiguousInput
 genAmbiguousInput = do
     (expSchema, firstAmbiguous) <-
         genLinearOrRepeated `suchThatMap` withFirstAmbiguous
-    let
-        -- The empty holes the match reads before the ambiguous one.
-        holesBefore :: [HoleIndex]
-        holesBefore =
-            [ hole
-            | Left hole <-
-                takeWhile (/= Left firstAmbiguous) (schemaPieces expSchema)
-            ]
-    fillings <- genFillings expSchema holesBefore
+    fillings <-
+        genFillings expSchema (emptyHolesBefore expSchema firstAmbiguous)
     pure
         ( expSchema
         , firstAmbiguous
@@ -2020,14 +2140,46 @@ genDelimitedInput = do
                 filter
                     ((`elem` emptyHoles schemaRepeated) . fst)
                     fillingsLinear
+        pure
+            ( schemaRepeated
+            , fillingsKept
+            , renderedWith fillingsKept schemaRepeated
+            )
 
-            inputRepeated :: Text
-            inputRepeated =
-                renderWith
-                    FilledAsPlugged
-                    (\index -> fromMaybe "" (lookup index fillingsKept))
-                    schemaRepeated
-        pure (schemaRepeated, fillingsKept, inputRepeated)
+-- | Smaller cases of 'genDelimitedInput': the schema and its fillings shrunk
+-- ('shrinkFilledSchema') while no hole is undelimited, and the text rendered
+-- again.
+shrinkDelimitedInput
+    :: (HExp Text Text, [(HoleIndex, Text)], Text)
+    -> [(HExp Text Text, [(HoleIndex, Text)], Text)]
+shrinkDelimitedInput (expSchema, fillings, _) =
+    [ (expShrunk, fillingsShrunk, renderedWith fillingsShrunk expShrunk)
+    | (expShrunk, fillingsShrunk) <- shrinkFilledSchema (expSchema, fillings)
+    , null (undelimitedHoles expShrunk)
+    ]
+
+-- | 'shrinkDelimitedInput' stays inside its properties' domain: a case
+-- reached by shrinking still matches, and gives back its fillings.
+prop_shrunkDelimitedInput :: Property
+prop_shrunkDelimitedInput =
+    shrinkingStaysInside
+        genDelimitedInput
+        shrinkDelimitedInput
+        show
+        [ atLeast 35 "2+ empty holes" $
+            \(_, fillings, _) -> length fillings >= 2
+        , atLeast 40 "a non-empty filling" $
+            \(_, fillings, _) -> any (not . DT.null . snd) fillings
+        , atLeast 18 "a repeated empty hole" $
+            \(expSchema, _, _) ->
+                any (`elem` repeatedHoles expSchema) (emptyHoles expSchema)
+        ]
+        ( \(expSchema, fillings, inputText) ->
+            fillingsOf
+                (map fst fillings)
+                (finishIncremental (matchDelimited expSchema inputText))
+                === Just (map snd fillings)
+        )
 
 -- | Forbidden characters that occur in none of the fillings, drawn half
 -- the time from the schema's literals (its delimiters among them): a
@@ -2035,16 +2187,31 @@ genDelimitedInput = do
 -- text it knows to be filling is always a prefix of the filling.
 genForbiddenOutside :: HExp Text Text -> [Text] -> Gen ForbiddenCharacters
 genForbiddenOutside schema fillingTexts =
-    keepOutside <$> genForbiddenOver (DT.unpack (emptyFilled schema))
-  where
-    -- The forbidden characters that no filling holds.
-    keepOutside :: ForbiddenCharacters -> ForbiddenCharacters
-    keepOutside (ForbiddenCharacters forbiddenText) =
-        ForbiddenCharacters (DT.filter outsideFillings forbiddenText)
+    forbiddenOutside fillingTexts
+        <$> genForbiddenOver (DT.unpack (emptyFilled schema))
 
+-- | The forbidden characters that none of the fillings given holds.
+forbiddenOutside :: [Text] -> ForbiddenCharacters -> ForbiddenCharacters
+forbiddenOutside fillingTexts (ForbiddenCharacters forbiddenText) =
+    ForbiddenCharacters (DT.filter outsideFillings forbiddenText)
+  where
     -- Whether no filling holds the character.
     outsideFillings :: Char -> Bool
     outsideFillings character = not (any (DT.elem character) fillingTexts)
+
+-- | The characters given, and those QuickCheck shrinks characters to, but for
+-- any that a filling holds: so that a filling often shrinks to a forbidden
+-- character, which a shrinker must then stop forbidding.
+alsoForbidShrunk
+    :: [(HoleIndex, Text)] -> ForbiddenCharacters -> ForbiddenCharacters
+alsoForbidShrunk fillings (ForbiddenCharacters forbiddenText) =
+    forbiddenOutside
+        (map snd fillings)
+        (ForbiddenCharacters (forbiddenText <> "abcABC123 \n"))
+
+-- | Whether no character is forbidden.
+forbidsNothing :: ForbiddenCharacters -> Bool
+forbidsNothing (ForbiddenCharacters forbiddenText) = DT.null forbiddenText
 
 -- | Forbidden characters, each drawn by 'genBiasedTo' from the pool, as
 -- many as the size allows; none at all now and then.
@@ -2245,11 +2412,9 @@ data FedSuffixCase = FedSuffixCase
     -- ^ Where the input comes from.
     , fedSuffixFillings :: [(HoleIndex, Text)]
     -- ^ The text the input holds at each empty index, for the covers.
-    , fedSuffixText :: Text
-    -- ^ The whole input: what the schema renders with the fillings, then
-    -- any text.
     , fedSuffixPieces :: [Text]
-    -- ^ The input, cut at random points, empty pieces included.
+    -- ^ The input, what the schema renders with the fillings, then any
+    -- text, cut at random points, empty pieces included.
     , fedSuffixForbidden :: ForbiddenCharacters
     -- ^ The characters the delimited folds forbid.
     , fedSuffixHoleFolds
@@ -2257,7 +2422,7 @@ data FedSuffixCase = FedSuffixCase
             HoleIndex
             ( Maybe
                 ( Maybe RandomChunksFold
-                , RandomFunction [String] HandBackChoice
+                , RandomFunction [Text] HandBackChoice
                 )
             )
     -- ^ Each index's fold: with 'Nothing', its delimited fold; with
@@ -2266,6 +2431,26 @@ data FedSuffixCase = FedSuffixCase
     -- chunks read.
     }
     deriving (Show)
+
+-- | Smaller fed-suffix cases: the schema, the pieces or the forbidden
+-- characters shrunk, each on its own. The input of a case with a smaller
+-- schema or other pieces is no rendering any more, so it has no fillings.
+shrinkFedSuffixCase :: FedSuffixCase -> [FedSuffixCase]
+shrinkFedSuffixCase fedSuffixCase =
+    [ anyInputCase{expFedSuffixSchema = expShrunk}
+    | expShrunk <- shrinkSchema (expFedSuffixSchema fedSuffixCase)
+    ]
+        <> [ anyInputCase{fedSuffixPieces = pieces}
+           | pieces <- shrink (fedSuffixPieces fedSuffixCase)
+           ]
+        <> [ fedSuffixCase{fedSuffixForbidden = forbidden}
+           | forbidden <- shrinkForbidden (fedSuffixForbidden fedSuffixCase)
+           ]
+  where
+    -- The case, with any schema and any input.
+    anyInputCase :: FedSuffixCase
+    anyInputCase =
+        fedSuffixCase{fedSuffixSource = FromReachable, fedSuffixFillings = []}
 
 -- | Every fed text is a suffix of a piece: every text the matcher feeds a
 -- fold is empty or a suffix of one piece. Each index is read by any fold
@@ -2288,7 +2473,8 @@ data FedSuffixCase = FedSuffixCase
 -- lists.
 prop_fedTextsArePieceSuffixes :: Property
 prop_fedTextsArePieceSuffixes =
-    checkCoverage (forAll genFedSuffixCase sameWhenGuarded)
+    checkCoverage $
+        forAllShrink genFedSuffixCase shrinkFedSuffixCase sameWhenGuarded
   where
     -- A schema, an input for it in pieces, and the forbidden characters.
     genFedSuffixCase :: Gen FedSuffixCase
@@ -2326,7 +2512,6 @@ prop_fedTextsArePieceSuffixes =
                 { expFedSuffixSchema = expSchema
                 , fedSuffixSource = source
                 , fedSuffixFillings = fillings
-                , fedSuffixText = inputText
                 , fedSuffixPieces = pieces
                 , fedSuffixForbidden = forbidden
                 , fedSuffixHoleFolds = holeFolds
@@ -2352,7 +2537,6 @@ prop_fedTextsArePieceSuffixes =
             { expFedSuffixSchema = expSchema
             , fedSuffixSource = source
             , fedSuffixFillings = fillings
-            , fedSuffixText = inputText
             , fedSuffixPieces = pieces
             , fedSuffixForbidden = forbidden
             , fedSuffixHoleFolds = holeFolds
@@ -2396,6 +2580,10 @@ prop_fedTextsArePieceSuffixes =
                     ]
                     alikeOnSplit
           where
+            -- The whole input.
+            inputText :: Text
+            inputText = DT.concat pieces
+
             -- Each index's random fold, if it has one.
             randomFolds :: RandomFunction HoleIndex (Maybe RandomChunksFold)
             randomFolds = (>>= fst) <$> holeFolds
@@ -2445,7 +2633,7 @@ prop_fedTextsArePieceSuffixes =
             -- chunks read and n characters taken.
             handingBackFedSuffixes
                 :: HoleIndex
-                -> RandomFunction [String] HandBackChoice
+                -> RandomFunction [Text] HandBackChoice
                 -> FillingFold Text
                 -> FillingFold Text
             handingBackFedSuffixes index handBackChoices =
@@ -2466,7 +2654,7 @@ prop_fedTextsArePieceSuffixes =
                         <> handedBack
                 handBackAfter chunksRead _ =
                     chosenHandBack
-                        (applyRandom handBackChoices (map DT.unpack chunksRead))
+                        (applyRandom handBackChoices chunksRead)
                         chunksRead
 
                 -- The suffix of the delimiter that the choice picks.
@@ -2715,10 +2903,6 @@ prop_earlyFailure = forAll genFilledInput $ \(schema, fillings, inputText) ->
                     , everySplitChecked 3
                     ]
                     failsAlike
-  where
-    -- Whether no character is forbidden.
-    forbidsNothing :: ForbiddenCharacters -> Bool
-    forbidsNothing (ForbiddenCharacters forbiddenText) = DT.null forbiddenText
 
 -- | A case of 'prop_rejectingFold'. A record, so that no two fields of one
 -- type can be swapped.
@@ -2755,6 +2939,161 @@ rejectingCaseTables rejectingCase =
         (describeRandomFold <$> rejectingLaterFolds rejectingCase)
         (expRejecting rejectingCase)
 
+-- | A schema with a filling for each empty hole it may reject at, a
+-- rejected hole among those, the fillings before it, any input from
+-- there on, and the folds.
+genRejectingCase :: Gen RejectingCase
+genRejectingCase = do
+    (expSchema, fillings) <- oneof [genFromDelimited, genFromAmbiguous]
+    hole <- elements (map fst fillings)
+    let
+        -- The fillings of the empty indices whose first occurrence comes
+        -- before the hole.
+        fillingsBefore :: [(HoleIndex, Text)]
+        fillingsBefore =
+            filter
+                ((`elem` emptyHolesBefore expSchema hole) . fst)
+                fillings
+    textAfter <- arbitrary
+    forbidden <- genForbiddenOutside expSchema (map snd fillingsBefore)
+    reason <- arbitrary
+    holeFold <- oneof [pure Nothing, Just <$> arbitrary]
+    laterFolds <- arbitrary
+    afterEnd <- arbitrary
+    pure
+        RejectingCase
+            { expRejecting = expSchema
+            , rejectedHole = hole
+            , rejectionReason = reason
+            , rejectingFold = holeFold
+            , rejectingFillings = fillingsBefore
+            , rejectingTextAfter = textAfter
+            , rejectingForbidden = forbidden
+            , rejectingLaterFolds = laterFolds
+            , rejectingAfterEnd = afterEnd
+            }
+  where
+    -- A delimited schema, its empty holes repeated or not, with at least
+    -- one empty hole, and the filling of each empty index.
+    genFromDelimited :: Gen (HExp Text Text, [(HoleIndex, Text)])
+    genFromDelimited =
+        ( (\(expSchema, fillings, _) -> (expSchema, fillings))
+            <$> genDelimitedInput
+        )
+            `suchThat` (not . null . snd)
+
+    -- A schema with an ambiguous hole and an empty hole before it, and
+    -- the filling of each empty hole before the first ambiguous one.
+    genFromAmbiguous :: Gen (HExp Text Text, [(HoleIndex, Text)])
+    genFromAmbiguous =
+        ( (\(expSchema, _, fillings, _) -> (expSchema, fillings))
+            <$> genAmbiguousInput
+        )
+            `suchThat` (not . null . snd)
+
+-- | Smaller rejecting cases: the schema and its fillings shrunk
+-- ('shrinkUpToHole') while the rejected hole stays delimited, or the text
+-- after, the reason or the forbidden characters shrunk. The delimited folds
+-- still forbid no character that a filling holds.
+shrinkRejectingCase :: RejectingCase -> [RejectingCase]
+shrinkRejectingCase rejectingCase =
+    [ rejectingCase
+        { expRejecting = expShrunk
+        , rejectingFillings = fillings
+        , rejectingForbidden =
+            forbiddenOutside
+                (map snd fillings)
+                (rejectingForbidden rejectingCase)
+        }
+    | (expShrunk, fillings) <-
+        shrinkUpToHole
+            (rejectedHole rejectingCase)
+            (expRejecting rejectingCase, rejectingFillings rejectingCase)
+    , rejectedHole rejectingCase `notElem` undelimitedHoles expShrunk
+    ]
+        <> [ rejectingCase{rejectingTextAfter = textAfter}
+           | textAfter <- shrink (rejectingTextAfter rejectingCase)
+           ]
+        <> [ rejectingCase{rejectionReason = reason}
+           | reason <- shrink (rejectionReason rejectingCase)
+           ]
+        <> [ rejectingCase{rejectingForbidden = forbidden}
+           | forbidden <-
+                forbiddenOutside (map snd (rejectingFillings rejectingCase))
+                    <$> shrinkForbidden (rejectingForbidden rejectingCase)
+           ]
+
+-- | A rejecting case's input: what the schema renders before the rejected
+-- hole, then the text after.
+rejectingInput :: RejectingCase -> Text
+rejectingInput rejectingCase =
+    renderedBefore
+        (expRejecting rejectingCase)
+        (rejectingFillings rejectingCase)
+        (rejectedHole rejectingCase)
+        <> rejectingTextAfter rejectingCase
+
+-- | A rejecting case's folds: the rejected hole read by its rejecting fold,
+-- each empty hole before it by a fold that agrees with its delimited fold
+-- until they end, and every other hole by its delimited or its random fold.
+rejectingCaseFolds :: RejectingCase -> HoleIndex -> FillingFold Text
+rejectingCaseFolds rejectingCase index
+    | index == rejectedHole rejectingCase =
+        maybe
+            (rejectedFold (rejectionReason rejectingCase))
+            ( rejectingAlways (rejectionReason rejectingCase)
+                . randomChunksFoldOf
+            )
+            (rejectingFold rejectingCase)
+    | otherwise =
+        agreeingAt
+            (map fst (rejectingFillings rejectingCase))
+            (rejectingAfterEnd rejectingCase)
+            (rejectingLaterFolds rejectingCase)
+            ( delimitedFolds
+                (rejectingForbidden rejectingCase)
+                (expRejecting rejectingCase)
+            )
+            index
+
+-- | The matcher's message for a rejecting case's hole.
+rejectingMessage :: RejectingCase -> String
+rejectingMessage rejectingCase =
+    rejectedMsg (rejectedHole rejectingCase) (rejectionReason rejectingCase)
+
+-- | 'shrinkRejectingCase' stays inside its property's domain: a case reached
+-- by shrinking still fails at its rejected hole, for its reason.
+prop_shrunkRejectingCase :: Property
+prop_shrunkRejectingCase =
+    shrinkingStaysInside
+        (oneof [genRejectingCase, forbidsShrunk <$> genRejectingCase])
+        shrinkRejectingCase
+        (showWithTables rejectingCaseTables)
+        [ atLeast 30 "a filling before the hole" $
+            any (not . DT.null . snd) . rejectingFillings
+        , atLeast 45 "a forbidden character" $
+            not . forbidsNothing . rejectingForbidden
+        ]
+        ( \rejectingCase ->
+            failMsg
+                ( feedPieces
+                    (rejectingCaseFolds rejectingCase)
+                    (expRejecting rejectingCase)
+                    [rejectingInput rejectingCase]
+                )
+                === Just (rejectingMessage rejectingCase)
+        )
+  where
+    -- The case, also forbidding the characters fillings shrink to.
+    forbidsShrunk :: RejectingCase -> RejectingCase
+    forbidsShrunk rejectingCase =
+        rejectingCase
+            { rejectingForbidden =
+                alsoForbidShrunk
+                    (rejectingFillings rejectingCase)
+                    (rejectingForbidden rejectingCase)
+            }
+
 -- | A rejecting fold fails the match at its hole. Take an empty hole of a
 -- schema, at its first occurrence, with no ambiguous hole up to it, whose
 -- fold rejects with a reason whatever it reads: 'rejectedFold', or a fold
@@ -2775,74 +3114,18 @@ rejectingCaseTables rejectingCase =
 prop_rejectingFold :: Property
 prop_rejectingFold =
     checkCoverage
-        ( forAllShow
+        ( forAllShrinkShow
             genRejectingCase
+            shrinkRejectingCase
             (showWithTables rejectingCaseTables)
             failsAtRejected
         )
   where
-    -- A schema with a filling for each empty hole it may reject at, a
-    -- rejected hole among those, the fillings before it, any input from
-    -- there on, and the folds.
-    genRejectingCase :: Gen RejectingCase
-    genRejectingCase = do
-        (expSchema, fillings) <- oneof [genDelimitedCase, genAmbiguousCase]
-        hole <- elements (map fst fillings)
-        let
-            -- The empty indices whose first occurrence comes before the
-            -- hole.
-            indicesBefore :: [HoleIndex]
-            indicesBefore =
-                [ index
-                | Left index <-
-                    takeWhile (/= Left hole) (schemaPieces expSchema)
-                ]
-
-            -- Their fillings.
-            fillingsBefore :: [(HoleIndex, Text)]
-            fillingsBefore = filter ((`elem` indicesBefore) . fst) fillings
-        textAfter <- arbitrary
-        forbidden <- genForbiddenOutside expSchema (map snd fillingsBefore)
-        reason <- arbitrary
-        holeFold <- oneof [pure Nothing, Just <$> arbitrary]
-        laterFolds <- arbitrary
-        afterEnd <- arbitrary
-        pure
-            RejectingCase
-                { expRejecting = expSchema
-                , rejectedHole = hole
-                , rejectionReason = reason
-                , rejectingFold = holeFold
-                , rejectingFillings = fillingsBefore
-                , rejectingTextAfter = textAfter
-                , rejectingForbidden = forbidden
-                , rejectingLaterFolds = laterFolds
-                , rejectingAfterEnd = afterEnd
-                }
-
-    -- A delimited schema, its empty holes repeated or not, with at least
-    -- one empty hole, and the filling of each empty index.
-    genDelimitedCase :: Gen (HExp Text Text, [(HoleIndex, Text)])
-    genDelimitedCase =
-        ( (\(expSchema, fillings, _) -> (expSchema, fillings))
-            <$> genDelimitedInput
-        )
-            `suchThat` (not . null . snd)
-
-    -- A schema with an ambiguous hole and an empty hole before it, and
-    -- the filling of each empty hole before the first ambiguous one.
-    genAmbiguousCase :: Gen (HExp Text Text, [(HoleIndex, Text)])
-    genAmbiguousCase =
-        ( (\(expSchema, _, fillings, _) -> (expSchema, fillings))
-            <$> genAmbiguousInput
-        )
-            `suchThat` (not . null . snd)
-
     -- The match of the input fails with the rejected hole's message,
     -- before the finish and after it, on every split checked.
     failsAtRejected :: RejectingCase -> Property
     failsAtRejected
-        RejectingCase
+        rejectingCase@RejectingCase
             { expRejecting = expSchema
             , rejectedHole = hole
             , rejectionReason = reason
@@ -2851,7 +3134,6 @@ prop_rejectingFold =
             , rejectingTextAfter = textAfter
             , rejectingForbidden = forbidden
             , rejectingLaterFolds = laterFolds
-            , rejectingAfterEnd = afterEnd
             } =
             cover 10 repeatedEmpty "a repeated empty index"
                 . cover 22 ambiguousAfter "an ambiguous hole after it"
@@ -2885,10 +3167,9 @@ prop_rejectingFold =
                     ]
                     failsOnPieces
           where
-            -- What the schema renders before the hole, then the text after.
+            -- The case's input.
             inputText :: Text
-            inputText =
-                renderedBefore expSchema fillingsBefore hole <> textAfter
+            inputText = rejectingInput rejectingCase
 
             -- The match of the pieces fails with the hole's message, before
             -- the finish and after it.
@@ -2902,28 +3183,13 @@ prop_rejectingFold =
                 matchResult :: IncResult Text Text
                 matchResult = feedPieces caseFolds expSchema pieces
 
-            -- The rejected hole read by its rejecting fold, each empty hole
-            -- before it by a fold that agrees with its delimited fold until
-            -- they end, and every other hole by its delimited or its random
-            -- fold.
+            -- The case's folds.
             caseFolds :: HoleIndex -> FillingFold Text
-            caseFolds index
-                | index == hole =
-                    maybe
-                        (rejectedFold reason)
-                        (rejectingAlways reason . randomChunksFoldOf)
-                        holeFold
-                | otherwise =
-                    agreeingAt
-                        (map fst fillingsBefore)
-                        afterEnd
-                        laterFolds
-                        (delimitedFolds forbidden expSchema)
-                        index
+            caseFolds = rejectingCaseFolds rejectingCase
 
             -- The matcher's message for the rejected hole.
             expectedMessage :: String
-            expectedMessage = rejectedMsg hole reason
+            expectedMessage = rejectingMessage rejectingCase
 
             -- Whether some empty index occurs more than once.
             repeatedEmpty :: Bool
@@ -3194,7 +3460,7 @@ data ScanFold
     | -- | The tests' prefix fold ('prefixFoldOf'): it ends at the first
       -- prefix of the text read that the test accepts, so it can end
       -- handing back nothing.
-      ScanPrefix (RandomFunction String PrefixEnd)
+      ScanPrefix (RandomFunction Text PrefixEnd)
     deriving (Show)
 
 -- | The fold a 'ScanFold' stands for.
@@ -3254,6 +3520,25 @@ genScanCase =
                 (forbiddenCharacters setting)
                 (closingText setting)
             )
+
+-- | Smaller scan cases: the opening text shrunk, or a delimited fold's
+-- forbidden characters or delimiter. A random machine or test is kept.
+shrinkScanCase :: ScanCase -> [ScanCase]
+shrinkScanCase scanCase =
+    [ scanCase{scanOpening = opening}
+    | opening <- shrink (scanOpening scanCase)
+    ]
+        <> [ scanCase{scanFold = foldShrunk}
+           | foldShrunk <- shrinkFold (scanFold scanCase)
+           ]
+  where
+    -- A smaller delimited fold.
+    shrinkFold :: ScanFold -> [ScanFold]
+    shrinkFold (ScanDelimited forbidden delimiterText) =
+        ((`ScanDelimited` delimiterText) <$> shrinkForbidden forbidden)
+            <> (ScanDelimited forbidden <$> shrink delimiterText)
+    shrinkFold (ScanMachine _) = []
+    shrinkFold (ScanPrefix _) = []
 
 -- | The input past the opening text, of any length. For the delimited fold,
 -- each character is drawn from the forbidden characters, the delimiter's,
@@ -3456,9 +3741,10 @@ scanSteps scanCase tables pieces =
 -- split into non-empty pieces, a longer one in a random split.
 prop_holeInPieces :: Property
 prop_holeInPieces =
-    forAll genScanCase $ \scanCase ->
-        forAllShow
+    forAllShrink genScanCase shrinkScanCase $ \scanCase ->
+        forAllShrinkShow
             (genScanBody scanCase)
+            shrink
             (showWithTables (scanTables scanCase))
             $ \body ->
                 let inputText :: Text
@@ -3832,6 +4118,136 @@ ambiguousCaseTables :: AmbiguousCase -> [String]
 ambiguousCaseTables (expSchema, _, _, _, _, laterFolds, _) =
     holeChoiceTables (describeRandomFold <$> laterFolds) expSchema
 
+-- | A schema, its first ambiguous hole, the fillings before it, any
+-- text after what it renders there, the characters the delimited folds
+-- forbid, the other holes' folds, and the random folds the agreeing
+-- folds show where they may differ.
+genAmbiguousCase :: Gen AmbiguousCase
+genAmbiguousCase = do
+    (expSchema, ambiguousHole, fillings, _) <- genAmbiguousInput
+    textAfter <- arbitrary
+    forbidden <- genForbiddenOutside expSchema (map snd fillings)
+    laterFolds <- arbitrary
+    afterEnd <- arbitrary
+    pure
+        ( expSchema
+        , ambiguousHole
+        , fillings
+        , textAfter
+        , forbidden
+        , laterFolds
+        , afterEnd
+        )
+
+-- | Smaller ambiguous cases: the schema and its fillings shrunk
+-- ('shrinkUpToHole') while the same hole stays the first ambiguous one, or
+-- the text after or the forbidden characters shrunk. The delimited folds
+-- still forbid no character that a filling holds.
+shrinkAmbiguousCase :: AmbiguousCase -> [AmbiguousCase]
+shrinkAmbiguousCase
+    ( expSchema
+        , ambiguousHole
+        , fillings
+        , textAfter
+        , forbidden
+        , laterFolds
+        , afterEnd
+        ) =
+        [ ( expShrunk
+          , ambiguousHole
+          , fillingsShrunk
+          , textAfter
+          , forbiddenOutside (map snd fillingsShrunk) forbidden
+          , laterFolds
+          , afterEnd
+          )
+        | (expShrunk, fillingsShrunk) <-
+            shrinkUpToHole ambiguousHole (expSchema, fillings)
+        , ambiguousHole `elem` undelimitedHoles expShrunk
+        ]
+            <> [ ( expSchema
+                 , ambiguousHole
+                 , fillings
+                 , textShrunk
+                 , forbidden
+                 , laterFolds
+                 , afterEnd
+                 )
+               | textShrunk <- shrink textAfter
+               ]
+            <> [ ( expSchema
+                 , ambiguousHole
+                 , fillings
+                 , textAfter
+                 , forbiddenOutside (map snd fillings) forbiddenShrunk
+                 , laterFolds
+                 , afterEnd
+                 )
+               | forbiddenShrunk <- shrinkForbidden forbidden
+               ]
+
+-- | An ambiguous case's input: what the schema renders before the ambiguous
+-- hole, then the text after.
+ambiguousInput :: AmbiguousCase -> Text
+ambiguousInput (expSchema, ambiguousHole, fillings, textAfter, _, _, _) =
+    renderedBefore expSchema fillings ambiguousHole <> textAfter
+
+-- | An ambiguous case's folds: each empty hole before the ambiguous one read
+-- by a fold that agrees with its delimited fold until they end, and every
+-- other hole by its delimited or its random fold.
+ambiguousCaseFolds :: AmbiguousCase -> HoleIndex -> FillingFold Text
+ambiguousCaseFolds
+    (expSchema, _, fillings, _, forbidden, laterFolds, afterEnd) =
+        agreeingAt
+            (map fst fillings)
+            afterEnd
+            laterFolds
+            (delimitedFolds forbidden expSchema)
+
+-- | 'shrinkAmbiguousCase' stays inside its property's domain: a case reached
+-- by shrinking still fails at its ambiguous hole.
+prop_shrunkAmbiguousCase :: Property
+prop_shrunkAmbiguousCase =
+    shrinkingStaysInside
+        (oneof [genAmbiguousCase, forbidsShrunk <$> genAmbiguousCase])
+        shrinkAmbiguousCase
+        (showWithTables ambiguousCaseTables)
+        [ atLeast 35 "a filling before the hole" $
+            \(_, _, fillings, _, _, _, _) ->
+                any (not . DT.null . snd) fillings
+        , atLeast 45 "a forbidden character" $
+            \(_, _, _, _, forbidden, _, _) -> not (forbidsNothing forbidden)
+        ]
+        ( \ambiguousCase@(expSchema, ambiguousHole, _, _, _, _, _) ->
+            failMsg
+                ( feedPieces
+                    (ambiguousCaseFolds ambiguousCase)
+                    expSchema
+                    [ambiguousInput ambiguousCase]
+                )
+                === Just (ambiguousMsg ambiguousHole)
+        )
+  where
+    -- The case, also forbidding the characters fillings shrink to.
+    forbidsShrunk :: AmbiguousCase -> AmbiguousCase
+    forbidsShrunk
+        ( expSchema
+            , hole
+            , fillings
+            , textAfter
+            , forbidden
+            , laterFolds
+            , afterEnd
+            ) =
+            ( expSchema
+            , hole
+            , fillings
+            , textAfter
+            , alsoForbidShrunk fillings forbidden
+            , laterFolds
+            , afterEnd
+            )
+
 -- | ambiguousHoles agrees with the matcher: on a schema in which no empty
 -- index repeats, whose first ambiguous hole is @i@, a match of what the
 -- schema renders before @i@, each empty hole there with a filling that
@@ -3852,48 +4268,27 @@ ambiguousCaseTables (expSchema, _, _, _, _, laterFolds, _) =
 prop_ambiguousMatcher :: Property
 prop_ambiguousMatcher =
     checkCoverage
-        ( forAllShow
+        ( forAllShrinkShow
             genAmbiguousCase
+            shrinkAmbiguousCase
             (showWithTables ambiguousCaseTables)
             failsAmbiguous
         )
   where
-    -- A schema, its first ambiguous hole, the fillings before it, any
-    -- text after what it renders there, the characters the delimited folds
-    -- forbid, the other holes' folds, and the random folds the agreeing
-    -- folds show where they may differ.
-    genAmbiguousCase
-        :: Gen AmbiguousCase
-    genAmbiguousCase = do
-        (expSchema, ambiguousHole, fillings, _) <- genAmbiguousInput
-        textAfter <- arbitrary
-        forbidden <- genForbiddenOutside expSchema (map snd fillings)
-        laterFolds <- arbitrary
-        afterEnd <- arbitrary
-        pure
-            ( expSchema
-            , ambiguousHole
-            , fillings
-            , textAfter
-            , forbidden
-            , laterFolds
-            , afterEnd
-            )
-
     -- The match of the input, with the delimited folds forbidding the
     -- characters given, fails with the ambiguous hole's message, before
     -- the finish and after it, on every split checked.
     failsAmbiguous
         :: AmbiguousCase -> Property
     failsAmbiguous
-        ( expSchema
-            , ambiguousHole
-            , fillings
-            , textAfter
-            , forbidden
-            , laterFolds
-            , afterEnd
-            ) =
+        ambiguousCase@( expSchema
+                        , ambiguousHole
+                        , fillings
+                        , textAfter
+                        , forbidden
+                        , laterFolds
+                        , _
+                        ) =
             cover 20 (not (null (repeatedHoles expSchema))) "a repeat"
                 . cover 35 (any (not . DT.null . snd) fillings) "a filling"
                 . cover 45 (not (DT.null textAfter)) "text after the hole"
@@ -3930,11 +4325,9 @@ prop_ambiguousMatcher =
                     ]
                     failsOnPieces
           where
-            -- What the schema renders before the ambiguous hole, then the
-            -- text after.
+            -- The case's input.
             inputText :: Text
-            inputText =
-                renderedBefore expSchema fillings ambiguousHole <> textAfter
+            inputText = ambiguousInput ambiguousCase
 
             -- The match of the pieces fails with the ambiguous hole's
             -- message, before the finish and after it.
@@ -3948,20 +4341,9 @@ prop_ambiguousMatcher =
                 matchResult :: IncResult Text Text
                 matchResult = feedPieces caseFolds expSchema pieces
 
-            -- Each empty hole before the ambiguous one read by a fold that
-            -- agrees with its delimited fold until they end, and every
-            -- other hole by its delimited or its random fold.
+            -- The case's folds.
             caseFolds :: HoleIndex -> FillingFold Text
-            caseFolds =
-                agreeingAt
-                    (map fst fillings)
-                    afterEnd
-                    laterFolds
-                    delimitedHoleFolds
-
-            -- The delimited folds, forbidding the case's characters.
-            delimitedHoleFolds :: HoleIndex -> FillingFold Text
-            delimitedHoleFolds = delimitedFolds forbidden expSchema
+            caseFolds = ambiguousCaseFolds ambiguousCase
 
             -- Whether the ambiguous hole's fold is a random one.
             ambiguousRandom :: Bool
@@ -3993,7 +4375,16 @@ prop_ambiguousMatcher =
 -- 18 characters is checked in every split into non-empty
 -- pieces, a longer one in a random split.
 prop_delimitedMatches :: Property
-prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
+prop_delimitedMatches =
+    forAllShrink
+        genDelimitedSchema
+        (filter (null . undelimitedHoles) . shrinkSchema)
+        matchesEmptyFilled
+
+-- | The claim of 'prop_delimitedMatches' on one schema: with random
+-- forbidden characters and folds, it matches its text with empty fillings.
+matchesEmptyFilled :: HExp Text Text -> Property
+matchesEmptyFilled schema =
     forAll (genForbiddenOutside schema []) $ \forbidden ->
         forAll arbitrary $ \(afterEnd, otherFolds) ->
             let
@@ -4026,7 +4417,7 @@ prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
                     . cover 15 holeRepeated "a repeated empty hole"
                     . cover
                         45
-                        (forbidsLiteral schema forbidden)
+                        (forbidsLiteral forbidden)
                         "forbids a literal"
                     . cover
                         44
@@ -4052,8 +4443,8 @@ prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
     done otherResult = counterexample (show otherResult) False
 
     -- Whether a character of the schema's literals is forbidden.
-    forbidsLiteral :: HExp Text Text -> ForbiddenCharacters -> Bool
-    forbidsLiteral schema (ForbiddenCharacters forbiddenText) =
+    forbidsLiteral :: ForbiddenCharacters -> Bool
+    forbidsLiteral (ForbiddenCharacters forbiddenText) =
         DT.any (`DT.elem` forbiddenText) (emptyFilled schema)
 
 -- | The matcher recovers the fillings: a delimited schema, its holes
@@ -4068,7 +4459,14 @@ prop_delimitedMatches = forAll genDelimitedSchema $ \schema ->
 -- most 18 characters is checked in every split into
 -- non-empty pieces, a longer one in a random split.
 prop_roundTrip :: Property
-prop_roundTrip = forAll genDelimitedInput $ \(schema, fillings, inputText) ->
+prop_roundTrip =
+    forAllShrink genDelimitedInput shrinkDelimitedInput recoversFillings
+
+-- | The claim of 'prop_roundTrip' on one schema, its fillings and its text
+-- with them: with random forbidden characters and folds, the match gives
+-- the fillings back.
+recoversFillings :: (HExp Text Text, [(HoleIndex, Text)], Text) -> Property
+recoversFillings (schema, fillings, inputText) =
     forAll (genForbiddenOutside schema (map snd fillings)) $ \forbidden ->
         forAll arbitrary $ \(afterEnd, otherFolds) ->
             let
@@ -4096,7 +4494,7 @@ prop_roundTrip = forAll genDelimitedInput $ \(schema, fillings, inputText) ->
                 recoversOn :: [Text] -> Property
                 recoversOn pieces =
                     counterexample (show (matchResult, expFilled)) $
-                        filledAs schema matchResult expFilled
+                        filledAs matchResult expFilled
                   where
                     -- The match of the pieces, finished.
                     matchResult :: IncResult Text Text
@@ -4129,16 +4527,12 @@ prop_roundTrip = forAll genDelimitedInput $ \(schema, fillings, inputText) ->
   where
     -- A done result with nothing left over, whose expression is the
     -- expected one, with every hole of the schema of the same kind.
-    filledAs
-        :: HExp Text Text
-        -> IncResult Text Text
-        -> Maybe (HExp Text Text)
-        -> Bool
-    filledAs schema (IncDone expMatched "") (Just expExpected) =
+    filledAs :: IncResult Text Text -> Maybe (HExp Text Text) -> Bool
+    filledAs (IncDone expMatched "") (Just expExpected) =
         expMatched == expExpected
             && map (kindOf expMatched) (allHoles schema)
                 == map (kindOf expExpected) (allHoles schema)
-    filledAs _ _ _ = False
+    filledAs _ _ = False
 
     -- The expression with one more hole filled, by the public 'place'.
     placeFilling
@@ -4165,7 +4559,9 @@ forbidsDelimiter expSchema (ForbiddenCharacters forbiddenText) =
 -- filling, which on this domain is a prefix of the filling. A schema
 -- whose text is empty has no proper prefix, and passes.
 prop_prefixPartial :: Property
-prop_prefixPartial = checkCoverage (forAll genDelimitedInput prefixesPartial)
+prop_prefixPartial =
+    checkCoverage $
+        forAllShrink genDelimitedInput shrinkDelimitedInput prefixesPartial
   where
     -- Every proper prefix of the schema's text with the fillings, in the
     -- splits checked, with random forbidden characters and random folds
@@ -4347,20 +4743,11 @@ test_schemaRepeats =
             +> ","
             +> plugged 2 "p"
 
--- | Rebuild an expression with its hole indices renamed.
+-- | Rebuild an expression from its parts ('expParts') with its hole indices
+-- renamed by a map, which may send two indices to one: '+>' then merges
+-- them.
 rename :: (HoleIndex -> HoleIndex) -> HExp Text Text -> HExp Text Text
-rename f e = go e
-  where
-    go :: HExp Text Text -> HExp Text Text
-    go (Compose c hs t) = chunk c +> foldMap hole hs +> go t
-    go (Chunk c) = chunk c
-
-    hole :: HoleIndex -> HExp Text Text
-    hole i = case kindOf e i of
-        KEmpty -> empty (f i)
-        KFilled t -> filled (f i) t
-        KPlugged t -> plugged (f i) t
-        KUndef -> mempty
+rename renameIndex = foldMap (renameIndices renameIndex) . expParts
 
 -- | The outcome of a match, without the prefix or the message.
 data Outcome = OPartial | ODone Text | OFail Text
@@ -4432,9 +4819,8 @@ renamingBetween expFirst expSecond
 -- | A case of 'prop_matchRenamed'. A record, so that no two fields of one
 -- type can be swapped.
 data RenamedCase = RenamedCase
-    { expRenamedSchema :: HExp Text Text
-    -- ^ The schema matched, before renaming: the rendered one, with the
-    -- kind change applied if there is one.
+    { expBeforeKindChange :: HExp Text Text
+    -- ^ The schema before its kind change, if it has one.
     , renamedSource :: RenderingSource
     -- ^ Where the schema and its rendering come from.
     , renamedKindChange :: Maybe (HoleIndex, KindChange Text)
@@ -4454,6 +4840,48 @@ data RenamedCase = RenamedCase
     -- a rejection or an end.
     }
     deriving (Show)
+
+-- | The schema a renamed case matches, before the renaming: its schema with
+-- the kind change applied, if there is one.
+expRenamedSchema :: RenamedCase -> HExp Text Text
+expRenamedSchema renamedCase =
+    maybe
+        id
+        (uncurry changeKind)
+        (renamedKindChange renamedCase)
+        (expBeforeKindChange renamedCase)
+
+-- | Smaller renamed cases: the schema shrunk, the kind change dropped, or
+-- the pieces or the forbidden characters shrunk, each on its own. The kind
+-- change and the renaming keep only the holes the schema still has.
+shrinkRenamedCase :: RenamedCase -> [RenamedCase]
+shrinkRenamedCase renamedCase =
+    map withSchema (shrinkSchema (expBeforeKindChange renamedCase))
+        <> [ renamedCase{renamedKindChange = Nothing}
+           | isJust (renamedKindChange renamedCase)
+           ]
+        <> [ renamedCase{renamedPieces = pieces, renamedSource = FromReachable}
+           | pieces <- shrink (renamedPieces renamedCase)
+           ]
+        <> [ renamedCase{renamedForbidden = forbidden}
+           | forbidden <- shrinkForbidden (renamedForbidden renamedCase)
+           ]
+  where
+    -- The case with a smaller schema.
+    withSchema :: HExp Text Text -> RenamedCase
+    withSchema expShrunk =
+        renamedCase
+            { expBeforeKindChange = expShrunk
+            , renamedSource = FromReachable
+            , renamedKindChange =
+                mfilter (isKept . fst) (renamedKindChange renamedCase)
+            , renamedRenaming =
+                filter (isKept . fst) (renamedRenaming renamedCase)
+            }
+      where
+        -- Whether the smaller schema still has the hole.
+        isKept :: HoleIndex -> Bool
+        isKept = (`elem` occurrences expShrunk)
 
 -- | The table of a renamed case's choice of fold for each hole of the
 -- schema before the renaming.
@@ -4483,8 +4911,9 @@ renamedCaseTables renamedCase =
 prop_matchRenamed :: Property
 prop_matchRenamed =
     checkCoverage
-        ( forAllShow
+        ( forAllShrinkShow
             genRenamedCase
+            shrinkRenamedCase
             (showWithTables renamedCaseTables)
             renamedMatchesAlike
         )
@@ -4496,27 +4925,18 @@ prop_matchRenamed =
         kindChange <- genKindChange expRendered
         textAfter <- arbitrary
         let
-            -- The schema matched: the rendered one, with the kind change
-            -- applied if there is one.
-            expSchema :: HExp Text Text
-            expSchema =
-                maybe
-                    expRendered
-                    (\(hole, change) -> changeKind hole change expRendered)
-                    kindChange
-
             -- What the schema renders, then any text.
             inputText :: Text
             inputText = renderedText <> textAfter
         pieces <- genSplits inputText
-        renaming <- genInjectiveRenaming (nub (occurrences expSchema))
+        renaming <- genInjectiveRenaming (nub (occurrences expRendered))
         forbidden <-
             ForbiddenCharacters <$> genBiasedText inputText
         randomFolds <- arbitrary
         afterEnd <- arbitrary
         pure
             RenamedCase
-                { expRenamedSchema = expSchema
+                { expBeforeKindChange = expRendered
                 , renamedSource = source
                 , renamedKindChange = kindChange
                 , renamedPieces = pieces
@@ -4568,9 +4988,8 @@ prop_matchRenamed =
     -- renamed results.
     renamedMatchesAlike :: RenamedCase -> Property
     renamedMatchesAlike
-        RenamedCase
-            { expRenamedSchema = expSchema
-            , renamedSource = source
+        renamedCase@RenamedCase
+            { renamedSource = source
             , renamedKindChange = kindChange
             , renamedPieces = pieces
             , renamedRenaming = renaming
@@ -4622,6 +5041,10 @@ prop_matchRenamed =
                         (stepResults holeFolds expSchema splitPieces)
                         (stepResults renamedFolds expRenamed splitPieces)
                     )
+
+            -- The schema matched, before the renaming.
+            expSchema :: HExp Text Text
+            expSchema = expRenamedSchema renamedCase
 
             -- The schema renamed.
             expRenamed :: HExp Text Text
@@ -4730,6 +5153,53 @@ data PairSource
       PairCommitted
     deriving (Eq, Show)
 
+-- | Smaller pairs of schemas with a text: when the schemas have as many
+-- parts as each other ('expParts'), a part of both dropped or shrunk, so
+-- that a renamed pair stays one; then each schema shrunk alone, or the
+-- text. A shrunk pair is any two schemas.
+shrinkSchemaPair
+    :: (PairSource, (HExp Text Text, Text), HExp Text Text)
+    -> [(PairSource, (HExp Text Text, Text), HExp Text Text)]
+shrinkSchemaPair (_, (expFirst, renderedText), expSecond) =
+    [ (PairSmall, (expFirstShrunk, textShrunk), expSecondShrunk)
+    | (expFirstShrunk, textShrunk, expSecondShrunk) <-
+        [ (foldMap fst pairsShrunk, renderedText, foldMap snd pairsShrunk)
+        | length firstParts == length secondParts
+        , pairsShrunk <- shrinkList shrinkBoth partPairs
+        ]
+            <> [ (expShrunk, renderedText, expSecond)
+               | expShrunk <- shrinkSchema expFirst
+               ]
+            <> [ (expFirst, renderedText, expShrunk)
+               | expShrunk <- shrinkSchema expSecond
+               ]
+            <> [ (expFirst, textShrunk, expSecond)
+               | textShrunk <- shrink renderedText
+               ]
+    ]
+  where
+    -- The parts of each schema.
+    firstParts, secondParts :: [HExp Text Text]
+    firstParts = expParts expFirst
+    secondParts = expParts expSecond
+
+    -- The parts of the two schemas, side by side. Dropping two empty chunks
+    -- would change nothing, and shrinking would never end.
+    partPairs :: [(HExp Text Text, HExp Text Text)]
+    partPairs =
+        filter
+            ( \(firstPart, secondPart) ->
+                not (isEmptyPart firstPart && isEmptyPart secondPart)
+            )
+            (zip firstParts secondParts)
+
+    -- Two chunks shrunk alike.
+    shrinkBoth
+        :: (HExp Text Text, HExp Text Text)
+        -> [(HExp Text Text, HExp Text Text)]
+    shrinkBoth (firstPart, secondPart) =
+        zip (shrinkPart firstPart) (shrinkPart secondPart)
+
 -- | Without ambiguous holes, '==' is a renaming, and matching respects it.
 -- For any pair of schemas: a renaming is '=='; when neither has an
 -- ambiguous hole, '==' holds only between renamings; and then matching the
@@ -4746,7 +5216,7 @@ data PairSource
 prop_equalIsRenaming :: Property
 prop_equalIsRenaming =
     checkCoverage $
-        forAll genSchemaPair $
+        forAllShrink genSchemaPair shrinkSchemaPair $
             \(source, (expFirst, renderedText), expSecond) ->
                 forAll arbitrary $ \textAfter ->
                     forAll (genSplits (renderedText <> textAfter)) $ \pieces ->

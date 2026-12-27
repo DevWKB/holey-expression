@@ -47,6 +47,9 @@ module Test.QuickCheckHelpers (
     -- * Searching
     searchedOrDrawn,
 
+    -- * Shrinking
+    shrinkingStaysInside,
+
     -- * Random functions
     RandomFunction,
     genRandomFunction,
@@ -77,8 +80,10 @@ import Test.QuickCheck (Arbitrary (arbitrary),
                         forAll,
                         forAllBlind,
                         frequency,
+                        getSize,
                         listOf,
                         oneof,
+                        sized,
                         suchThat,
                         suchThatMaybe)
 {- FOURMOLU_ENABLE -}
@@ -403,6 +408,54 @@ genFiniteFloat = do
 searchedOrDrawn :: Gen candidate -> (candidate -> Bool) -> Gen candidate
 searchedOrDrawn genCandidate passes =
     genCandidate `suchThatMaybe` passes >>= maybe genCandidate pure
+
+-- | A shrinker stays inside a property's domain: the claim, true of every
+-- case the generator draws, holds for each case on a random walk of
+-- shrinking steps from a drawn one. A walk takes up to as many steps as the
+-- size, each to a random one of the shrinker's first candidates, as many as
+-- the size plus one, and stops early at a case with no candidate. A
+-- candidate further on is reached once smaller cases have fewer: a text has
+-- several candidates for each character, so listing them all at each step
+-- would take minutes. Each check must hold for some case reached by a step.
+-- A failure shows the first case that breaks the claim. Costs at most
+-- size + 1 candidates and one check of the claim a step.
+shrinkingStaysInside
+    :: forall testCase
+     . Gen testCase
+    -> (testCase -> [testCase])
+    -> (testCase -> String)
+    -> [Check testCase]
+    -> (testCase -> Property)
+    -> Property
+shrinkingStaysInside genCase shrinkCase showCase checks claim =
+    forAllBlind genWalk $ \casesOnWalk ->
+        covering (map onSomeStep checks) casesOnWalk $
+            conjoin
+                [ counterexample (showCase testCase) (claim testCase)
+                | testCase <- casesOnWalk
+                ]
+  where
+    -- A drawn case, then the case after each step from it.
+    genWalk :: Gen [testCase]
+    genWalk = do
+        drawnCase <- genCase
+        stepCount <- sized (\size -> choose (0, size))
+        (drawnCase :) <$> walkFrom stepCount drawnCase
+
+    -- The cases after at most the given number of steps.
+    walkFrom :: Int -> testCase -> Gen [testCase]
+    walkFrom stepsLeft caseSoFar = do
+        size <- getSize
+        case take (size + 1) (shrinkCase caseSoFar) of
+            candidates@(_ : _) | stepsLeft > 0 -> do
+                nextCase <- elements candidates
+                (nextCase :) <$> walkFrom (stepsLeft - 1) nextCase
+            _ -> pure []
+
+    -- The check, made on the cases after a step.
+    onSomeStep :: Check testCase -> Check [testCase]
+    onSomeStep (minimumPercent, label, holdsOnCase) =
+        (minimumPercent, label, any holdsOnCase . drop 1)
 
 -- | A random function, drawn as QuickCheck draws the function under a
 -- 'Test.QuickCheck.Fun' (each argument moves the generator by

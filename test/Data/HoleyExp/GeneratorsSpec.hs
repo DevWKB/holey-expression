@@ -31,11 +31,15 @@ import Data.Word              (Word16,
 import Test.Helpers           (MatchRun (expRunSchema),
                                MatchedView (matchedRun),
                                chunkTexts,
+                               expParts,
                                firstEmptyAmbiguous,
                                genWithViews,
                                hasPluggedHole,
+                               isEmptyPart,
                                matchedViewOf,
-                               occurrences)
+                               occurrences,
+                               schemaPieces,
+                               shrinkSchema)
 import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Gen,
@@ -80,7 +84,12 @@ import Test.QuickCheckHelpers (Check,
 {- FOURMOLU_ENABLE -}
 
 spec :: Spec
-spec = generators >> textGenerators >> topBits >> firstEmptyAmbiguities
+spec =
+    generators
+        >> shrinking
+        >> textGenerators
+        >> topBits
+        >> firstEmptyAmbiguities
 
 generators :: Spec
 generators = describe "QuickCheck properties:" $ describe "generators" $ do
@@ -163,6 +172,66 @@ generators = describe "QuickCheck properties:" $ describe "generators" $ do
                 ( not
                     (any startsAmbiguous (matchedViewOf (fst originAndView)))
                 )
+
+-- | The schema shrinker of 'Test.Helpers', on every expression the public
+-- API builds. Every candidate is checked, and an expression has several for
+-- each character, so that property draws each expression at a random size.
+shrinking :: Spec
+shrinking = describe "QuickCheck properties:" $ describe "shrinking" $ do
+    prop "the parts of an expression compose to it" $
+        forAll genReachable $ \expression ->
+            covering
+                shrinkingChecks
+                expression
+                (showAST (mconcat (expParts expression)) === showAST expression)
+    prop "a shrunk expression is another one, and no larger" $
+        forAll (atRandomSize genReachable) $ \expression ->
+            let
+                -- The expression as it shows, its parts and its text length.
+                shownWhole :: Text
+                shownWhole = showAST expression
+                partsWhole, lengthWhole :: Int
+                partsWhole = partCount expression
+                lengthWhole = textLength expression
+
+                -- Whether a candidate is the expression again, or larger.
+                notSmaller :: HExp Text Text -> Bool
+                notSmaller expShrunk =
+                    showAST expShrunk == shownWhole
+                        || partCount expShrunk > partsWhole
+                        || textLength expShrunk > lengthWhole
+             in
+                covering shrinkingChecks expression $
+                    map showAST (filter notSmaller (shrinkSchema expression))
+                        === []
+  where
+    -- The cases where dropping or shortening one part could change nothing.
+    shrinkingChecks :: [Check (HExp Text Text)]
+    shrinkingChecks =
+        [ atLeast 3.5 "a filled hole repeated" (repeatsOneOf filledHoles)
+        , atLeast 1.6 "a plugged hole repeated" (repeatsOneOf pluggedHoles)
+        , atLeast 40 "an empty chunk" (any DT.null . chunkTexts)
+        ]
+
+    -- Whether one of the holes chosen occurs more than once.
+    repeatsOneOf
+        :: (HExp Text Text -> [HoleIndex]) -> HExp Text Text -> Bool
+    repeatsOneOf holesOf expression =
+        any (`elem` repeatedHoles expression) (holesOf expression)
+
+    -- How many parts an expression has, empty chunks left out: joining two
+    -- chunks around a dropped hole can only remove one.
+    partCount :: HExp Text Text -> Int
+    partCount = length . filter (not . isEmptyPart) . expParts
+
+    -- How long an expression's chunks and fillings are together, each
+    -- filling counted at every occurrence of its hole.
+    textLength :: HExp Text Text -> Int
+    textLength expression =
+        sum
+            [ DT.length literalText
+            | Right literalText <- schemaPieces expression
+            ]
 
 -- | The text generators of 'Test.QuickCheckHelpers', each on an alphabet
 -- or pool of any characters ('genAnyText'), the empty one included.

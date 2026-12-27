@@ -160,6 +160,8 @@ three times.
 - For a new property, run it first and read the coverage hspec prints,
   then set each `cover` minimum well below the measured rate (about
   half).
+- A property with random functions runs through `forAllShrinkShow`, with a
+  shrinker that stays inside its domain (`shrinkingStaysInside` checks it).
 - Every property runs at least 1000 tests (`SpecHook`); one with
   `checkCoverage` runs on until its coverage is settled. Don't lower the
   floor to speed a run up.

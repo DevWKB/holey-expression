@@ -32,6 +32,7 @@ import Test.Helpers               (MatchInputSource (InputAnyText),
                                    matchRunResult,
                                    matchedViewOf,
                                    runHasRandomFold,
+                                   shrinkWithViews,
                                    test_case,
                                    viewMatchFolds,
                                    viewOriginTables)
@@ -39,7 +40,7 @@ import Test.Hspec
 import Test.Hspec.QuickCheck      (prop)
 import Test.QuickCheck            (Property,
                                    cover,
-                                   forAllShow,
+                                   forAllShrinkShow,
                                    (.&&.),
                                    (===))
 import Test.QuickCheckHelpers     (checkOn,
@@ -54,13 +55,13 @@ spec :: Spec
 spec = do
     describe "QuickCheck properties:" $ describe "normal form" $ do
         prop "runs are maximal" $
-            forAllShow genWithViews showView (covered prop_runsMaximal)
+            forAllViews prop_runsMaximal
         prop "structure and props agree" $
-            forAllShow genWithViews showView (covered prop_propsAgree)
+            forAllViews prop_propsAgree
         prop "no two empty holes are adjacent in the normal form" $
-            forAllShow genWithViews showView (covered prop_noEmptyRun)
+            forAllViews prop_noEmptyRun
         prop "normalize keeps the invariants" $
-            forAllShow genWithViews showView (covered prop_normalizeInvariants)
+            forAllViews prop_normalizeInvariants
     describe "Unit Tests:" $ do
         test_case
             "show marks an undefined index, and the parser rejects it"
@@ -69,9 +70,16 @@ spec = do
             "right identity needs maximal runs"
             test_rightIdentityNeedsMaximalRuns
 
--- | A case of 'genWithViews', with the table of its match's folds.
-showView :: (ViewOrigin, HExp Text Text) -> String
-showView = showWithTables (viewOriginTables . fst)
+-- | A claim about every expression 'genWithViews' draws, with the checks of
+-- 'covered'. A failing case is shrunk, and shown with the table of its
+-- match's folds.
+forAllViews :: (HExp Text Text -> Property) -> Property
+forAllViews claim =
+    forAllShrinkShow
+        genWithViews
+        shrinkWithViews
+        (showWithTables (viewOriginTables . fst))
+        (covered claim)
 
 -- | Checks that the interesting cases are exercised.
 covered

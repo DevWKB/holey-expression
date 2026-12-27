@@ -1,0 +1,68 @@
+listFold hands back one character too few after 3 items
+  listFold over any lawful fold
+    without  failed 10/10; characters shown: median 332, largest 15627; seconds: median 0.02, longest 0.05
+    with     failed 10/10; characters shown: median 160, largest 1030; seconds: median 0.06, longest 3.74
+    smallest case:
+      (('z',SourceDelimited (ForbiddenCharacters "3 b") "Abab\995165Lz"),(["z","zzb"],""))
+      where it ends
+a literal read in pieces skips a character after 3 are read
+  a delimited schema matches with no ambiguous hole
+    without  failed 10/10; characters shown: median 332, largest 717; seconds: median 0.00, longest 0.07
+    with     failed 10/10; characters shown: median 114, largest 133; seconds: median 0.01, longest 0.11
+    smallest case:
+      aaaa
+      ForbiddenCharacters ""
+      (<random function>,<random function>)
+      pieces: ["a","a","a","a"]
+      IncDone "aaaa" "a"
+  the matcher recovers fillings
+    without  failed 10/10; characters shown: median 408, largest 512; seconds: median 0.01, longest 0.27
+    with     failed 10/10; characters shown: median 141, largest 153; seconds: median 0.02, longest 0.31
+    smallest case:
+      (aaaa,[],"aaaa")
+      ForbiddenCharacters "a"
+      (<random function>,<random function>)
+      pieces: ["a","a","a","a"]
+      (IncDone "aaaa" "a",Just aaaa)
+  ambiguousHoles agrees with the matcher
+    without  failed 10/10; characters shown: median 437, largest 741; seconds: median 0.01, longest 0.31
+    with     failed 10/10; characters shown: median 266, largest 337; seconds: median 0.02, longest 0.48
+    smallest case:
+      (aaaab$6()$7(),6,[],"",ForbiddenCharacters "",<random function>,<random function>)
+      the fold, by the hole: {6 -> "a random fold", 7 -> "a random fold"}
+      pieces: ["a","a","a","a","b"]
+      Just "expected \"b\"" /= Just "ambiguous hole 6: followed by another empty hole"
+  a rejecting fold fails the match
+    without  failed 10/10; characters shown: median 620, largest 794; seconds: median 0.01, longest 1.20
+    with     failed 10/10; characters shown: median 515, largest 587; seconds: median 0.01, longest 2.45
+    smallest case:
+      RejectingCase {expRejecting = aaaab$2(), rejectedHole = 2, rejectionReason = "", rejectingFold = Nothing, rejectingFillings = [], rejectingTextAfter = "", rejectingForbidden = ForbiddenCharacters "", rejectingLaterFolds = <random function>, rejectingAfterEnd = <random function>}
+      the fold, by the hole: {2 -> "a random fold"}
+      pieces: ["a","a","a","a","b"]
+      Just "expected \"b\"" /= Just "hole 2: "
+a filling read in 3 or more pieces loses a handed-back character
+  an empty hole read in pieces
+    without  failed 10/10; characters shown: median 770, largest 1287; seconds: median 0.06, longest 0.48
+    with     failed 10/10; characters shown: median 410, largest 721; seconds: median 0.06, longest 0.50
+    smallest case:
+      ScanCase {scanOpening = "", scanFold = ScanDelimited (ForbiddenCharacters "") "a"}
+      "bba"
+      pieces: ["b","b","a"]
+      (IncDone "$1(bb)" "",IncDone "$1(bb)" "a")
+  the matcher recovers fillings
+    without  failed 10/10; characters shown: median 384, largest 1114; seconds: median 0.00, longest 0.92
+    with     failed 10/10; characters shown: median 203, largest 292; seconds: median 0.01, longest 2.13
+    smallest case:
+      (a$1()aa,[(1,"")],"aaa")
+      ForbiddenCharacters "a"
+      (<random function>,<random function>)
+      pieces: ["a","a","a"]
+      (IncFail "a$1()aa" "a$1()a" "" "unexpected end of input, expecting \"a\"",Just a$1()aa)
+  a rejecting fold fails the match
+    without  failed 10/10; characters shown: median 687, largest 1499; seconds: median 0.01, longest 1.90
+    with     failed 10/10; characters shown: median 468, largest 528; seconds: median 0.03, longest 2.12
+    smallest case:
+      RejectingCase {expRejecting = a$3()aa$4(), rejectedHole = 4, rejectionReason = "", rejectingFold = Nothing, rejectingFillings = [(3,"")], rejectingTextAfter = "", rejectingForbidden = ForbiddenCharacters "", rejectingLaterFolds = <random function>, rejectingAfterEnd = <random function>}
+      the fold, by the hole: {3 -> "the delimited fold", 4 -> "a random fold"}
+      pieces: ["a","a","a"]
+      Nothing /= Just "hole 4: "

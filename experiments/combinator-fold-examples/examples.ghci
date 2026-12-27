@@ -25,7 +25,7 @@ anyButZ = delimitedFold forbidZ ""
 
 -- | The lawful fold that reads a text of even length as itself, and any
 -- other as the reason odd, with the given stop.
-evenFoldStopping :: (String -> LawfulStop) -> FillingFold Text
+evenFoldStopping :: (Text -> LawfulStop) -> FillingFold Text
 evenFoldStopping stopAt =
     lawfulFoldOf
         RandomLawfulFold
@@ -34,9 +34,9 @@ evenFoldStopping stopAt =
             }
   where
     -- A text of even length as itself.
-    evenReading :: String -> Either String String
+    evenReading :: Text -> Either Text Text
     evenReading text
-        | even (length text) = Right text
+        | even (DT.length text) = Right text
         | otherwise = Left "odd"
 
 -- | The even fold that rejects with first at ab and with later at abc.
@@ -44,7 +44,7 @@ twoReasonsFold :: FillingFold Text
 twoReasonsFold = evenFoldStopping twoRejections
   where
     -- The stop with two rejections.
-    twoRejections :: String -> LawfulStop
+    twoRejections :: Text -> LawfulStop
     twoRejections "ab" = LawfulRejects "first"
     twoRejections "abc" = LawfulRejects "later"
     twoRejections _ = LawfulReadsOn
@@ -55,7 +55,7 @@ endsAtAb :: FillingFold Text
 endsAtAb = evenFoldStopping endAtAbcd
   where
     -- The stop that ends at position 4 at abcd.
-    endAtAbcd :: String -> LawfulStop
+    endAtAbcd :: Text -> LawfulStop
     endAtAbcd "abcd" = LawfulEnds 4
     endAtAbcd _ = LawfulReadsOn
 

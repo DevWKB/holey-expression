@@ -16,6 +16,10 @@ module Test.Helpers (
     testParseHExp,
     occurrences,
     chunkTexts,
+    expParts,
+    shrinkSchema,
+    isEmptyPart,
+    shrinkPart,
 
     -- * Filling folds
     observeFold,
@@ -27,12 +31,14 @@ module Test.Helpers (
     ForbiddenCharacters (..),
     forbidNothing,
     forbidZ,
+    shrinkForbidden,
     firstForbidden,
     rejectForbidden,
     delimitedFold,
     schemaPieces,
     delimiters,
     holeDelimiter,
+    undelimitedHoles,
     delimitedFolds,
     guardedFold,
     firstPrefixFold,
@@ -56,8 +62,6 @@ module Test.Helpers (
     heldFoldOf,
     growingReasons,
     textReadOutputs,
-    eitherByText,
-    textByText,
     RandomChunksFold (..),
     randomChunksFoldOf,
     randomChunksFoldTables,
@@ -91,6 +95,7 @@ module Test.Helpers (
     MatchInputSource (..),
     MatchRun (..),
     genMatchRun,
+    shrinkMatchRun,
     matchRunFolds,
     matchRunResult,
     matchRunTables,
@@ -98,6 +103,7 @@ module Test.Helpers (
     MatchedView (..),
     ViewOrigin (..),
     genWithViews,
+    shrinkWithViews,
     viewMatchFolds,
     matchedViewOf,
     viewOriginTables,
@@ -115,7 +121,6 @@ module Test.Helpers (
 ) where
 
 {- FOURMOLU_DISABLE -}
-import Data.Bifunctor             (bimap)
 import Data.Char                  (isDigit)
 import Data.Either                (isRight)
 import Data.Either.Extra          (eitherToMaybe)
@@ -135,8 +140,10 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    Parser,
                                    Text,
                                    ambiguousHoles,
+                                   empty,
                                    emptyHoles,
                                    feedIncremental,
+                                   filled,
                                    finishIncremental,
                                    foldFilling,
                                    hExpParser,
@@ -146,6 +153,7 @@ import Data.HoleyExp.Text         (FilledAs (FilledAsPlugged),
                                    incSchema,
                                    matchIncrementalWith,
                                    naturalFold,
+                                   plugged,
                                    pluggedHoles,
                                    renderWith)
 import Data.List                  (find,
@@ -167,13 +175,14 @@ import Data.Tuple.Extra           (fst3,
                                    thd3)
 import Numeric.Natural            (Natural)
 import Test.Hspec
-import Test.QuickCheck            (Arbitrary (arbitrary),
+import Test.QuickCheck            (Arbitrary (arbitrary, shrink),
                                    CoArbitrary,
                                    Gen,
                                    choose,
                                    frequency,
                                    getSize,
                                    oneof,
+                                   shrinkList,
                                    suchThat)
 import Test.QuickCheck.HExp       (atRandomSize,
                                    genReachable)
@@ -240,6 +249,63 @@ occurrences _ = []
 chunkTexts :: HExp Text Text -> [Text]
 chunkTexts (Compose c _ t) = c : chunkTexts t
 chunkTexts (Chunk c) = [c]
+
+-- | The parts of an expression, in reading order: each chunk, the empty
+-- ones too, and each occurrence of a hole, with its kind in the whole
+-- expression. Their composition is the expression, when its props define
+-- every hole: an undefined hole's part is the empty expression. Linear in
+-- the structure, times the number of empty holes ('kindOf').
+expParts :: HExp Text Text -> [HExp Text Text]
+expParts expression = partsFrom expression
+  where
+    -- The parts of the expression from one of its chunks on.
+    partsFrom :: HExp Text Text -> [HExp Text Text]
+    partsFrom (Compose chunkText holeRun expAfter) =
+        Chunk chunkText : map holePart (toList holeRun) <> partsFrom expAfter
+    partsFrom (Chunk chunkText) = [Chunk chunkText]
+
+    -- A hole alone, with its kind in the whole expression.
+    holePart :: HoleIndex -> HExp Text Text
+    holePart hole = case kindOf expression hole of
+        KEmpty -> empty hole
+        KFilled filling -> filled hole filling
+        KPlugged filling -> plugged hole filling
+        KUndef -> mempty
+
+-- | Smaller expressions: a part dropped ('expParts'), a chunk shortened, or
+-- a hole's filling shortened. Indices are kept, so each hole keeps the fold
+-- a test gives its index. None is equal to the expression, so shrinking
+-- ends.
+shrinkSchema :: HExp Text Text -> [HExp Text Text]
+shrinkSchema expSchema =
+    map mconcat (shrinkList shrinkPart partsNotEmpty)
+        -- The last occurrence of a repeated hole decides its filling, so a
+        -- filling shortened in an earlier part would change nothing.
+        <> [ changeKind hole kindChange expSchema
+           | hole <- nub (occurrences expSchema)
+           , kindChange <- shorterFilling (kindOf expSchema hole)
+           ]
+  where
+    -- The parts with an effect: dropping an empty chunk changes nothing.
+    partsNotEmpty :: [HExp Text Text]
+    partsNotEmpty = filter (not . isEmptyPart) (expParts expSchema)
+
+    -- The changes that shrink the filling a hole has.
+    shorterFilling :: Kind -> [KindChange Text]
+    shorterFilling (KFilled filling) = AlsoFilled <$> shrink filling
+    shorterFilling (KPlugged filling) = AlsoPlugged <$> shrink filling
+    shorterFilling _ = []
+
+-- | Whether a part ('expParts') is a chunk of the empty text.
+isEmptyPart :: HExp Text Text -> Bool
+isEmptyPart (Chunk chunkText) = DT.null chunkText
+isEmptyPart _ = False
+
+-- | A part ('expParts') made smaller on its own: a chunk's text shrunk. A
+-- hole has nothing to shrink on its own.
+shrinkPart :: HExp Text Text -> [HExp Text Text]
+shrinkPart (Chunk chunkText) = Chunk <$> shrink chunkText
+shrinkPart _ = []
 
 -- | What a fold has made of the text it has read: its filling so far, why
 -- it rejects the filling, if it does, and where it has ended, if it has.
@@ -385,6 +451,11 @@ newtype ForbiddenCharacters = ForbiddenCharacters Text
 forbidNothing :: ForbiddenCharacters
 forbidNothing = ForbiddenCharacters ""
 
+-- | Fewer forbidden characters, or simpler ones.
+shrinkForbidden :: ForbiddenCharacters -> [ForbiddenCharacters]
+shrinkForbidden (ForbiddenCharacters forbiddenText) =
+    ForbiddenCharacters <$> shrink forbiddenText
+
 -- | The z is forbidden, with the reason @"z"@.
 forbidZ :: ForbiddenCharacters
 forbidZ = ForbiddenCharacters "z"
@@ -511,6 +582,21 @@ holeDelimiter :: HExp Text Text -> HoleIndex -> Text
 holeDelimiter expSchema hole =
     fromMaybe "" (lookup hole (delimiters expSchema))
 
+-- | The holes with an empty occurrence that another empty hole follows with
+-- no text between, in order: a match can't tell where they end. The last
+-- empty hole ends with the input. Independent of the library's
+-- 'ambiguousHoles'.
+undelimitedHoles :: HExp Text Text -> [HoleIndex]
+undelimitedHoles expSchema =
+    [ hole
+    | ((hole, delimiterText), _) <- zip holesDelimited (drop 1 holesDelimited)
+    , DT.null delimiterText
+    ]
+  where
+    -- Each empty occurrence with its delimiter.
+    holesDelimited :: [(HoleIndex, Text)]
+    holesDelimited = delimiters expSchema
+
 -- | Each empty hole of the schema read by 'delimitedFold' with the
 -- forbidden characters, up to its delimiter.
 delimitedFolds
@@ -590,22 +676,21 @@ instance Arbitrary PrefixEnd where
     arbitrary = frequency [(9, pure PrefixReadsOn), (1, pure PrefixEnds)]
 
 -- | The 'firstPrefixFold' of a random test of prefixes.
-prefixFoldOf :: RandomFunction String PrefixEnd -> FillingFold Text
+prefixFoldOf :: RandomFunction Text PrefixEnd -> FillingFold Text
 prefixFoldOf prefixTest =
-    firstPrefixFold $ \prefix ->
-        applyRandom prefixTest (DT.unpack prefix) == PrefixEnds
+    firstPrefixFold ((== PrefixEnds) . applyRandom prefixTest)
 
 -- | The table of a random test of prefixes at every prefix of each text
 -- given, as 'prefixFoldOf' tests them.
-prefixTestTables :: [Text] -> RandomFunction String PrefixEnd -> [String]
+prefixTestTables :: [Text] -> RandomFunction Text PrefixEnd -> [String]
 prefixTestTables texts prefixTest =
     [ "the test, by the prefix: "
         <> randomTableOn prefixTest (allPrefixes texts)
     ]
 
--- | Every prefix of each text, as the random functions take them.
-allPrefixes :: [Text] -> [String]
-allPrefixes = concatMap (map DT.unpack . DT.inits)
+-- | Every prefix of each text.
+allPrefixes :: [Text] -> [Text]
+allPrefixes = concatMap DT.inits
 
 -- | What a random machine's state makes: a filling (the state itself),
 -- or a reason it makes none yet.
@@ -805,11 +890,11 @@ data ViewKind
 -- filling so far, its rejection and its end. The fold it gives
 -- ('randomFoldOf') need not be lawful.
 data RandomFold = RandomFold
-    { randomSoFar :: RandomFunction String (Either String String)
+    { randomSoFar :: RandomFunction Text (Either Text Text)
     -- ^ The filling so far, or why there is none, by the text read.
-    , randomRejected :: RandomFunction String (Maybe String)
+    , randomRejected :: RandomFunction Text (Maybe Text)
     -- ^ Why the fold rejects, if it does, by the text read.
-    , randomEnded :: RandomFunction String (Maybe (String, String))
+    , randomEnded :: RandomFunction Text (Maybe (Text, Text))
     -- ^ The filling and the text handed back, if the fold has ended, by
     -- the text read.
     }
@@ -825,14 +910,14 @@ instance Arbitrary RandomFold where
 randomFoldOf :: RandomFold -> FillingFold Text
 randomFoldOf randomFold =
     foldByTextRead
-        (randomSoFarOf randomFold)
-        (fmap DT.pack . applyRandom (randomRejected randomFold) . DT.unpack)
-        (randomEndedOf randomFold)
+        (applyRandom (randomSoFar randomFold))
+        (applyRandom (randomRejected randomFold))
+        (applyRandom (randomEnded randomFold))
         ""
 
 -- | The tables of a random fold's functions at the texts read given.
 randomFoldTables :: [Text] -> RandomFold -> [String]
-randomFoldTables texts randomFold =
+randomFoldTables textsRead randomFold =
     [ "the filling so far, by the text read: "
         <> randomTableOn (randomSoFar randomFold) textsRead
     , "the rejection, by the text read: "
@@ -840,10 +925,6 @@ randomFoldTables texts randomFold =
     , "the end, by the text read: "
         <> randomTableOn (randomEnded randomFold) textsRead
     ]
-  where
-    -- The texts read, as the functions take them.
-    textsRead :: [String]
-    textsRead = map DT.unpack texts
 
 -- | The fold, except that it rejects with the reason whatever it has read.
 -- Its other outputs are the fold's. Each chunk costs O(1) more than it
@@ -890,9 +971,7 @@ promisingRandomFoldOf shownForReason randomFold =
     rejectedAt :: Text -> Maybe Text
     rejectedAt textRead = case thd3 (shownAt textRead) of
         Just _ -> Nothing
-        Nothing ->
-            DT.pack
-                <$> applyRandom (randomRejected randomFold) (DT.unpack textRead)
+        Nothing -> applyRandom (randomRejected randomFold) textRead
 
     -- What the fold shows at the text read, its rejection apart: its whole
     -- reading, its end, and the length of the longest prefix that shows a
@@ -916,7 +995,7 @@ promisingRandomFoldOf shownForReason randomFold =
       where
         -- The drawn whole reading, and the one shown.
         readingDrawn, readingShown :: Either Text Text
-        readingDrawn = randomSoFarOf randomFold prefix
+        readingDrawn = applyRandom (randomSoFar randomFold) prefix
         readingShown = case (readingDrawn, shorterLength, endShown) of
             (Left reason, Just _, Nothing) -> shownForReason reason
             _ -> readingDrawn
@@ -925,7 +1004,8 @@ promisingRandomFoldOf shownForReason randomFold =
         -- longest prefix that shows a filling.
         endShown :: Maybe (Text, Text)
         endShown = do
-            end@(_, handedBack) <- randomEndedOf randomFold prefix
+            end@(_, handedBack) <-
+                applyRandom (randomEnded randomFold) prefix
             case longestWith readingDrawn of
                 Just fillingLength
                     | not
@@ -941,25 +1021,6 @@ promisingRandomFoldOf shownForReason randomFold =
         longestWith reading
             | isRight reading = Just (DT.length prefix)
             | otherwise = shorterLength
-
--- | A random fold's filling so far, by the text read.
-randomSoFarOf :: RandomFold -> Text -> Either Text Text
-randomSoFarOf = eitherByText . randomSoFar
-
--- | A random function of a text, giving a text or a reason: a whole
--- reading by the text read (the filling, or why there is none), or a check
--- on a filling (the checked filling, or why it fails).
-eitherByText
-    :: RandomFunction String (Either String String) -> Text -> Either Text Text
-eitherByText randomFunction =
-    bimap DT.pack DT.pack . applyRandom randomFunction . DT.unpack
-
--- | A random fold's end, by the text read.
-randomEndedOf :: RandomFold -> Text -> Maybe (Text, Text)
-randomEndedOf randomFold =
-    fmap (bimap DT.pack DT.pack)
-        . applyRandom (randomEnded randomFold)
-        . DT.unpack
 
 -- | The fold whose outputs are the given functions of all the text it has
 -- read, having read the given text: its filling so far, its rejection and
@@ -983,21 +1044,17 @@ foldByTextRead soFarOf rejectedOf endedOf textRead =
                 (textRead <> moreText)
         }
 
--- | A random function from texts to texts: a map over a fold's fillings.
-textByText :: RandomFunction String String -> Text -> Text
-textByText randomFunction = DT.pack . applyRandom randomFunction . DT.unpack
-
 -- | A fold's outputs as random functions of the chunks it has read, in
 -- reverse: its filling so far, its rejection and its end. Every fold shows
 -- what one of these shows after every list of chunks; the fold it gives
 -- ('randomChunksFoldOf') need not be lawful, and may depend on how its
 -- text was cut, unlike a 'RandomFold'.
 data RandomChunksFold = RandomChunksFold
-    { chunksSoFar :: RandomFunction [String] (Either String String)
+    { chunksSoFar :: RandomFunction [Text] (Either Text Text)
     -- ^ The filling so far, or why there is none, by the chunks read.
-    , chunksRejected :: RandomFunction [String] (Maybe String)
+    , chunksRejected :: RandomFunction [Text] (Maybe Text)
     -- ^ Why the fold rejects, if it does, by the chunks read.
-    , chunksEnded :: RandomFunction [String] (Maybe (String, String))
+    , chunksEnded :: RandomFunction [Text] (Maybe (Text, Text))
     -- ^ The filling and the text handed back, if the fold has ended, by
     -- the chunks read.
     }
@@ -1014,20 +1071,14 @@ randomChunksFoldOf :: RandomChunksFold -> FillingFold Text
 randomChunksFoldOf randomFold = afterChunks []
   where
     -- The fold, having read the chunks, in reverse.
-    afterChunks :: [String] -> FillingFold Text
+    afterChunks :: [Text] -> FillingFold Text
     afterChunks chunksRead =
         FillingFold
-            { fillingSoFar =
-                bimap
-                    DT.pack
-                    DT.pack
-                    (applyRandom (chunksSoFar randomFold) chunksRead)
+            { fillingSoFar = applyRandom (chunksSoFar randomFold) chunksRead
             , fillingRejected =
-                DT.pack <$> applyRandom (chunksRejected randomFold) chunksRead
-            , fillingEnded =
-                bimap DT.pack DT.pack
-                    <$> applyRandom (chunksEnded randomFold) chunksRead
-            , foldMore = \chunk -> afterChunks (DT.unpack chunk : chunksRead)
+                applyRandom (chunksRejected randomFold) chunksRead
+            , fillingEnded = applyRandom (chunksEnded randomFold) chunksRead
+            , foldMore = \chunk -> afterChunks (chunk : chunksRead)
             }
 
 -- | The tables of a random fold's functions of the chunks read, at the
@@ -1044,8 +1095,8 @@ randomChunksFoldTables chunkLists randomFold =
     ]
   where
     -- The lists of chunks read, as the functions take them.
-    chunksRead :: [[String]]
-    chunksRead = map (reverse . map DT.unpack) chunkLists
+    chunksRead :: [[Text]]
+    chunksRead = map reverse chunkLists
 
 -- | The index's fold in @holeFolds@, read in step with the index's random
 -- fold in @afterEnd@: after each text read it shows the hole's fold's
@@ -1117,9 +1168,9 @@ growingReasons = readingFrom []
 -- lawful fold shows what one of these shows after every text
 -- (@lem:text-read-folds@ in the metatheory).
 data RandomLawfulFold = RandomLawfulFold
-    { lawfulReading :: RandomFunction String (Either String String)
+    { lawfulReading :: RandomFunction Text (Either Text Text)
     -- ^ The whole reading, or why there is none, by the text read.
-    , lawfulStop :: RandomFunction String LawfulStop
+    , lawfulStop :: RandomFunction Text LawfulStop
     -- ^ Whether the fold stops at the text read, and how.
     }
     deriving (Show)
@@ -1230,8 +1281,8 @@ textReadFoldOf family lawfulFold =
     outputsAt =
         textReadOutputs
             family
-            (eitherByText (lawfulReading lawfulFold))
-            (applyRandom (lawfulStop lawfulFold) . DT.unpack)
+            (applyRandom (lawfulReading lawfulFold))
+            (applyRandom (lawfulStop lawfulFold))
 
 -- | The tables of a random lawful fold's functions at every prefix of each
 -- text read given: the fold's outputs at a text look at each of its
@@ -1312,7 +1363,7 @@ chunkMachineStep lawfulFold (ChunkMachineReading textRead) chunk
 -- rejects.
 chunkMachineRejectedAt :: RandomLawfulFold -> Text -> Maybe ChunkMachineState
 chunkMachineRejectedAt lawfulFold text =
-    case applyRandom (lawfulStop lawfulFold) (DT.unpack text) of
+    case applyRandom (lawfulStop lawfulFold) text of
         LawfulRejects reason -> Just (ChunkMachineRejected text reason)
         LawfulReadsOn -> Nothing
         LawfulEnds _ -> Nothing
@@ -1322,9 +1373,9 @@ chunkMachineRejectedAt lawfulFold text =
 chunkMachineResult
     :: RandomLawfulFold -> ChunkMachineState -> Either Text Text
 chunkMachineResult lawfulFold (ChunkMachineReading textRead) =
-    eitherByText (lawfulReading lawfulFold) textRead
+    applyRandom (lawfulReading lawfulFold) textRead
 chunkMachineResult lawfulFold (ChunkMachineRejected rejectedPrefix _) =
-    eitherByText (lawfulReading lawfulFold) rejectedPrefix
+    applyRandom (lawfulReading lawfulFold) rejectedPrefix
 
 -- | Why a chunk machine's state is rejected, if it is.
 chunkMachineRejection :: ChunkMachineState -> Maybe Text
@@ -1542,7 +1593,7 @@ genReachableRendering = do
     let
         -- The random filling of each hole.
         fillingOf :: HoleIndex -> Text
-        fillingOf hole = DT.pack (applyRandom placeholderOf hole)
+        fillingOf = applyRandom placeholderOf
     pure
         ( expSchema
         , [(hole, fillingOf hole) | hole <- emptyHoles expSchema]
@@ -1614,6 +1665,21 @@ genMatchRun expSchema renderedText = do
             , runFolds = holeFolds
             , runFinished = finished
             }
+
+-- | Smaller matches on any schema: the schema shrunk, or the pieces. The
+-- input of a smaller match comes from no rendering any more.
+shrinkMatchRun :: MatchRun -> [MatchRun]
+shrinkMatchRun run =
+    [ anyTextRun{expRunSchema = expShrunk}
+    | expShrunk <- shrinkSchema (expRunSchema run)
+    ]
+        <> [ anyTextRun{runPieces = piecesShrunk}
+           | piecesShrunk <- shrink (runPieces run)
+           ]
+  where
+    -- The run, with its input labelled as any text.
+    anyTextRun :: MatchRun
+    anyTextRun = run{runInputSource = InputAnyText}
 
 -- | The run's result: its pieces fed in turn, then finished if the run
 -- says so. Each hole is read by the delimited folds given, or by its
@@ -1692,24 +1758,7 @@ genWithViews =
         -- The prefix view twice as often: the schema view only fills
         -- holes the schema has, while the prefix view is built anew.
         kind <- frequency [(1, pure SchemaView), (2, pure PrefixView)]
-        let
-            -- The result of the match.
-            result :: IncResult Text Text
-            result = matchRunResult (viewMatchFolds expSchema) run
-
-            -- The view of the result of each kind.
-            viewOf :: ViewKind -> HExp Text Text
-            viewOf SchemaView = incSchema result
-            viewOf PrefixView = incPrefix result
-        pure
-            ( Matched
-                MatchedView
-                    { matchedRun = run
-                    , matchedResult = result
-                    , matchedKind = kind
-                    }
-            , viewOf kind
-            )
+        pure (viewOfRun kind run)
 
     -- Whether the match reads a hole: the schema has an empty hole, and
     -- its first one isn't ambiguous. Only empty holes are read by the
@@ -1721,6 +1770,35 @@ genWithViews =
     readsAHole candidate =
         not (null (emptyHoles candidate))
             && not (firstEmptyAmbiguous candidate)
+
+-- | Smaller cases of 'genWithViews': the expression shrunk, or the match it
+-- is a view of, with the view of the same kind taken again.
+shrinkWithViews
+    :: (ViewOrigin, HExp Text Text) -> [(ViewOrigin, HExp Text Text)]
+shrinkWithViews (Reached, expression) =
+    (,) Reached <$> shrinkSchema expression
+shrinkWithViews (Matched matchedView, _) =
+    viewOfRun (matchedKind matchedView)
+        <$> shrinkMatchRun (matchedRun matchedView)
+
+-- | The view of the given kind of a match's result, with the match it comes
+-- from.
+viewOfRun :: ViewKind -> MatchRun -> (ViewOrigin, HExp Text Text)
+viewOfRun kind run =
+    ( Matched
+        MatchedView
+            { matchedRun = run
+            , matchedResult = result
+            , matchedKind = kind
+            }
+    , case kind of
+        SchemaView -> incSchema result
+        PrefixView -> incPrefix result
+    )
+  where
+    -- The result of the match.
+    result :: IncResult Text Text
+    result = matchRunResult (viewMatchFolds (expRunSchema run)) run
 
 -- | The table of the folds of the match an expression of 'genWithViews'
 -- is a view of; none for a reachable expression.
