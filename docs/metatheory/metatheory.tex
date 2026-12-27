@@ -2893,7 +2893,8 @@ where a claim is over every lawful fold.
   \end{enumerate}
 \end{lemma}
 \record{proved in Rocq; the proof on paper follows.}{proved, in
-  \hs{HoleyExp.TextReadFolds}: \hs{lawfulFoldOf\_lawful} for part~1,
+  \hs{HoleyExp.TextReadFolds}: \hs{textReadFoldOf\_lawful} for part~1,
+  with the family \hs{EveryLawfulFold},
   and \hs{lawfulFold\_readOff} for part~2, after any pieces; for every
   type of characters and of fillings, every whole reading and every
   stop, with positions any integer (\cref{fact:fold-translation}). Both
@@ -3018,10 +3019,15 @@ where a claim is over every lawful fold.
           every state $s$ with $\zeta(s)\ne\bot$.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows.}{none: the folds by the
-  text read that keep their fillings, and machines' folds, are not
-  modelled; the folds by the text read are
-  (\cref{lem:text-read-folds}).}{%
+\record{proved on paper; the proof follows. Parts~1 and~2 are also
+  proved in Rocq.}{in part, in \hs{HoleyExp.TextReadFolds}, for every
+  type of characters and of fillings, every whole reading, every stop
+  and every $\mathit{asReason}$ (\cref{fact:fold-translation}). Part~1
+  is \hs{textReadFoldOf\_lawful}, the lawfulness of the folds by the
+  text read, which take the family \hs{FillingsKept} as an argument,
+  and \hs{keepingFoldOf\_keepsFillings}; part~2 is
+  \hs{keepingFold\_readOff}, after any pieces. Part~3 is not: machines'
+  folds are not modelled.}{%
   ``a fold that keeps its fillings keeps them, and is lawful''
   (\hs{FillingFoldsSpec}), for parts~1 and~3: $\kappa_{w,\tau}$ with $w$
   and $\tau$ drawn as for ``a random lawful fold'' (the record of
@@ -3549,7 +3555,8 @@ fillings (the documentation of the test type \hs{KeepingSource}).
 A prefix stops $w^{\mathrm h}$ and $\tau$ exactly when it stops $w$ and
 $\tau$, since $w^{\mathrm h}$ changes $w$ only at texts $q$ with $E(q)$
 not empty, so that the lists of $w^{\mathrm h}$ are empty exactly when
-those of $w$ are. So $\eta_{w,\tau}$ stops where $\kappa_{w,\tau}$ does,
+those of $w$ are (\hs{heldReading\_stopsAlike} in Rocq). So
+$\eta_{w,\tau}$ stops where $\kappa_{w,\tau}$ does,
 and changes only its fillings and so its ends: a stop at $p$ ends at the
 longest prefix of $p$ that makes a filling under $w^{\mathrm h}$, which is
 $p$ itself or the prefix one character shorter, once a prefix of $p$
@@ -3574,10 +3581,15 @@ makes a filling.
           or is rejected.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows.}{none: the folds by the
-  text read that hold their fillings, and machines' folds, are not
-  modelled; the folds by the text read are
-  (\cref{lem:text-read-folds}).}{%
+\record{proved on paper; the proof follows. Parts~1 and~2 are also
+  proved in Rocq.}{in part, in \hs{HoleyExp.TextReadFolds}, for every
+  type of characters and of fillings, every whole reading, every stop,
+  and every $\mathit{asReason}$ and $\mathit{asFilling}$
+  (\cref{fact:fold-translation}), with $w^{\mathrm h}$ as
+  \hs{heldReading} and $\eta_{w,\tau}$ as \hs{heldFoldOf}. Part~1 is
+  \hs{textReadFoldOf\_lawful} and \hs{heldFoldOf\_holdsFillings};
+  part~2 is \hs{heldFold\_readOff}, after any pieces. Part~3 is not:
+  machines' folds are not modelled.}{%
   ``a fold that holds its fillings holds them, and is lawful''
   (\hs{FillingFoldsSpec}), for parts~1 and~3: $\eta_{w,\tau}$ with $w$
   and $\tau$ drawn as for ``a random lawful fold'' (the record of
@@ -6942,9 +6954,9 @@ behind a proved lemma.
   tests' folds by the text read, of \hs{Test.Helpers}, and the stop
   \hs{stopOfFold} of \hs{FillingFoldsSpec}, under the same names too.
   Each Rocq definition implements part of
-  \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:guarded-fold},
-  \cref{lem:prefix-fold-lawful}, \cref{def:text-read-folds} or
-  \cref{lem:text-read-folds}:
+  \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:holds-fillings},
+  \cref{def:guarded-fold}, \cref{lem:prefix-fold-lawful},
+  \cref{def:text-read-folds} or \cref{lem:text-read-folds}:
   \begin{center}
     \begin{tabular}{@{}lll@{}}
       \toprule
@@ -6956,6 +6968,7 @@ behind a proved lemma.
       --- & \hs{mapFilling}, \hs{mapEnded}, \hs{mapOutputs}
         & $\hat g$\\
       --- & \hs{KeepsFillings} & keeps its fillings\\
+      --- & \hs{HoldsFillings} & holds its fillings\\
       \hs{delimitedFold} & same name & $\delta^\zeta_d$\\
       \hs{guardedFold} & same name & $\gamma^r_P$\\
       \hs{firstPrefixFold} & same name & $\beta_p$\\
@@ -6966,8 +6979,18 @@ behind a proved lemma.
       \hs{foldByTextRead} & same name & a fold by its outputs\\
       --- & \hs{LawfulByTextRead} & laws~3 to~6 by the text read\\
       \hs{LawfulStop} & same name & a stop $\tau$\\
-      \hs{textReadOutputs} & same name & what $\lambda_{w,\tau}$ shows\\
+      \hs{TextReadFamily} & same name & $\lambda$ or $\kappa$\\
+      \hs{textReadOutputs} & same name
+        & what $\lambda_{w,\tau}$ or $\kappa_{w,\tau}$ shows\\
+      --- & \hs{familyStop} & how $\lambda$ or $\kappa$ stops at $p$\\
+      the local \hs{shownReading} & \hs{shownReading}
+        & $\kappa$'s whole reading past its end\\
+      \hs{textReadFoldOf} & same name
+        & $\lambda_{w,\tau}$ or $\kappa_{w,\tau}$\\
       \hs{lawfulFoldOf} & same name & $\lambda_{w,\tau}$\\
+      \hs{keepingFoldOf} & same name & $\kappa_{w,\tau}$\\
+      --- & \hs{heldReading} & $w^{\mathrm h}$\\
+      \hs{heldFoldOf} & same name & $\eta_{w,\tau}$\\
       --- & \hs{fillingsOf} & $E(y)$, with the fillings\\
       \hs{stopOfFold} & same name & $\tau_\phi$\\
       \bottomrule
@@ -6978,7 +7001,7 @@ behind a proved lemma.
   \hs{breakOn}, \hs{takeEnd} and \hs{dropEnd}, are translated under
   their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
-  differ in eight places:
+  differ in nine places:
   \begin{itemize}
     \item a fold is a coinductive record, since a fold can read more
           text forever. The laws compare only a fold's outputs, so no
@@ -6996,10 +7019,15 @@ behind a proved lemma.
           goes from the longest candidate down. The prefix fold's local
           \hs{readOn} is at the top level too, as \hs{prefixReadOn},
           with its \hs{readMore} written inline;
-    \item the tests' \hs{textReadOutputs} takes a family of folds by
-          the text read; the Rocq one is the one for
-          \hs{EveryLawfulFold}, and the other families are not
-          modelled;
+    \item the tests' family \hs{FillingsHeld} is not a family in Rocq:
+          \hs{heldFoldOf} is \hs{keepingFoldOf} over the held reading
+          \hs{heldReading}, $\eta_{w,\tau}=\kappa_{w^{\mathrm h},\tau}$
+          as \cref{def:holds-fillings} defines it, where the tests
+          change the reading shown inside their walk;
+    \item $\mathit{asReason}$, the argument of \hs{FillingsKept}, and
+          $\mathit{asFilling}$, that of \hs{heldReading}, are any
+          functions, where the tests take a filling's text as its reason
+          and a reason's text as its filling;
     \item the random functions of a \hs{RandomLawfulFold} are any
           functions, the reading and the stop of \hs{textReadOutputs};
     \item the tests walk the prefixes of the text read, shortest first,
@@ -7056,7 +7084,18 @@ behind a proved lemma.
   ends everywhere, with every reading a reason, has no filling to pick,
   and never stops the fold. The stop read off the delimited fold ending
   at a dot reads on at ab, and at ab.c ends at position 2, the place of
-  ab among the prefixes $\langle\rangle$, a and ab.}{nothing.}
+  ab among the prefixes $\langle\rangle$, a and ab. Three more, evaluated
+  in the same way against the tests' \hs{textReadOutputs} for
+  \hs{FillingsKept} and \hs{FillingsHeld}, with $\mathit{asReason}$
+  and $\mathit{asFilling}$ the identity. The stop that rejects at ab
+  makes the keeping fold end at ab instead: at abc it hands back c,
+  showing odd, and at abcd it hands back cd, showing the filling abcd,
+  read past its end, as a reason. The stop that ends at abcd at
+  position 0 makes it end at abcd itself, the longest prefix that makes
+  a filling, where $\lambda_{w,\tau}$ ends at $\langle\rangle$. A
+  reading that makes a filling only of $\langle\rangle$, held, shows its
+  reason no as a filling at abc, and with that stop ends at abcd at the
+  held filling of abc, handing back d.}{nothing.}
 
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}
@@ -7387,7 +7426,7 @@ proved lemma as closed under the global context.
       & proved\\
     \ref{lem:keeping-text-read-folds}
       & Folds by the text read that keep their fillings & proved on paper
-      & none\\
+      & in part\\
     \ref{lem:or-fold-lawful}
       & The either fold is lawful & proved on paper & none\\
     \ref{lem:library-folds-keep}
@@ -7395,7 +7434,7 @@ proved lemma as closed under the global context.
       & in part\\
     \ref{lem:holding-text-read-folds}
       & Folds by the text read that hold their fillings & proved on paper
-      & none\\
+      & in part\\
     \ref{lem:library-folds-hold}
       & Which of the library's folds hold their fillings & proved on paper
       & in part\\
@@ -7821,7 +7860,12 @@ truncated toward negative infinity. The documentation pages of
 their first part shows only the signatures of the class. The Stdlib
 lemmas behind \hs{HoleyExp.TextReadFolds} were checked by \hs{Check}
 and \hs{Search} in Rocq 9.3.0; Stdlib has no \hs{takeWhile} and no
-search for an element's position, hence \hs{positionIn}. For
+search for an element's position, hence \hs{positionIn}. A
+\hs{Search} for an agreement lemma on \hs{find}, by the shape of its
+conclusion, found only \hs{find\_none}, so two searches whose tests
+agree are equal by \hs{find\_ext\_in} of \hs{HoleyExp.Folds}, through
+\hs{shortestAccepted\_ext}; \hs{flat\_map\_ext}, \hs{flat\_map\_app},
+\hs{seq\_app} and \hs{Z.mod\_unique} are Stdlib's. For
 \hs{HoleyExp.MatchViews}, a \hs{Search} in Rocq 9.3.0 for a bind or a
 fold over options, by the shapes
 \hs{option \_ -> (\_ -> option \_) -> option \_} and its flip, found

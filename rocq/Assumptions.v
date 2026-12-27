@@ -190,8 +190,12 @@ Print Assumptions Folds.mapFold_lawful_reflected.
 Print Assumptions Folds.mapFold_keepsFillings.
 Print Assumptions Folds.mapFold_holdsFillings.
 Print Assumptions TextReadFolds.foldByTextRead_lawful.
-Print Assumptions TextReadFolds.lawfulFoldOf_lawful.
+Print Assumptions TextReadFolds.textReadFoldOf_lawful.
 Print Assumptions TextReadFolds.lawfulFold_readOff.
+Print Assumptions TextReadFolds.keepingFoldOf_keepsFillings.
+Print Assumptions TextReadFolds.keepingFold_readOff.
+Print Assumptions TextReadFolds.heldFoldOf_holdsFillings.
+Print Assumptions TextReadFolds.heldFold_readOff.
 Print Assumptions MatcherFunction.lit_pieces_read.
 Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.

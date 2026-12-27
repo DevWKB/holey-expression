@@ -1,21 +1,32 @@
 (** * Folds by the text read
 
     A fold whose outputs are functions of all the text it has read, and
-    the tests' random lawful folds, which are such folds: a translation
-    of [foldByTextRead], [LawfulStop], [textReadOutputs] (for
-    [EveryLawfulFold]) and [lawfulFoldOf] of [Test.Helpers], and of
-    [stopOfFold] of [FillingFoldsSpec].
+    the tests' random lawful folds, which are such folds, in each family:
+    a translation of [foldByTextRead], [LawfulStop], [TextReadFamily],
+    [textReadOutputs], [textReadFoldOf], [lawfulFoldOf], [keepingFoldOf]
+    and [heldFoldOf] of [Test.Helpers], and of [stopOfFold] of
+    [FillingFoldsSpec].
 
     A fold by the text read is lawful exactly when its outputs keep the
     last four fold laws as functions of the text read: chunking and the
     empty text come free. A random lawful fold, given by a whole reading
     and a stop, is lawful; and every lawful fold shows what the random
     lawful fold read off it shows, after any pieces. So the random lawful
-    folds are every lawful fold.
+    folds are every lawful fold. The same holds of the folds that keep
+    their fillings, and of those that hold them. The keeping fold, given
+    by a whole reading and a stop, is lawful and keeps its fillings, and
+    every lawful fold that keeps its fillings shows what the keeping
+    fold read off it shows. Likewise for the held fold, the keeping fold
+    over the held reading, and the folds that hold their fillings.
 
-    The shapes differ from the tests' in four places:
-    - the tests' family argument of [textReadOutputs] is not modelled:
-      the Rocq definition is the one for [EveryLawfulFold];
+    The shapes differ from the tests' in five places:
+    - the tests' family [FillingsHeld] is not a family here: the held
+      fold is the keeping fold over a reading of its own,
+      [heldReading], as the metatheory defines it, where the tests
+      change the reading shown inside their walk;
+    - [asReason] and [asFilling], which make a filling a reason and a
+      reason a filling, are any functions, where the tests take a
+      filling's text as its reason and a reason's text as its filling;
     - the random functions of a [RandomLawfulFold] are any functions;
     - the tests walk the prefixes of the text read, shortest first,
       keeping the fillings seen so far; here the shortest prefix that
@@ -185,8 +196,24 @@ Arguments LawfulReadsOn {Character}.
 Arguments LawfulRejects {Character}.
 Arguments LawfulEnds {Character}.
 
+(** Which folds by the text read: the tests' [TextReadFamily]. Every
+    lawful fold; or only those that keep their fillings, which show a
+    filling read past their end as a reason, by [asReason]. [Character]
+    and [Filling] are the types of the characters and the fillings. *)
+Inductive TextReadFamily (Character Filling : Type) : Type :=
+(** The stop as given: every lawful fold. *)
+| EveryLawfulFold
+(** Once a prefix makes a filling, a stop ends at the longest such
+    prefix, and a filling read past that end is shown as a reason. *)
+| FillingsKept (asReason : Filling -> list Character).
+Arguments EveryLawfulFold {Character Filling}.
+Arguments FillingsKept {Character Filling}.
+
 Section TextReadFold.
 Context {Character Filling : Type}.
+
+(** The family of the fold by the text read. *)
+Context (family : TextReadFamily Character Filling).
 
 (** The whole reading of each text, and the stop at each text: the
     random functions of the tests' [RandomLawfulFold], as any
@@ -228,21 +255,43 @@ Definition isStoppingPrefix (prefix : list Character) : bool :=
       end
   end.
 
+(** How the family stops at [prefix], the shortest prefix that stops
+    the fold. A family that keeps its fillings ends at the longest
+    filling of the prefix's prefixes, the one at position -1, when there
+    is one; otherwise it stops as [stopOf] says. *)
+Definition familyStop (prefix : list Character) : LawfulStop Character :=
+  match family, fillingsOf prefix with
+  | FillingsKept _, _ :: _ => LawfulEnds (-1)
+  | _, _ => stopOf prefix
+  end.
+
+(** The whole reading shown having read past an end, handing back
+    [handedBack]: for a family that keeps its fillings, a filling read
+    past the end is a reason, by [asReason]; otherwise [wholeReading]
+    itself. The tests' [shownReading]. *)
+Definition shownReading (handedBack : list Character)
+    (wholeReading : list Character + Filling) : list Character + Filling :=
+  match family, handedBack, wholeReading with
+  | FillingsKept asReason, _ :: _, inr value => inl (asReason value)
+  | _, _, _ => wholeReading
+  end.
+
 (** What the fold by the text read shows having read [textRead]: the
-    tests' [textReadOutputs] for [EveryLawfulFold]. Until the shortest
-    prefix that stops it: its whole reading, neither rejected nor ended.
-    If that prefix rejects: rejected, with the text's own reason if its
-    stop gives one, and otherwise the prefix's; its whole reading is the
-    reading's reason, or the rejection's when the reading is a filling.
-    If that prefix ends: ended with the filling it picks, handing back
-    the rest of the text, and its whole reading is the text's. *)
+    tests' [textReadOutputs]. Until the shortest prefix that stops it:
+    its whole reading, neither rejected nor ended. If the family's stop
+    there ([familyStop]) rejects: rejected, with the text's own reason
+    if its stop gives one, and otherwise the prefix's; its whole reading
+    is the reading's reason, or the rejection's when the reading is a
+    filling. If it ends: ended with the filling it picks, handing back
+    the rest of the text, and its whole reading is the text's, as
+    [shownReading] shows it. *)
 Definition textReadOutputs (textRead : list Character)
   : (list Character + Filling) * option (list Character)
     * option (Filling * list Character) :=
   match shortestAccepted isStoppingPrefix textRead with
   | None => (readingOf textRead, None, None)
   | Some count =>
-      match stopOf (firstn count textRead) with
+      match familyStop (firstn count textRead) with
       | LawfulRejects firstReason =>
           (* The text's own reason, if its stop gives one. *)
           let reasonNow : list Character :=
@@ -257,8 +306,8 @@ Definition textReadOutputs (textRead : list Character)
       | LawfulEnds position =>
           match pickedFilling (firstn count textRead) position with
           | Some (value, endLength) =>
-              (readingOf textRead, None,
-               Some (value, skipn endLength textRead))
+              (shownReading (skipn endLength textRead) (readingOf textRead),
+               None, Some (value, skipn endLength textRead))
           (* Never reached: a stopping prefix that ends has a filling to
              pick. It reads on, as the tests' walk does. *)
           | None => (readingOf textRead, None, None)
@@ -269,19 +318,20 @@ Definition textReadOutputs (textRead : list Character)
       end
   end.
 
-(** The fold by the text read: the tests' [lawfulFoldOf]. *)
-Definition lawfulFoldOf : FillingFold Character Filling :=
+(** The fold by the text read of the family: the tests'
+    [textReadFoldOf]. *)
+Definition textReadFoldOf : FillingFold Character Filling :=
   foldByTextRead (fun textRead => fst (fst (textReadOutputs textRead)))
     (fun textRead => snd (fst (textReadOutputs textRead)))
     (fun textRead => snd (textReadOutputs textRead)) [].
 
 (** Having read [pieces], the fold by the text read shows what
     [textReadOutputs] gives for their text. *)
-Lemma lawfulFoldOf_reached (pieces : list (list Character)) :
-  foldOutputs (fold_left foldMore pieces lawfulFoldOf)
+Lemma textReadFoldOf_reached (pieces : list (list Character)) :
+  foldOutputs (fold_left foldMore pieces textReadFoldOf)
   = textReadOutputs (concat pieces).
 Proof.
-  unfold lawfulFoldOf. rewrite foldByTextRead_reached.
+  unfold textReadFoldOf. rewrite foldByTextRead_reached.
   unfold foldOutputs.
   cbn [app fillingSoFar fillingRejected fillingEnded foldByTextRead].
   destruct (textReadOutputs (concat pieces)) as [[soFar rejected] ended].
@@ -316,6 +366,129 @@ Lemma pickedFilling_in (prefix : list Character) (position : Z)
   In (value, endLength) (fillingsOf prefix).
 Proof. unfold pickedFilling. apply nth_error_In. Qed.
 
+(** An end has a filling to pick exactly when the prefix's prefixes
+    have a filling, at any position. *)
+Lemma pickedFilling_some_iff (prefix : list Character) (position : Z) :
+  pickedFilling prefix position <> None <-> fillingsOf prefix <> [].
+Proof.
+  unfold pickedFilling. cbv zeta.
+  destruct (fillingsOf prefix) as [| firstFilling laterFillings].
+  - rewrite nth_error_nil. split; intros notNone; contradiction notNone;
+      reflexivity.
+  - split; [intros _; discriminate | intros _].
+    apply nth_error_Some.
+    (* The position modulo a positive count is below the count. *)
+    pose proof (Z.mod_pos_bound position
+      (Z.of_nat (length (firstFilling :: laterFillings)))) as positionBound.
+    cbn [length] in *. lia.
+Qed.
+
+(** The family's stop at a prefix that stops the fold doesn't read on,
+    and an end there has a filling to pick. *)
+Lemma familyStop_stops (prefix : list Character) :
+  isStoppingPrefix prefix = true ->
+  (familyStop prefix = LawfulReadsOn -> False)
+  /\ (forall position : Z,
+        familyStop prefix = LawfulEnds position ->
+        pickedFilling prefix position <> None).
+Proof.
+  intros stops.
+  (* The stop as [stopOf] gives it, which the family keeps unless it ends
+     at the longest filling. *)
+  assert (stopOfStops :
+    (stopOf prefix = LawfulReadsOn -> False)
+    /\ (forall position : Z,
+          stopOf prefix = LawfulEnds position ->
+          pickedFilling prefix position <> None)).
+  { unfold isStoppingPrefix in stops.
+    split; [intros readsOn; rewrite readsOn in stops; discriminate |].
+    intros position endsIs. rewrite endsIs in stops.
+    destruct (pickedFilling prefix position); [discriminate |].
+    discriminate stops. }
+  unfold familyStop.
+  destruct family as [| asReason]; [exact stopOfStops |].
+  destruct (fillingsOf prefix) as [| firstFilling laterFillings]
+    eqn:fillingsIs; [exact stopOfStops |].
+  split; [discriminate |].
+  intros position endsIs. injection endsIs as positionIs. subst position.
+  apply pickedFilling_some_iff. rewrite fillingsIs. discriminate.
+Qed.
+
+(** With nothing handed back, the whole reading is shown as it is. *)
+Lemma shownReading_nil (wholeReading : list Character + Filling) :
+  shownReading [] wholeReading = wholeReading.
+Proof. unfold shownReading. destruct family; reflexivity. Qed.
+
+(** An entry of the fillings of a prefix of [text] is an entry of
+    [text]'s fillings. *)
+Lemma fillingsOf_firstn (text : list Character) (count : nat)
+    (value : Filling) (prefixLength : nat) :
+  In (value, prefixLength) (fillingsOf (firstn count text)) ->
+  In (value, prefixLength) (fillingsOf text).
+Proof.
+  intros inShorter.
+  apply fillingsOf_in in inShorter as [lengthBound readingIs].
+  rewrite length_firstn in lengthBound. rewrite firstn_firstn in readingIs.
+  replace (Nat.min prefixLength count) with prefixLength in readingIs
+    by lia.
+  apply fillingsOf_in. split; [lia | exact readingIs].
+Qed.
+
+(** The filling an end at position -1 picks has the longest prefix:
+    every entry of the fillings is at most as long. *)
+Lemma pickedFilling_longest (prefix : list Character) (value : Filling)
+    (endLength : nat) :
+  pickedFilling prefix (-1) = Some (value, endLength) ->
+  forall (otherValue : Filling) (otherLength : nat),
+    In (otherValue, otherLength) (fillingsOf prefix) ->
+    otherLength <= endLength.
+Proof.
+  intros pickedIs otherValue otherLength inFillings.
+  apply fillingsOf_in in inFillings as [otherBound otherReading].
+  unfold pickedFilling, fillingsOf in pickedIs. cbv zeta in pickedIs.
+  (* The fillings are those of the prefixes shorter than the other
+     entry's, then the later ones, the other entry first. *)
+  replace (S (length prefix))
+    with (otherLength + (S (length prefix) - otherLength)) in pickedIs
+    by lia.
+  rewrite seq_app, flat_map_app in pickedIs. cbn [Nat.add] in pickedIs.
+  set (shorterFillings := flat_map _ (seq 0 otherLength)) in pickedIs.
+  set (laterFillings := flat_map _ (seq otherLength _)) in pickedIs.
+  (* Every later entry is at least as long as the other one. *)
+  assert (laterLonger : forall (entryValue : Filling) (entryLength : nat),
+    In (entryValue, entryLength) laterFillings -> otherLength <= entryLength).
+  { intros entryValue entryLength inLater. unfold laterFillings in inLater.
+    apply in_flat_map in inLater as (count & inSeq & inEntry).
+    apply in_seq in inSeq.
+    destruct (readingOf (firstn count prefix)); [contradiction inEntry |].
+    destruct inEntry as [sameEntry | []].
+    injection sameEntry as _ sameLength. lia. }
+  (* The other entry is a later one, so there are later ones. *)
+  assert (laterSome : 0 < length laterFillings).
+  { assert (inLater : In (otherValue, otherLength) laterFillings).
+    { unfold laterFillings. apply in_flat_map. exists otherLength.
+      split; [apply in_seq; lia |].
+      rewrite otherReading. left. reflexivity. }
+    destruct (length laterFillings) eqn:lengthIs; [| lia].
+    apply length_zero_iff_nil in lengthIs. rewrite lengthIs in inLater.
+    contradiction inLater. }
+  (* -1 modulo the number of entries is the last one, a later entry. *)
+  rewrite length_app in pickedIs.
+  rewrite <- (Z.mod_unique (-1)
+    (Z.of_nat (length shorterFillings + length laterFillings)) (-1)
+    (Z.of_nat (length shorterFillings + length laterFillings) - 1))
+    in pickedIs by lia.
+  replace (Z.to_nat
+             (Z.of_nat (length shorterFillings + length laterFillings) - 1))
+    with (length shorterFillings + (length laterFillings - 1)) in pickedIs
+    by lia.
+  rewrite nth_error_app2 in pickedIs by lia.
+  replace (length shorterFillings + (length laterFillings - 1)
+           - length shorterFillings)
+    with (length laterFillings - 1) in pickedIs by lia.
+  apply nth_error_In in pickedIs. exact (laterLonger _ _ pickedIs).
+Qed.
+
 (** The shortest stopping prefix of a text stays the shortest as more
     text is read, and is a prefix of the text. *)
 Lemma stoppingPrefix_extends (textRead more : list Character)
@@ -332,9 +505,10 @@ Proof.
 Qed.
 
 (** Part 1 of the claim that folds by the text read are every lawful
-    fold: for every whole reading and every stop, the fold by the text
-    read is lawful. *)
-Theorem lawfulFoldOf_lawful : Lawful lawfulFoldOf.
+    fold, and the lawfulness in part 1 of the claim for those that keep
+    their fillings: for every family, whole reading and stop, the fold
+    by the text read is lawful. *)
+Theorem textReadFoldOf_lawful : Lawful textReadFoldOf.
 Proof.
   apply foldByTextRead_lawful. intros textRead more.
   destruct (shortestAccepted isStoppingPrefix textRead) as [count |]
@@ -350,9 +524,9 @@ Proof.
   destruct (stoppingPrefix_extends textRead more count stoppedAt)
     as [stoppedLater samePrefix].
   unfold textReadOutputs. rewrite stoppedAt, stoppedLater, samePrefix.
-  unfold isStoppingPrefix in stopsThere.
-  destruct (stopOf (firstn count textRead)) as [| firstReason | position]
-    eqn:stopIs; [discriminate | |].
+  destruct (familyStop_stops _ stopsThere) as [notReadsOn endsPick].
+  destruct (familyStop (firstn count textRead)) as [| firstReason | position]
+    eqn:stopIs; [contradiction (notReadsOn eq_refl) | |].
   - (* The stopping prefix rejects: rejected, with a reason as the whole
        reading, at the text and after more. *)
     cbn [fst snd].
@@ -363,8 +537,10 @@ Proof.
     split; [intros value back isEnded; discriminate |].
     split; [right; reflexivity |].
     intros value back isEnded. discriminate.
-  - destruct (pickedFilling (firstn count textRead) position)
-      as [[value endLength] |] eqn:pickedIs; [| discriminate].
+  - pose proof (endsPick position eq_refl) as hasPick.
+    destruct (pickedFilling (firstn count textRead) position)
+      as [[value endLength] |] eqn:pickedIs;
+      [| contradiction hasPick; reflexivity].
     pose proof (pickedFilling_in _ _ _ _ pickedIs) as inFillings.
     apply fillingsOf_in in inFillings.
     destruct inFillings as [endBound readingIs].
@@ -397,10 +573,195 @@ Proof.
       replace endLength with count in * by lia.
       rewrite (shortestAccepted_self _ _ _ stoppedAt).
       rewrite firstn_firstn, Nat.min_id, stopIs, pickedIs.
-      exact readingIs.
+      rewrite skipn_all2 by (rewrite length_firstn; lia).
+      cbn [fst]. rewrite shownReading_nil. exact readingIs.
 Qed.
 
 End TextReadFold.
+
+(** The fold by the text read of every lawful fold: the tests'
+    [lawfulFoldOf]. *)
+Definition lawfulFoldOf {Character Filling : Type}
+    (readingOf : list Character -> list Character + Filling)
+    (stopOf : list Character -> LawfulStop Character)
+  : FillingFold Character Filling :=
+  textReadFoldOf EveryLawfulFold readingOf stopOf.
+
+(** The fold by the text read that keeps its fillings, showing a filling
+    read past its end as a reason by [asReason]: the tests'
+    [keepingFoldOf]. *)
+Definition keepingFoldOf {Character Filling : Type}
+    (asReason : Filling -> list Character)
+    (readingOf : list Character -> list Character + Filling)
+    (stopOf : list Character -> LawfulStop Character)
+  : FillingFold Character Filling :=
+  textReadFoldOf (FillingsKept asReason) readingOf stopOf.
+
+(** Readings and stops that agree at every text give the same outputs
+    at every text, for every family. *)
+Lemma textReadOutputs_ext {Character Filling : Type}
+    (family : TextReadFamily Character Filling)
+    (readingOf sameReadingOf : list Character -> list Character + Filling)
+    (stopOf sameStopOf : list Character -> LawfulStop Character) :
+  (forall text : list Character, readingOf text = sameReadingOf text) ->
+  (forall text : list Character, stopOf text = sameStopOf text) ->
+  forall textRead : list Character,
+    textReadOutputs family readingOf stopOf textRead
+    = textReadOutputs family sameReadingOf sameStopOf textRead.
+Proof.
+  intros sameReading sameStop textRead.
+  (* The fillings, the ends picked, the stopping prefixes and the
+     family's stops agree at every text. *)
+  assert (sameFillings : forall text : list Character,
+    fillingsOf readingOf text = fillingsOf sameReadingOf text).
+  { intros text. unfold fillingsOf. apply flat_map_ext. intros count.
+    rewrite sameReading. reflexivity. }
+  assert (samePicked : forall (prefix : list Character) (position : Z),
+    pickedFilling readingOf prefix position
+    = pickedFilling sameReadingOf prefix position).
+  { intros prefix position. unfold pickedFilling.
+    rewrite sameFillings. reflexivity. }
+  assert (sameStopping : forall prefix : list Character,
+    isStoppingPrefix readingOf stopOf prefix
+    = isStoppingPrefix sameReadingOf sameStopOf prefix).
+  { intros prefix. unfold isStoppingPrefix. rewrite sameStop.
+    destruct (sameStopOf prefix) as [| reason | position];
+      [reflexivity | reflexivity |].
+    rewrite samePicked. reflexivity. }
+  assert (sameFamilyStop : forall prefix : list Character,
+    familyStop family readingOf stopOf prefix
+    = familyStop family sameReadingOf sameStopOf prefix).
+  { intros prefix. unfold familyStop. rewrite sameFillings, sameStop.
+    reflexivity. }
+  unfold textReadOutputs. rewrite (shortestAccepted_ext _ _ sameStopping).
+  destruct (shortestAccepted (isStoppingPrefix sameReadingOf sameStopOf)
+              textRead) as [count |]; [| rewrite sameReading; reflexivity].
+  rewrite sameFamilyStop.
+  destruct (familyStop family sameReadingOf sameStopOf (firstn count textRead))
+    as [| firstReason | position];
+    [rewrite sameReading; reflexivity | rewrite sameStop, sameReading;
+                                        reflexivity |].
+  rewrite samePicked.
+  destruct (pickedFilling sameReadingOf (firstn count textRead) position)
+    as [[value endLength] |]; rewrite sameReading; reflexivity.
+Qed.
+
+Section KeepingFold.
+Context {Character Filling : Type}.
+
+(** How the keeping fold shows a filling read past its end as a
+    reason. *)
+Context (asReason : Filling -> list Character).
+
+(** The whole reading and the stop of the keeping fold. *)
+Context (readingOf : list Character -> list Character + Filling)
+  (stopOf : list Character -> LawfulStop Character).
+
+(** Part 1 of the claim for the folds by the text read that keep their
+    fillings: for every whole reading and every stop, the keeping fold
+    keeps its fillings. It is lawful by [textReadFoldOf_lawful]. *)
+Theorem keepingFoldOf_keepsFillings :
+  KeepsFillings (keepingFoldOf asReason readingOf stopOf).
+Proof.
+  unfold KeepsFillings, runFold, keepingFoldOf, textReadFoldOf.
+  intros text more [value runIs].
+  rewrite foldByTextRead_more in *.
+  cbn [app fillingSoFar fillingRejected fillingEnded foldByTextRead] in *.
+  unfold textReadOutputs in *.
+  destruct (shortestAccepted (isStoppingPrefix readingOf stopOf) text)
+    as [count |] eqn:stoppedAt.
+  - (* A prefix of the text stops the fold. Showing a filling, it has
+       ended at the text itself, and stays ended there. *)
+    destruct (shortestAccepted_found _ _ _ stoppedAt)
+      as [countBound stopsThere].
+    destruct (stoppingPrefix_extends _ _ text more count stoppedAt)
+      as [stoppedLater samePrefix].
+    rewrite stoppedLater, samePrefix.
+    destruct (familyStop_stops (FillingsKept asReason) readingOf stopOf _
+                stopsThere) as [notReadsOn endsPick].
+    destruct (familyStop (FillingsKept asReason) readingOf stopOf
+                (firstn count text)) as [| firstReason | position]
+      eqn:stopIs; [contradiction (notReadsOn eq_refl) | |].
+    + (* Rejected, its whole reading is a reason. *)
+      cbv zeta in runIs. cbn [fst] in runIs.
+      destruct (readingOf text); discriminate runIs.
+    + pose proof (endsPick position eq_refl) as hasPick.
+      destruct (pickedFilling readingOf (firstn count text) position)
+        as [[endValue endLength] |] eqn:pickedIs;
+        [| contradiction hasPick; reflexivity].
+      cbn [fst snd] in *.
+      pose proof (pickedFilling_in _ _ _ _ _ pickedIs) as inFillings.
+      apply fillingsOf_in in inFillings as [endBound _].
+      rewrite length_firstn in endBound.
+      (* Nothing is handed back at the text: a filling read past the end
+         would be shown as a reason. *)
+      assert (endsAtText : skipn endLength text = []).
+      { destruct (skipn endLength text) as [| handedFirst handedLater];
+          [reflexivity |].
+        unfold shownReading in runIs.
+        destruct (readingOf text); discriminate runIs. }
+      pose proof (length_skipn endLength text) as handedLength.
+      rewrite endsAtText in handedLength. cbn [length] in handedLength.
+      split; [reflexivity |].
+      intros endedValue back endedIs. injection endedIs as _ backIs.
+      subst back. exists [].
+      rewrite skipn_app, endsAtText.
+      replace (endLength - length text) with 0 by lia.
+      reflexivity.
+  - (* No prefix of the text stops the fold: its reading is a filling. *)
+    cbn [fst] in runIs.
+    destruct (shortestAccepted (isStoppingPrefix readingOf stopOf)
+                (text ++ more)) as [count |] eqn:stoppedLater;
+      [| cbn [fst snd]; split;
+         [reflexivity | intros endedValue back endedIs; discriminate endedIs]].
+    destruct (shortestAccepted_found _ _ _ stoppedLater)
+      as [countBound stopsThere].
+    (* The stopping prefix is longer than the text. *)
+    assert (longer : length text < count).
+    { apply Nat.nle_gt. intros notLonger.
+      unfold shortestAccepted in stoppedAt.
+      pose proof (find_none _ _ stoppedAt count) as notStopping.
+      cbv beta in notStopping.
+      rewrite firstn_app in stopsThere.
+      replace (count - length text) with 0 in stopsThere by lia.
+      rewrite firstn_O, app_nil_r in stopsThere.
+      rewrite notStopping in stopsThere; [discriminate | apply in_seq; lia]. }
+    (* So the text's filling is among the stopping prefix's, and the
+       family ends at the longest. *)
+    assert (inFillings : In (value, length text)
+      (fillingsOf readingOf (firstn count (text ++ more)))).
+    { apply fillingsOf_in. rewrite length_firstn, length_app.
+      split; [lia |].
+      rewrite firstn_firstn.
+      replace (Nat.min (length text) count) with (length text) by lia.
+      rewrite firstn_app, firstn_all, Nat.sub_diag, firstn_O, app_nil_r.
+      exact runIs. }
+    assert (stopIs : familyStop (FillingsKept asReason) readingOf stopOf
+      (firstn count (text ++ more)) = LawfulEnds (-1)).
+    { unfold familyStop.
+      destruct (fillingsOf readingOf (firstn count (text ++ more)));
+        [contradiction inFillings | reflexivity]. }
+    assert (hasPick : pickedFilling readingOf (firstn count (text ++ more))
+                        (-1) <> None).
+    { apply pickedFilling_some_iff. intros noFillings.
+      rewrite noFillings in inFillings. contradiction inFillings. }
+    rewrite stopIs.
+    destruct (pickedFilling readingOf (firstn count (text ++ more)) (-1))
+      as [[endValue endLength] |] eqn:pickedIs;
+      [| contradiction hasPick; reflexivity].
+    cbn [fst snd]. split; [reflexivity |].
+    intros endedValue back endedIs. injection endedIs as _ backIs.
+    subst back.
+    pose proof (pickedFilling_longest _ _ _ _ pickedIs _ _ inFillings)
+      as endLonger.
+    (* The end is at the text or later, so what it hands back ends the
+       more text. *)
+    exists (firstn (endLength - length text) more).
+    rewrite skipn_app, (@skipn_all2 _ endLength text) by lia.
+    cbn [app]. symmetry. apply firstn_skipn.
+Qed.
+
+End KeepingFold.
 
 (** ** The fold read off a lawful fold *)
 
@@ -547,7 +908,7 @@ Theorem lawfulFold_readOff :
     = foldOutputs (fold_left foldMore pieces holeFold).
 Proof.
   intros lawful pieces.
-  rewrite lawfulFoldOf_reached.
+  unfold lawfulFoldOf. rewrite textReadFoldOf_reached.
   (* The lawful fold, having read the pieces, shows what it shows having
      read their text at once. *)
   pose proof (lawful pieces []) as lawsAt. cbv zeta in lawsAt.
@@ -555,7 +916,9 @@ Proof.
   rewrite <- emptyText, chunking, app_nil_r.
   generalize (concat pieces) as textRead. intros textRead.
   pose proof (lawful_byTextRead holeFold lawful) as byTextRead.
-  unfold textReadOutputs.
+  (* For every lawful fold, the family's stop is the stop, and the whole
+     reading is shown as it is. *)
+  unfold textReadOutputs. cbn [familyStop shownReading].
   destruct (shortestAccepted (isStoppingPrefix (runFold holeFold) stopOfFold)
               textRead) as [count |] eqn:stoppedAt.
   2:{ (* No prefix stops the read-off fold, the text included, so the
@@ -634,15 +997,429 @@ Proof.
     rewrite <- wholeSplit. reflexivity.
 Qed.
 
+(** For a lawful fold that keeps its fillings, the fold by the text read
+    off it shows the same at every text, whether or not it keeps its
+    fillings. Where the two could differ, at a stopping prefix whose
+    prefixes have a filling, the fold has not rejected, since it keeps
+    its fillings. So it has ended at the longest filling, which both
+    pick, and no filling is read past that end. *)
+Lemma keptOutputs_readOff (asReason : Filling -> list Character) :
+  Lawful holeFold -> KeepsFillings holeFold ->
+  forall textRead : list Character,
+    textReadOutputs (FillingsKept asReason) (runFold holeFold) stopOfFold
+      textRead
+    = textReadOutputs EveryLawfulFold (runFold holeFold) stopOfFold textRead.
+Proof.
+  intros lawful keeps textRead.
+  (* The fold read off the lawful fold shows what the lawful fold
+     shows. *)
+  assert (readOffIs :
+    textReadOutputs EveryLawfulFold (runFold holeFold) stopOfFold textRead
+    = foldOutputs (foldMore holeFold textRead)).
+  { pose proof (lawfulFold_readOff lawful [textRead]) as readOff.
+    unfold lawfulFoldOf in readOff. rewrite textReadFoldOf_reached in readOff.
+    cbn [fold_left concat] in readOff. rewrite app_nil_r in readOff.
+    exact readOff. }
+  destruct (shortestAccepted (isStoppingPrefix (runFold holeFold) stopOfFold)
+              textRead) as [count |] eqn:stoppedAt.
+  2:{ unfold textReadOutputs. rewrite stoppedAt. reflexivity. }
+  destruct (fillingsOf (runFold holeFold) (firstn count textRead))
+    as [| [someValue someLength] laterFillings] eqn:fillingsIs.
+  - (* No filling at the stopping prefix: both stop as the stop does. *)
+    assert (sameStop :
+      familyStop (FillingsKept asReason) (runFold holeFold) stopOfFold
+        (firstn count textRead)
+      = familyStop EveryLawfulFold (runFold holeFold) stopOfFold
+          (firstn count textRead))
+      by (unfold familyStop; rewrite fillingsIs; reflexivity).
+    unfold textReadOutputs. rewrite stoppedAt, sameStop.
+    destruct (familyStop EveryLawfulFold (runFold holeFold) stopOfFold
+                (firstn count textRead)) as [| firstReason | position];
+      [reflexivity | reflexivity |].
+    (* An end has no filling to pick. *)
+    assert (noPick :
+      pickedFilling (runFold holeFold) (firstn count textRead) position
+      = None).
+    { destruct (pickedFilling (runFold holeFold) (firstn count textRead)
+                  position) as [picked |] eqn:pickedIs; [| reflexivity].
+      exfalso.
+      apply (proj1 (pickedFilling_some_iff (runFold holeFold)
+                      (firstn count textRead) position));
+        [rewrite pickedIs; discriminate | exact fillingsIs]. }
+    rewrite noPick. reflexivity.
+  - (* A filling at the stopping prefix: the fold, keeping it, is not
+       rejected at the text. *)
+    assert (inSome : In (someValue, someLength)
+      (fillingsOf (runFold holeFold) (firstn count textRead)))
+      by (rewrite fillingsIs; left; reflexivity).
+    apply fillingsOf_in in inSome as [someBound someReading].
+    rewrite length_firstn in someBound.
+    rewrite firstn_firstn in someReading.
+    replace (Nat.min someLength count) with someLength in someReading
+      by lia.
+    destruct (keeps (firstn someLength textRead) (skipn someLength textRead)
+                (ex_intro _ someValue someReading)) as [notRejected _].
+    rewrite firstn_skipn in notRejected.
+    destruct (shortestAccepted_found _ _ _ stoppedAt)
+      as [countBound stopsThere].
+    destruct (familyStop_stops EveryLawfulFold (runFold holeFold) stopOfFold
+                _ stopsThere) as [notReadsOn endsPick].
+    unfold textReadOutputs in readOffIs |- *. rewrite stoppedAt in *.
+    destruct (familyStop EveryLawfulFold (runFold holeFold) stopOfFold
+                (firstn count textRead)) as [| firstReason | position]
+      eqn:everyStopIs; [contradiction (notReadsOn eq_refl) | |].
+    + (* Rejected, which a fold keeping its fillings is not. *)
+      exfalso. cbv zeta in readOffIs. unfold foldOutputs in readOffIs.
+      injection readOffIs as _ rejectedIs _.
+      rewrite <- rejectedIs in notRejected. discriminate notRejected.
+    + pose proof (endsPick position eq_refl) as hasPick.
+      destruct (pickedFilling (runFold holeFold) (firstn count textRead)
+                  position) as [[value endLength] |] eqn:pickedIs;
+        [| contradiction hasPick; reflexivity].
+      unfold foldOutputs in readOffIs.
+      pose proof (f_equal snd readOffIs) as endedIs. cbn [snd] in endedIs.
+      pose proof (pickedFilling_in _ _ _ _ _ pickedIs) as inFillings.
+      (* The family that keeps its fillings picks the longest filling,
+         which is the one the fold ended at. *)
+      assert (keptStopIs :
+        familyStop (FillingsKept asReason) (runFold holeFold) stopOfFold
+          (firstn count textRead) = LawfulEnds (-1))
+        by (unfold familyStop; rewrite fillingsIs; reflexivity).
+      assert (keptHasPick :
+        pickedFilling (runFold holeFold) (firstn count textRead) (-1)
+        <> None)
+        by (apply pickedFilling_some_iff; rewrite fillingsIs; discriminate).
+      destruct (pickedFilling (runFold holeFold) (firstn count textRead) (-1))
+        as [[keptValue keptLength] |] eqn:keptPickedIs;
+        [| contradiction keptHasPick; reflexivity].
+      pose proof (pickedFilling_longest _ _ _ _ keptPickedIs _ _ inFillings)
+        as endShorter.
+      pose proof (pickedFilling_in _ _ _ _ _ keptPickedIs) as inKept.
+      apply fillingsOf_in in inKept as [keptBound keptReading].
+      apply fillingsOf_in in inFillings as [endBound endReading].
+      rewrite length_firstn in keptBound, endBound.
+      rewrite firstn_firstn in keptReading, endReading.
+      replace (Nat.min keptLength count) with keptLength in keptReading
+        by lia.
+      replace (Nat.min endLength count) with endLength in endReading by lia.
+      (* Keeping the filling of the kept end's text, the fold hands back
+         a suffix of the text after it, so that end is no longer. *)
+      destruct (keeps (firstn keptLength textRead)
+                  (skipn keptLength textRead)
+                  (ex_intro _ keptValue keptReading)) as [_ keptBack].
+      rewrite firstn_skipn in keptBack.
+      destruct (keptBack value (skipn endLength textRead) (eq_sym endedIs))
+        as [beforeEnd suffixIs].
+      assert (sameLength : keptLength = endLength).
+      { apply (f_equal (@length Character)) in suffixIs.
+        rewrite length_app, !length_skipn in suffixIs. lia. }
+      subst keptLength.
+      rewrite keptReading in endReading. injection endReading as sameValue.
+      subst keptValue.
+      rewrite keptStopIs, keptPickedIs.
+      (* No filling is read past the end: the fold, keeping its fillings,
+         would hand back nothing. *)
+      cbn [shownReading].
+      destruct (runFold holeFold textRead) as [reason | filling] eqn:runIs.
+      * unfold shownReading. destruct (skipn endLength textRead); reflexivity.
+      * destruct (keeps textRead [] (ex_intro _ filling runIs))
+          as [_ fillingBack].
+        rewrite app_nil_r in fillingBack.
+        destruct (fillingBack value (skipn endLength textRead) (eq_sym endedIs))
+          as [beforeNothing nothingIs].
+        symmetry in nothingIs. apply app_eq_nil in nothingIs as [_ nothingBack].
+        rewrite nothingBack. reflexivity.
+Qed.
+
+(** Part 2 of the claim for the folds by the text read that keep their
+    fillings: a lawful fold that keeps its fillings, after any pieces,
+    shows what the fold by the text read off it that keeps its fillings
+    shows, for any [asReason].
+
+    Keeping its fillings is needed. The fold by the text read whose
+    whole reading is the text when its length is even, and the reason
+    [odd] otherwise, and whose stop rejects at [ab] ([evenReading] and
+    [twoRejections] of the examples), is lawful ([textReadFoldOf_lawful])
+    but doesn't keep its fillings: the empty text's reading is a
+    filling, and at [ab] it rejects. The keeping fold read off it ends
+    at the empty prefix there, handing back [ab]. Being lawful is needed
+    as in [lawfulFold_readOff]. *)
+Theorem keepingFold_readOff (asReason : Filling -> list Character) :
+  Lawful holeFold -> KeepsFillings holeFold ->
+  forall pieces : list (list Character),
+    foldOutputs
+      (fold_left foldMore pieces
+         (keepingFoldOf asReason (runFold holeFold) stopOfFold))
+    = foldOutputs (fold_left foldMore pieces holeFold).
+Proof.
+  intros lawful keeps pieces.
+  rewrite <- (lawfulFold_readOff lawful pieces).
+  unfold keepingFoldOf, lawfulFoldOf. rewrite !textReadFoldOf_reached.
+  apply keptOutputs_readOff; assumption.
+Qed.
+
 End ReadOff.
+
+(** ** Folds by the text read that hold their fillings *)
+
+Section HeldFold.
+Context {Character Filling : Type}.
+
+(** How the held fold shows a filling read past its end as a reason, and
+    a reason it holds as a filling. *)
+Context (asReason : Filling -> list Character)
+  (asFilling : list Character -> Filling).
+
+(** The whole reading and the stop that the held fold is made from. *)
+Context (readingOf : list Character -> list Character + Filling)
+  (stopOf : list Character -> LawfulStop Character).
+
+(** The held reading of [text]: its reason made a filling by
+    [asFilling] when a prefix of [text] makes a filling and no prefix of
+    [text] stops the fold; otherwise its whole reading. *)
+Definition heldReading (text : list Character) : list Character + Filling :=
+  match readingOf text with
+  | inr value => inr value
+  | inl reason =>
+      match fillingsOf readingOf text,
+            shortestAccepted (isStoppingPrefix readingOf stopOf) text with
+      | _ :: _, None => inr (asFilling reason)
+      | _, _ => inl reason
+      end
+  end.
+
+(** The fold by the text read that holds its fillings: the keeping fold
+    over the held reading. The tests' [heldFoldOf]. *)
+Definition heldFoldOf : FillingFold Character Filling :=
+  keepingFoldOf asReason heldReading stopOf.
+
+(** A prefix stops the fold over the held reading exactly when it stops
+    the fold over the reading: the held reading's prefixes have a
+    filling exactly when the reading's do. *)
+Lemma heldReading_stopsAlike (prefix : list Character) :
+  isStoppingPrefix heldReading stopOf prefix
+  = isStoppingPrefix readingOf stopOf prefix.
+Proof.
+  assert (sameSome : fillingsOf heldReading prefix <> []
+                     <-> fillingsOf readingOf prefix <> []).
+  { split; intros notEmpty.
+    - (* A held filling's prefix, or a shorter one, makes a filling. *)
+      destruct (fillingsOf heldReading prefix)
+        as [| [heldValue heldLength] laterHeld] eqn:heldIs;
+        [contradiction notEmpty; reflexivity |].
+      assert (inHeld : In (heldValue, heldLength)
+                         (fillingsOf heldReading prefix))
+        by (rewrite heldIs; left; reflexivity).
+      apply fillingsOf_in in inHeld as [heldBound heldReadingIs].
+      unfold heldReading in heldReadingIs.
+      destruct (readingOf (firstn heldLength prefix)) as [reason | value]
+        eqn:plainIs.
+      + destruct (fillingsOf readingOf (firstn heldLength prefix))
+          as [| [plainValue plainLength] laterPlain] eqn:plainFillingsIs;
+          [discriminate heldReadingIs |].
+        assert (inPlain : In (plainValue, plainLength)
+                  (fillingsOf readingOf (firstn heldLength prefix)))
+          by (rewrite plainFillingsIs; left; reflexivity).
+        apply fillingsOf_firstn in inPlain.
+        intros noFillings. rewrite noFillings in inPlain.
+        contradiction inPlain.
+      + assert (inPlain : In (value, heldLength) (fillingsOf readingOf prefix))
+          by (apply fillingsOf_in; split; [lia | exact plainIs]).
+        intros noFillings. rewrite noFillings in inPlain.
+        contradiction inPlain.
+    - (* A filling of the reading is a filling of the held reading. *)
+      destruct (fillingsOf readingOf prefix)
+        as [| [plainValue plainLength] laterPlain] eqn:plainIs;
+        [contradiction notEmpty; reflexivity |].
+      assert (inPlain : In (plainValue, plainLength)
+                          (fillingsOf readingOf prefix))
+        by (rewrite plainIs; left; reflexivity).
+      apply fillingsOf_in in inPlain as [plainBound plainReading].
+      assert (inHeld : In (plainValue, plainLength)
+                         (fillingsOf heldReading prefix)).
+      { apply fillingsOf_in. split; [exact plainBound |].
+        unfold heldReading. rewrite plainReading. reflexivity. }
+      intros noFillings. rewrite noFillings in inHeld.
+      contradiction inHeld. }
+  unfold isStoppingPrefix.
+  destruct (stopOf prefix) as [| reason | position];
+    [reflexivity | reflexivity |].
+  destruct (pickedFilling heldReading prefix position) eqn:heldPick;
+    destruct (pickedFilling readingOf prefix position) eqn:plainPick;
+    try reflexivity; exfalso.
+  - apply (proj2 (pickedFilling_some_iff readingOf prefix position));
+      [| exact plainPick].
+    apply sameSome, (pickedFilling_some_iff heldReading prefix position).
+    rewrite heldPick. discriminate.
+  - apply (proj2 (pickedFilling_some_iff heldReading prefix position));
+      [| exact heldPick].
+    apply sameSome, (pickedFilling_some_iff readingOf prefix position).
+    rewrite plainPick. discriminate.
+Qed.
+
+(** Part 1 of the claim for the folds by the text read that hold their
+    fillings: for every whole reading and every stop, the held fold
+    holds its fillings. It is lawful by [textReadFoldOf_lawful]. *)
+Theorem heldFoldOf_holdsFillings : HoldsFillings heldFoldOf.
+Proof.
+  split; [apply keepingFoldOf_keepsFillings |].
+  (* The held reading stops where the reading does. *)
+  assert (sameStopping : forall text : list Character,
+    shortestAccepted (isStoppingPrefix heldReading stopOf) text
+    = shortestAccepted (isStoppingPrefix readingOf stopOf) text)
+    by (apply shortestAccepted_ext; apply heldReading_stopsAlike).
+  intros text more [value runIs].
+  destruct (keepingFoldOf_keepsFillings asReason heldReading stopOf text more
+              (ex_intro _ value runIs)) as [notRejected _].
+  unfold heldFoldOf, keepingFoldOf, textReadFoldOf, runFold in *.
+  rewrite foldByTextRead_more in *.
+  cbn [app fillingSoFar fillingRejected fillingEnded foldByTextRead] in *.
+  unfold textReadOutputs in *.
+  rewrite sameStopping in runIs, notRejected |- *.
+  destruct (shortestAccepted (isStoppingPrefix readingOf stopOf)
+              (text ++ more)) as [count |] eqn:stoppedLater.
+  - (* Stopped, and not rejected: ended. *)
+    left.
+    destruct (shortestAccepted_found _ _ _ stoppedLater) as [_ stopsThere].
+    rewrite <- heldReading_stopsAlike in stopsThere.
+    destruct (familyStop_stops (FillingsKept asReason) heldReading stopOf _
+                stopsThere) as [notReadsOn endsPick].
+    destruct (familyStop (FillingsKept asReason) heldReading stopOf
+                (firstn count (text ++ more))) as [| firstReason | position]
+      eqn:stopIs; [contradiction (notReadsOn eq_refl) | |].
+    + cbv zeta in notRejected. cbn [fst snd] in notRejected.
+      discriminate notRejected.
+    + pose proof (endsPick position eq_refl) as hasPick.
+      destruct (pickedFilling heldReading (firstn count (text ++ more))
+                  position) as [[endValue endLength] |];
+        [cbn [snd]; discriminate | contradiction hasPick; reflexivity].
+  - (* Not stopped: the held reading is a filling. *)
+    right. cbn [fst].
+    (* No prefix of the text stops it either. *)
+    assert (stoppedBefore :
+      shortestAccepted (isStoppingPrefix readingOf stopOf) text = None).
+    { destruct (shortestAccepted (isStoppingPrefix readingOf stopOf) text)
+        as [count |] eqn:stoppedAt; [| reflexivity].
+      rewrite (shortestAccepted_extends _ _ more _ stoppedAt)
+        in stoppedLater.
+      discriminate stoppedLater. }
+    rewrite stoppedBefore in runIs. cbn [fst] in runIs.
+    (* The text's prefixes make a filling, so the longer text's do. *)
+    assert (someFilling : exists (fillingValue : Filling)
+                                 (fillingLength : nat),
+      In (fillingValue, fillingLength) (fillingsOf readingOf text)).
+    { unfold heldReading in runIs.
+      destruct (readingOf text) as [reason | plainValue] eqn:plainIs.
+      - destruct (fillingsOf readingOf text)
+          as [| [fillingValue fillingLength] laterFillings];
+          [discriminate runIs |].
+        exists fillingValue, fillingLength. left. reflexivity.
+      - exists plainValue, (length text). apply fillingsOf_in.
+        rewrite firstn_all. split; [lia | exact plainIs]. }
+    destruct someFilling as (fillingValue & fillingLength & inText).
+    assert (inLonger : In (fillingValue, fillingLength)
+                         (fillingsOf readingOf (text ++ more))).
+    { apply (fillingsOf_firstn readingOf (text ++ more) (length text)).
+      rewrite firstn_app, firstn_all, Nat.sub_diag, firstn_O, app_nil_r.
+      exact inText. }
+    unfold heldReading.
+    destruct (readingOf (text ++ more)) as [reason | plainValue];
+      [| exists plainValue; reflexivity].
+    rewrite stoppedLater.
+    destruct (fillingsOf readingOf (text ++ more));
+      [contradiction inLonger |].
+    exists (asFilling reason). reflexivity.
+Qed.
+
+End HeldFold.
+
+Section HeldReadOff.
+Context {Character Filling : Type}.
+
+(** The lawful fold the held fold is read off. *)
+Context (holeFold : FillingFold Character Filling).
+
+(** For a lawful fold that holds its fillings, the held reading of the
+    reading and stop read off it is the fold's own reading: where they
+    could differ, a prefix has made a filling, so the fold, holding it,
+    shows a filling or has ended, and an end stops the fold read off
+    it. *)
+Lemma heldReading_readOff (asFilling : list Character -> Filling) :
+  Lawful holeFold -> HoldsFillings holeFold ->
+  forall text : list Character,
+    heldReading asFilling (runFold holeFold) (stopOfFold holeFold) text
+    = runFold holeFold text.
+Proof.
+  intros lawful holds text. unfold heldReading.
+  destruct (runFold holeFold text) as [reason | value] eqn:runIs;
+    [| reflexivity].
+  destruct (fillingsOf (runFold holeFold) text)
+    as [| [fillingValue fillingLength] laterFillings] eqn:fillingsIs;
+    [reflexivity |].
+  destruct (shortestAccepted
+              (isStoppingPrefix (runFold holeFold) (stopOfFold holeFold))
+              text) as [count |] eqn:stoppedAt; [reflexivity |].
+  exfalso.
+  assert (inFillings : In (fillingValue, fillingLength)
+                         (fillingsOf (runFold holeFold) text))
+    by (rewrite fillingsIs; left; reflexivity).
+  apply fillingsOf_in in inFillings as [fillingBound fillingReading].
+  destruct holds as [_ holdsAfter].
+  destruct (holdsAfter (firstn fillingLength text) (skipn fillingLength text)
+              (ex_intro _ fillingValue fillingReading))
+    as [ended | [someValue showsFilling]];
+    rewrite firstn_skipn in *.
+  - (* Ended at the text: the text stops the fold read off it. *)
+    assert (stops :
+      isStoppingPrefix (runFold holeFold) (stopOfFold holeFold) text = true)
+      by (apply readOff_stops; [exact lawful | right; exact ended]).
+    unfold shortestAccepted in stoppedAt.
+    pose proof (find_none _ _ stoppedAt (length text)) as notStopping.
+    cbv beta in notStopping. rewrite firstn_all in notStopping.
+    rewrite notStopping in stops; [discriminate | apply in_seq; lia].
+  - (* A filling at the text, whose reading is a reason. *)
+    unfold runFold in runIs, showsFilling.
+    rewrite runIs in showsFilling. discriminate showsFilling.
+Qed.
+
+(** Part 2 of the claim for the folds by the text read that hold their
+    fillings: a lawful fold that holds its fillings, after any pieces,
+    shows what the held fold read off it shows, for any [asReason] and
+    [asFilling].
+
+    Holding its fillings is needed. A fold that keeps its fillings, and
+    shows [5] as a filling and [5.] as a reason, neither rejected nor
+    ended, doesn't hold them. The held fold read off it shows [5.] as a
+    filling. Being lawful is needed as in [lawfulFold_readOff]. *)
+Theorem heldFold_readOff (asReason : Filling -> list Character)
+    (asFilling : list Character -> Filling) :
+  Lawful holeFold -> HoldsFillings holeFold ->
+  forall pieces : list (list Character),
+    foldOutputs
+      (fold_left foldMore pieces
+         (heldFoldOf asReason asFilling (runFold holeFold)
+            (stopOfFold holeFold)))
+    = foldOutputs (fold_left foldMore pieces holeFold).
+Proof.
+  intros lawful holds pieces.
+  rewrite <- (keepingFold_readOff holeFold asReason lawful (proj1 holds)
+                pieces).
+  unfold heldFoldOf, keepingFoldOf. rewrite !textReadFoldOf_reached.
+  apply textReadOutputs_ext;
+    [intros text; apply heldReading_readOff; assumption |
+     intros text; reflexivity].
+Qed.
+
+End HeldReadOff.
 
 (** ** Worked examples
 
     Over [ascii] characters, each also evaluated with the tests'
-    [textReadOutputs] for [EveryLawfulFold], or the last with the spec's
-    [stopOfFold], with the same expected value. In all but the last, the
-    whole reading of a text is the text itself when its length is even,
-    and the reason [odd] otherwise. *)
+    [textReadOutputs] for the same family ([FillingsHeld] for the held
+    reading), or the last with the spec's [stopOfFold], with the same
+    expected value. [asReason] and [asFilling] are the identity, as in
+    the tests. Most take as the whole reading of a text the text itself
+    when its length is even, and the reason [odd] otherwise. *)
 
 Module TextReadFoldExamples.
 Import Ascii String.
@@ -666,8 +1443,10 @@ Definition twoRejections (text : list ascii) : LawfulStop ascii :=
     the reading's reason; at [abcd], whose stop reads on, it rejects with
     the first reason, and shows it in place of the filling [abcd]. *)
 Example rejection_reason_changes :
-  (textReadOutputs evenReading twoRejections (textOf "abc"),
-   textReadOutputs evenReading twoRejections (textOf "abcd"))
+  (textReadOutputs EveryLawfulFold evenReading twoRejections
+     (textOf "abc"),
+   textReadOutputs EveryLawfulFold evenReading twoRejections
+     (textOf "abcd"))
   = ((inl (textOf "odd"), Some (textOf "later"), None),
      (inl (textOf "first"), Some (textOf "first"), None)).
 Proof. reflexivity. Qed.
@@ -682,23 +1461,74 @@ Definition endAtAbcd (position : Z) (text : list ascii) : LawfulStop ascii :=
     one, [ab] and [abcd]. Position -1 is 2 modulo 3: the fold ends at
     [abcd], and having read [abcdef] it hands back [ef]. *)
 Example end_position_negative :
-  textReadOutputs evenReading (endAtAbcd (-1)) (textOf "abcdef")
+  textReadOutputs EveryLawfulFold evenReading (endAtAbcd (-1))
+    (textOf "abcdef")
   = (inr (textOf "abcdef"), None, Some (textOf "abcd", textOf "ef")).
 Proof. reflexivity. Qed.
 
 (** Position 4 is 1 modulo 3: the fold ends at [ab], handing back
     [cd]. *)
 Example end_position_wraps :
-  textReadOutputs evenReading (endAtAbcd 4) (textOf "abcd")
+  textReadOutputs EveryLawfulFold evenReading (endAtAbcd 4) (textOf "abcd")
   = (inr (textOf "abcd"), None, Some (textOf "ab", textOf "cd")).
 Proof. reflexivity. Qed.
 
 (** With every reading a reason, an end has no filling to pick, so a
     stop that ends everywhere never stops the fold. *)
 Example end_without_fillings_reads_on :
-  textReadOutputs (fun _ : list ascii => @inl _ (list ascii) (textOf "none"))
+  textReadOutputs EveryLawfulFold
+    (fun _ : list ascii => @inl _ (list ascii) (textOf "none"))
     (fun _ : list ascii => LawfulEnds 0) (textOf "abc")
   = (inl (textOf "none"), None, None).
+Proof. reflexivity. Qed.
+
+(** With the stop that rejects at [ab], the fold that keeps its fillings
+    ends there instead, at [ab], the longest prefix of [ab] whose reading
+    is a filling. At [abc] it hands back [c], where the fold of every
+    lawful fold rejects with [later]; at [abcd] it hands back [cd], and
+    shows the filling [abcd], read past its end, as a reason. *)
+Example kept_ends_instead_of_rejecting :
+  (textReadOutputs (FillingsKept id) evenReading twoRejections
+     (textOf "abc"),
+   textReadOutputs (FillingsKept id) evenReading twoRejections
+     (textOf "abcd"))
+  = ((inl (textOf "odd"), None, Some (textOf "ab", textOf "c")),
+     (inl (textOf "abcd"), None, Some (textOf "ab", textOf "cd"))).
+Proof. reflexivity. Qed.
+
+(** The fold that keeps its fillings ends at the longest prefix whose
+    reading is a filling: with the stop that ends at position 0 at
+    [abcd], it ends at [abcd] itself, where the fold of every lawful
+    fold ends at the empty prefix. *)
+Example kept_picks_longest :
+  textReadOutputs (FillingsKept id) evenReading (endAtAbcd 0) (textOf "abcd")
+  = (inr (textOf "abcd"), None, Some (textOf "abcd", textOf "")).
+Proof. reflexivity. Qed.
+
+(** The held fold of a reading that is a filling only of the empty
+    text, with the stop that ends at position 0 at [abcd]. At [abc],
+    which nothing stops, it shows the reason [no] as a filling. At
+    [abcd] it ends at [abc], the longest prefix whose held reading is a
+    filling, with that filling [no], handing back [d]; the fold of every
+    lawful fold, and the one that keeps its fillings, end at the empty
+    prefix there. *)
+Example held_ends_at_held_filling :
+  (* The reading: the empty text for the empty text, and the reason [no]
+     otherwise. *)
+  let emptyOnlyReading (text : list ascii) : list ascii + list ascii :=
+    match text with
+    | [] => inr []
+    | _ :: _ => inl (textOf "no")
+    end in
+  (* Its held reading, with the same stop. *)
+  let heldEmptyOnly : list ascii -> list ascii + list ascii :=
+    heldReading id emptyOnlyReading (endAtAbcd 0) in
+  (textReadOutputs (FillingsKept id) heldEmptyOnly (endAtAbcd 0)
+     (textOf "abc"),
+   textReadOutputs (FillingsKept id) heldEmptyOnly (endAtAbcd 0)
+     (textOf "abcd"))
+  = ((inr (textOf "no"), None, None),
+     (inl (textOf "no"), None, Some (textOf "no", textOf "d"))).
 Proof. reflexivity. Qed.
 
 (** The delimited fold that ends at a dot, with nothing forbidden. *)

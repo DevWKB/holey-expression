@@ -2004,6 +2004,18 @@ Qed.
 
 End PrefixFoldLaws.
 
+(** Two tests that agree on every text find the same shortest accepted
+    prefix of any text. [Character] is the type of the characters. *)
+Lemma shortestAccepted_ext {Character : Type}
+    (endsHere sameEndsHere : list Character -> bool) :
+  (forall text : list Character, endsHere text = sameEndsHere text) ->
+  forall text : list Character,
+    shortestAccepted endsHere text = shortestAccepted sameEndsHere text.
+Proof.
+  intros agree text. unfold shortestAccepted.
+  apply find_ext_in. intros count _. apply agree.
+Qed.
+
 (** ** Worked examples
 
     Over [ascii] characters. Each but the last is also evaluated against

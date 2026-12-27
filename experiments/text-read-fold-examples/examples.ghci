@@ -32,6 +32,13 @@ endAtAbcd :: Int -> Text -> LawfulStop
 endAtAbcd position "abcd" = LawfulEnds position
 endAtAbcd _ _ = LawfulReadsOn
 
+-- | A reading that is the empty text for the empty text, and the reason
+-- no otherwise.
+emptyOnlyReading :: Text -> Either Text Text
+emptyOnlyReading text
+    | DT.null text = Right ""
+    | otherwise = Left "no"
+
 -- | What a random lawful fold shows having read a text.
 outputsOf
     :: (Text -> Either Text Text)
@@ -53,6 +60,17 @@ outputsOf evenReading (endAtAbcd 4) "abcd"
 
 putStrLn "== end_without_fillings_reads_on: abc"
 outputsOf (const (Left "none")) (const (LawfulEnds 0)) "abc"
+
+putStrLn "== kept_ends_instead_of_rejecting: abc, then abcd"
+textReadOutputs FillingsKept evenReading twoRejections "abc"
+textReadOutputs FillingsKept evenReading twoRejections "abcd"
+
+putStrLn "== kept_picks_longest: abcd"
+textReadOutputs FillingsKept evenReading (endAtAbcd 0) "abcd"
+
+putStrLn "== held_ends_at_held_filling: abc, then abcd"
+textReadOutputs FillingsHeld emptyOnlyReading (endAtAbcd 0) "abc"
+textReadOutputs FillingsHeld emptyOnlyReading (endAtAbcd 0) "abcd"
 
 -- The spec's stop read off a fold is internal to the spec: bring all of
 -- the spec's top-level names into scope.

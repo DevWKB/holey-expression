@@ -1,0 +1,20 @@
+== rejection_reason_changes: abc, then abcd
+(Left "odd",Just "later",Nothing)
+(Left "first",Just "first",Nothing)
+== end_position_negative: abcdef
+(Right "abcdef",Nothing,Just ("abcd","ef"))
+== end_position_wraps: abcd
+(Right "abcd",Nothing,Just ("ab","cd"))
+== end_without_fillings_reads_on: abc
+(Left "none",Nothing,Nothing)
+== kept_ends_instead_of_rejecting: abc, then abcd
+(Left "odd",Nothing,Just ("ab","c"))
+(Left "abcd",Nothing,Just ("ab","cd"))
+== kept_picks_longest: abcd
+(Right "abcd",Nothing,Just ("abcd",""))
+== held_ends_at_held_filling: abc, then abcd
+(Right "no",Nothing,Nothing)
+(Left "no",Nothing,Just ("no","d"))
+== stop_read_off_delimited_fold: ab, then ab.c
+LawfulReadsOn
+LawfulEnds 2
