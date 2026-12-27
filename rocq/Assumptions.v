@@ -203,6 +203,13 @@ Print Assumptions TextReadFolds.pickedFilling_snoc.
 Print Assumptions MachineFolds.machineExpected_lawfulByTextRead.
 Print Assumptions MachineFolds.foldChunks_reached.
 Print Assumptions MachineFolds.foldChunks_lawful.
+Print Assumptions MachineFolds.foldFilling_lawful.
+Print Assumptions MachineFolds.foldFilling_showsMachineFold.
+Print Assumptions MachineFolds.foldFilling_keepsFillings.
+Print Assumptions MachineFolds.foldFilling_holdsFillings.
+Print Assumptions MachineFolds.wholeFold_lawful.
+Print Assumptions MachineFolds.wholeFold_shows.
+Print Assumptions MachineFolds.textFold_lawful.
 Print Assumptions MachineFolds.MachineFoldExamples.chunkBoundary_cut.
 Print Assumptions MachineFolds.MachineFoldExamples.readsInTurn_needed.
 Print Assumptions

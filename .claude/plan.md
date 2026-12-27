@@ -3297,10 +3297,49 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `lem:chunk-machine-folds`. Comment only: `make b` and `make d`
         clean, `make t` not rerun. No CHANGELOG entry: `foldChunks` isn't
         public.
+    - Parts 2b to 7 (2026-12-27, your call: one plan for all of them):
+      approved plan `~/.claude/plans/serialized-juggling-sedgewick.md`,
+      rechecked for duplication once. Your calls: Rocq also proves
+      orFold keeps (part 2 of `lem:or-fold-lawful`) and
+      `lem:list-fold-keeps`; lemmas with no paper proof get "proved in
+      Rocq" and an outline. Each part still ends at your review.
     - [ ] 2b. `foldFilling` lawful for every machine, showing
       `def:folds`; part 3 of the keeping and holding lemmas;
       `wholeFold`, `textFold`; `conj:fold-filling-lawful` becomes
       `lem:fold-filling-lawful`.
+      Done 2026-12-27, awaiting your review.
+      - Rocq (`MachineFolds.v`): `readUnlessRejected`,
+        `readByCharacters`, `foldFilling`, `foldFilling_lawful`,
+        `foldFilling_showsMachineFold`, `foldFilling_keepsFillings`,
+        `foldFilling_holdsFillings`, `wholeFold`, `wholeFold_lawful`,
+        `wholeFold_shows`, `textFold`, `textFold_lawful`, all closed in
+        `Assumptions.v`. Helpers: `readUnlessRejected_rejected`,
+        `readByCharacters_rejected`, `stateAfter_machine`,
+        `foldFilling_after`, `machineFilling_unrejected`,
+        `machineState_holds`, `wholeFold_readsInTurn`,
+        `wholeFold_rejectionStays`.
+      - Off-plan, for review: `readByCharacters` names the chunk step,
+        which the plan's sketch wrote inline (the library's
+        `DT.foldl' readUnlessRejected`); proofs state hypotheses over it.
+        `keepChunk_joined` takes the "two kept chunks join as one" step
+        out of `changingRejected_readsInTurn`, which now uses it, as
+        `wholeFold` does (and part 3's `keptTextStep` will).
+        `shortestAccepted_none` (`Folds.v`): with no accepted prefix,
+        every prefix is refused. Keeping and holding take their
+        conditions as `isFilling … = false/true`.
+      - Metatheory: `lem:fold-filling-lawful` (proved in Rocq, short
+        paper proof from `lem:chunk-machine-folds`; the Haskell
+        convergence half rests on `lem:fold-filling-visited` and
+        `ax:haskell-seq`); part 3 of keeping and holding and
+        `lem:whole-fold-shows-parser`: Rocq proved; `conj:folds-lawful`'s
+        Rocq record names the eight `foldFilling` folds, `wholeFold`,
+        `textFold`; `sec:fold-filling-one-state-type` and
+        `cor:fold-filling-one-state-type` no longer say machine folds
+        aren't modelled; `fact:fold-translation` rows and shape note;
+        summary table.
+      - Checks: `make rocq` 13.1 s, closed; `make metatheory` clean (no
+        undefined references, the same 16 overfull boxes as `HEAD`);
+        plan-reference check clean. No Haskell suite: no `.hs` change.
     - [ ] 3. `spanFold`/`nonEmptyFold`, `realFloatFold`.
     - [ ] 4. `orFold`, `eitherFold`, `withEndValue`.
     - [ ] 5. `validateFold`.

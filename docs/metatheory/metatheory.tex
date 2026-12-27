@@ -704,7 +704,7 @@ use the names of its definitions where they have one.
           which is also its whole reading.
   \end{itemize}
   \hs{foldFilling} builds it for a machine
-  (\cref{conj:fold-filling-lawful}), and \hs{foldChunks} for a chunk
+  (\cref{lem:fold-filling-lawful}), and \hs{foldChunks} for a chunk
   machine whose step reads in turn and keeps its rejections
   (\cref{lem:chunk-machine-folds}).
 
@@ -2441,10 +2441,17 @@ value as its filling and as its end, and is lawful.
   \hs{orFold} and \hs{eitherFold} build from lawful folds
   (\cref{lem:or-fold-lawful}).
 \end{conjecture}
-\record{conjecture.}{in part. \hs{HoleyExp.Folds} proves
-  \hs{rejectedFold} lawful, in \hs{rejectedFold\_lawful}
-  (\cref{fact:fold-translation}); the other folds are not modelled
-  yet.}{%
+\record{conjecture.}{in part (\cref{fact:fold-translation}).
+  \hs{HoleyExp.Folds} proves \hs{rejectedFold} lawful, in
+  \hs{rejectedFold\_lawful}; \hs{HoleyExp.MachineFolds} proves
+  \hs{wholeFold} and \hs{textFold} lawful, in \hs{wholeFold\_lawful}
+  and \hs{textFold\_lawful}, and the fold of every machine lawful, in
+  \hs{foldFilling\_lawful} (\cref{lem:fold-filling-lawful}). That
+  covers \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
+  \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and
+  \hs{charFold}, which the library builds with \hs{foldFilling} from
+  total functions (\hs{enumFold} through \hs{keywordFold}). The other
+  folds are not modelled yet.}{%
   ``the fold laws'' (\hs{FillingFoldsSpec}), each over a text read
   whole, in pieces (\cref{sec:folds}), and then read further: for
   \hs{textFold}; the tests' fold that rejects at its first z;
@@ -2605,7 +2612,7 @@ fold'' falsified code that did either.
 
 \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
 \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and
-\hs{charFold} are folds of machines (\cref{conj:fold-filling-lawful}).
+\hs{charFold} are folds of machines (\cref{lem:fold-filling-lawful}).
 \hs{wholeFold}, \hs{spanFold} and \hs{realFloatFold} keep their text a
 chunk at a time, so they are built with an internal builder whose step
 takes a whole chunk, \hs{foldChunks}. That builder is lawful when its
@@ -2670,8 +2677,8 @@ be dropped (\cref{lem:chunk-machine-folds}); the three folds meet both.
   first: ``agrees with lookup'' covers a repeated word. No
   gap.}{nothing.}
 
-\begin{conjecture}[Every fold of a machine is lawful]
-  \label{conj:fold-filling-lawful}
+\begin{lemma}[Every fold of a machine is lawful]
+  \label{lem:fold-filling-lawful}
   For every machine $(\sigma,\rho,\zeta,s_0)$, \hs{foldFilling} builds
   the fold of the machine (\cref{def:folds}): after any text, read in
   any pieces, it shows what that definition says. That fold is lawful.
@@ -2679,8 +2686,15 @@ be dropped (\cref{lem:chunk-machine-folds}); the three folds meet both.
   converges. \hs{foldFilling} forces each state it reaches, so a
   divergent state makes the fold divergent from that character on
   (\cref{sec:fold-filling-one-state-type}).
-\end{conjecture}
-\record{conjecture.}{not modelled.}{%
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows. That a Haskell
+  machine whose reached states converge is such a machine is proved on
+  paper (\cref{lem:fold-filling-visited}).}{proved, in
+  \hs{HoleyExp.MachineFolds}, for every type of characters, states and
+  fillings and every machine (\cref{fact:fold-translation}): the fold
+  shown after any pieces by \hs{foldFilling\_showsMachineFold}, whose
+  state after a text is $s_x$ by \hs{stateAfter\_machine}, and
+  lawfulness by \hs{foldFilling\_lawful}.}{%
   ``foldFilling over any machine'' (\hs{FillingFoldsSpec}): random
   machines over $S=\mathbb{Z}$ (Haskell's \hs{Int}), with the step
   $\sigma$, the result $\rho$, the rejection $\zeta$ and the first state
@@ -2698,7 +2712,24 @@ be dropped (\cref{lem:chunk-machine-folds}); the three folds meet both.
   first rejection would have left it, 12\% with a state that recurs
   before the first rejection, 4.5\% with the first state rejected,
   0.8\% with more than 20 characters read and no rejection, and 45\%
-  with a character other than a and b.}{nothing.}
+  with a character other than a and b.}{%
+  \cref{lem:chunk-machine-folds}; for Haskell machines,
+  \cref{lem:fold-filling-visited} and \cref{ax:haskell-seq}.}
+
+\begin{proof}
+  \hs{foldFilling} is \hs{foldChunks} with the chunk step
+  $\sigma^+(s,c)$ that reads $c$ a character at a time from $s$,
+  leaving a rejected state as it is. From $s_0$ it reaches, on a text
+  $x$, the machine's state $s_x$, so the chunk machine and the machine
+  have the same state after every text, and their folds in
+  \cref{def:folds} are the same. The step reads in turn: reading $c$ and
+  then $c'$ a character at a time is reading $cc'$ so. It keeps its
+  rejections: a rejected state is a fixed point of each character's
+  step, so of the chunk's. By \cref{lem:chunk-machine-folds}, part~1,
+  \hs{foldChunks} then shows the fold of the chunk machine after any
+  pieces, which is the fold of the machine; by part~2 that fold is
+  lawful.
+\end{proof}
 
 A step on whole chunks could not give this. On the same machines, the
 earlier \hs{foldFilling}, whose step took whole chunks, built folds that
@@ -3154,15 +3185,17 @@ where a claim is over every lawful fold.
           every state $s$ with $\zeta(s)\ne\bot$.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows. Parts~1 and~2 are also
-  proved in Rocq.}{in part, in \hs{HoleyExp.TextReadFolds}, for every
-  type of characters and of fillings, every whole reading, every stop
-  and every $\mathit{asReason}$ (\cref{fact:fold-translation}). Part~1
-  is \hs{textReadFoldOf\_lawful}, the lawfulness of the folds by the
-  text read, which take the family \hs{FillingsKept} as an argument,
+\record{proved on paper; the proof follows. All three parts are also
+  proved in Rocq.}{proved, in \hs{HoleyExp.TextReadFolds} and
+  \hs{HoleyExp.MachineFolds}, for every type of characters, of states
+  and of fillings, every whole reading, every stop, every
+  $\mathit{asReason}$ and every machine (\cref{fact:fold-translation}).
+  Part~1 is \hs{textReadFoldOf\_lawful}, the lawfulness of the folds by
+  the text read, which take the family \hs{FillingsKept} as an argument,
   and \hs{keepingFoldOf\_keepsFillings}; part~2 is
-  \hs{keepingFold\_readOff}, after any pieces. Part~3 is not: machines'
-  folds are not modelled.}{%
+  \hs{keepingFold\_readOff}, after any pieces; part~3 is
+  \hs{foldFilling\_keepsFillings}, for the fold \hs{foldFilling} builds,
+  which is the fold of the machine (\cref{lem:fold-filling-lawful}).}{%
   ``a fold that keeps its fillings keeps them, and is lawful''
   (\hs{FillingFoldsSpec}), for parts~1 and~3: $\kappa_{w,\tau}$ with $w$
   and $\tau$ drawn as for ``a random lawful fold'' (the record of
@@ -3198,7 +3231,7 @@ where a claim is over every lawful fold.
   $\kappa$ that kept its first reason is caught there, and nowhere else.
   The fillings are texts, by the argument in the record of
   \cref{lem:text-read-folds}. The tests build the machines' folds with
-  \hs{foldFilling}, which \cref{conj:fold-filling-lawful} ties to the
+  \hs{foldFilling}, which \cref{lem:fold-filling-lawful} ties to the
   definition.}{%
   \cref{lem:text-read-folds}.}
 
@@ -3463,7 +3496,10 @@ a rejected side on.
   $\mathit{run}(\hs{wholeFold}~P,x)=P(x)$, and \hs{wholeFold}~$P$ never
   rejects or ends.
 \end{lemma}
-\record{proved on paper; the proof follows.}{not modelled.}{%
+\record{proved on paper; the proof follows.}{proved, in
+  \hs{HoleyExp.MachineFolds}, by \hs{wholeFold\_shows}, for every type
+  of characters and fillings and every parser
+  (\cref{fact:fold-translation}).}{%
   ``shows its parser's reading of the text read so far, for any parser''
   under ``wholeFold'' (\hs{FillingFoldsSpec}): \hs{wholeFold} over a
   random parser, drawn as for ``wholeFold keeps its fillings, for any
@@ -3578,7 +3614,7 @@ a rejected side on.
   rejection'', ``pairFold: a second fold that drops a filling'' and
   ``listFold: an item that is no filling at a separator''
   (\hs{FillingFoldsSpec}) check the three examples below.}{%
-  \cref{lem:keeping-text-read-folds}, \cref{conj:fold-filling-lawful}
+  \cref{lem:keeping-text-read-folds}, \cref{lem:fold-filling-lawful}
   and \cref{lem:whole-fold-shows-parser}.}
 
 With \cref{lem:fold-map} (part~2) and \cref{lem:or-fold-lawful}
@@ -3609,7 +3645,7 @@ keeps its fillings without holding them.
   the states that hold a reason,
   where it is that reason, and whose result $\rho$ at such a state is the
   same reason. So $\rho(s)\in R$ for every state $s$ with
-  $\zeta(s)\ne\bot$. By \cref{conj:fold-filling-lawful},
+  $\zeta(s)\ne\bot$. By \cref{lem:fold-filling-lawful},
   \hs{foldFilling} builds the fold of the machine (\cref{def:folds}), and
   by part~3 of \cref{lem:keeping-text-read-folds} that fold keeps its
   fillings.
@@ -3716,15 +3752,18 @@ makes a filling.
           or is rejected.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows. Parts~1 and~2 are also
-  proved in Rocq.}{in part, in \hs{HoleyExp.TextReadFolds}, for every
-  type of characters and of fillings, every whole reading, every stop,
-  and every $\mathit{asReason}$ and $\mathit{asFilling}$
+\record{proved on paper; the proof follows. All three parts are also
+  proved in Rocq.}{proved, in \hs{HoleyExp.TextReadFolds} and
+  \hs{HoleyExp.MachineFolds}, for every type of characters, of states
+  and of fillings, every whole reading, every stop, every
+  $\mathit{asReason}$ and $\mathit{asFilling}$, and every machine
   (\cref{fact:fold-translation}), with $w^{\mathrm h}$ as
   \hs{heldReading} and $\eta_{w,\tau}$ as \hs{heldFoldOf}. Part~1 is
   \hs{textReadFoldOf\_lawful} and \hs{heldFoldOf\_holdsFillings};
-  part~2 is \hs{heldFold\_readOff}, after any pieces. Part~3 is not:
-  machines' folds are not modelled.}{%
+  part~2 is \hs{heldFold\_readOff}, after any pieces; part~3 is
+  \hs{foldFilling\_holdsFillings} (with \hs{machineState\_holds}, a
+  state that makes a filling reaching only such states until one is
+  rejected).}{%
   ``a fold that holds its fillings holds them, and is lawful''
   (\hs{FillingFoldsSpec}), for parts~1 and~3: $\eta_{w,\tau}$ with $w$
   and $\tau$ drawn as for ``a random lawful fold'' (the record of
@@ -3851,7 +3890,7 @@ makes a filling.
   so it holds its fillings. The unit tests under ``Folds that need not
   hold their fillings'' (\hs{FillingFoldsSpec}) check the six
   examples below.}{%
-  \cref{conj:fold-filling-lawful}, \cref{lem:library-folds-keep},
+  \cref{lem:fold-filling-lawful}, \cref{lem:library-folds-keep},
   \cref{lem:holding-text-read-folds} and
   \cref{lem:whole-fold-shows-parser}.}
 
@@ -3884,7 +3923,7 @@ ended.
   \hs{charFold} and \hs{keywordFold}, so \hs{enumFold} too, are built by
   \hs{foldFilling} from machines that meet part~3 of
   \cref{lem:keeping-text-read-folds} (the proof of
-  \cref{lem:library-folds-keep}), and \cref{conj:fold-filling-lawful}
+  \cref{lem:library-folds-keep}), and \cref{lem:fold-filling-lawful}
   ties \hs{foldFilling} to the fold of the machine. So it is enough that
   each meets the second condition of part~3 of
   \cref{lem:holding-text-read-folds}. For the digit folds, the states
@@ -4048,7 +4087,7 @@ The separator may be any character: the proof makes no use of which.
 \subsubsection{Why one state type stands for every machine}
 \label{sec:fold-filling-one-state-type}
 
-This subsection explains why the tests of \cref{conj:fold-filling-lawful}
+This subsection explains why the tests of \cref{lem:fold-filling-lawful}
 may use machines over one state type, how that relates to the
 literature on parametricity, and why the results are proved on paper and
 not in Rocq. It uses the notation for divergence of the section on how
@@ -4140,11 +4179,14 @@ model. Proving it formally would need a semantics of Haskell with
 (p.~8, by extending Pitts' model of a polymorphic calculus with
 fixpoints). The model's half of \cref{cor:fold-filling-one-state-type},
 that the fold of a machine in \cref{def:folds} depends only on the
-states after the prefixes of the text read, can be stated in Rocq, but
-the Rocq development does not model machine folds yet.
+states after the prefixes of the text read, holds in Rocq: there
+\hs{foldFilling} shows the fold of the machine for every type of states
+(\cref{lem:fold-filling-lawful}). The half about Haskell, that a machine
+whose visited states converge is such a machine, is not expressible
+there.
 
 \paragraph{History.}
-An earlier version of the record of \cref{conj:fold-filling-lawful}
+An earlier version of the record of \cref{lem:fold-filling-lawful}
 justified one state type by the free theorem of \cite{wadler-free}, and
 recorded that the forcing of states changes nothing as an assumption,
 since the paper on \hs{seq} could not then be read. This subsection
@@ -4294,11 +4336,12 @@ replaces that argument.
 \end{corollary}
 \record{proved on paper.}{none: its first part rests on
   \cref{lem:fold-filling-visited}, which is not expressible in Rocq;
-  its second part can be stated in Rocq, but the Rocq development does
-  not model machine folds yet
-  (\cref{sec:fold-filling-one-state-type}).}{%
+  its second part is not needed there, since
+  \hs{foldFilling\_showsMachineFold} and \hs{foldFilling\_lawful} hold
+  for every type of states (\cref{lem:fold-filling-lawful},
+  \cref{sec:fold-filling-one-state-type}).}{%
   ``foldFilling over any machine'' (\hs{FillingFoldsSpec}), over the
-  machines $M'$ that the corollary builds, as \cref{conj:fold-filling-lawful}
+  machines $M'$ that the corollary builds, as \cref{lem:fold-filling-lawful}
   describes; and ``foldFilling reads only the states it visits'', for
   \cref{lem:fold-filling-visited}.}{%
   \cref{lem:fold-filling-visited}.}
@@ -6473,7 +6516,7 @@ Under law~5 the last hypothesis follows from $\mathit{end}(\psi_j)\ne
   random step, result and stop (QuickCheck functions) and their
   fillings shown as text, which stand for every machine whose visited
   states converge (\cref{cor:fold-filling-one-state-type}), lawful by
-  \cref{conj:fold-filling-lawful}; and the tests'
+  \cref{lem:fold-filling-lawful}; and the tests'
   prefix fold $\beta_p$ with a random test $p$ (\cref{lem:prefix-fold-lawful}),
   which can end handing back nothing. The opening $o$ is any text, and
   the input after it is drawn from $d$, $Z$ and any character for the
@@ -6498,7 +6541,7 @@ Under law~5 the last hypothesis follows from $\mathit{end}(\psi_j)\ne
   nothing in the model. Carried over to the library, it rests on
   \cref{fact:matcher-function-translation} and on
   \cref{ax:text-sequences}; the property's machine folds rest on
-  \cref{conj:fold-filling-lawful}.}
+  \cref{lem:fold-filling-lawful}.}
 
 \begin{proof}
   The fold the scan holds after $y_0$ and the pieces up to $x_{j'}$ is
@@ -7089,8 +7132,9 @@ behind a proved lemma.
   tests' folds by the text read, of \hs{Test.Helpers}, and the stop
   \hs{stopOfFold} of \hs{FillingFoldsSpec}, under the same names too.
   \hs{HoleyExp.MachineFolds} translates \hs{foldChunks}, with its local
-  definitions, and the spec's model of a machine's fold,
-  \hs{machineExpectedBy}, as \hs{machineExpected}.
+  definitions, \hs{foldFilling}, \hs{wholeFold} and \hs{textFold}, and
+  the spec's model of a machine's fold, \hs{machineExpectedBy}, as
+  \hs{machineExpected}.
   Each Rocq definition implements part of
   \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:holds-fillings},
   \cref{def:guarded-fold}, \cref{lem:prefix-fold-lawful},
@@ -7141,6 +7185,13 @@ behind a proved lemma.
       --- & \hs{stateAfter} & $s_x$\\
       \hs{machineExpectedBy} & \hs{machineExpected}
         & a machine's fold\\
+      \hs{foldFilling} & same name & a machine's fold\\
+      \hs{readUnlessRejected} & same name
+        & $s_{xa}$ from $s_x$\\
+      \hs{foldFilling}'s step & \hs{readByCharacters}
+        & $s_{xc}$ from $s_x$\\
+      \hs{wholeFold}, \hs{textFold} & same names
+        & parses all it reads\\
       \bottomrule
     \end{tabular}
   \end{center}
@@ -7196,7 +7247,10 @@ behind a proved lemma.
           \hs{reading}, and \hs{latestWithin} is its worker \hs{go},
           started at no state found. Rocq has no \hs{seq}: the Haskell
           forces each next state, which matters only for a state that
-          diverges;
+          diverges. \hs{foldFilling}'s chunk step, which the library
+          writes in place as \hs{DT.foldl' readUnlessRejected}, is
+          named \hs{readByCharacters}, and its local
+          \hs{readUnlessRejected} is at the top level;
     \item \hs{machineExpectedBy} takes each prefix of the text with its
           state; \hs{machineExpected} takes the chunk machine and the
           text, with the state after a prefix \hs{stateAfter}, the
@@ -7580,8 +7634,8 @@ proved lemma as closed under the global context.
       & conjecture & none\\
     \ref{conj:folds-lawful} & The library's folds are lawful
       & conjecture & in part\\
-    \ref{conj:fold-filling-lawful} & Every fold of a machine is lawful
-      & conjecture & none\\
+    \ref{lem:fold-filling-lawful} & Every fold of a machine is lawful
+      & proved in Rocq & proved\\
     \ref{conj:text-folds-read} & The text folds read what they should,
       and stop at once & conjecture & none\\
     \ref{lem:delimited-fold-lawful} & The delimited fold is lawful
@@ -7598,7 +7652,7 @@ proved lemma as closed under the global context.
       & proved\\
     \ref{lem:keeping-text-read-folds}
       & Folds by the text read that keep their fillings & proved on paper
-      & in part\\
+      & proved\\
     \ref{lem:or-fold-lawful}
       & The either fold is lawful & proved on paper & none\\
     \ref{lem:library-folds-keep}
@@ -7606,7 +7660,7 @@ proved lemma as closed under the global context.
       & in part\\
     \ref{lem:holding-text-read-folds}
       & Folds by the text read that hold their fillings & proved on paper
-      & in part\\
+      & proved\\
     \ref{lem:library-folds-hold}
       & Which of the library's folds hold their fillings & proved on paper
       & in part\\

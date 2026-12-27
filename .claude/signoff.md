@@ -1,56 +1,57 @@
-# Sign-off, 2026-12-27 (tenth session)
+# Sign-off, 2026-12-27 (eleventh session)
 
 ## Where we are
 - Branch `claude-dev` (confirmed at sign-on, 2026-12-27).
-- Last commit: `e788290` (tick of P1.17). Nothing committed this
-  session.
-- Last closed task: P1.17. This session: D1.1 ticked in the plan, done
-  with P1.11 as its part 1 (reviewed), but not committed.
+- Last commit: `cd0e87c` (tick of D1.1 and P1.11 part 2a).
+- Last closed task: P1.17. P1.11 is open: parts 1 and 2a are ticked,
+  and 2b is done but unreviewed.
 
-## Uncommitted
-- `docs/draft/paper.tex`: D1.1, the section "Normal forms and matching"
-  (reviewed).
-- `rocq/theories/MachineFolds.v` (new), `TextReadFolds.v`
-  (`lawful_byOutputs`, three `pickedFilling` lemmas), `_RocqProject`
-  (one line), `Assumptions.v`: P1.11 part 2a.
-- `test/Test/Helpers.hs` (`chunkMachineFoldOf` and friends;
-  `machinePrefixStates` now `NonEmpty`), `FillingFoldsSpec.hs`
-  (`machineExpectedBy`, property "foldChunks over any machine that reads
-  in turn"): part 2a.
-- `docs/metatheory/metatheory.tex`: chunk machines in `def:folds`,
-  `lem:chunk-machine-folds`, translation entries: part 2a.
-- `experiments/machine-fold-examples/` (new; `logs/run.txt` staged with
-  `git add -f`): part 2a.
-- `src/internal/Data/HoleyExp/HExpInternal.hs`: `foldChunks`' Haddock,
-  "lawful when" in place of "only when" (the user's call).
-- `.claude/plan.md`: P1.11 part list and 2a notes; D1.1 ticked.
+## Uncommitted (P1.11 part 2b, awaiting review)
+- `rocq/theories/MachineFolds.v`: `readUnlessRejected`,
+  `readByCharacters`, `foldFilling` with its lawful, shows, keeps and
+  holds theorems, `wholeFold`, `wholeFold_shows`, `textFold`, and the
+  shared `keepChunk_joined`.
+- `rocq/theories/Folds.v`: `shortestAccepted_none`.
+- `rocq/Assumptions.v`: 7 new theorems listed.
+- `docs/metatheory/metatheory.tex`: `conj:fold-filling-lawful` became
+  `lem:fold-filling-lawful`; Rocq status in the records, the
+  translation table and the summary table.
+- `.claude/plan.md`: the approved plan for parts 2b–7 noted under
+  P1.11; 2b's notes (unticked).
 
 ## In progress
-- P1.11 part 2a: done, reviewed and ticked 2026-12-27, with the
-  `foldChunks` Haddock fix; nightly pending. Plan:
-  `~/.claude/plans/dreamy-meandering-robin.md`. Its notes under P1.11
-  record the off-plan changes the user accepted.
-- Checks: `make rocq` passed (12.3 s); `make metatheory` clean;
-  `make t` green (368 examples, 593.6 s), and again after the
-  empty-chunk fix (368, 517.2 s). The Haddock fix came after: comment
-  only, `make b` and `make d` clean.
-- `/mutation-check`: 4 caught 3/3, 1 equivalent (see the plan's notes).
+- P1.11, one approved plan for parts 2b to 7:
+  `~/.claude/plans/serialized-juggling-sedgewick.md`. It was rechecked
+  for duplication (`/recheckplan`) before approval.
+- Part 2b: implemented. Awaits the user's review of the off-plan
+  helpers: the name `readByCharacters`, `keepChunk_joined` and
+  `shortestAccepted_none` (see 2b's notes in the plan).
+- Checks on this tree: `make rocq` 13.1 s, all closed; `make metatheory`
+  clean (no undefined references, the same 16 overfull boxes as `HEAD`);
+  plan-reference check clean. No Haskell suite: no `.hs` change.
 
 ## Open questions
-- Still offered: a corollary discharging `endsAtDelimiter` for cut
-  fillings (P1.24); exporting `genIndexPool`; keeping and holding for
-  chunk machines in general; modelling the eight machines for
-  `lem:library-folds-keep`/`-hold`.
-- Unexplained wasm time of "foldFilling reads only the states it
-  visits" (144 s vs 87 s), probably noise; and the covers that settle
-  past 1000 tests (listed in the previous handoff's notes in git).
+- Asked: start part 3 after the 2b review?
+- Still offered: keeping and holding for chunk machines in general and
+  for `spanFold`; modelling the eight machines for
+  `lem:library-folds-keep`/`-hold`; the `endsAtDelimiter` corollary;
+  exporting `genIndexPool`.
 
 ## Next
-- P1.11 part 2b (`foldFilling`
-  lawful for every machine, part 3 of keeping/holding, `wholeFold`,
-  `textFold`, relabel `conj:fold-filling-lawful`); its types are fixed
-  in the approved plan's "Part 2b". Parts 3–7 need plans of their own.
+- P1.11 part 3: `spanFold`, `nonEmptyFold`, `realFloatFold` in
+  `MachineFolds.v`. Read the approved plan's "Part 3".
+- Decided: `realFloatFold` is over any `advance` and `convertOf`, with
+  `readUnlessRejected` (now in 2b) as its character step, so it has no
+  hypotheses. It reuses `keepChunk_joined`, and the part adds the
+  experiment `experiments/combinator-fold-examples/`.
+- Part 4 adds `lawful_byOutputsAt` and `lawful_byInvariant` to
+  `TextReadFolds.v`, and switches `foldChunks_lawful` to the first.
 
 ## Notes
-- Time estimates: the full stack suite takes about 530–600 s, not 53 s.
-- Run `make nightly` on the tree once 2a is reviewed.
+- Your calls today: Rocq also proves orFold keeps (part 2 of
+  `lem:or-fold-lawful`) and `lem:list-fold-keeps`. Lemmas with no paper
+  proof get "proved in Rocq" and an outline.
+- Part 2a's nightly is still pending: the latest run
+  (`logs/nightly/2026-12-26-2138`) tested `8f1e84b`.
+- `/recheckplan` can only be started by you; the Skill tool refuses it.
+- The full stack suite takes about 520–600 s.

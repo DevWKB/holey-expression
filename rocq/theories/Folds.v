@@ -1757,6 +1757,16 @@ Proof.
   apply in_seq in inSeq. split; [lia | exact accepted].
 Qed.
 
+(** With no prefix of [text] accepted, the test refuses every prefix of
+    it, the empty one and [text] itself included. *)
+Lemma shortestAccepted_none (text : list Character) (count : nat) :
+  shortestAccepted text = None -> count <= length text ->
+  endsHere (firstn count text) = false.
+Proof.
+  unfold shortestAccepted. intros noneIs countBound.
+  apply (find_none _ _ noneIs). apply in_seq. lia.
+Qed.
+
 (** The numbers up to the length of [text ++ more] are those up to the
     length of [text], then the rest; on the first ones, the prefixes of
     [text ++ more] are those of [text]. *)
