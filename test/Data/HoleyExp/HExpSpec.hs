@@ -74,6 +74,7 @@ import Test.Helpers           (ForbiddenCharacters (..),
                                hasEmptyRun,
                                hasPluggedHole,
                                holeChoiceTables,
+                               holeDelimiter,
                                kindOf,
                                machineFold,
                                machineStateRecurs,
@@ -98,6 +99,7 @@ import Test.Hspec
 import Test.Hspec.QuickCheck  (prop)
 import Test.QuickCheck        (Arbitrary (arbitrary),
                                Gen,
+                               NonNegative (..),
                                Property,
                                Testable (property),
                                checkCoverage,
@@ -134,6 +136,7 @@ import Test.QuickCheckHelpers (Check,
                                genAlphabetOrAnyText,
                                genAnyText,
                                genBiasedText,
+                               genRandomFunction,
                                genSplits,
                                genTextCharacter,
                                inThreeOrMorePieces,
@@ -1283,8 +1286,25 @@ failMsg _ = Nothing
 -- filling and every later view holds it. Costs a second match.
 foldEndsBeforeFinish
     :: (HoleIndex -> FillingFold Text) -> HExp Text Text -> [Text] -> Bool
-foldEndsBeforeFinish holeFolds expSchema pieces =
-    resultShown holeFolds /= resultShown (markEnds . holeFolds)
+foldEndsBeforeFinish holeFolds =
+    resultsDiffer holeFolds (markEnds . holeFolds)
+  where
+    -- The fold with a mark after the filling of every end.
+    markEnds :: FillingFold Text -> FillingFold Text
+    markEnds =
+        mapEnds (\_ (filling, handedBack) -> (filling <> "\x1", handedBack))
+
+-- | Whether the two families of folds give different matches of the
+-- pieces before the finish: another outcome or other views. Costs two
+-- matches.
+resultsDiffer
+    :: (HoleIndex -> FillingFold Text)
+    -> (HoleIndex -> FillingFold Text)
+    -> HExp Text Text
+    -> [Text]
+    -> Bool
+resultsDiffer firstFolds secondFolds expSchema pieces =
+    resultShown firstFolds /= resultShown secondFolds
   where
     -- The outcome and the views of the match before the finish.
     resultShown :: (HoleIndex -> FillingFold Text) -> (Outcome, Text, Text)
@@ -1298,14 +1318,26 @@ foldEndsBeforeFinish holeFolds expSchema pieces =
         unfinished :: IncResult Text Text
         unfinished = feedPieces matchFolds expSchema pieces
 
-    -- The fold with a mark after the filling of every end.
-    markEnds :: FillingFold Text -> FillingFold Text
-    markEnds holeFold =
+-- | The fold, with each end changed by the function, given the chunks
+-- read so far, last first. Every other output is the fold's. Reading a
+-- chunk costs O(1) more than the fold's own reading. @filling@ is the
+-- type of the fillings.
+mapEnds
+    :: forall filling
+     . ([Text] -> (filling, Text) -> (filling, Text))
+    -> FillingFold filling
+    -> FillingFold filling
+mapEnds changeEnd = afterChunks []
+  where
+    -- The fold, having read the chunks, last first.
+    afterChunks :: [Text] -> FillingFold filling -> FillingFold filling
+    afterChunks chunksRead holeFold =
         holeFold
-            { fillingEnded =
-                (\(filling, handedBack) -> (filling <> "\x1", handedBack))
-                    <$> fillingEnded holeFold
-            , foldMore = markEnds . foldMore holeFold
+            { fillingEnded = changeEnd chunksRead <$> fillingEnded holeFold
+            , foldMore = \chunkRead ->
+                afterChunks
+                    (chunkRead : chunksRead)
+                    (foldMore holeFold chunkRead)
             }
 
 -- | Whether a match failed at a fold's rejection: only that message starts
@@ -1342,9 +1374,17 @@ randomAtLiteralHole
     -> HExp Text Text
     -> Bool
 randomAtLiteralHole otherFolds expSchema =
-    any
-        (isJust . applyRandom otherFolds)
+    randomAtSomeHole
         (filter (`notElem` emptyHoles expSchema) (allHoles expSchema))
+        otherFolds
+
+-- | Whether one of the holes is read by a random fold in @randomFolds@.
+-- @randomFold@ is the type of the random folds. Costs one call of the
+-- random function per hole, up to the first with a fold.
+randomAtSomeHole
+    :: [HoleIndex] -> RandomFunction HoleIndex (Maybe randomFold) -> Bool
+randomAtSomeHole holes randomFolds =
+    any (isJust . applyRandom randomFolds) holes
 
 -- | A schema with two holes, each followed by a literal.
 twoHoles :: HExp Text Text
@@ -1817,7 +1857,7 @@ genFillings expSchema =
             (,) hole
                 <$> genFillingEndingAt
                     (fillingAlphabet expSchema)
-                    (fromMaybe "" (lookup hole (delimiters expSchema)))
+                    (holeDelimiter expSchema hole)
         )
 
 -- | A delimited schema, fillings for its empty holes, and the schema's
@@ -2175,6 +2215,27 @@ genSchemaRendering =
         )
             <$> genAmbiguousInput
 
+-- | How a fold's end hands back: how much of the end of the delimiter,
+-- then which text read and how much of its end. Each count is taken
+-- modulo what there is to take, so every choice is a suffix of the
+-- delimiter followed by a suffix of a text read. A record, so that the
+-- three counts can't be swapped.
+data HandBackChoice = HandBackChoice
+    { delimiterSuffixLength :: NonNegative Int
+    -- ^ How many characters of the end of the delimiter.
+    , fedTextPosition :: NonNegative Int
+    -- ^ Which text read, counted from the last.
+    , fedSuffixLength :: NonNegative Int
+    -- ^ How many characters of the end of that text.
+    }
+    deriving (Show)
+
+-- | Each count drawn by QuickCheck's 'arbitrary', so that it grows with
+-- the size.
+instance Arbitrary HandBackChoice where
+    arbitrary :: Gen HandBackChoice
+    arbitrary = HandBackChoice <$> arbitrary <*> arbitrary <*> arbitrary
+
 -- | A case of 'prop_fedTextsArePieceSuffixes'. A record, so that no two
 -- fields of one type can be swapped.
 data FedSuffixCase = FedSuffixCase
@@ -2191,20 +2252,40 @@ data FedSuffixCase = FedSuffixCase
     -- ^ The input, cut at random points, empty pieces included.
     , fedSuffixForbidden :: ForbiddenCharacters
     -- ^ The characters the delimited folds forbid.
+    , fedSuffixHoleFolds
+        :: RandomFunction
+            HoleIndex
+            ( Maybe
+                ( Maybe RandomChunksFold
+                , RandomFunction [String] HandBackChoice
+                )
+            )
+    -- ^ Each index's fold: with 'Nothing', its delimited fold; with
+    -- @Just (randomFold, handBackChoices)@, the delimited fold, or the
+    -- random fold if there is one, with every hand-back re-chosen by the
+    -- chunks read.
     }
     deriving (Show)
 
 -- | Every fed text is a suffix of a piece: every text the matcher feeds a
--- fold is empty or a suffix of one piece. Each empty hole is read by the
--- delimited fold of its first delimiter, forbidding random characters, and
--- every fold is guarded so that it rejects with 'pieceGuardReason' when fed
--- any other text. After each piece, and after the finish, the guarded match
--- is 'alike' the unguarded one, with the same message. A matcher that
--- re-read the filling so far, or joined pieces before feeding them, would
--- feed other texts. The schema is delimited, ambiguous, or any reachable
--- one; the input is a rendering of it followed by any text, cut anywhere,
--- empty pieces included. An input with at most 'mostSplitsChecked' splits
--- is also checked on every split 'allSplits' lists.
+-- fold is empty or a suffix of one piece. Each index is read by any fold
+-- that hands back fed suffixes of its first delimiter: whenever it ends
+-- while reading on, it hands back a suffix of that delimiter, then a
+-- suffix of one of the texts it was fed. The fold is the delimited fold,
+-- forbidding random characters; or it, or a random fold whose other
+-- outputs are anything, with every hand-back re-chosen at random among
+-- those. Nothing is asked of a fold before it is fed: a random fold may
+-- have ended already, handing back any text, biased to start with part of
+-- the delimiter. Every fold is guarded so that it rejects with
+-- 'pieceGuardReason' when fed any other text. After each piece, and after
+-- the finish, the guarded match is 'alike' the unguarded one, with the
+-- same message. A matcher that re-read the filling so far, joined pieces
+-- before feeding them, or went on from a fold's end before feeding it,
+-- would feed other texts. The schema is delimited, ambiguous, or any
+-- reachable one; the input is a rendering of it followed by any text, cut
+-- anywhere, empty pieces included. An input with at most
+-- 'mostSplitsChecked' splits is also checked on every split 'allSplits'
+-- lists.
 prop_fedTextsArePieceSuffixes :: Property
 prop_fedTextsArePieceSuffixes =
     checkCoverage (forAll genFedSuffixCase sameWhenGuarded)
@@ -2223,6 +2304,23 @@ prop_fedTextsArePieceSuffixes =
                 [(1, genSplits inputText), (1, genShortPieces inputText)]
         forbidden <-
             ForbiddenCharacters <$> genBiasedText inputText
+        -- Mostly the delimited fold, whose matches get furthest. A fold
+        -- with re-chosen hand-backs is the delimited one half the time,
+        -- not QuickCheck's quarter, so that its ends come where a match
+        -- goes on from them.
+        holeFolds <-
+            genRandomFunction
+                ( frequency
+                    [ (2, pure Nothing)
+                    ,
+                        ( 1
+                        , curry Just
+                            <$> frequency
+                                [(1, pure Nothing), (1, Just <$> arbitrary)]
+                            <*> arbitrary
+                        )
+                    ]
+                )
         pure
             FedSuffixCase
                 { expFedSuffixSchema = expSchema
@@ -2231,6 +2329,7 @@ prop_fedTextsArePieceSuffixes =
                 , fedSuffixText = inputText
                 , fedSuffixPieces = pieces
                 , fedSuffixForbidden = forbidden
+                , fedSuffixHoleFolds = holeFolds
                 }
 
     -- The text cut into non-empty pieces, each length drawn anew at a
@@ -2256,10 +2355,23 @@ prop_fedTextsArePieceSuffixes =
             , fedSuffixText = inputText
             , fedSuffixPieces = pieces
             , fedSuffixForbidden = forbidden
+            , fedSuffixHoleFolds = holeFolds
             } =
             cover 15 (source == FromDelimited) "a delimited schema"
                 . cover 15 (source == FromAmbiguous) "an ambiguous schema"
                 . cover 15 (source == FromReachable) "a reachable schema"
+                . cover
+                    28
+                    (randomAtSomeHole (emptyHoles expSchema) randomFolds)
+                    "a random fold reads an empty hole"
+                . cover
+                    27
+                    (randomAtLiteralHole randomFolds expSchema)
+                    "a random fold at a filled or plugged hole"
+                . cover
+                    10
+                    (any endedBeforeFed (emptyHoles expSchema))
+                    "a random fold has ended before it is fed"
                 $ forDrawnAndListedSplits
                     mostSplitsChecked
                     pieces
@@ -2277,13 +2389,126 @@ prop_fedTextsArePieceSuffixes =
                         (isDone . plainFinished)
                     , inThreeOrMorePieces 45
                     , everySplitChecked 3
+                    , onSomeSplit
+                        3
+                        "a re-chosen hand-back changes the match"
+                        (resultsDiffer plainFolds baseFolds expSchema)
                     ]
                     alikeOnSplit
           where
-            -- Each empty hole read by the delimited fold of its first
-            -- delimiter.
+            -- Each index's random fold, if it has one.
+            randomFolds :: RandomFunction HoleIndex (Maybe RandomChunksFold)
+            randomFolds = (>>= fst) <$> holeFolds
+
+            -- Whether the index's random fold has ended, without
+            -- rejecting, before it is fed: a scan that looked at a fold
+            -- before feeding it would go on from that end.
+            endedBeforeFed :: HoleIndex -> Bool
+            endedBeforeFed index =
+                maybe
+                    False
+                    ( \randomFold ->
+                        let
+                            -- The random fold, before it reads anything.
+                            freshFold :: FillingFold Text
+                            freshFold = randomChunksFoldOf randomFold
+                         in
+                            isNothing (fillingRejected freshFold)
+                                && isJust (fillingEnded freshFold)
+                    )
+                    (applyRandom randomFolds index)
+
+            -- Each index read by the delimited fold of its first
+            -- delimiter, or by its random fold, before any hand-back is
+            -- re-chosen.
+            baseFolds :: HoleIndex -> FillingFold Text
+            baseFolds =
+                delimitedOrRandom
+                    (delimitedFolds forbidden expSchema)
+                    (fmap randomChunksFoldOf <$> randomFolds)
+
+            -- Each index read by its base fold, with every hand-back
+            -- re-chosen where the case says so.
             plainFolds :: HoleIndex -> FillingFold Text
-            plainFolds = delimitedFolds forbidden expSchema
+            plainFolds index =
+                maybe
+                    id
+                    (handingBackFedSuffixes index . snd)
+                    (applyRandom holeFolds index)
+                    (baseFolds index)
+
+            -- The fold, with the hand-back of each end re-chosen by the
+            -- random choice at the chunks read. After a text read: a
+            -- suffix of the index's delimiter, then a suffix of one of the
+            -- texts read. Before any: a suffix of the delimiter, then the
+            -- fold's own hand-back. An end costs O(k + n) more, for k
+            -- chunks read and n characters taken.
+            handingBackFedSuffixes
+                :: HoleIndex
+                -> RandomFunction [String] HandBackChoice
+                -> FillingFold Text
+                -> FillingFold Text
+            handingBackFedSuffixes index handBackChoices =
+                mapEnds
+                    ( \chunksRead (filling, handedBack) ->
+                        (filling, handBackAfter chunksRead handedBack)
+                    )
+              where
+                -- The hand-back of an end after the chunks read, last
+                -- first, given the fold's own. Before any text, nothing is
+                -- asked of a fold, so any text will do: the fold's own,
+                -- after a random suffix of the delimiter, so that it may
+                -- pass the literal and reach the next hole. After a text,
+                -- the random choice's.
+                handBackAfter :: [Text] -> Text -> Text
+                handBackAfter [] handedBack =
+                    delimiterPart (applyRandom handBackChoices [])
+                        <> handedBack
+                handBackAfter chunksRead _ =
+                    chosenHandBack
+                        (applyRandom handBackChoices (map DT.unpack chunksRead))
+                        chunksRead
+
+                -- The suffix of the delimiter that the choice picks.
+                delimiterPart :: HandBackChoice -> Text
+                delimiterPart
+                    HandBackChoice
+                        { delimiterSuffixLength = NonNegative delimiterCount
+                        } =
+                        DT.takeEnd
+                            (delimiterCount `mod` (DT.length delimiterText + 1))
+                            delimiterText
+
+                -- The index's delimiter.
+                delimiterText :: Text
+                delimiterText = holeDelimiter expSchema index
+
+                -- What the choice hands back, from the chunks read, last
+                -- first.
+                chosenHandBack :: HandBackChoice -> [Text] -> Text
+                chosenHandBack
+                    handBackChoice@HandBackChoice
+                        { fedTextPosition = NonNegative position
+                        , fedSuffixLength = NonNegative suffixCount
+                        }
+                    chunksRead =
+                        delimiterPart handBackChoice
+                            <> DT.takeEnd
+                                (suffixCount `mod` (DT.length fedText + 1))
+                                fedText
+                      where
+                        -- The text read that the choice picks, or the empty
+                        -- text if none is.
+                        fedText :: Text
+                        fedText =
+                            fromMaybe
+                                ""
+                                (listToMaybe (drop textsSkipped chunksRead))
+
+                        -- How many texts read, from the last, come before
+                        -- the one picked.
+                        textsSkipped :: Int
+                        textsSkipped = position `mod` max 1 (length chunksRead)
 
             -- After each piece of the split, and after the finish, the
             -- guarded match is alike the unguarded one.
@@ -2714,12 +2939,12 @@ prop_rejectingFold =
             -- fold.
             randomLater :: Bool
             randomLater =
-                any
-                    (isJust . applyRandom laterFolds)
+                randomAtSomeHole
                     ( filter
                         (`notElem` (hole : map fst fillingsBefore))
                         (emptyHoles expSchema)
                     )
+                    laterFolds
 
 -- | A one-hole match: the text before the hole, the text after it, which
 -- ends its filling, and the characters its fold rejects. A record, so that
@@ -4427,7 +4652,7 @@ prop_matchRenamed =
             -- Whether an empty hole is read by a random fold.
             randomEmptyHole :: Bool
             randomEmptyHole =
-                any (isJust . applyRandom randomFolds) (emptyHoles expSchema)
+                randomAtSomeHole (emptyHoles expSchema) randomFolds
 
             -- Some index is renamed to one the structure doesn't have.
             movedToFresh :: Bool

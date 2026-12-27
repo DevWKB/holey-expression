@@ -2,25 +2,27 @@
 
     The matcher feeds a hole's fold the rest of the text the fold starts
     on, then each later piece of input whole. When every empty hole is
-    read by the tests' delimited fold of its first delimiter, every text
-    a fold is fed is empty or a suffix of one piece. A guarded fold
-    ([guardedFold]), which rejects any other text, makes the claim one
-    about results: the match with guarded folds agrees with the match
-    with the plain ones.
+    read by a fold that hands back fed suffixes of its first delimiter
+    ([HandsBackAfter]), every text a fold is fed is empty or a suffix of
+    one piece. Such a fold, whenever it ends while reading on, hands back
+    a suffix of that delimiter, then a suffix of one of the texts it was
+    fed; its fillings, its rejections and its outputs past its end are
+    any. The tests' delimited fold is one ([delimitedFold_hands_back]). A
+    guarded fold ([guardedFold]), which rejects any other text, makes the
+    claim one about results: the match with guarded folds agrees with the
+    match with the plain ones.
 
     The theorem is [matchIncrementalWith_fed_suffixes]: over any text
-    type, schema, reasons and rejections, and any guard that allows every
-    piece suffix, the guarded match agrees with the plain one after each
-    prefix of the pieces and after the finish. The walk over the schema
-    ([node_agrees]) is made of three steps:
-    - the delimited fold, once it ends, hands back its delimiter, then a
-      suffix of the chunk that completed it ([delimitedFold_hands_back]);
+    type, schema, folds that hand back so, and any guard that allows
+    every piece suffix, the guarded match agrees with the plain one after
+    each prefix of the pieces and after the finish. The walk over the
+    schema ([node_agrees]) is made of two steps:
     - a literal, on an input that is a suffix of a piece or the delimiter
       still pending followed by one, hands its continuation such an input,
       with what is left of the delimiter pending ([lit_agrees]);
-    - a hole whose fold hands back as the delimited fold does gives the
-      same results guarded and plain, when it starts on a suffix of a
-      piece and its continuations agree ([scanFrom_agrees]).
+    - a hole whose fold hands back fed suffixes gives the same results
+      guarded and plain, when it starts on a suffix of a piece and its
+      continuations agree ([scanFrom_agrees]).
 
     Agreement is the same views and the same outcome after any further
     pieces that are each empty or a suffix of a piece ([AgreeOnPieces]).
@@ -37,35 +39,96 @@ From HoleyExp Require Import HExp Matcher Folds MatcherFunction
   MatcherRoundTrip.
 Import ListNotations.
 
-(** ** The delimited fold's hand-back *)
+(** ** Suffixes of pieces *)
+
+Section PieceSuffixes.
+Context {Character : Type}.
+
+(** The texts: the pieces of an input, or the texts a fold was fed. *)
+Variable pieces : list (list Character).
+
+(** [text] is empty, or a suffix of one of [pieces]. *)
+Definition IsPieceSuffix (text : list Character) : Prop :=
+  text = [] \/ exists piece : list Character,
+                 In piece pieces /\ IsSuffix text piece.
+
+(** A suffix of a piece's suffix is one too. *)
+Lemma isPieceSuffix_suffix (shorter longer : list Character) :
+  IsSuffix shorter longer -> IsPieceSuffix longer -> IsPieceSuffix shorter.
+Proof.
+  intros [before longerIs] [longerNil | [piece [pieceIn [pieceBefore
+                                                          pieceIs]]]].
+  - left. rewrite longerNil in longerIs. symmetry in longerIs.
+    apply app_eq_nil in longerIs as [_ shorterNil]. exact shorterNil.
+  - right. exists piece. split; [exact pieceIn |].
+    exists (pieceBefore ++ before). rewrite pieceIs, longerIs, app_assoc.
+    reflexivity.
+Qed.
+
+End PieceSuffixes.
+
+(** A text that is empty or a suffix of one of [texts], each of them
+    empty or a suffix of one of [pieces], is empty or a suffix of one of
+    [pieces]. *)
+Lemma isPieceSuffix_within {Character : Type}
+    (pieces texts : list (list Character)) (text : list Character) :
+  Forall (IsPieceSuffix pieces) texts -> IsPieceSuffix texts text ->
+  IsPieceSuffix pieces text.
+Proof.
+  intros textsSuffixes [textNil | [fedText [fedIn textSuffix]]];
+    [left; exact textNil |].
+  exact (isPieceSuffix_suffix pieces text fedText textSuffix
+           (proj1 (Forall_forall _ _) textsSuffixes fedText fedIn)).
+Qed.
+
+(** ** Hand-backs of fed suffixes *)
 
 Section HandBack.
 Context {Character : Type} `{CharacterEq Character}.
 
-(** Every fold [holeFold] reaches without ending, fed a chunk on which it
-    ends, hands back [delimiterText], then a suffix of that chunk. The
-    tests' delimited fold does so with its own delimiter; a fold that
-    hands back text it read in earlier chunks does not. [Filling] is the
-    type of the fillings. *)
-Definition HandsBackAfter {Filling : Type} (delimiterText : list Character)
-    (holeFold : FillingFold Character Filling) : Prop :=
-  forall (earlier : list (list Character)) (chunk : list Character)
-         (filling : Filling) (handedBack : list Character),
-  fillingEnded (fold_left foldMore earlier holeFold) = None ->
-  fillingEnded (foldMore (fold_left foldMore earlier holeFold) chunk)
-    = Some (filling, handedBack) ->
-  exists afterDelimiter : list Character,
-    handedBack = delimiterText ++ afterDelimiter
-    /\ IsSuffix afterDelimiter chunk.
+(** Fed [pieces] in turn, after the texts [fedBefore], [holeFold] hands
+    back fed suffixes of [delimiterText]: if it ends on a piece while
+    reading on, and does not reject there, it hands back a suffix of
+    [delimiterText], then a text that is empty or a suffix of one of the
+    texts fed, those of [fedBefore] and the pieces up to that one. A
+    rejection asks nothing, since the matcher stops there, and nor does
+    what follows an end. [Filling] is the type of the fillings. *)
+Fixpoint HandsBackOnPieces {Filling : Type} (delimiterText : list Character)
+    (fedBefore : list (list Character))
+    (holeFold : FillingFold Character Filling)
+    (pieces : list (list Character)) : Prop :=
+  match pieces with
+  | [] => True
+  | piece :: laterPieces =>
+      match fillingRejected (foldMore holeFold piece),
+            fillingEnded (foldMore holeFold piece) with
+      | Some _, _ => True
+      | None, Some (_, handedBack) =>
+          exists pendingPart afterPart : list Character,
+            handedBack = pendingPart ++ afterPart
+            /\ IsSuffix pendingPart delimiterText
+            /\ IsPieceSuffix (piece :: fedBefore) afterPart
+      | None, None =>
+          HandsBackOnPieces delimiterText (piece :: fedBefore)
+            (foldMore holeFold piece) laterPieces
+      end
+  end.
 
-(** A fold that hands back so still does after reading more. *)
-Lemma handsBackAfter_more {Filling : Type} (delimiterText : list Character)
-    (holeFold : FillingFold Character Filling) (fedText : list Character) :
-  HandsBackAfter delimiterText holeFold ->
-  HandsBackAfter delimiterText (foldMore holeFold fedText).
-Proof.
-  intros handsBack earlier. exact (handsBack (fedText :: earlier)).
-Qed.
+(** [holeFold], after the texts [fedBefore], hands back fed suffixes of
+    [delimiterText] on any pieces fed in turn. The tests' delimited fold
+    does, with its own delimiter ([delimitedFold_hands_back]). Two folds
+    that don't, with the delimiter [a]: one that ends after two texts,
+    handing back all it read, hands back [abcd] in the pieces [ab] and
+    [cd], and nothing after a suffix of [a] is a suffix of either; the
+    delimited fold of [abc], in the pieces [xab] and [cz], hands back
+    [abcz], and nothing after a suffix of [a] is a suffix of [xab] or
+    [cz]. Like [FoldsAgreeUntilEnded], a plain [forall] over the pieces,
+    so proofs go by induction. [Filling] is the type of the fillings. *)
+Definition HandsBackAfter {Filling : Type} (delimiterText : list Character)
+    (fedBefore : list (list Character))
+    (holeFold : FillingFold Character Filling) : Prop :=
+  forall pieces : list (list Character),
+    HandsBackOnPieces delimiterText fedBefore holeFold pieces.
 
 (** The delimiter is read in [textSoFar ++ chunk] but not in
     [textSoFar]: what follows the text before the delimiter is the
@@ -133,75 +196,61 @@ Proof.
     exact (app_inv_head _ _ _ joinNow).
 Qed.
 
-(** The delimited fold, having read [textSoFar], hands back its
-    delimiter, then a suffix of the chunk that completed it, with any
-    rejection and any reason for its whole reading. *)
+(** The delimited fold, having read [textSoFar] without reading its
+    delimiter in it, hands back fed suffixes of its delimiter, after any
+    texts fed before: once it ends, it hands back the delimiter, then a
+    suffix of the chunk that completed it. With any rejection and any
+    reason for its whole reading. With the delimiter read in [textSoFar]
+    it has ended already, and reading on hands back what it held, then
+    the chunk. *)
 Lemma readFrom_hands_back (pastDelimiter : list Character)
     (rejection : list Character -> option (list Character))
-    (delimiterText textSoFar : list Character) :
-  HandsBackAfter delimiterText
+    (delimiterText textSoFar : list Character)
+    (fedBefore : list (list Character)) :
+  delimiterRead delimiterText textSoFar = false ->
+  HandsBackAfter delimiterText fedBefore
     (readFrom pastDelimiter rejection delimiterText textSoFar).
 Proof.
-  intros earlier. revert textSoFar.
-  induction earlier as [| earlierChunk laterChunks laterHandsBack];
-    intros textSoFar chunk filling handedBack; cbn [fold_left];
-    intros notEnded ended.
-  - pose proof (readFrom_outputs pastDelimiter rejection delimiterText
-                  textSoFar) as outputsBefore.
-    pose proof (readFrom_outputs pastDelimiter rejection delimiterText
-                  (textSoFar ++ chunk)) as outputsNow.
-    unfold foldOutputs in outputsBefore, outputsNow.
-    rewrite readFrom_more in ended.
-    destruct (rejection (certainText delimiterText textSoFar))
-      as [reason |]; [discriminate ended |].
-    destruct (delimiterRead delimiterText textSoFar) eqn:readBefore.
-    + apply (f_equal snd) in outputsBefore. cbn [snd] in outputsBefore.
-      rewrite notEnded in outputsBefore. discriminate.
-    + rewrite ended in outputsNow.
-      destruct (rejection (certainText delimiterText (textSoFar ++ chunk)));
-        [discriminate outputsNow |].
-      destruct (delimiterRead delimiterText (textSoFar ++ chunk))
-        eqn:readNow; [| discriminate outputsNow].
-      apply (f_equal snd) in outputsNow. cbn [snd] in outputsNow.
-      injection outputsNow as _ handedIs. subst handedBack.
-      exact (delimiterSplit_hands_back delimiterText textSoFar chunk
-               readBefore readNow).
-  - revert notEnded ended. rewrite readFrom_more.
-    destruct (rejection (certainText delimiterText textSoFar))
-      as [reason |].
-    + unfold rejectedFold. rewrite rejectedWith_reached.
-      intros _ ended. discriminate ended.
-    + destruct (delimiterRead delimiterText textSoFar).
-      * rewrite endedFold_reached. intros notEnded _. discriminate notEnded.
-      * exact (laterHandsBack (textSoFar ++ earlierChunk) chunk filling
-                 handedBack).
+  intros notReadBefore pieces. revert textSoFar fedBefore notReadBefore.
+  induction pieces as [| piece laterPieces laterHandBack];
+    intros textSoFar fedBefore notReadBefore; [exact I |].
+  cbn [HandsBackOnPieces]. rewrite readFrom_more, notReadBefore.
+  destruct (rejection (certainText delimiterText textSoFar))
+    as [reason |]; [exact I |].
+  pose proof (readFrom_outputs pastDelimiter rejection delimiterText
+                (textSoFar ++ piece)) as outputsNow.
+  pose proof (f_equal (fun outputs => snd (fst outputs)) outputsNow)
+    as rejectedNow.
+  pose proof (f_equal snd outputsNow) as endedNow.
+  cbn [fst snd foldOutputs] in rejectedNow, endedNow.
+  rewrite rejectedNow, endedNow.
+  (* A rejection asks nothing. *)
+  destruct (rejection (certainText delimiterText (textSoFar ++ piece)))
+    as [reasonNow |]; [exact I |].
+  destruct (delimiterRead delimiterText (textSoFar ++ piece)) eqn:readNow.
+  - (* The delimiter is read in this piece: the fold hands it back, then
+       a suffix of the piece. *)
+    destruct (delimiterSplit_hands_back delimiterText textSoFar piece
+                notReadBefore readNow)
+      as [afterDelimiter [splitIs afterSuffix]].
+    exists delimiterText, afterDelimiter.
+    split; [exact splitIs |]. split; [exists []; reflexivity |].
+    right. exists piece. split; [left; reflexivity | exact afterSuffix].
+  - exact (laterHandBack (textSoFar ++ piece) (piece :: fedBefore) readNow).
 Qed.
 
-(** A fresh delimited fold has not ended: with the empty delimiter it
-    never ends, and any other is not in the empty text. *)
-Lemma delimitedFold_not_ended (pastDelimiter : list Character)
-    (rejection : list Character -> option (list Character))
-    (delimiterText : list Character) :
-  fillingEnded (delimitedFold pastDelimiter rejection delimiterText) = None.
-Proof.
-  unfold delimitedFold.
-  pose proof (f_equal snd (readFrom_outputs pastDelimiter rejection
-                             delimiterText [])) as endedIs.
-  cbn [snd foldOutputs] in endedIs. rewrite endedIs.
-  destruct (rejection (certainText delimiterText [])); [reflexivity |].
-  replace (delimiterRead delimiterText []) with false
-    by (destruct delimiterText; reflexivity).
-  reflexivity.
-Qed.
-
-(** The tests' delimited fold hands back its delimiter, then a suffix of
-    the chunk that completed it. *)
+(** The tests' delimited fold hands back fed suffixes of its delimiter,
+    after any texts fed before. *)
 Lemma delimitedFold_hands_back (pastDelimiter : list Character)
     (rejection : list Character -> option (list Character))
-    (delimiterText : list Character) :
-  HandsBackAfter delimiterText
+    (delimiterText : list Character) (fedBefore : list (list Character)) :
+  HandsBackAfter delimiterText fedBefore
     (delimitedFold pastDelimiter rejection delimiterText).
-Proof. apply readFrom_hands_back. Qed.
+Proof.
+  (* No delimiter is read in the empty text: the empty one never is, and
+     any other is longer. *)
+  apply readFrom_hands_back. destruct delimiterText; reflexivity.
+Qed.
 
 End HandBack.
 
@@ -213,39 +262,21 @@ Context {Text Filling Character : Type} `{CharacterEq Character}.
 (** The input's pieces. *)
 Variable inputPieces : list (list Character).
 
-(** [text] is empty, or a suffix of one of the input's pieces. *)
-Definition IsPieceSuffix (text : list Character) : Prop :=
-  text = [] \/ exists piece : list Character,
-                 In piece inputPieces /\ IsSuffix text piece.
-
-(** A suffix of a piece's suffix is one too. *)
-Lemma isPieceSuffix_suffix (shorter longer : list Character) :
-  IsSuffix shorter longer -> IsPieceSuffix longer -> IsPieceSuffix shorter.
-Proof.
-  intros [before longerIs] [longerNil | [piece [pieceIn [pieceBefore
-                                                          pieceIs]]]].
-  - left. rewrite longerNil in longerIs. symmetry in longerIs.
-    apply app_eq_nil in longerIs as [_ shorterNil]. exact shorterNil.
-  - right. exists piece. split; [exact pieceIn |].
-    exists (pieceBefore ++ before). rewrite pieceIs, longerIs, app_assoc.
-    reflexivity.
-Qed.
-
 (** The input [inputText], given while [pendingDelimiter] is still to be
     read: empty or a suffix of a piece, or the delimiter followed by one.
-    A hole's fold hands on the second, and the empty text at the end of
-    input. *)
+    A hole's fold hands on the second, with what it hands back of the
+    delimiter pending. *)
 Definition PendingInput (pendingDelimiter inputText : list Character)
   : Prop :=
-  IsPieceSuffix inputText
+  IsPieceSuffix inputPieces inputText
   \/ exists afterDelimiter : list Character,
        inputText = pendingDelimiter ++ afterDelimiter
-       /\ IsPieceSuffix afterDelimiter.
+       /\ IsPieceSuffix inputPieces afterDelimiter.
 
 (** With no pending delimiter, an input is pending when it is empty or a
     suffix of a piece. *)
 Lemma pendingInput_nil (inputText : list Character) :
-  PendingInput [] inputText <-> IsPieceSuffix inputText.
+  PendingInput [] inputText <-> IsPieceSuffix inputPieces inputText.
 Proof.
   split; [| intros isSuffix; left; exact isSuffix].
   intros [isSuffix | [afterDelimiter [inputIs afterSuffix]]];
@@ -256,13 +287,9 @@ Qed.
     delimiter. *)
 Lemma pendingInput_of_pieceSuffix (pendingDelimiter inputText
                                    : list Character) :
-  IsPieceSuffix inputText -> PendingInput pendingDelimiter inputText.
+  IsPieceSuffix inputPieces inputText ->
+  PendingInput pendingDelimiter inputText.
 Proof. intros isSuffix. left. exact isSuffix. Qed.
-
-(** The end of input is pending after any delimiter. *)
-Lemma pendingInput_no_input (pendingDelimiter : list Character) :
-  PendingInput pendingDelimiter [].
-Proof. left. left. reflexivity. Qed.
 
 (** The results [resultGuarded] and [resultPlain] agree: the same views
     and the same outcome. Unlike [SameResult], no further input is
@@ -277,7 +304,7 @@ Definition Agree
 Definition AgreeOnPieces
     (resultGuarded resultPlain : IncResult Text Filling Character) : Prop :=
   forall further : list (list Character),
-    Forall IsPieceSuffix further ->
+    Forall (IsPieceSuffix inputPieces) further ->
     Agree (feedPieces resultGuarded further)
       (feedPieces resultPlain further).
 
@@ -314,7 +341,8 @@ Lemma literalFrom_agrees (allowedRest : list Character -> Prop)
     (view : list Character -> HExp Text Filling * HExp Text Filling)
     (onRestGuarded onRestPlain
      : list Character -> IncResult Text Filling Character) :
-  (forall text : list Character, IsPieceSuffix text -> allowedRest text) ->
+  (forall text : list Character,
+     IsPieceSuffix inputPieces text -> allowedRest text) ->
   (forall restInput : list Character, allowedRest restInput ->
      AgreeOnPieces (onRestGuarded restInput) (onRestPlain restInput)) ->
   forall (progress : LiteralProgress Character) (inputText : list Character),
@@ -378,7 +406,7 @@ Proof.
       apply Forall_cons_iff in fedSuffixes as [nextSuffix laterSuffixes].
       apply laterAgree; [| exact laterSuffixes].
       cbn [literalWanted]. intros restInput nextIs.
-      apply suffixAllowed, (isPieceSuffix_suffix restInput
+      apply suffixAllowed, (isPieceSuffix_suffix inputPieces restInput
                               (nextHead :: nextRest));
         [exists wantedNow; exact nextIs | exact nextSuffix].
 Qed.
@@ -411,7 +439,7 @@ Proof.
     as [inputSuffix | [afterDelimiter [inputDelimited afterSuffix]]].
   - (* What follows the literal in a piece's suffix is one too. *)
     apply pendingInput_of_pieceSuffix.
-    apply (isPieceSuffix_suffix restInput inputText);
+    apply (isPieceSuffix_suffix inputPieces restInput inputText);
       [exists literal; exact inputIs | exact inputSuffix].
   - destruct (Nat.le_gt_cases (length literal) (length pendingDelimiter))
       as [literalShorter | literalLonger].
@@ -434,7 +462,7 @@ Proof.
         as [literalAfter literalIs].
       rewrite skipn_all2 by lia.
       apply (proj2 (pendingInput_nil restInput)).
-      apply (isPieceSuffix_suffix restInput afterDelimiter);
+      apply (isPieceSuffix_suffix inputPieces restInput afterDelimiter);
         [| exact afterSuffix].
       exists literalAfter. subst literal.
       rewrite inputDelimited, <- app_assoc in inputIs.
@@ -444,19 +472,22 @@ Qed.
 (** ** A hole *)
 
 (** The scan of the hole [hole], guarded and plain, from the fold
-    [foldNow] having read [textRead], on [inputText]. Hypotheses:
+    [foldNow] having read [textRead], fed the texts [fedBefore] before,
+    on [inputText]. Hypotheses:
     - every input that is empty or a suffix of a piece is allowed by the
       guard. Otherwise the guard rejects the first input;
-    - the continuations agree on every hand-back pending
-      [delimiterText]. Otherwise they can differ on the hand-back;
-    - [foldNow] has not ended. Otherwise it hands back what it held
-      before [inputText]: an ended fold holding [b], with the empty
-      delimiter, hands back [b] and the input;
-    - [foldNow] hands back as the delimited fold of [delimiterText] does.
-      Otherwise a fold that hands back all it was fed, in the pieces [ab]
-      and [cd], hands back [bcd];
+    - the continuations agree on every hand-back made of a suffix of
+      [delimiterText], then a text that is empty or a suffix of a piece.
+      Otherwise they can differ on the hand-back;
+    - [foldNow], after [fedBefore], hands back fed suffixes of
+      [delimiterText]. Otherwise a fold that hands back all it was fed,
+      in the pieces [ab] and [cd], hands back [abcd];
+    - every text of [fedBefore] is empty or a suffix of a piece.
+      Otherwise [foldNow] may hand back a suffix of one that is not;
     - [inputText] is empty or a suffix of a piece.
-    Then the guarded scan and the plain one agree. *)
+    Then the guarded scan and the plain one agree. Whatever [foldNow]
+    shows before it reads [inputText] asks nothing: the scan feeds it
+    first. *)
 Lemma scanFrom_agrees (hole : HoleIndex)
     (viewsOf : list Character + Filling
                -> HExp Text Filling * HExp Text Filling)
@@ -464,16 +495,19 @@ Lemma scanFrom_agrees (hole : HoleIndex)
      : Filling -> list Character -> IncResult Text Filling Character)
     (isAllowedText : list Character -> bool)
     (guardReason delimiterText : list Character) :
-  (forall text : list Character, IsPieceSuffix text ->
+  (forall text : list Character, IsPieceSuffix inputPieces text ->
      isAllowedText text = true) ->
-  (forall (filling : Filling) (handedBack : list Character),
-     PendingInput delimiterText handedBack ->
-     AgreeOnPieces (onFillingGuarded filling handedBack)
-       (onFillingPlain filling handedBack)) ->
+  (forall (filling : Filling) (pendingPart afterPart : list Character),
+     IsSuffix pendingPart delimiterText ->
+     IsPieceSuffix inputPieces afterPart ->
+     AgreeOnPieces (onFillingGuarded filling (pendingPart ++ afterPart))
+       (onFillingPlain filling (pendingPart ++ afterPart))) ->
   forall (foldNow : FillingFold Character Filling)
+         (fedBefore : list (list Character))
          (textRead inputText : list Character),
-  fillingEnded foldNow = None -> HandsBackAfter delimiterText foldNow ->
-  IsPieceSuffix inputText ->
+  HandsBackAfter delimiterText fedBefore foldNow ->
+  Forall (IsPieceSuffix inputPieces) fedBefore ->
+  IsPieceSuffix inputPieces inputText ->
   AgreeOnPieces
     (scanFrom hole viewsOf onFillingGuarded
        (MkHoleProgress (guardedFold isAllowedText guardReason foldNow)
@@ -482,13 +516,13 @@ Lemma scanFrom_agrees (hole : HoleIndex)
     (scanFrom hole viewsOf onFillingPlain (MkHoleProgress foldNow textRead)
        inputText).
 Proof.
-  intros suffixAllowed fillingsAgree foldNow textRead inputText notEnded
-    handsBack inputSuffix further fedSuffixes.
-  revert foldNow textRead inputText notEnded handsBack inputSuffix
-    fedSuffixes.
+  intros suffixAllowed fillingsAgree foldNow fedBefore textRead inputText
+    handsBack fedBeforeSuffixes inputSuffix further fedSuffixes.
+  revert foldNow fedBefore textRead inputText handsBack fedBeforeSuffixes
+    inputSuffix fedSuffixes.
   induction further as [| nextPiece laterPieces laterAgree];
-    intros foldNow textRead inputText notEnded handsBack inputSuffix
-      fedSuffixes;
+    intros foldNow fedBefore textRead inputText handsBack fedBeforeSuffixes
+      inputSuffix fedSuffixes;
     pose proof (guardedFold_allowed isAllowedText guardReason foldNow
                   inputText (suffixAllowed inputText inputSuffix))
       as guardedIs;
@@ -506,10 +540,13 @@ Proof.
   all: destruct (fillingEnded (foldMore foldNow inputText))
          as [[filling handedBack] |] eqn:ended.
   1, 3:
-    (* The fold ends on the input, handing back the delimiter, then a
-       suffix of the input. *)
-    destruct (handsBack [] inputText filling handedBack notEnded ended)
-      as [afterDelimiter [handedIs afterSuffix]];
+    (* The fold ends on the input, handing back a suffix of the
+       delimiter, then a suffix of the input or of a text fed before. *)
+    pose proof (handsBack [inputText]) as handsBackNow;
+    cbn [HandsBackOnPieces] in handsBackNow;
+    rewrite rejected, ended in handsBackNow; cbv beta iota in handsBackNow;
+    destruct handsBackNow
+      as [pendingPart [afterPart [handedIs [pendingSuffix afterFed]]]];
     refine (sameResult_agree _ _ _ _
               (scanFrom_ended_same hole viewsOf onFillingGuarded _
                  textRead inputText filling handedBack _ _)
@@ -517,10 +554,10 @@ Proof.
                  textRead inputText filling handedBack rejected ended)
               _ _ fedSuffixes);
     [rewrite guardedIs; exact rejected | rewrite guardedIs; exact ended |];
-    apply fillingsAgree; right; exists afterDelimiter;
-    split; [exact handedIs |];
-    exact (isPieceSuffix_suffix afterDelimiter inputText afterSuffix
-             inputSuffix).
+    rewrite handedIs; apply fillingsAgree; [exact pendingSuffix |];
+    exact (isPieceSuffix_within inputPieces (inputText :: fedBefore)
+             afterPart (Forall_cons _ inputSuffix fedBeforeSuffixes)
+             afterFed).
   all:
     (* The fold reads on. *)
     assert (plainReadsOn : ReadsOn (foldMore foldNow inputText))
@@ -545,18 +582,26 @@ Proof.
   - cbn [feedPieces fold_left]. split; congruence.
   - rewrite !feedPieces_cons.
     destruct nextPiece as [| nextHead nextRest].
-    + (* The end of input ends the filling there. *)
+    + (* The end of input ends the filling there, handing back nothing. *)
       unfold finish, feed in guardedEnd, plainEnd.
       rewrite guardedEnd, plainEnd.
       destruct (fillingSoFar (foldMore foldNow inputText))
         as [reason | parsed]; [split; reflexivity |].
       rewrite <- !feedPieces_cons.
-      apply fillingsAgree; [apply pendingInput_no_input | exact fedSuffixes].
+      apply (fillingsAgree parsed [] []);
+        [exists delimiterText; rewrite app_nil_r; reflexivity
+        | left; reflexivity | exact fedSuffixes].
     + rewrite guardedMore, plainMore by discriminate.
       apply Forall_cons_iff in fedSuffixes as [nextSuffix laterSuffixes].
-      apply laterAgree;
-        [exact ended | apply handsBackAfter_more, handsBack | exact nextSuffix
-        | exact laterSuffixes].
+      apply (laterAgree _ (inputText :: fedBefore));
+        [| constructor; assumption | exact nextSuffix | exact laterSuffixes].
+      (* Reading on, the fold still hands back fed suffixes, with the
+         input among the texts fed. *)
+      intros laterFoldPieces.
+      pose proof (handsBack (inputText :: laterFoldPieces))
+        as handsBackLater.
+      cbn [HandsBackOnPieces] in handsBackLater.
+      rewrite rejected, ended in handsBackLater. exact handsBackLater.
 Qed.
 
 End FedSuffixes.
@@ -571,11 +616,8 @@ Context {Text Character : Type} `{TextMonoid Text} `{CharacterEq Character}
 Variable inputPieces : list (list Character).
 (** The schema matched. *)
 Variable expSchema : HExp Text (list Character).
-(** The reason each index's delimited fold gives for a reading past its
-    delimiter. *)
-Variable pastDelimiterOf : HoleIndex -> list Character.
-(** The rejection each index's delimited fold makes of its readings. *)
-Variable rejectionOf : HoleIndex -> list Character -> option (list Character).
+(** The fold of each index, unguarded. *)
+Variable plainFolds : HoleIndex -> FillingFold Character (list Character).
 (** The guard: whether a guarded fold may be fed a text. *)
 Variable isAllowedText : list Character -> bool.
 (** The reason a guarded fold rejects with, fed a text the guard does not
@@ -589,9 +631,16 @@ Variable guardReason : list Character.
 Hypothesis suffixAllowed : forall text : list Character,
   IsPieceSuffix inputPieces text -> isAllowedText text = true.
 
-(** Each index read by the delimited fold up to its first delimiter. *)
-Let plainFolds : HoleIndex -> FillingFold Character (list Character) :=
-  firstDelimitedFolds expSchema pastDelimiterOf rejectionOf.
+(** Each empty index's fold hands back fed suffixes of the delimiter at
+    the index's first occurrence. Otherwise a fold can hand back text
+    that spans pieces, or what follows a delimiter other than the first
+    ([HandsBackAfter] gives both). A filled or plugged hole's fold is
+    never called, so it may be any. *)
+Hypothesis emptyHandsBack : forall hole : HoleIndex,
+  NatSet.member hole (emptyHolesHP (props expSchema)) = true ->
+  HandsBackAfter (firstDelimiterCharacters expSchema hole) []
+    (plainFolds hole).
+
 (** The same folds, guarded. *)
 Let guardedFolds (hole : HoleIndex) : FillingFold Character (list Character) :=
   guardedFold isAllowedText guardReason (plainFolds hole).
@@ -738,7 +787,8 @@ Proof.
                      (fillEmptyHoles fillingNow seenNow (props expSchema))))
         eqn:emptyThere.
       * (* An empty hole: nothing is pending, so the input is a suffix of
-           a piece, and the fold of the hole's first delimiter reads it. *)
+           a piece, and the hole's fold, which hands back fed suffixes of
+           its first delimiter, reads it. *)
         pose proof (pendingAhead_empty _ hole holesAfter afterNode pendingNow
                       emptyThere pendingAheadNow)
           as pendingNil.
@@ -756,10 +806,11 @@ Proof.
                       emptyInSchema notSeen)
           as firstIs.
         apply (scanFrom_agrees inputPieces hole _ _ _ isAllowedText
-                 guardReason (firstDelimiterCharacters expSchema hole));
-          [exact suffixAllowed | | apply delimitedFold_not_ended
-          | apply delimitedFold_hands_back | exact pendingIn].
-        intros filling handedBack pendingBack.
+                 guardReason (firstDelimiterCharacters expSchema hole))
+          with (fedBefore := []);
+          [exact suffixAllowed | | exact (emptyHandsBack hole emptyInSchema)
+          | constructor | exact pendingIn].
+        intros filling pendingPart afterPart pendingSuffix afterSuffix.
         cbn [filledWith fst snd].
         rewrite (fillEmptyHoles_update fillingNow seenNow hole filling
                    (props expSchema) notSeen emptyThere).
@@ -767,15 +818,21 @@ Proof.
                       holesAfter afterNode behindNow)
           as behindNext.
         rewrite emptyInSchema in behindNext.
-        apply (laterAgree _ _ _ _ _ (firstDelimiterCharacters expSchema hole)
-                 behindNext);
-          [| exact pendingBack].
-        (* The hand-back's delimiter is the one ahead, if any. *)
+        apply (laterAgree _ _ _ _ _ pendingPart behindNext);
+          [| right; exists afterPart; split; [reflexivity | exact afterSuffix]].
+        (* What the hand-back leaves pending is a suffix of the delimiter
+           ahead, if any, and empty if none. *)
+        revert pendingSuffix.
         unfold firstDelimiterCharacters. rewrite firstIs.
         destruct (delimiter (props expSchema) holesAfter afterNode)
-          as [delimiterFound |] eqn:schemaDelimiter; [| left; reflexivity].
-        right. exists delimiterFound. split; [| exists []; reflexivity].
-        apply delimiter_filled_same. exact schemaDelimiter.
+          as [delimiterFound |] eqn:schemaDelimiter;
+          intros pendingSuffix.
+        -- right. exists delimiterFound.
+           split; [apply delimiter_filled_same; exact schemaDelimiter |].
+           exact pendingSuffix.
+        -- left. destruct pendingSuffix as [beforePending emptyIs].
+           symmetry in emptyIs.
+           apply app_eq_nil in emptyIs as [_ pendingNil]. exact pendingNil.
       * (* A filled or plugged hole leaves the props as they are, and its
            filling is read as a literal. *)
         assert (propsNext :

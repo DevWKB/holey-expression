@@ -32,6 +32,7 @@ module Test.Helpers (
     delimitedFold,
     schemaPieces,
     delimiters,
+    holeDelimiter,
     delimitedFolds,
     guardedFold,
     firstPrefixFold,
@@ -497,6 +498,13 @@ delimiters expSchema = go (schemaPieces expSchema)
             (literalText : _) -> literalText
             [] -> ""
 
+-- | The delimiter of a hole's first occurrence ('delimiters'): the empty
+-- text for a hole with none, or with no empty occurrence. Costs one pass
+-- over the schema's pieces up to that occurrence.
+holeDelimiter :: HExp Text Text -> HoleIndex -> Text
+holeDelimiter expSchema hole =
+    fromMaybe "" (lookup hole (delimiters expSchema))
+
 -- | Each empty hole of the schema read by 'delimitedFold' with the
 -- forbidden characters, up to its delimiter.
 delimitedFolds
@@ -505,7 +513,7 @@ delimitedFolds
     -> HoleIndex
     -> FillingFold Text
 delimitedFolds forbidden schema hole =
-    delimitedFold forbidden (fromMaybe "" (lookup hole (delimiters schema)))
+    delimitedFold forbidden (holeDelimiter schema hole)
 
 -- | The fold, as long as every text it is fed satisfies the predicate;
 -- fed any other text, it rejects for good with the guard reason. A test's

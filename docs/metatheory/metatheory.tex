@@ -5431,14 +5431,33 @@ the claims after it are in the delimited setting again.
   fold is fed rejects it with $r$, on that step.
 \end{definition}
 
+\begin{definition}[Hands back fed suffixes]\label{def:fed-suffix-hand-back}
+  A fold $\phi$ \emph{hands back fed suffixes of} a text $d\in C^*$
+  (\hs{HandsBackAfter}) when it does so wherever a scan of the matcher
+  reads it. For all texts $y_1,\dots,y_n$ ($n\ge1$) fed in turn, let
+  $\psi_j$ be the fold that $\phi$ reaches by reading $y_1,\dots,y_j$,
+  and let $\mathit{rej}(\psi_j)=\mathit{end}(\psi_j)=\bot$ for every
+  $j<n$. If $\mathit{rej}(\psi_n)=\bot$ and
+  $\mathit{end}(\psi_n)=(v,b)$, then $b=st$, with $s$ a suffix of $d$
+  and $t$ empty or a suffix of some $y_j$, $j\le n$. Nothing is asked of
+  $\phi$ before the first text, at a rejection or past an end, and its
+  fillings and reasons are any. The delimited fold $\delta^\zeta_d$
+  (\cref{def:folds}) hands back fed suffixes of $d$: it ends on the text
+  that completes its delimiter, and hands back $d$, then a suffix of that
+  text (\hs{delimitedFold\_hands\_back}).
+\end{definition}
+
 \begin{theorem}[Every fed text is a suffix of a piece]%
   \label{thm:fed-suffixes}
-  Let $e=(s,\pi)$ be any schema, and read each empty index $i$ by
-  $\Phi_i=\delta^{\zeta_i}_{d_i}$, with $d_i$ the delimiter at the first
-  occurrence of $i$, or $\langle\rangle$ if it has none, and any
-  rejection $\zeta_i$ (\cref{def:folds}). Let $x_1,\dots,x_k$ be any
-  pieces, empty ones included, $P$ the set of the empty text and of
-  every suffix of some $x_j$, and $P'\supseteq P$ any set of texts. Let
+  Let $e=(s,\pi)$ be any schema. Read each empty index $i$ by any fold
+  $\Phi_i$ that hands back fed suffixes of $d_i$
+  (\cref{def:fed-suffix-hand-back}), with $d_i$ the delimiter at the
+  first occurrence of $i$, or $\langle\rangle$ if it has none, such as
+  $\delta^{\zeta_i}_{d_i}$ with any rejection $\zeta_i$
+  (\cref{def:folds}); and every other index by any fold. Let
+  $x_1,\dots,x_k$ be any pieces, empty ones included, $P$ the set of the
+  empty text and of every suffix of some $x_j$, and $P'\supseteq P$ any
+  set of texts. Let
   $\Phi^\gamma_i=\gamma^r_{P'}(\Phi_i)$ for any reason $r$. For $j\le k$,
   let $\varrho_j$ and $\varrho^\gamma_j$ be the results of
   $\mathit{match}_\Phi(e)$ and $\mathit{match}_{\Phi^\gamma}(e)$ after
@@ -5454,11 +5473,14 @@ text the matcher feeds a fold is empty or a suffix of one piece: a
 fold fed any other text would fail the guarded match with
 $\mu_{\mathrm{hole}}(i,r)$ on that step, which the unguarded match
 never gives. A fold is fed the rest of the text where it starts, then
-each later piece whole, and nothing at the end of input. The delimited
-fold hands back its delimiter and the rest of the piece that completes
-it, and the literal after its hole starts with that delimiter, so the
-next fold starts on a suffix of that piece. The text a fold hands back
-is never fed whole to another fold. The schema and the input are any:
+each later piece whole, and nothing at the end of input. A fold that
+hands back fed suffixes hands back the end of its delimiter, then the
+rest of a text it was fed, and the literal after its hole starts with
+that delimiter, so the next fold starts on a suffix of a piece. The text
+a fold hands back is never fed whole to another fold. Nothing is asked of
+a fold before it is fed, since the scan feeds a fold before it looks at
+its outputs, and nothing of a filled or plugged hole's fold, which the
+match never calls. The schema and the input are any:
 the match may fail, at an ambiguous hole, at a literal or at a
 rejection, and the claim holds of every result up to there and after.
 
@@ -5471,18 +5493,19 @@ result given here.
         feeds: with $P'$ empty, in the one piece xa, hole 1 is fed xa,
         and the guarded match fails with $\mu_{\mathrm{hole}}(1,r)$, xa
         unread, while the unguarded one is $\mathsf{partial}$;
-  \item a fold other than the delimited one can hand back text that
-        spans pieces: with hole 1 read by a fold that ends after it is
+  \item a fold that hands back text spanning pieces does not hand back
+        fed suffixes: with hole 1 read by a fold that ends after it is
         fed two texts, handing back all of them, in the pieces ab and
         cd, a eats a, hole 2 is fed bcd, and the guarded match fails
         with $\mu_{\mathrm{hole}}(2,r)$, bcd unread;
-  \item a delimiter other than the first one can start in an earlier
-        piece than the literal eats: with hole 1 read by
-        $\delta_{\mathrm{abc}}$ in the pieces xab and cz, the fold holds
-        back ab, ends on cz, and hands back abcz; a eats a, hole 2 is fed
-        bcz, and the guarded match fails with $\mu_{\mathrm{hole}}(2,r)$.
-        With $\delta_{\mathrm{a}}$, hole 1's first delimiter, it is
-        $\mathsf{done}$.
+  \item a fold that hands back fed suffixes of a delimiter other than
+        the first one need not hand back fed suffixes of the first: with
+        hole 1 read by $\delta_{\mathrm{abc}}$ in the pieces xab and cz,
+        the fold holds back ab, ends on cz, and hands back abcz, in which
+        nothing after a suffix of a is a suffix of xab or cz; a eats a,
+        hole 2 is fed bcz, and the guarded match fails with
+        $\mu_{\mathrm{hole}}(2,r)$. With $\delta_{\mathrm{a}}$, hole 1's
+        first delimiter, it is $\mathsf{done}$.
 \end{itemize}
 Empty pieces need no hypothesis: feeding the empty text ends the input,
 which feeds no fold.
@@ -5497,17 +5520,17 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
 \record{proved in Rocq; the proof on paper follows.}{proved:
   \hs{matchIncrementalWith\_fed\_suffixes} of
   \hs{HoleyExp.MatcherFedSuffixes}, over any text type with no text law,
-  any schema, for each index its own rejection $\zeta_i$ and its own
-  reason for an ended fold's whole reading, any guard that allows every
-  text in $P$, and any reason $r$. Its walk over the schema is
+  any schema, any fold at each index that hands back fed suffixes of
+  $d_i$ at each empty one (\hs{emptyHandsBack}), any guard that allows
+  every text in $P$, and any reason $r$. Its walk over the schema is
   \hs{node\_agrees}, with agreement after further pieces that are each
-  in $P$ (\hs{AgreeOnPieces}), over three steps: the delimited fold,
-  once it ends, hands back $d_i$, then a suffix of the chunk that
-  completed it (\hs{delimitedFold\_hands\_back}); any literal agrees on
-  an input that is in $P$, or the delimiter still pending followed by
-  a text in $P$ (\hs{lit\_agrees}); and a hole agrees, guarded by
-  \hs{guardedFold} and plain, when its fold hands back so
-  (\hs{scanFrom\_agrees}). Its example \hs{fed\_suffixes\_in\_pieces}
+  in $P$ (\hs{AgreeOnPieces}), over two steps: any literal agrees on an
+  input that is in $P$, or the delimiter still pending followed by a
+  text in $P$ (\hs{lit\_agrees}); and a hole agrees, guarded by
+  \hs{guardedFold} and plain, when its fold hands back fed suffixes of
+  its delimiter after texts in $P$ (\hs{scanFrom\_agrees}). The
+  delimited fold hands back fed suffixes of its delimiter
+  (\hs{delimitedFold\_hands\_back}). Its example \hs{fed\_suffixes\_in\_pieces}
   computes the match on $\hs{empty}\;1\compose\mathrm{a}\compose
   \hs{empty}\;2\compose\hs{empty}\;1$, whose hole 2 \hs{ambiguousHoles}
   reports, in the pieces xa, y and x: guarded and plain, it is
@@ -5527,14 +5550,28 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
   (\hs{atRandomSize}), mostly short; an input with at most 131,072
   splits (\hs{mostSplitsChecked}: 10 characters) is also checked on
   every split \hs{allSplits} lists, with at most one empty piece at each
-  boundary, the drawn split covering runs of empty pieces. The
-  rejections forbid random characters, drawn from the input's. It compares the guarded match with the unguarded one
-  after each piece and after the finish: views, outcome and message.
-  At least 15\% of each kind of schema, 35\% with a filling that spans
-  a cut, 35\% with a filling that starts inside a piece, 30\% with a
-  delimiter that spans a cut, 14\% with an empty piece, 28\% that fail
-  at a rejection, 8\% done, and 45\% in three or more pieces, each on
-  some split checked, and 3\% checked in every split. The guard
+  boundary, the drawn split covering runs of empty pieces. Each index
+  is read, by a random choice, two times in three by
+  $\delta^{\zeta_Z}_{d_i}$, the rejection forbidding random characters
+  drawn from the input's; otherwise by $\delta^{\zeta_Z}_{d_i}$ or by a
+  random fold, half and half, whose fillings, rejections and ends are
+  random functions of the chunks read, with every hand-back re-chosen
+  at random, by the chunks read, as a suffix of $d_i$ then a suffix of
+  one of the texts read: so each fold hands back fed suffixes of $d_i$,
+  and the folds of filled or plugged holes, never called, are any. A
+  random fold may have ended before it reads anything, handing back its
+  own random text after a random suffix of $d_i$: any text, biased to
+  pass the literal after the hole. It
+  compares the guarded match with the unguarded one after each piece
+  and after the finish: views, outcome and message. At least 15\% of
+  each kind of schema, 28\% with a random fold at an empty hole and 27\%
+  at a filled or plugged one, 10\% with a random fold at an empty hole
+  that has ended before it is fed, 35\% with a filling that spans a cut,
+  35\% with a filling that starts inside a piece, 30\% with a delimiter
+  that spans a cut, 14\% with an empty piece, 28\% that fail at a
+  rejection, 8\% done, 3\% where a re-chosen hand-back changes the
+  match, and 45\% in three or more pieces, each on some split checked,
+  and 3\% checked in every split. The guard
   allows $P$ itself, the narrowest guard the theorem allows: a wider one
   only rejects less. The tests run at \hs{Data.Text} only; the proof
   needs no text law, so it covers \hs{String} as well.}{%
@@ -5577,16 +5614,17 @@ fails with $\mu_{\mathrm{hole}}(1,r)$; the library gives both.
   empty hole with none, so $w$ is empty, and $y\in P$. As $i$ is empty in
   $\pi_S$, it is empty in $\pi$ and not in $S$, so no occurrence of $i$
   is behind, and $d_i$ is the delimiter that the search finds from here
-  in $\pi$, or $\langle\rangle$. The fold $\Phi_i$ has read nothing, so
-  it has not ended. It is fed $y$, then later pieces whole, each in $P$,
-  which the guard allows: so the guarded fold has the outputs of the
-  plain one. Once the fold ends, on a text $z$ it is fed, it hands back
-  $d_iu$, with $u$ a suffix of $z$, so in $P$. At the end of input the
-  filling ends there, handing back the empty text. The match goes on
-  past $i$ with $S\cup\{i\}$ filled and $d_i$ pending: $d_i$ is empty, or
-  the delimiter found from there in $\pi$, which the search finds in
-  $\pi_{S\cup\{i\}}$ too, since filling empty holes leaves a found
-  delimiter as it is.
+  in $\pi$, or $\langle\rangle$. The fold $\Phi_i$ is fed $y$, then
+  later pieces whole, each in $P$, which the guard allows: so the guarded
+  fold has the outputs of the plain one, and every text it has been fed
+  is in $P$. Once the fold ends while reading on, it hands back $su$,
+  with $s$ a suffix of $d_i$ and $u$ empty or a suffix of a text it was
+  fed, so in $P$. At the end of input the filling ends there, handing
+  back the empty text, which is of that form with $s$ and $u$ empty. The
+  match goes on past $i$ with $S\cup\{i\}$ filled and $s$ pending: $s$
+  is empty, or a suffix of the delimiter found from there in $\pi$, which
+  the search finds in $\pi_{S\cup\{i\}}$ too, since filling empty holes
+  leaves a found delimiter as it is.
 \end{proof}
 
 \begin{conjecture}[Early and late rejection fail alike]
