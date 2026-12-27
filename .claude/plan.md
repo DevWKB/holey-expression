@@ -6535,6 +6535,78 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   range whose low n bits are exactly bit n-1 is 2^(n-1) for a Word type
   and -2^(n-1) for an Int type; add it to `Assumptions.v`. Starts at
   explain.
+- [x] **P1.31 Folds by the text read that keep and hold their fillings,
+  in Rocq.** Added 2026-12-26, your pick from the handoff's list.
+  Proposed and approved (plan `~/.claude/plans/cheeky-marinating-squid.md`,
+  approved after a reuse recheck you asked for). Starts at implement.
+  - Goal: parts 1 and 2 of `lem:keeping-text-read-folds` and
+    `lem:holding-text-read-folds` proved in `rocq/theories/TextReadFolds.v`.
+    Part 3 of each (machines' folds) stays on paper: `foldFilling` is not
+    modelled (P1.11). Their records go to "in part".
+  - Decided:
+    - `textReadOutputs` gains a family argument in place,
+      `TextReadFamily` with `EveryLawfulFold` and
+      `FillingsKept asReason`, as the tests' Haskell has. At the
+      shortest stopping prefix, if its prefixes have a filling, the kept
+      family ends at position -1, the longest filling, through the
+      existing `pickedFilling`. A filling read past the end is shown as
+      a reason.
+    - `lawfulFoldOf`'s body becomes `textReadFoldOf`, and
+      `lawfulFoldOf_lawful` becomes `textReadFoldOf_lawful`, for every
+      family. `lawfulFoldOf` and `keepingFoldOf` are its two instances.
+    - `heldReading`, with any `asFilling`, and
+      `heldFoldOf = keepingFoldOf` over it, as the metatheory defines η.
+    - New theorems: `keepingFoldOf_keepsFillings`,
+      `keepingFold_readOff`, `heldFoldOf_holdsFillings` and
+      `heldFold_readOff`. Each `readOff` doc gives a counterexample
+      without its hypothesis.
+    - Extensionality without the axiom: `shortestAccepted_ext` (in
+      `Folds.v`; Stdlib 9.3.0 has no `find_ext`),
+      `pickedFilling_some_iff` and `textReadOutputs_ext`.
+    - Four new `reflexivity` examples, checked against the tests'
+      `textReadOutputs FillingsKept` and `FillingsHeld` by a second run
+      of `experiments/text-read-fold-examples`.
+    - Ruled out: the paper's route for part 1 (a changed reading and
+      stop), a third family constructor, a literal translation of the
+      walk, and the functional-extensionality axiom.
+  - Checks: `make rocq` (about 15 s), the experiment (about 1 min, a
+    guess), `make metatheory`. No Haskell suite, since no `.hs` file
+    changes.
+  - Rechecked 2026-12-26 before implementing, twice (the second at
+    your request, for duplication). Plan:
+    `~/.claude/plans/radiant-swinging-hejlsberg.md`. It reused
+    `find_ext_in` for `shortestAccepted_ext`, named the helper lemmas,
+    and cut the examples to three with no new stop.
+  - Done 2026-12-26 (ticked at your request). No Haskell changed, so
+    nothing is pending on a nightly run.
+    - Rocq, in `TextReadFolds.v`: `TextReadFamily`, `familyStop` (the
+      planned `let stopThere`, named so proofs can case on it),
+      `shownReading`, `textReadFoldOf`, `lawfulFoldOf` and
+      `keepingFoldOf`, `heldReading` and `heldFoldOf`. Theorems:
+      `textReadFoldOf_lawful` (renamed in place),
+      `keepingFoldOf_keepsFillings`, `keepingFold_readOff`,
+      `heldFoldOf_holdsFillings` and `heldFold_readOff`. Helpers:
+      `pickedFilling_some_iff`, `familyStop_stops`, `shownReading_nil`,
+      `fillingsOf_firstn` (not in the plan; used four times),
+      `pickedFilling_longest`, `textReadOutputs_ext`,
+      `keptOutputs_readOff`, `heldReading_stopsAlike` and
+      `heldReading_readOff`. `shortestAccepted_ext` is in `Folds.v`.
+      Examples: `kept_ends_instead_of_rejecting`, `kept_picks_longest`
+      and `held_ends_at_held_filling`; the old four take
+      `EveryLawfulFold`, their values unchanged. `Assumptions.v`: the
+      rename, and the four new theorems.
+    - Experiment, second run: all three new examples agree with the
+      tests (the guess held), the old five unchanged; 3.4 s.
+      `logs/second-run.txt` is force-added past the `logs/` ignore rule.
+    - Metatheory: both lemmas' records ("in part"), the status table,
+      `lem:text-read-folds`'s record, `fact:fold-translation` (rows,
+      nine shape differences, `def:holds-fillings`, the three examples),
+      the note on Stdlib lemmas, and a pointer to
+      `heldReading_stopsAlike`.
+    - Checks: `make rocq` 12.5 s, 246 assumptions all closed;
+      `make metatheory` exit 0, 16 overfull boxes, no undefined
+      references; documentation, names, 80 columns and plan references
+      clean. Skipped `make t`, cabal and wasm (no `.hs` file changed).
 
 ## D1: the paper draft
 
