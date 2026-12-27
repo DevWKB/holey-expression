@@ -18,7 +18,8 @@
     - the library's [<|>] on [Maybe] is a [match].
     Type parameters: [Character] is the type of the characters,
     [Filling] the type of the fillings, [State] the type of the
-    machine's states, and [Element] the type of a list's elements. *)
+    machine's states, [CharacterState] the type of the states of a
+    character automaton, and [Element] the type of a list's elements. *)
 
 From Stdlib Require Import List Bool Arith ZArith Lia.
 From Stdlib Require Ascii String.
@@ -1393,6 +1394,203 @@ Theorem textFold_lawful {Character : Type} :
   Lawful (@textFold Character).
 Proof. apply wholeFold_lawful. Qed.
 
+(** ** Folds that check their text and keep it *)
+
+Section SpanFolds.
+Context {Character : Type}.
+
+(** Where a span filling has got to: its non-empty chunks so far, latest
+    first, or why it is rejected. The library's [SpanReading]. *)
+Inductive SpanReading : Type :=
+  (** Every character so far passes the test. *)
+  | SpanRead (chunks : list (list Character))
+  (** A character failed the test, for this reason. *)
+  | SpanRejected (reason : list Character).
+
+(** The step on a chunk: keeps it when each of its characters passes
+    [accepts], and rejects at the first that doesn't, with the reason
+    [unexpected] gives for it. The library's [readChunk] in [spanFold],
+    whose reason is [unexpectedCharacter character description]. *)
+Definition spanStep (accepts : Character -> bool)
+    (unexpected : Character -> list Character)
+    (state : SpanReading) (chunk : list Character) : SpanReading :=
+  match state with
+  | SpanRead chunks =>
+      match chunk with
+      | [] => SpanRead chunks
+      | _ :: _ =>
+          match find (fun character => negb (accepts character)) chunk with
+          | None => SpanRead (keepChunk chunks chunk)
+          | Some character => SpanRejected (unexpected character)
+          end
+      end
+  | SpanRejected reason => SpanRejected reason
+  end.
+
+(** The filling a span state makes: its text, or [missing], the reason
+    for the empty text, or why it is rejected. The library's [result] in
+    [spanFold], where [missing] is ["expecting " <> description]. *)
+Definition spanResult (missing : list Character) (state : SpanReading)
+  : list Character + list Character :=
+  match state with
+  | SpanRead [] => inl missing
+  | SpanRead chunks => inr (concatReversed chunks)
+  | SpanRejected reason => inl reason
+  end.
+
+(** Why a span state is rejected, if it is: the library's [rejection] in
+    [spanFold]. *)
+Definition spanRejection (state : SpanReading) : option (list Character) :=
+  match state with
+  | SpanRead _ => None
+  | SpanRejected reason => Some reason
+  end.
+
+(** The library's [spanFold]: a non-empty text whose every character
+    passes [accepts]. *)
+Definition spanFold (missing : list Character)
+    (accepts : Character -> bool)
+    (unexpected : Character -> list Character)
+  : FillingFold Character (list Character) :=
+  foldChunks (spanStep accepts unexpected) (spanResult missing)
+    spanRejection (SpanRead []).
+
+(** The library's [nonEmptyFold]: any text but the empty one. No
+    character fails its test, so [unexpected] is never asked. *)
+Definition nonEmptyFold (missing : list Character)
+    (unexpected : Character -> list Character)
+  : FillingFold Character (list Character) :=
+  spanFold missing (fun _ => true) unexpected.
+
+(** The span step reads in turn: the first character that fails the test
+    in two joined chunks is the first chunk's, or else the second's; and
+    with none, two chunks kept join as one. *)
+Lemma spanStep_readsInTurn (missing : list Character)
+    (accepts : Character -> bool)
+    (unexpected : Character -> list Character) :
+  ReadsInTurn (spanStep accepts unexpected) (spanResult missing)
+    spanRejection.
+Proof.
+  intros [chunks | reason] firstChunk secondChunk notRejected firstNonEmpty
+    secondNonEmpty; [| discriminate notRejected].
+  destruct firstChunk as [| firstCharacter firstLater];
+    [contradiction firstNonEmpty; reflexivity |].
+  destruct secondChunk as [| secondCharacter secondLater];
+    [contradiction secondNonEmpty; reflexivity |].
+  unfold spanStep. cbn [app]. rewrite app_comm_cons.
+  destruct (find (fun character => negb (accepts character))
+              (firstCharacter :: firstLater)) as [failing |] eqn:firstIs.
+  - rewrite (find_app_found _ _ _ _ firstIs). split; reflexivity.
+  - rewrite (find_app_none _ _ _ (find_none _ _ firstIs)).
+    destruct (find (fun character => negb (accepts character))
+                (secondCharacter :: secondLater)); [split; reflexivity |].
+    split; [| reflexivity].
+    exact (f_equal inr (keepChunk_joined chunks _ _)).
+Qed.
+
+(** A rejected span state stays as it is. *)
+Lemma spanStep_rejectionStays (missing : list Character)
+    (accepts : Character -> bool)
+    (unexpected : Character -> list Character) :
+  RejectionStays (spanStep accepts unexpected) (spanResult missing)
+    spanRejection.
+Proof.
+  intros [chunks | reason] chunk rejected _;
+    [contradiction rejected; reflexivity | split; reflexivity].
+Qed.
+
+(** [spanFold] is lawful, for every test and any reasons. *)
+Theorem spanFold_lawful (missing : list Character)
+    (accepts : Character -> bool)
+    (unexpected : Character -> list Character) :
+  Lawful (spanFold missing accepts unexpected).
+Proof.
+  apply foldChunks_lawful;
+    [apply spanStep_readsInTurn | apply spanStep_rejectionStays].
+Qed.
+
+(** [nonEmptyFold] is lawful, for any reasons. *)
+Theorem nonEmptyFold_lawful (missing : list Character)
+    (unexpected : Character -> list Character) :
+  Lawful (nonEmptyFold missing unexpected).
+Proof. apply spanFold_lawful. Qed.
+
+End SpanFolds.
+
+Section KeptTextFolds.
+Context {Character Filling CharacterState : Type}.
+
+(** The automaton's step on a character, what a state that isn't
+    rejected makes of the text read, and why a state is rejected. *)
+Context (readCharacter : CharacterState -> Character -> CharacterState)
+  (convertOf : CharacterState -> list Character -> list Character + Filling)
+  (rejectionOf : CharacterState -> option (list Character)).
+
+(** The step on a chunk of a fold that keeps the text it reads beside
+    the state of its automaton: the automaton reads the chunk a
+    character at a time, and the chunk is kept. The library's
+    [readChunk] in [realFloatFold], on its [FloatReading] as a pair. *)
+Definition keptTextStep (state : CharacterState * list (list Character))
+    (chunk : list Character) : CharacterState * list (list Character) :=
+  (readByCharacters readCharacter rejectionOf (fst state) chunk,
+   keepChunk (snd state) chunk).
+
+(** The filling a state makes: a rejected state gives its reason, and any
+    other converts the text read. The library's [result] in
+    [realFloatFold]. *)
+Definition keptTextResult (state : CharacterState * list (list Character))
+  : list Character + Filling :=
+  match rejectionOf (fst state) with
+  | Some reason => inl reason
+  | None => convertOf (fst state) (concatReversed (snd state))
+  end.
+
+(** Why a state is rejected, if it is: its automaton's reason. The
+    library's [rejection] in [realFloatFold]. *)
+Definition keptTextRejection (state : CharacterState * list (list Character))
+  : option (list Character) :=
+  rejectionOf (fst state).
+
+(** The library's [realFloatFold], over any automaton and any
+    conversion, from the automaton's first state. *)
+Definition realFloatFold (start : CharacterState)
+  : FillingFold Character Filling :=
+  foldChunks keptTextStep keptTextResult keptTextRejection (start, []).
+
+(** The step reads in turn: the automaton reads a character at a time,
+    and two chunks kept join as one. *)
+Lemma keptTextStep_readsInTurn :
+  ReadsInTurn keptTextStep keptTextResult keptTextRejection.
+Proof.
+  intros state firstChunk secondChunk _ _ _.
+  unfold keptTextResult, keptTextRejection, keptTextStep. cbn [fst snd].
+  rewrite keepChunk_joined. unfold readByCharacters.
+  rewrite fold_left_app. split; reflexivity.
+Qed.
+
+(** A rejected state keeps its automaton's state, and so its reason,
+    whatever text is kept beside it. *)
+Lemma keptTextStep_rejectionStays :
+  RejectionStays keptTextStep keptTextResult keptTextRejection.
+Proof.
+  intros state chunk rejected _. unfold keptTextRejection in rejected.
+  unfold keptTextResult, keptTextRejection, keptTextStep. cbn [fst snd].
+  rewrite (readByCharacters_rejected _ _ _ chunk rejected).
+  destruct (rejectionOf (fst state));
+    [split; reflexivity | contradiction rejected; reflexivity].
+Qed.
+
+(** [realFloatFold] is lawful, for every automaton, every conversion and
+    every first state. *)
+Theorem realFloatFold_lawful (start : CharacterState) :
+  Lawful (realFloatFold start).
+Proof.
+  apply foldChunks_lawful;
+    [exact keptTextStep_readsInTurn | exact keptTextStep_rejectionStays].
+Qed.
+
+End KeptTextFolds.
+
 (** ** Each hypothesis is needed
 
     Two machines over [ascii], each keeping one hypothesis of
@@ -1530,3 +1728,36 @@ Proof.
 Qed.
 
 End MachineFoldExamples.
+
+(** ** A worked example of the span fold
+
+    The experiment [validatefold-rejection] evaluates the library's
+    [spanFold] with the same test and description on the same pieces,
+    with the same results. *)
+
+Module SpanFoldExamples.
+Import Ascii String.
+Import FoldExamples.
+
+(** A run of a's and b's ends before an x, and hands back the x, with
+    what is read after it. *)
+Example span_cut :
+  (* The library's message for a character that is no a or b. *)
+  let unexpected (character : ascii) : list ascii :=
+    (textOf "unexpected '" ++ [character]
+       ++ textOf "', expecting a or b")%list in
+  (* The library's [spanFold] with the description [a or b]. *)
+  let lettersAB : FillingFold ascii (list ascii) :=
+    spanFold (textOf "expecting a or b") (memberOf (textOf "ab"))
+      unexpected in
+  (foldOutputs (foldMore lettersAB (textOf "ab")),
+   foldOutputs (foldMore lettersAB (textOf "abx")),
+   foldOutputs (foldMore (foldMore lettersAB (textOf "abx")) (textOf "yz")))
+  = ((inr (textOf "ab"), None, None),
+     (inl (textOf "unexpected 'x', expecting a or b"), None,
+      Some (textOf "ab", textOf "x")),
+     (inl (textOf "unexpected 'x', expecting a or b"), None,
+      Some (textOf "ab", textOf "xyz"))).
+Proof. reflexivity. Qed.
+
+End SpanFoldExamples.

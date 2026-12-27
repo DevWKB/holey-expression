@@ -2450,8 +2450,14 @@ value as its filling and as its end, and is lawful.
   covers \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
   \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and
   \hs{charFold}, which the library builds with \hs{foldFilling} from
-  total functions (\hs{enumFold} through \hs{keywordFold}). The other
-  folds are not modelled yet.}{%
+  total functions (\hs{enumFold} through \hs{keywordFold}). It also
+  proves \hs{spanFold} lawful for every test and any messages, in
+  \hs{spanFold\_lawful}; \hs{nonEmptyFold}, in
+  \hs{nonEmptyFold\_lawful}; and \hs{realFloatFold} for every character
+  automaton and every conversion of the text, so at every number type, in
+  \hs{realFloatFold\_lawful}. \hs{pairFold}, \hs{listFold},
+  \hs{validateFold}, \hs{orFold} and \hs{eitherFold} are not modelled
+  yet.}{%
   ``the fold laws'' (\hs{FillingFoldsSpec}), each over a text read
   whole, in pieces (\cref{sec:folds}), and then read further: for
   \hs{textFold}; the tests' fold that rejects at its first z;
@@ -2617,7 +2623,11 @@ fold'' falsified code that did either.
 chunk at a time, so they are built with an internal builder whose step
 takes a whole chunk, \hs{foldChunks}. That builder is lawful when its
 step reads in turn and keeps its rejections, and neither condition can
-be dropped (\cref{lem:chunk-machine-folds}); the three folds meet both.
+be dropped (\cref{lem:chunk-machine-folds}). The three folds meet both:
+in Rocq, by \hs{wholeFold\_readsInTurn}, \hs{spanStep\_readsInTurn} and
+\hs{keptTextStep\_readsInTurn}, and \hs{wholeFold\_rejectionStays},
+\hs{spanStep\_rejectionStays} and \hs{keptTextStep\_rejectionStays}
+(\cref{fact:fold-translation}).
 
 \begin{conjecture}[The text folds read what they should, and stop at
   once]\label{conj:text-folds-read}
@@ -7132,7 +7142,8 @@ behind a proved lemma.
   tests' folds by the text read, of \hs{Test.Helpers}, and the stop
   \hs{stopOfFold} of \hs{FillingFoldsSpec}, under the same names too.
   \hs{HoleyExp.MachineFolds} translates \hs{foldChunks}, with its local
-  definitions, \hs{foldFilling}, \hs{wholeFold} and \hs{textFold}, and
+  definitions, \hs{foldFilling}, \hs{wholeFold}, \hs{textFold},
+  \hs{spanFold}, \hs{nonEmptyFold} and \hs{realFloatFold}, and
   the spec's model of a machine's fold, \hs{machineExpectedBy}, as
   \hs{machineExpected}.
   Each Rocq definition implements part of
@@ -7192,6 +7203,17 @@ behind a proved lemma.
         & $s_{xc}$ from $s_x$\\
       \hs{wholeFold}, \hs{textFold} & same names
         & parses all it reads\\
+      \hs{SpanReading} & same name & a state of \hs{spanFold}\\
+      \hs{spanFold}, \hs{nonEmptyFold} & same names
+        & a chunk machine's fold\\
+      \hs{realFloatFold} & same name & a chunk machine's fold\\
+      their \hs{readChunk} & \hs{spanStep}, \hs{keptTextStep}
+        & the step\\
+      their \hs{result} & \hs{spanResult}, \hs{keptTextResult}
+        & what a state makes\\
+      their \hs{rejection} & \hs{spanRejection},
+        & why a state\\
+      & \hs{keptTextRejection} & is rejected\\
       \bottomrule
     \end{tabular}
   \end{center}
@@ -7200,7 +7222,7 @@ behind a proved lemma.
   \hs{breakOn}, \hs{takeEnd} and \hs{dropEnd}, are translated under
   their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
-  differ in eleven places:
+  differ in thirteen places:
   \begin{itemize}
     \item a fold is a coinductive record, since a fold can read more
           text forever. The laws compare only a fold's outputs, so no
@@ -7256,7 +7278,21 @@ behind a proved lemma.
           text, with the state after a prefix \hs{stateAfter}, the
           shortest rejected prefix found by \hs{shortestAccepted}, and
           the longest shorter one that makes a filling picked by
-          \hs{pickedFilling} at position $-1$.
+          \hs{pickedFilling} at position $-1$;
+    \item \hs{spanFold} takes two messages, the reason for the empty text
+          and the reason for each character that fails the test, where
+          the library builds both from its description. \hs{nonEmptyFold}
+          takes them too, where the library fixes its description;
+    \item \hs{realFloatFold} takes its character automaton and its
+          conversion of the text, each any function, where the library
+          has \hs{FloatState}, \hs{readCharacter} and a megaparsec
+          parser. Its state, the library's \hs{FloatReading}, is a pair.
+          A rejected state is one that \hs{rejectionOf} gives a
+          reason, where the library matches \hs{FloatRejected}: the two
+          agree, since its \hs{rejection} is a \hs{Just} exactly there.
+          As in the library, a rejected state stays as it is, now by
+          \hs{readUnlessRejected}, and its reason is its whole reading,
+          whatever the text.
   \end{itemize}
   \hs{endedFold} and \hs{rejectedWith} are states that other folds
   reach, not lawful folds on their own. Started with text already handed
@@ -7321,7 +7357,14 @@ behind a proved lemma.
   inside it with (a, zb) and the whole reading azb; read as az and then
   b, it ends inside az with the same end, and the whole reading az; and
   read as a and then zb, it ends at the end of a, with (a, zb) and the
-  whole reading azb.}{nothing.}
+  whole reading azb. One more, of \hs{spanFold}, in the same module,
+  evaluated in the same way
+  (\hs{experiments/validatefold-rejection}): with the test that accepts a
+  and b, ab reads on as the filling ab; abx ends with (ab, x), its whole
+  reading the reason for the x; and reading yz then hands back xyz, with
+  the same reason. \hs{realFloatFold} has no worked example, since its
+  automaton is an argument: its step, result and rejection are read off
+  the code.}{nothing.}
 
 \begin{designfact}[The invariants in Rocq]\label{fact:rocq-invariants}
   \hs{HoleyExp.Reachable} states the invariants of \cref{def:invariants}

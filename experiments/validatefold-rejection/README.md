@@ -145,4 +145,10 @@ load, since `foldFilling`'s step type has changed. The suite's
 removed: the property, now "validateFold over any lawful fold", draws its
 inner fold from random folds by the text read, delimited folds and
 machines, and its check as a random function.
+`spanFold` was changed later too, to be built with `foldChunks`. On
+2026-12-27 the three `lettersAB` traces were evaluated again, on their
+own, with the same fold and pieces and `Test.Helpers`' `observePieces`:
+all three give the outputs in `logs/run.txt`. The Rocq example `span_cut`
+(`rocq/theories/MachineFolds.v`) proves the same outputs of the Rocq
+`spanFold`.
 The results above, and `logs/run.txt`, are those of the original run.

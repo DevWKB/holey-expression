@@ -210,12 +210,16 @@ Print Assumptions MachineFolds.foldFilling_holdsFillings.
 Print Assumptions MachineFolds.wholeFold_lawful.
 Print Assumptions MachineFolds.wholeFold_shows.
 Print Assumptions MachineFolds.textFold_lawful.
+Print Assumptions MachineFolds.spanFold_lawful.
+Print Assumptions MachineFolds.nonEmptyFold_lawful.
+Print Assumptions MachineFolds.realFloatFold_lawful.
 Print Assumptions MachineFolds.MachineFoldExamples.chunkBoundary_cut.
 Print Assumptions MachineFolds.MachineFoldExamples.readsInTurn_needed.
 Print Assumptions
   MachineFolds.MachineFoldExamples.changingRejected_readsInTurn.
 Print Assumptions MachineFolds.MachineFoldExamples.changingRejected_cut.
 Print Assumptions MachineFolds.MachineFoldExamples.rejectionStays_needed.
+Print Assumptions MachineFolds.SpanFoldExamples.span_cut.
 Print Assumptions MatcherFunction.lit_pieces_read.
 Print Assumptions MatcherFunction.lit_pieces_partial.
 Print Assumptions MatcherFunction.lit_pieces_failed.
