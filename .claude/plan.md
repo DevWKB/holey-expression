@@ -3371,7 +3371,43 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Findings, open: `spanFold`'s Haddock example has its output on
         the `>>>` line; `conj:text-folds-read` can now be proved for
         `spanFold` and `nonEmptyFold` (offered as a task).
-    - [ ] 4. `orFold`, `eitherFold`, `withEndValue`.
+    - [x] 4. `orFold`, `eitherFold`, `withEndValue`.
+      Done 2026-12-27 (reviewed). Approved plan (`/recheckplan` once):
+      `~/.claude/plans/zippy-chasing-tulip-of-8f82c375-2df3-4690-9aff-e19a6a760b12.md`.
+      - Rocq (`OrFold.v`, new): `LeftPast`, `withEndValue`,
+        `settledRightValue`, `settledSides`, `pastAfter`,
+        `eitherOutputs`, `alternativesWith`, `orFold`, `eitherFold`, for
+        any join of two reasons; `orFold_reached`,
+        `orOutputsAt_lawfulByTextRead`, `orFold_lawful`,
+        `orFold_keepsFillings`, `eitherFold_lawful`,
+        `eitherFold_keepsFillings`; three examples; and
+        `orFold_keeping_needsLawful`, all closed in `Assumptions.v`.
+      - Changed from the parts 2b-7 plan: `lawful_byInvariant` became
+        `outputs_byInvariant` (the keeping proof needs the outputs, not
+        only lawfulness), with its invariant over the pieces read, not
+        their text. Parts 5 to 7 use it with `lawful_byOutputsAt` (an
+        "if and only if"), as `foldChunks_lawful` now does.
+      - Shared: `isSuffix_by_length` and `dropEnd_app` in `Folds.v`;
+        `ReadsPiecesAtOnce` and `lawful_pieces` moved there from
+        `MatcherFunction.v`; `lettersAB` is a definition of
+        `SpanFoldExamples`.
+      - Off-plan, for review: `longerEnd`, `settledEnd`,
+        `unexpectedCharacter`.
+      - Decided: keeping is stated for lawful sides. "Each side hands
+        back only text it has read" would be enough, but needs a new
+        predicate and a wider property.
+      - Metatheory: `lem:or-fold-lawful` proved in Rocq, with why lawful
+        sides are needed; a second translation table, for the
+        combinators; the records of `conj:folds-lawful` (three
+        combinators left), `conj:fold-map-commutes`,
+        `lem:library-folds-keep` and `lem:library-folds-hold`.
+      - Experiment `combinator-fold-examples`, started: all three
+        examples agree with the library.
+      - Checks: `make rocq` 14.0 s, 283 closed; `make metatheory` clean
+        (the same 16 overfull boxes); plan-reference check clean. No
+        Haskell suite: no `.hs` change.
+      - Offered: parts 1 and 2 of `conj:fold-map-commutes` in Rocq, from
+        `orOutputsAt`.
     - [ ] 5. `validateFold`.
     - [ ] 6. `pairFold`, and whether it holds its fillings.
     - [ ] 7. `listFold`.
