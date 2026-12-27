@@ -2107,16 +2107,18 @@ genKeepingPairCase = do
 
 -- | A separator, a lawful fold that holds its fillings as the item fold,
 -- as 'genHoldingSource' draws it, and fold input for its list, of texts as
--- 'genSeparated' draws them from the item fold's own texts, each of three
--- kinds as often as the others: fold input of such texts; one such text
--- cut in two ('genCutFoldInput'), so that the last item of the text often
--- shows a filling and reads on into the more text, past a separator,
--- where holding is needed; and such a cut text whose more text is cut
--- short at its first separator, or half the time at its start, and
+-- 'genSeparated' draws them from the item fold's own texts, each of two
+-- kinds half the time: fold input of such texts, so that the last item of
+-- the text often shows a filling and reads on into the more text, past a
+-- separator and into later items, where holding is needed; and one such
+-- text cut in two at a random point ('genCutFoldInput'), whose more text
+-- is cut short at its first separator, or half the time at its start, and
 -- followed there by a separator and an item the item fold rejects, so
 -- that the list must end at its items there. A holding fold rejects only
 -- before any filling, so an item of its own texts that it rejects is
--- searched for, not left to chance.
+-- searched for, not left to chance; when none is found, the cut text keeps
+-- its own more text, which reads on past a separator as the first kind
+-- does.
 genKeepingListCase :: Gen ((Char, HoldingSource), ([Text], Text))
 genKeepingListCase = do
     separator <- genSeparator
@@ -2152,7 +2154,6 @@ genKeepingListCase = do
     input <-
         oneof
             [ genFoldInput genItemsText
-            , genCutFoldInput genItemsText
             , genWithRejectedItem
             ]
     pure ((separator, source), input)
@@ -3728,6 +3729,11 @@ prop_listKeepsFillings ((separator, source), input@(DT.concat -> text, more)) =
             0.4
             (showsFilling && endedBeforeRejected)
             "a filling, then a rejected item ends the list"
+        . cover
+            0.7
+            (showsFilling && readsOnToSeparator && readsPastSeparator)
+            "a filling, then the list reads on past a separator into a \
+            \later item"
         . stoppedAfterFillingCover 8 listOfItems input
         $ prop_keepsFillingsCovered 12 listOfItems input
   where
@@ -3741,20 +3747,37 @@ prop_listKeepsFillings ((separator, source), input@(DT.concat -> text, more)) =
     showsFilling :: Bool
     showsFilling = isRight (runFold listOfItems text)
 
+    -- The more text, split before its first separator: the part the last
+    -- item of the text reads on into, and the separator onward.
+    lastItemMore, separatorOnward :: Text
+    (lastItemMore, separatorOnward) = DT.break (== separator) more
+
+    -- The list, having read the text and the more text.
+    afterMore :: FillingFold [Text]
+    afterMore = foldMore listOfItems (text <> more)
+
     -- Whether the last item of the text reads on into the more text, up
     -- to a separator there, where the item must be a filling or have
     -- ended: the case that needs the item fold to hold its fillings.
     readsOnToSeparator :: Bool
-    readsOnToSeparator = case DT.break (== separator) more of
-        (lastItemMore, separatorOnward) ->
-            not (DT.null lastItemMore) && not (DT.null separatorOnward)
+    readsOnToSeparator =
+        not (DT.null lastItemMore) && not (DT.null separatorOnward)
+
+    -- Whether the list reads on past the more text's first separator into
+    -- a later item: some text follows that separator, and the list,
+    -- having read the text and the more text, has neither rejected nor
+    -- ended.
+    readsPastSeparator :: Bool
+    readsPastSeparator =
+        not (DT.null (DT.drop 1 separatorOnward))
+            && not (fillingStopped afterMore)
 
     -- Whether the list, having read the text and the more text, has ended
     -- at its items before an item that the item fold rejects: an end
     -- handing back text from a separator, before such an item.
     endedBeforeRejected :: Bool
     endedBeforeRejected =
-        case fillingEnded (foldMore listOfItems (text <> more)) of
+        case fillingEnded afterMore of
             Just (_, handedBack)
                 | Just (firstCharacter, afterSeparator) <-
                     DT.uncons handedBack
