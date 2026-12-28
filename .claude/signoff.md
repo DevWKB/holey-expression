@@ -2,21 +2,25 @@
 
 ## Where we are
 - Branch `claude-dev`, not pushed this session.
-- Commits this session: "Test that a list needs its items to hold their
-  fillings", then the one that holds this file.
-- Last closed: the converse of `lem:list-fold-keeps` has a property (plan,
-  P1.11, part 7, its last item). Nightly pending, as are "Random folds that
+- Commits this session: `33d2c89` (the list converse), `71ce138` (its
+  close), "Prove what the span folds read", then the one that holds this
+  file.
+- Last closed: `spanFold` and `nonEmptyFold` proved to read what they
+  should (plan, P1.11, part 3, its last item). No nightly needed: no `.hs`
+  change.
+- Closed before it: the converse of `lem:list-fold-keeps` has a property
+  (P1.11, part 7, its last item). Nightly pending, as are "Random folds that
   end where a fold can end" and the `fmap` finding (P1.11, part 6), and
   "Export `genIndexPool`" (plan, end of "R2").
-- Last check, on this commit's code: stack 378/0 (778 s), and
-  `make metatheory` with no undefined reference. Cabal and wasm not run on these changes; the
-  nightly covers them. No rocq run: no proof changed.
-
-## In progress
-- `conj:text-folds-read` for `spanFold` and `nonEmptyFold`, in Rocq and
-  the metatheory: plan approved 2026-12-28, not in this commit.
+- Last checks, on this commit's code: stack 378/0 (778 s), `make rocq`
+  (325 closed, no axioms) and `make metatheory` (no undefined reference).
+  Cabal and wasm not run on this session's test change; the nightly covers
+  them.
 
 ## Open questions
+- Offered: the rest of `conj:text-folds-read`, `charFold` and
+  `keywordFold`. `foldChunks_readsBy` should cover the shared part;
+  neither fold is modelled in Rocq yet.
 - Offered: make the other properties shrink too, about 25 over
   `forAll genReachable` and its like, with `shrinkSchema`.
 - Offered: biased generator branches for the covers that settle late
@@ -26,12 +30,15 @@
   `lem:library-folds-keep`/`-hold`; the `endsAtDelimiter` corollary.
 
 ## Next
-- Finish the task in progress. Then no unticked task is on the plan: ask
-  the user what comes next, one of the offers above or work towards release 0.5.0.0 (plan, "R2").
+- No unticked task is on the plan. Ask the user what comes next: one of
+  the offers above, or work towards release 0.5.0.0 (plan, "R2").
 - When a nightly newer than this file is green (`/nightly-report`), mark
   the four tasks above green.
 
 ## Notes
+- When a lemma's hypotheses get counterexamples, prove in Rocq that each
+  one keeps the other hypotheses: a computed trace alone let a wrong one
+  into an approved plan.
 - The megaparsec 10 bug report (`.claude/megaparsec-bug-report.md`) is not
   filed. The user chose on 2026-12-28 to leave it for now: don't ask again
   unless they raise it.

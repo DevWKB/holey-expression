@@ -3390,8 +3390,29 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Finding, fixed 2026-12-28 (your request): `spanFold`'s Haddock
         example had its output on the `>>>` line. The example, run in
         ghci, prints what the documentation now shows.
-      - Finding, open: `conj:text-folds-read` can now be proved for
-        `spanFold` and `nonEmptyFold` (offered as a task).
+      - [x] Finding: `conj:text-folds-read` could be proved for
+        `spanFold` and `nonEmptyFold`. Done 2026-12-28 (your request;
+        reviewed). Approved plan:
+        `~/.claude/plans/zippy-tumbling-whisper-of-80313468-6863-45b5-adf7-550aa12899f6.md`.
+        - Rocq: `ReadsBy` (`Folds.v`), for any fold; `foldChunks_after`,
+          `foldChunks_readsBy`, `expectedSpan`, `expectedNonEmpty`,
+          `spanState_after`, `spanFold_readsBy`, `nonEmptyFold_readsBy`
+          (`MachineFolds.v`). The three theorems are in `Assumptions.v`.
+          `foldFilling_after` is now an instance of `foldChunks_after`.
+        - Metatheory: `def:reads-by` and `lem:span-folds-read` split off
+          `conj:text-folds-read`, which keeps `charFold` and
+          `keywordFold`; records, translation and status rows to match.
+        - Off-plan: the plan's counterexample for `onlyCompletable` also
+          broke `rejectionStays`, so it was replaced. A scratch script
+          proved that each of the three keeps the other hypotheses; it is
+          not in the repo. Two metatheory tables that had outgrown their
+          page were split.
+        - Checks: `make rocq` 37 s, 325 closed, no axioms;
+          `make metatheory`, no undefined reference (the same 16 overfull
+          boxes); 80 columns and plan references clean. No Haskell suite:
+          no `.hs` change.
+        - Offered next: `charFold` and `keywordFold`, through
+          `foldChunks_readsBy`; neither is modelled in Rocq yet.
     - [x] 4. `orFold`, `eitherFold`, `withEndValue`.
       Done 2026-12-27 (reviewed). Approved plan (`/recheckplan` once):
       `~/.claude/plans/zippy-chasing-tulip-of-8f82c375-2df3-4690-9aff-e19a6a760b12.md`.
@@ -3628,8 +3649,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           unfit first item doesn't reject the list; that only over 9
           characters; that only for separators outside abz; a rejected
           first item ends the list at no items.
-        - Checks: stack 378/0 (778 s); metatheory (the same 16 overfull boxes);
-          fourmolu, 80 columns and plan references clean. Skipped: wasm
+        - Checks: stack 378/0 (778 s); metatheory (the same 16 overfull
+          boxes); fourmolu, 80 columns and plan references clean. Skipped: wasm
           (nothing depends on the word width), rocq (no proof changed),
           haddock (no library module changed).
     - All parts are done. Ticked 2026-12-28, after the green nightly run
