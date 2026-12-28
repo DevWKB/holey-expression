@@ -18,6 +18,7 @@ module Test.QuickCheck.HExp (
     genLinearDelimited,
     genReachable,
     genHoleIndex,
+    genIndexPool,
     genInjectiveRenaming,
     genLargeIndex,
     genNearTopBit,
@@ -223,8 +224,11 @@ genInjectiveRenaming indices = do
     targets <- shuffle (nubOrd (indices <> freshIndices))
     pure (zip indices targets)
 
--- | A few hole indices ('genHoleIndex'), 'genSmallCount' of them, for the
--- holes of one expression to draw from ('genPooledIndex').
+-- | A few hole indices, for the holes of one expression to draw from (with
+-- 'elements'), so that they share indices at every magnitude. There is
+-- always at least one, and otherwise at most as many as the size; small
+-- pools are common. Each is drawn alone with 'genHoleIndex', so an index
+-- can occur twice. O(n) for n indices.
 genIndexPool :: Gen [HoleIndex]
 genIndexPool = do
     poolSize <- genSmallCount

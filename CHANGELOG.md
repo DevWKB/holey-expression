@@ -68,6 +68,9 @@ and this project adheres to the
   of the time large (`genLargeIndex`): near the top bit, where a key conversion that
   wraps would collide, near a power of two, or any index. Every generator
   of the module draws its indices with it.
+- `genIndexPool` (`Test.QuickCheck.HExp`): a few hole indices, at least one,
+  for the holes of one expression to draw from, so that they share indices
+  at every magnitude.
 - `genInjectiveRenaming` (`Test.QuickCheck.HExp`): a one-to-one renaming of
   the given distinct indices, onto those indices and fresh ones.
 

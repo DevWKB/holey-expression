@@ -56,6 +56,7 @@ import Test.QuickCheck        (Gen,
                                (===))
 import Test.QuickCheck.HExp   (atRandomSize,
                                genHExp,
+                               genIndexPool,
                                genLargeIndex,
                                genLinear,
                                genLinearDelimited,
@@ -164,6 +165,21 @@ generators = describe "QuickCheck properties:" $ describe "generators" $ do
                     ]
                     sizeAndDrawn
                     (drawnSize >= 0 && drawnSize <= size)
+    prop "genIndexPool" $
+        forAll ((,) <$> getSize <*> genIndexPool) $
+            \sizeAndPool@(size, indexPool) ->
+                covering
+                    [ atLeast 18 "a single index" ((== 1) . length . snd)
+                    , atLeast 23 "4+ indices" ((>= 4) . length . snd)
+                    , atLeast
+                        24
+                        "an index with its top bit set and a smaller one"
+                        (mixesTopBit . snd)
+                    ]
+                    sizeAndPool
+                    ( not (null indexPool)
+                        && length indexPool <= max 1 size
+                    )
     prop "genWithViews" $
         forAll genWithViews $ \originAndView ->
             covering
@@ -415,13 +431,13 @@ largeIndex :: Double -> Check (HExp Text Text)
 largeIndex minimumRate =
     ( minimumRate
     , "an index with its top bit set and a smaller one"
-    , both . occurrences
+    , mixesTopBit . occurrences
     )
-  where
-    -- Whether one index has its top bit set and another hasn't.
-    both :: [HoleIndex] -> Bool
-    both indices =
-        any hasTopBitSet indices && not (all hasTopBitSet indices)
+
+-- | Whether one index has its top bit set and another hasn't.
+mixesTopBit :: [HoleIndex] -> Bool
+mixesTopBit indices =
+    any hasTopBitSet indices && not (all hasTopBitSet indices)
 
 -- | A hole at index 0, which the smallest key conversion maps to its
 -- smallest key.
