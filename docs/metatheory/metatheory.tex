@@ -4384,10 +4384,26 @@ when it is lawful.
   that shows the same: it shows what $\phi$ shows on texts without $s$ and
   once $\phi$ has stopped, and stops at any other $s$, at the text before
   it if $\phi$ makes a filling there, and otherwise by rejecting.
-  Part~2: gap, no property; the unit test ``listFold: an item that is no
-  filling at a separator'' (\hs{FillingFoldsSpec}) checks one fold that
-  doesn't hold its fillings before the separator, and whose list drops
-  one. That test, ``listFold: an item fold that drops a filling only at
+  Part~2: ``listFold drops a filling when its item fold drops one before a
+  separator'' (\hs{FillingFoldsSpec}) checks the contrapositive, as the
+  proof gives it: where $\mathit{run}(\phi,x)\in\Phi$ and $\phi\langle
+  xy\rangle$ has not ended and shows a reason, the list shows a filling at
+  $x$, and rejects at $xy$ or at $xys$. A separator as for part~1; as
+  $\phi$, half the time each, a lawful fold as in the record of
+  \cref{lem:list-fold-lawful}, and a random fold by the text read, which
+  need not be lawful, each made not to reject before any text, and to hand
+  back nothing if it has ended there, which leaves every $\phi$ of part~2
+  as it is. The random folds reach every such fold, as far as what it
+  shows after each text read whole, which is all the claim reads of
+  $\phi$. The texts $x$ and $y$ are $\phi$'s own, without $s$, and three
+  times in four searched for, so that $\phi$ drops a filling there. At
+  least 8\% with a filling dropped by rejecting, 9\% with one dropped by a
+  reason at the separator, 3\% with that and a lawful $\phi$, 14\% with one
+  dropped in more than 9 characters, 8\% with one dropped and a separator
+  other than a, b and z, and 19\% with a $\phi$ that has ended before any
+  text. The unit test ``listFold: an item that is no filling at a
+  separator'' (\hs{FillingFoldsSpec}) checks one such fold of the library.
+  That test, ``listFold: an item fold that drops a filling only at
   the separator'' and ``listFold: an unlawful item fold that rejects after
   its end'' (\hs{FillingFoldsSpec}) check the first three examples
   below.}{%

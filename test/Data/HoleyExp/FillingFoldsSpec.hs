@@ -260,6 +260,14 @@ spec = do
                 (traverse shrink)
                 (showWithTables keepingListCaseTables)
                 prop_listKeepsFillings
+        prop
+            "listFold drops a filling when its item fold drops one before a \
+            \separator"
+            $ forAllShrinkShow
+                genDroppingListCase
+                (traverse shrink)
+                (showWithTables droppingListCaseTables)
+                prop_listNeedsHolding
         describe "wholeFold" $ do
             prop "keeps its fillings, for any parser" $
                 forAllShrinkShow
@@ -1458,6 +1466,24 @@ foldOfAnyKeeping = either foldOfKeeping keepingRandomFoldOf
 foldOfAnyHolding :: Either HoldingSource RandomFold -> FillingFold Text
 foldOfAnyHolding = either foldOfHolding holdingRandomFoldOf
 
+-- | The fold of a source as an item fold whose list reads items: before
+-- any text it does not reject, and if it has ended there, it hands back
+-- nothing. After any text it is the source's fold. A list whose item fold
+-- has stopped before any text never cuts its text at a separator, so it can
+-- keep its fillings when the item fold does not hold them
+-- (@lem:list-fold-keeps@ in the metatheory gives an example). A fold that
+-- has not stopped there is left as it is, so every such fold is reached.
+startingFoldOf :: Either LawfulSource RandomFold -> FillingFold Text
+startingFoldOf source =
+    sourceFold
+        { fillingRejected = Nothing
+        , fillingEnded = (DT.empty <$) <$> fillingEnded sourceFold
+        }
+  where
+    -- The source's own fold.
+    sourceFold :: FillingFold Text
+    sourceFold = either foldOfSource randomFoldOf source
+
 -- | The pair of any fold and a second fold, given by the function from the
 -- second source, with the separator.
 pairFoldOf
@@ -2253,6 +2279,47 @@ genKeepingListCase = do
         oneof
             [ genFoldInput genItemsText
             , genWithRejectedItem
+            ]
+    pure ((separator, source), input)
+
+-- | A separator, a lawful fold or a random one as the item fold, and fold
+-- input of the item fold's own texts without the separator. Three times in
+-- four the input is searched for, so that the item fold drops a filling
+-- there ('dropsFilling'): once by rejecting, and twice by showing a reason
+-- and reading on, which is rarer. Searched texts are drawn at half the
+-- size, since a lawful fold seldom reads on through a long text. Only the
+-- input is searched for, never the fold, so each kind of fold stays as
+-- likely.
+genDroppingListCase
+    :: Gen ((Char, Either LawfulSource RandomFold), ([Text], Text))
+genDroppingListCase = do
+    separator <- genSeparator
+    (source, genItemText) <- genLawfulOrRandom genLawfulSource
+    let
+        -- The item fold.
+        itemFold :: FillingFold Text
+        itemFold = startingFoldOf source
+
+        -- Fold input of the item fold's texts, without the separator.
+        genItemInput :: Gen ([Text], Text)
+        genItemInput = genFoldInput (DT.filter (/= separator) <$> genItemText)
+
+        -- Such input at half the size, where the item fold drops a filling
+        -- and has rejected or not, as the argument says; or a drawn one,
+        -- when none is found.
+        genDropping :: Bool -> Gen ([Text], Text)
+        genDropping byRejecting =
+            searchedOrDrawn (scale (`div` 2) genItemInput) $ \itemInput ->
+                dropsFilling itemFold itemInput
+                    && rejectedAfter
+                        itemFold
+                        (DT.concat (inputPieces itemInput))
+                        == byRejecting
+    input <-
+        frequency
+            [ (1, genItemInput)
+            , (1, genDropping True)
+            , (2, genDropping False)
             ]
     pure ((separator, source), input)
 
@@ -3449,19 +3516,22 @@ fillingAtTextCover minimumPercent holeFold (DT.concat -> text, _) =
 -- if the fold's whole reading of the text is a filling, then having read
 -- the text and the more text, it has ended or shows a filling. Both are
 -- read whole, as the definition reads them, as in 'prop_keepsFillings'.
-prop_holdsFillings
-    :: forall filling. FillingFold filling -> ([Text], Text) -> Property
-prop_holdsFillings holeFold (DT.concat -> text, more) =
+prop_holdsFillings :: FillingFold filling -> ([Text], Text) -> Property
+prop_holdsFillings holeFold input =
     counterexample
         "a filling, then neither a filling nor an end"
-        ( isLeft (runFold holeFold text)
-            || isJust (fillingEnded afterMore)
-            || isRight (fillingSoFar afterMore)
-        )
-  where
-    -- The fold, having read the text and the more text whole.
-    afterMore :: FillingFold filling
-    afterMore = foldMore holeFold (text <> more)
+        (not (dropsFilling holeFold input))
+
+-- | Whether the fold drops a filling, at the text and the more text after
+-- it, both read whole: its whole reading of the text is a filling, and
+-- having read the more text too, it has not ended and shows a reason. A
+-- fold holds its fillings (@def:holds-fillings@ in the metatheory), past
+-- keeping them, when it drops none.
+dropsFilling :: FillingFold filling -> ([Text], Text) -> Bool
+dropsFilling holeFold (DT.concat -> text, more) =
+    case fillingThenReason holeFold text (text <> more) of
+        (Right _, Left _, Nothing) -> True
+        _ -> False
 
 -- | 'prop_holdsFillings', with a cover of the case where it says
 -- something: a filling at the text, in at least the given percentage of
@@ -3924,6 +3994,78 @@ prop_listKeepsFillings ((separator, source), input@(DT.concat -> text, more)) =
                             )
                         )
             _ -> False
+
+-- | 'listFold' drops a filling when its item fold drops one before a
+-- separator: the converse of 'prop_listKeepsFillings', that a list which
+-- keeps its fillings has an item fold that holds them before the separator
+-- (@lem:list-fold-keeps@ in the metatheory), for any item fold that has not
+-- stopped before any text. Where the item fold drops one
+-- ('dropsFilling'), the list shows a filling at the text, and rejects after
+-- the more text, or else at a separator after that. Nothing is claimed of a
+-- text that holds the separator, since no item does: 'decimalFold' drops a
+-- filling at @5.@, and its list with the separator @.@ keeps its fillings.
+-- The random folds reach every fold, as far as what it shows after each
+-- text read whole, which is all the claim reads of the item fold.
+prop_listNeedsHolding
+    :: ((Char, Either LawfulSource RandomFold), ([Text], Text)) -> Property
+prop_listNeedsHolding
+    ((separator, source), input@(DT.concat -> text, more)) =
+        checkCoverage
+            . lawfulOrRandomCovers "the item fold" source
+            . cover
+                8
+                (itemDrops && itemRejects)
+                "a filling, then the item fold rejects"
+            . cover
+                9
+                (itemDrops && not itemRejects)
+                "a filling, then a reason at the separator"
+            . cover
+                3
+                (itemDrops && not itemRejects && isLeft source)
+                "a filling, then a reason at the separator, of a lawful fold"
+            . cover
+                14
+                (itemDrops && DT.length wholeText > 9)
+                "a filling dropped, in more than 9 characters"
+            . cover
+                8
+                (itemDrops && separator `notElem` ("abz" :: String))
+                "a filling dropped, with a separator other than a, b and z"
+            . cover
+                19
+                (isJust (fillingEnded itemFold))
+                "an item fold that has ended before any text"
+            $ counterexample
+                "the item fold drops a filling, and its list doesn't"
+                (not itemDrops || listRejects)
+      where
+        -- The item fold, and the list of its fillings.
+        itemFold :: FillingFold Text
+        itemFold = startingFoldOf source
+        listOfItems :: FillingFold [Text]
+        listOfItems = listFold separator itemFold
+
+        -- The text and the more text, joined.
+        wholeText :: Text
+        wholeText = text <> more
+
+        -- Whether the item fold drops a filling, before any separator.
+        itemDrops :: Bool
+        itemDrops =
+            not (DT.elem separator wholeText) && dropsFilling itemFold input
+
+        -- Whether the item fold has rejected, having read both texts.
+        itemRejects :: Bool
+        itemRejects = rejectedAfter itemFold wholeText
+
+        -- Whether the list shows a filling at the text, then rejects.
+        listRejects :: Bool
+        listRejects =
+            isRight (runFold listOfItems text)
+                && any
+                    (rejectedAfter listOfItems)
+                    [wholeText, DT.snoc wholeText separator]
 
 -- | 'wholeFold' keeps its fillings, for any parser
 -- (@lem:library-folds-keep@ in the metatheory).
@@ -4677,14 +4819,28 @@ wholeFoldCaseTables (parserFunction, input) =
 -- where it may read.
 keepingListCaseTables
     :: ((Char, HoldingSource), ([Text], Text)) -> [String]
-keepingListCaseTables ((separator, source), input) =
-    holdingSourceTables (Just separator) (inputPieces input) source
+keepingListCaseTables = listCaseTablesWith holdingSourceTables
+
+-- | The tables of a case of 'prop_listNeedsHolding': the item fold's, where
+-- it may read.
+droppingListCaseTables
+    :: ((Char, Either LawfulSource RandomFold), ([Text], Text)) -> [String]
+droppingListCaseTables =
+    listCaseTablesWith (lawfulOrRandomTables lawfulSourceTables)
 
 -- | The tables of a case of 'prop_listFoldLaws': the item fold's, where it
 -- may read.
 listCaseTables :: ((Char, LawfulSource), ([Text], Text)) -> [String]
-listCaseTables ((separator, source), input) =
-    lawfulSourceTables (Just separator) (inputPieces input) source
+listCaseTables = listCaseTablesWith lawfulSourceTables
+
+-- | The tables of a list's item fold, where it may read, given its source's
+-- tables by the separator and the pieces. @source@ describes the item fold.
+listCaseTablesWith
+    :: (Maybe Char -> [Text] -> source -> [String])
+    -> ((Char, source), ([Text], Text))
+    -> [String]
+listCaseTablesWith sourceTables ((separator, source), input) =
+    sourceTables (Just separator) (inputPieces input) source
 
 -- | The tables of a case of 'prop_orFoldLaws': each side's.
 orCaseTables
