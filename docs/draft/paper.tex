@@ -26,12 +26,6 @@
 \usepackage{mathtools} % Using for the \mathclap command
 \renewcommand{\RightTirName}[1]{#1} % Changes labels to math mode.
 
-%% Rule commands
-
-\newcommand{\myrule}[2]{
-  \inferrule{#1}{#2}
-}
-
 \usepackage[barr]{xy}
 
 %% Change "spec" to the language prefix.
@@ -77,16 +71,10 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
 
 \subsection*{Example Derivation}
 % Example derivation tree of a 4-hole HExp below
-\begin{mathpar}
-  \speccompu{item1}{irem2}{item3}
-  
-\end{mathpar}
 \subsubsection*{Example 1}
 
-{
-  \footnotesize
   \begin{mathpar}
-
+  \scalebox{.475}{$\displaystyle
   \inferrule* [Right={ \specdrulename{Compose} }]
     {
       \inferrule*
@@ -100,7 +88,7 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
               \inferrule*
               { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
               { [[ |- hp]] }
-              \\
+              \quad
               \inferrule*
               {~}
               { [[ k in |phls| ]] }
@@ -108,13 +96,13 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
             { [[hp |- k .: Plugged]] }
           }
           { [[hp |- [k] ]] }
-          \\
+          \quad
           \inferrule*
           {
             \inferrule*
             { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
             { [[ |- hp]] }
-            \\
+            \quad
             \inferrule*
             {~}
             { [[ j in |fhls| ]] }
@@ -122,13 +110,13 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
           { [[ hp |- j .: Filled]] }
         }
         {[[hp |- j:[k] ]]}
-        \\
+        \quad
         \inferrule*
         {
           \inferrule*
           { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
           { [[ |- hp]] }
-          \\
+          \quad
           \inferrule*
           {~}
           { [[ i in |ehls|]] }
@@ -146,7 +134,7 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
             \inferrule*
             { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
             { [[ |- hp]] }
-            \\
+            \quad
             \inferrule*
             {~}
             { [[l in |fhls|]] }
@@ -154,7 +142,7 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
           { [[ hp |- l .: Filled ]] }
         }
         { [[hp |- [l] ]] }
-        \\
+        \quad
         \inferrule* [Right={ \specdrulename{Chunk} }]
         {~}
         { [[ chunk t3]] }
@@ -162,26 +150,56 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
       { [[ hp |- compose t2 [l] chunk t3 ]] }
     }
     { [[hp |- compose t1 i:j:[k] (compose t2 [l] chunk t3)]] }
-
+    $}
   \end{mathpar}
-}
+
 \subsubsection*{Example 2}
 
 \begin{mathpar}
-\scalebox{0.5}{$\displaystyle
-  \inferrule* [right={ \specdrulename{Compose}}, before={\hsize=10em} ]
-    {
-      \inferrule* [leftskip=2em]
-      {
-        \makebox[5em][c]{$
-        \raisebox{2em}{$\displaystyle
-          \inferrule*
-          {
-            \makebox[5em][c]{$
-              \inferrule*
+\scalebox{0.475}{$\displaystyle
+  \inferrule* [right={ \specdrulename{Compose}}]
+    { 
+      % \makebox[40em][c]{$
+        \inferrule* [sep=0em]
+        {
+          % \mathclap{
+            \raisebox{0em}{$\displaystyle
+              \inferrule* [sep=10em]
               {
-                \inferrule*
-                {
+                % \makebox[30em][c]{$
+                  \inferrule*
+                  {
+                    % \mathclap{
+                    \inferrule*
+                    {
+                      \inferrule*
+                      {
+                        \inferrule*
+                        { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
+                        { [[ |- hp]] }
+                        \quad
+                        \inferrule*
+                        {~}
+                        { [[l in |fhls|]] }
+                      }
+                      { [[ hp |- l .: Filled ]] }
+                    }
+                    { [[hp |- [l] ]] }
+                    \inferrule*
+                    {
+                      \inferrule*
+                      { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
+                      { [[ |- hp]] }
+                      \quad
+                      \inferrule*
+                      {~}
+                      { [[ k in |phls| ]] }
+                    }
+                    { [[hp |- k .: Plugged]] }
+                  % }
+                  }
+                  { [[hp |- k:[l] ]] }
+                  \quad
                   \inferrule*
                   {
                     \inferrule*
@@ -190,61 +208,43 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
                     \quad
                     \inferrule*
                     {~}
-                    { [[l in |fhls|]] }
+                    { [[ j in |fhls| ]] }
                   }
-                  { [[ hp |- l .: Filled ]] }
-                }
-                { [[hp |- [l] ]] }
-                \inferrule*
-                {
-                  \inferrule*
-                  { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
-                  { [[ |- hp]] }
-                  \quad
-                  \inferrule*
-                  {~}
-                  { [[ k in |phls| ]] }
-                }
-                { [[hp |- k .: Plugged]] }
+                  { [[ hp |- j .: Filled]] }
+                % $}
               }
-              { [[hp |- k:[l] ]] }
+              {[[hp |- j:k:[l] ]]}
+            $}
+            \quad
+            \inferrule* [sep=20em]
+            {
+              % \mathclap{
+              \inferrule*
+              { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
+              { [[ |- hp]] }
               \quad
               \inferrule*
-              {
-                \inferrule*
-                { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
-                { [[ |- hp]] }
-                \quad
-                \inferrule*
-                {~}
-                { [[ j in |fhls| ]] }
-              }
-              { [[ hp |- j .: Filled]] }
-            $}
-          }
-          {[[hp |- j:k:[l] ]]}
-        $}
-        \quad
-        \inferrule*
-        {
-          \inferrule*
-          { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
-          { [[ |- hp]] }
-          \\
-          \inferrule*
-          {~}
-          { [[ i in |ehls|]] }
+              {~}
+              { [[ i in |ehls|]] }
+            % }
+            }
+            {
+            \makebox[10em][c]{$ [[ hp |- i .: Empty]] $}
+            }
+          % }
         }
-        { [[ hp |- i .: Empty]] }
-      $}
-      }
-      { [[hp |- i:j:k:[l] ]] }
-      \quad
-      \inferrule* [Right={ \specdrulename{Chunk} }, rightskip=2.5em]
-      {~}
-      { [[ chunk t2]] }
+        { [[hp |- i:j:k:[l] ]] }
+        \quad
+        \inferrule* [Right={ \specdrulename{Chunk} }]
+        {~}
+        { [[ chunk t2]] }
+      % $}
     }
-    { [[hp |- compose t1 i:j:k:[l] ( chunk t2 )]] }
+    { 
+      % \makebox[20em][c]{$ 
+      [[hp |- compose t1 i:j:k:[l] ( chunk t2 )]] 
+      % $} 
+    }
   $}
 \end{mathpar}
 
