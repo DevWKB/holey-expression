@@ -1354,6 +1354,25 @@ scratchpad.
     property that `show` agrees with the current output on
     `genReachable`, and a check that a long run is linear, measured as
     in `experiments/strict-hole-props/`).
+- [x] **Export `genIndexPool`.** Added and done 2026-12-28 (your request,
+  from the offers in the handoff; reviewed; nightly pending).
+  - `Test.QuickCheck.HExp` exports `genIndexPool :: Gen [HoleIndex]`, the
+    few indices that the holes of one expression draw from. Its code is
+    unchanged. Its Haddock no longer links private functions, and says
+    that the pool is never empty and that an index can occur twice.
+  - Decision: `genPooledIndex` and `genSmallCount` stay private, since
+    `elements` draws safely from a pool that is never empty.
+  - Test: `prop "genIndexPool"` (`GeneratorsSpec`), at least 1 index and
+    at most `max 1 size`. Covers, measured and minimum: an index with its
+    top bit set and a smaller one 49.5/24, 4+ indices 47.2/23, a single
+    index 37.1/18. `mixesTopBit` is `largeIndex`'s local test, moved to
+    the top level so that both share it.
+  - Mutations, each caught 3/3: a pool that can be empty, one index over
+    the size (1 draw in 10), small indices only, one index repeated.
+  - Checks: stack 377/0 (731 s); `make d` has no haddock warnings;
+    fourmolu, 80 columns and plan references clean. Skipped: wasm
+    (nothing depends on the word width), metatheory and rocq (nothing
+    they check changed).
 
 ## P1: Rocq proofs of the main properties
 
