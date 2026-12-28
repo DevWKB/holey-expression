@@ -5119,7 +5119,7 @@ prop_fmapKeepsHolding =
     -- more than keeping.
     holdsCovered :: FillingFold Text -> ([Text], Text) -> Property
     holdsCovered mappedFold input =
-        readsOnAfterFillingCover 23 mappedFold input $
+        readsOnAfterFillingCover 5 mappedFold input $
             prop_holdsFillingsCovered 25 mappedFold input
                 .&&. prop_keepsFillings mappedFold input
 
@@ -5151,11 +5151,15 @@ fmapFillingsProperty
     (caseSources@(source, mappingFunction), input) =
         checkCoverage
             . lawfulOrRandomCovers "the fold" source
-            . cover 17 (endedAfter holeFold (DT.concat (fst input))) "ended"
+            . cover 33 (endedAfter holeFold text) "ended"
             . cover
                 13
                 (mapJoinsShown mapping holeFold (inputPieces input))
                 "the map sends two fillings shown to one"
+            . cover
+                2.4
+                (isRight source && endsAfterFilling)
+                "a random fold: a filling, then ended with more text to spare"
             $ promiseCovered mappedFold input
                 .&&. lawsThatHold
                     fewerSplitsChecked
@@ -5169,6 +5173,21 @@ fmapFillingsProperty
         mappedFold = mapping <$> holeFold
         mapping :: Text -> Text
         mapping = applyRandom mappingFunction
+
+        -- The text the fold input cuts into pieces.
+        text :: Text
+        text = DT.concat (fst input)
+
+        -- Whether the fold's whole reading of the text is a filling, and
+        -- the fold, having read the more text too, has ended and hands
+        -- back some of it.
+        endsAfterFilling :: Bool
+        endsAfterFilling =
+            isRight (runFold holeFold text)
+                && maybe
+                    False
+                    (not . DT.null . snd)
+                    (fillingEnded (foldMore holeFold (text <> snd input)))
 
         -- The fold laws that hold for the source's kind of fold.
         lawsThatHold

@@ -2286,9 +2286,11 @@ by the counterexample after the proof.
   text read whole, which is all these two claims read of $\phi$. Both
   properties also check the laws of $g\cdot\phi$ for the lawful $\phi$, and
   law~1 alone for the random ones, which satisfy it since they read only the
-  text. In both, at least 17\% ended and 13\% with the map sending two
-  different fillings shown to one; with a filling at the text, at least
-  17\% for keeping and 25\% for holding; and for holding, 23\% with that and
+  text. In both, at least 33\% ended, 13\% with the map sending two
+  different fillings shown to one, and 2.4\% with a random fold that shows
+  a filling at the text and, after the further text, has ended and hands
+  back some of it; with a filling at the text, at least
+  17\% for keeping and 25\% for holding; and for holding, 5\% with that and
   the mapped fold reading on after the further text. Gap: the converse
   in part~2 has no property of its own. It follows from part~1, which is
   tested over every fold; a direct test would need the laws as a verdict
@@ -3898,8 +3900,12 @@ a rejected side on.
   \cref{lem:keeping-text-read-folds}, and of a random fold by the text
   read made to keep its fillings (the test helper
   \hs{keepingRandomFoldOf}): once a prefix of the text read shows a
-  filling, it does not reject, and it shows its end only when the text
-  it hands back is a suffix of the text after the longest such prefix.
+  filling, it does not reject, and an end hands back a suffix of the text
+  after the longest such prefix. That is the text drawn for it when it is
+  such a suffix; otherwise it is as many of the last characters as the drawn
+  text has, modulo the number of lengths allowed. A drawn text is hardly
+  ever such a suffix, so dropping those ends instead would leave folds that
+  hardly ever end once they show a filling.
   That change leaves a fold that keeps its fillings as it is, so the
   family reaches every such fold, after each text read whole, which is
   all part~2 reads of $\psi$. The family of $\phi$ is drawn first. Half
@@ -3918,7 +3924,7 @@ a rejected side on.
   anything, mostly handing back text, and then no part reads past the
   separator. Searching within the drawn family keeps each family as
   likely. Without the search only about 5\% of cases have a filling at
-  $x$, and about 1\% that and a stop after $xy$. At least 38\% with a
+  $x$, and fewer still that and a stop after $xy$. At least 38\% with a
   separator in $x$, 20\% with a filling at $x$, 11\% with a filling at
   $x$ and a $\phi$ that need not be lawful, and 13\% with a filling at
   $x$ and the pair rejected or ended after $xy$. The unit tests ``validateFold: a filling, then a

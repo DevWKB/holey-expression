@@ -940,11 +940,14 @@ rejectingAlways reason holeFold =
 
 -- | The fold of 'randomFoldOf', made to keep its fillings
 -- (@def:keeps-fillings@ in the metatheory): once a prefix of the text read
--- shows a filling, it doesn't reject, and it shows its end only when the
--- text it hands back is a suffix of the text after the longest such
--- prefix. It need not be lawful. The change leaves a fold that keeps its
--- fillings as it is, so every such fold shows what one of these shows
--- after each text read whole. It costs what 'promisingRandomFoldOf' costs.
+-- shows a filling, it doesn't reject, and an end hands back only a suffix
+-- of the text after the longest such prefix: the drawn text when it is one,
+-- and otherwise the last characters of the text after that prefix. The
+-- drawn text is hardly ever such a suffix, so without this a fold would
+-- hardly ever end once it shows a filling. It need not be lawful. The
+-- change leaves a fold that keeps its fillings as it is, so every such fold
+-- shows what one of these shows after each text read whole. It costs what
+-- 'promisingRandomFoldOf' costs.
 keepingRandomFoldOf :: RandomFold -> FillingFold Text
 keepingRandomFoldOf = promisingRandomFoldOf Left
 
@@ -1002,20 +1005,31 @@ promisingRandomFoldOf shownForReason randomFold =
             (Left reason, Just _, Nothing) -> shownForReason reason
             _ -> readingDrawn
 
-        -- The drawn end, unless it hands back more than the text after the
-        -- longest prefix that shows a filling.
+        -- The drawn end, trimmed to what it may hand back.
         endShown :: Maybe (Text, Text)
-        endShown = do
-            end@(_, handedBack) <-
-                applyRandom (randomEnded randomFold) prefix
-            case longestWith readingDrawn of
-                Just fillingLength
-                    | not
-                        ( handedBack
-                            `DT.isSuffixOf` DT.drop fillingLength prefix
-                        ) ->
-                        Nothing
-                _ -> Just end
+        endShown =
+            trimmedEnd <$> applyRandom (randomEnded randomFold) prefix
+
+        -- An end as it is, or, once a prefix shows a filling, one that
+        -- hands back a suffix of the text after the longest such prefix:
+        -- the drawn text when it is one, and otherwise as many characters
+        -- as it has, counted modulo how many lengths there are.
+        trimmedEnd :: (Text, Text) -> (Text, Text)
+        trimmedEnd end@(filling, handedBack) = case longestWith readingDrawn of
+            Just fillingLength
+                | not (handedBack `DT.isSuffixOf` textAfterFilling) ->
+                    (filling, DT.takeEnd lengthAllowed textAfterFilling)
+              where
+                -- The text after the longest prefix that shows a filling.
+                textAfterFilling :: Text
+                textAfterFilling = DT.drop fillingLength prefix
+
+                -- How many characters the trimmed end hands back.
+                lengthAllowed :: Int
+                lengthAllowed =
+                    DT.length handedBack
+                        `mod` (DT.length textAfterFilling + 1)
+            _ -> end
 
         -- The length of the longest prefix that shows a filling, this one
         -- included, with the given whole reading.
