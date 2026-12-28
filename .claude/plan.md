@@ -3412,7 +3412,54 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           boxes); 80 columns and plan references clean. No Haskell suite:
           no `.hs` change.
         - Offered next: `charFold` and `keywordFold`, through
-          `foldChunks_readsBy`; neither is modelled in Rocq yet.
+          `foldChunks_readsBy`. Taken, the next item.
+      - [x] The rest of `conj:text-folds-read`: `charFold` and
+        `keywordFold`. Done 2026-12-28 (your request; reviewed). Approved
+        plan:
+        `~/.claude/plans/lively-crunching-flurry-of-68bc4cd9-a55c-44b9-822b-c9bccd6d3da5.md`
+        (since overwritten by the next item's plan).
+        - Rocq: `charFold`'s machine, `expectedChar` and
+          `charFold_readsBy` (`MachineFolds.v`); `KeywordFold.v`, new:
+          `lookupKey`, the trie, `keywordFold`'s machine and
+          `keywordFold_readsBy`, for every list of words and any
+          messages. Neither theorem has a hypothesis.
+        - Decided: a trie's children are a list of pairs, not a map, and
+          the messages are arguments; both are recorded as shape
+          differences. `KeywordTrie` turns off Rocq's automatic induction
+          schemes, which warn for a type nested in pairs.
+        - Metatheory: the conjecture is now `lem:text-folds-read`, with a
+          proof on paper, and covers `enumFold` as an instance.
+        - Experiment `machine-fold-examples`: five more examples, all
+          agree with the library.
+        - Off-plan: one more lemma, `keywordFold_state`; the example with
+          no words reads nothing, not the empty text.
+        - Checks: `make rocq` 17 s, 329 closed; `make metatheory` clean
+          (the same 16 overfull boxes). No Haskell suite: no `.hs` change.
+      - [x] Which text folds keep and hold their fillings, in Rocq. Done
+        2026-12-28 (your request; reviewed). Approved plan: the same file.
+        - Rocq: `readsBy_keepsFillings` and `readsBy_holdsFillings`
+          (`Folds.v`), for any fold that reads by an oracle;
+          `charFold_holdsFillings`, `spanFold_holdsFillings`,
+          `nonEmptyFold_holdsFillings` (`MachineFolds.v`);
+          `keywordFold_keepsFillings` and `keywordFold_holdsFillings`,
+          the latter both ways (`KeywordFold.v`).
+        - Decided: through the oracle, not `foldFilling_keepsFillings` and
+          `foldFilling_holdsFillings`, which look at states and give one
+          direction only.
+        - Metatheory: `lem:reads-by-keeps-holds`, new; the records of
+          `lem:library-folds-keep` and `lem:library-folds-hold`, still in
+          part. Gap recorded: no property over a fold with an arbitrary
+          oracle.
+        - Off-plan: the plan said `validateFold atMost100 naturalFold`
+          rejects at `1000`; it shows a reason there and rejects at
+          `1000,`, as the unit test checks. The new lemma stands after
+          `def:holds-fillings`, not after `lem:text-folds-read`.
+        - Checks: `make rocq` 23 s, 336 closed, no axioms;
+          `make metatheory` clean (16 overfull boxes); 80 columns and plan
+          references clean. No Haskell suite: no `.hs` change.
+        - Left in Rocq: keeping for `textFold`, `wholeFold` and
+          `realFloatFold`, holding for the first two; the machines of the
+          digit folds, `decimalFold` and `clockFold` aren't modelled.
     - [x] 4. `orFold`, `eitherFold`, `withEndValue`.
       Done 2026-12-27 (reviewed). Approved plan (`/recheckplan` once):
       `~/.claude/plans/zippy-chasing-tulip-of-8f82c375-2df3-4690-9aff-e19a6a760b12.md`.

@@ -1,44 +1,45 @@
-# Sign-off, 2026-12-28 (twentieth session)
+# Sign-off, 2026-12-28 (twenty-first session)
 
 ## Where we are
 - Branch `claude-dev`, not pushed this session.
-- Commits this session: `33d2c89` (the list converse), `71ce138` (its
-  close), "Prove what the span folds read", then the one that holds this
-  file.
-- Last closed: `spanFold` and `nonEmptyFold` proved to read what they
-  should (plan, P1.11, part 3, its last item). No nightly needed: no `.hs`
-  change.
-- Closed before it: the converse of `lem:list-fold-keeps` has a property
-  (P1.11, part 7, its last item). Nightly pending, as are "Random folds that
-  end where a fold can end" and the `fmap` finding (P1.11, part 6), and
-  "Export `genIndexPool`" (plan, end of "R2").
-- Last checks, on this commit's code: stack 378/0 (778 s), `make rocq`
-  (325 closed, no axioms) and `make metatheory` (no undefined reference).
-  Cabal and wasm not run on this session's test change; the nightly covers
-  them.
+- Commits this session: "Prove what the char and keyword folds read and
+  hold", then the one that holds this file.
+- Last closed, both in the plan's P1.11, part 3, its last two items:
+  - `charFold` and `keywordFold` proved to read what they should
+    (`conj:text-folds-read` is now `lem:text-folds-read`);
+  - `charFold`, `spanFold` and `nonEmptyFold` proved to hold their
+    fillings, and `keywordFold` to keep them, and when it holds them.
+- No nightly needed for these: no `.hs` change.
+- Still nightly pending, from earlier sessions: the converse of
+  `lem:list-fold-keeps` (P1.11, part 7), "Random folds that end where a
+  fold can end" and the `fmap` finding (P1.11, part 6), and "Export
+  `genIndexPool`" (plan, end of "R2").
+- Last checks, on this commit's code: `make rocq` (23 s, 336 closed, no
+  axioms) and `make metatheory` (no undefined reference, 16 overfull
+  boxes). The Haskell suites were not run this session: no `.hs` file
+  changed since stack's 378/0 of the session before.
 
 ## Open questions
-- Offered: the rest of `conj:text-folds-read`, `charFold` and
-  `keywordFold`. `foldChunks_readsBy` should cover the shared part;
-  neither fold is modelled in Rocq yet.
+- Offered: the rest of keeping and holding in Rocq. `textFold` and
+  `wholeFold` need a `ReadsBy` theorem, then `readsBy_holdsFillings`
+  applies; `realFloatFold` keeps, and doesn't hold; the machines of the
+  digit folds, `decimalFold` and `clockFold` aren't modelled.
 - Offered: make the other properties shrink too, about 25 over
   `forAll genReachable` and its like, with `shrinkSchema`.
 - Offered: biased generator branches for the covers that settle late
   (plan, "Findings from the nightly runs of 2026-12-27").
-- Offered: keeping and holding for chunk machines in general and for
-  `spanFold`; modelling the eight machines for
-  `lem:library-folds-keep`/`-hold`; the `endsAtDelimiter` corollary.
+- Offered: keeping and holding for chunk machines in general; the
+  `endsAtDelimiter` corollary.
 
 ## Next
 - No unticked task is on the plan. Ask the user what comes next: one of
   the offers above, or work towards release 0.5.0.0 (plan, "R2").
 - When a nightly newer than this file is green (`/nightly-report`), mark
-  the four tasks above green.
+  the four pending tasks above green.
 
 ## Notes
-- When a lemma's hypotheses get counterexamples, prove in Rocq that each
-  one keeps the other hypotheses: a computed trace alone let a wrong one
-  into an approved plan.
+- Check a counterexample's texts against its unit test before writing it
+  into a plan: this session's plan had one rejecting a character early.
 - The megaparsec 10 bug report (`.claude/megaparsec-bug-report.md`) is not
   filed. The user chose on 2026-12-28 to leave it for now: don't ask again
   unless they raise it.
