@@ -981,6 +981,144 @@ Proof.
   - apply machineExpected_lawfulByTextRead.
 Qed.
 
+(** Read whole, a text shows what the fold of the machine shows. *)
+Lemma foldChunks_after (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (start : State) (text : list Character) :
+  foldOutputs (foldMore (foldChunks step result rejection start) text)
+  = machineExpected step result rejection start text.
+Proof.
+  pose proof (foldChunks_reached readsInTurn rejectionStays start [text])
+    as shown.
+  cbn [fold_left concat] in shown. rewrite app_nil_r in shown.
+  exact shown.
+Qed.
+
+(** The fold of the machine from [start] reads by [oracle] and
+    [completable] when the state after each text makes the oracle's
+    filling, or a reason where it gives none ([readingIs]); is rejected
+    exactly when the text can't be completed ([rejectedIs]); and the oracle
+    reads only texts that can be ([onlyCompletable]).
+    The first two say what the oracle and the test are. Each of the others
+    is needed. In each example, which keeps the other two, the state is
+    the chunks read, and the fold, having read the text whole, ends at
+    [a], short of the longest prefix the oracle reads:
+    - [onlyCompletable]: a text of at most 1 character is its own filling,
+      and a longer one makes the filling [x] but is rejected. At [ab], the
+      oracle reads [ab], as [x].
+    - [readsInTurn]: every text is its own filling, but one that starts
+      with [abc] is rejected with a reason, and [ab] read as [a] and then
+      [b] makes a reason. At [abc], the oracle reads [ab].
+    - [rejectionStays]: every text is its own filling, but exactly [ab] and
+      [abcd] are rejected, with a reason. At [abcd], the oracle reads
+      [abc]. *)
+Theorem foldChunks_readsBy
+    (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (start : State) (oracle : list Character -> option Filling)
+    (completable : list Character -> bool)
+    (readingIs : forall (text : list Character) (value : Filling),
+       readingAfter step result start text = inr value
+       <-> oracle text = Some value)
+    (rejectedIs : forall text : list Character,
+       isRejected rejection (stateAfter step start text)
+       = negb (completable text))
+    (onlyCompletable : forall text : list Character,
+       completable text = false -> oracle text = None) :
+  ReadsBy (foldChunks step result rejection start) oracle completable.
+Proof.
+  intros text.
+  pose proof (foldChunks_after readsInTurn rejectionStays start text)
+    as shown.
+  unfold runFold. unfold foldOutputs, machineExpected in shown.
+  destruct (firstRejected step rejection start text) as [count |]
+    eqn:firstIs.
+  - (* Some prefix is rejected, the shortest with [count] characters. *)
+    pose proof (shortestAccepted_found _ _ _ firstIs)
+      as [countBound rejectedThere].
+    cbv beta in rejectedThere. unfold isRejected in rejectedThere.
+    destruct (rejection (stateAfter step start (firstn count text)))
+      as [reason |] eqn:reasonIs; [| discriminate rejectedThere].
+    (* No text from that prefix on can be completed. *)
+    assert (notAfter : forall more : list Character,
+      completable (firstn count text ++ more) = false).
+    { intros more. apply negb_true_iff. rewrite <- rejectedIs.
+      pose proof (f_equal snd (stateAfter_rejectedStays readsInTurn
+        rejectionStays start (firstn count text) more
+        ltac:(rewrite reasonIs; discriminate))) as sameRejection.
+      cbn [snd stateShown] in sameRejection.
+      unfold isRejected. rewrite sameRejection, reasonIs. reflexivity. }
+    (* So the oracle reads no prefix that long or longer. *)
+    assert (noneLater : forall longer : nat,
+      count <= longer -> oracle (firstn longer text) = None).
+    { intros longer longerBound. apply onlyCompletable.
+      rewrite <- (firstn_skipn count (firstn longer text)), firstn_firstn,
+        Nat.min_l by exact longerBound.
+      apply notAfter. }
+    (* A shorter prefix whose state makes no filling isn't read either. *)
+    assert (noneBefore : forall prefixLength upTo : nat,
+      prefixLength <= upTo ->
+      isFilling (readingAfter step result start
+                   (firstn prefixLength (firstn upTo text))) = false ->
+      oracle (firstn prefixLength text) = None).
+    { intros prefixLength upTo lengthBound noFilling.
+      rewrite firstn_firstn, Nat.min_l in noFilling by exact lengthBound.
+      destruct (oracle (firstn prefixLength text)) as [value |]
+        eqn:valueRead; [| reflexivity].
+      apply readingIs in valueRead. rewrite valueRead in noFilling.
+      discriminate noFilling. }
+    assert (textRejected : completable text = false)
+      by (rewrite <- (firstn_skipn count text); apply notAfter).
+    (* The rejected prefix's state makes a reason. *)
+    assert (noReading : forall value : Filling,
+      result (stateAfter step start (firstn count text)) <> inr value).
+    { intros value isRead. apply readingIs in isRead.
+      rewrite (noneLater count (le_n _)) in isRead. discriminate isRead. }
+    rewrite (onlyCompletable _ textRejected), textRejected.
+    destruct (fillingBefore step result start count text)
+      as [[value endLength] |] eqn:beforeIs;
+      injection shown as soFarIs rejectionShown endShown;
+      rewrite soFarIs, rejectionShown, endShown.
+    + (* It ends at the longest shorter prefix that makes a filling. *)
+      split.
+      { intros otherValue. split; [| discriminate].
+        intros isRead. contradiction (noReading otherValue isRead). }
+      split; [discriminate |]. intros _. left. exists value, endLength.
+      destruct count as [| shorter]; [discriminate beforeIs |].
+      apply pickedFilling_longest_iff in beforeIs
+        as (endBound & readThere & noLonger).
+      rewrite length_firstn in endBound, noLonger.
+      rewrite firstn_firstn, Nat.min_l in readThere by lia.
+      split; [lia |]. split; [apply readingIs; exact readThere |].
+      split; [| split; reflexivity].
+      intros longer longerAfter longerBound.
+      destruct (Nat.le_gt_cases (S shorter) longer) as [past | before];
+        [exact (noneLater longer past) |].
+      apply (noneBefore longer shorter); [lia |]. apply noLonger; lia.
+    + (* No prefix makes a filling, so it rejects. *)
+      split; [intros otherValue; split; discriminate |].
+      split; [discriminate |]. intros _. right.
+      split; [| split; [discriminate | reflexivity]].
+      intros prefixLength.
+      destruct (Nat.le_gt_cases count prefixLength) as [past | before];
+        [exact (noneLater _ past) |].
+      destruct count as [| shorter]; [lia |].
+      apply (noneBefore prefixLength shorter); [lia |].
+      apply (proj1 (pickedFilling_none_iff _ _) beforeIs).
+      rewrite length_firstn. lia.
+  - (* No prefix is rejected, so the text can be completed. *)
+    injection shown as soFarIs rejectionShown endShown.
+    assert (textCompletable : completable text = true).
+    { apply negb_false_iff. rewrite <- rejectedIs.
+      pose proof (shortestAccepted_none _ _ (length text) firstIs (le_n _))
+        as notRejected.
+      cbv beta in notRejected. rewrite firstn_all in notRejected.
+      exact notRejected. }
+    rewrite soFarIs, rejectionShown, endShown, textCompletable.
+    split; [exact (readingIs text) |].
+    split; [split; reflexivity | discriminate].
+Qed.
+
 End ChunkFoldLaws.
 
 (** ** The folds of machines that read a character at a time *)
@@ -1099,9 +1237,8 @@ Lemma foldFilling_after (start : State) (text : list Character) :
   = machineExpected (readByCharacters readCharacter rejection) result
       rejection start text.
 Proof.
-  pose proof (foldFilling_showsMachineFold start [text]) as shown.
-  cbn [fold_left concat] in shown. rewrite app_nil_r in shown.
-  exact shown.
+  apply foldChunks_after;
+    [exact foldFilling_readsInTurn | exact foldFilling_rejectionStays].
 Qed.
 
 (** When every rejected state makes a reason, a text whose whole reading
@@ -1507,6 +1644,95 @@ Theorem nonEmptyFold_lawful (missing : list Character)
     (unexpected : Character -> list Character) :
   Lawful (nonEmptyFold missing unexpected).
 Proof. apply spanFold_lawful. Qed.
+
+(** What a span fold with the test [accepts] reads: a non-empty text whose
+    every character passes, as itself. The tests' [expectedSpan]. *)
+Definition expectedSpan (accepts : Character -> bool)
+    (text : list Character) : option (list Character) :=
+  match text with
+  | [] => None
+  | _ :: _ => if forallb accepts text then Some text else None
+  end.
+
+(** What [nonEmptyFold] reads: any text but the empty one, as itself. The
+    tests' [expectedNonEmpty]. *)
+Definition expectedNonEmpty (text : list Character)
+  : option (list Character) :=
+  match text with
+  | [] => None
+  | _ :: _ => Some text
+  end.
+
+(** The state a span fold reaches on a text read whole: the text as its
+    only chunk, or no chunk for the empty text, when every character
+    passes the test; and rejected when one fails. *)
+Lemma spanState_after (accepts : Character -> bool)
+    (unexpected : Character -> list Character) (text : list Character) :
+  match stateAfter (spanStep accepts unexpected) (SpanRead []) text with
+  | SpanRead chunks =>
+      forallb accepts text = true
+      /\ chunks = match text with [] => [] | _ :: _ => [text] end
+  | SpanRejected _ => forallb accepts text = false
+  end.
+Proof.
+  destruct text as [| character laterCharacters]; [split; reflexivity |].
+  unfold stateAfter, spanStep.
+  destruct (find _ _) as [failing |] eqn:failingIs.
+  - apply find_some in failingIs as [failingIn fails].
+    apply negb_true_iff in fails.
+    apply not_true_iff_false. intros allPass.
+    rewrite (proj1 (forallb_forall _ _) allPass failing failingIn) in fails.
+    discriminate fails.
+  - split; [| reflexivity]. apply forallb_forall.
+    intros passing passingIn. apply negb_false_iff.
+    exact (find_none _ _ failingIs passing passingIn).
+Qed.
+
+(** [spanFold] reads what it should and stops at once, for every test and
+    any reasons: it reads the non-empty texts whose every character passes,
+    and a text can be completed while every character passes. *)
+Theorem spanFold_readsBy (missing : list Character)
+    (accepts : Character -> bool)
+    (unexpected : Character -> list Character) :
+  ReadsBy (spanFold missing accepts unexpected) (expectedSpan accepts)
+    (forallb accepts).
+Proof.
+  apply foldChunks_readsBy;
+    [apply spanStep_readsInTurn | apply spanStep_rejectionStays | | |].
+  - intros text value. unfold readingAfter, expectedSpan.
+    pose proof (spanState_after accepts unexpected text) as stateIs.
+    destruct (stateAfter _ _ text) as [chunks | reason].
+    + destruct stateIs as [allPass ->]. rewrite allPass.
+      destruct text; [split; discriminate |].
+      cbn [spanResult]. unfold concatReversed. cbn [rev app concat].
+      rewrite app_nil_r.
+      split; intros same; injection same as <-; reflexivity.
+    + rewrite stateIs. destruct text; split; discriminate.
+  - intros text.
+    pose proof (spanState_after accepts unexpected text) as stateIs.
+    unfold isRejected.
+    destruct (stateAfter _ _ text) as [chunks | reason];
+      cbn [spanRejection];
+      [rewrite (proj1 stateIs) | rewrite stateIs]; reflexivity.
+  - intros text someFails. unfold expectedSpan. rewrite someFails.
+    destruct text; reflexivity.
+Qed.
+
+(** [nonEmptyFold] reads any text but the empty one, for any reasons, and
+    never rejects or ends: every text can be completed. *)
+Theorem nonEmptyFold_readsBy (missing : list Character)
+    (unexpected : Character -> list Character) :
+  ReadsBy (nonEmptyFold missing unexpected) expectedNonEmpty
+    (fun _ => true).
+Proof.
+  intros text.
+  destruct (spanFold_readsBy missing (fun _ => true) unexpected text)
+    as (readingIs & readsOn & _).
+  assert (allPass : forallb (fun _ : Character => true) text = true)
+    by (apply forallb_forall; reflexivity).
+  unfold expectedSpan in readingIs. rewrite allPass in readingIs, readsOn.
+  split; [exact readingIs |]. split; [exact readsOn | discriminate].
+Qed.
 
 End SpanFolds.
 

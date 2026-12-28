@@ -2849,9 +2849,10 @@ fold'' falsified code that did either.
   with one that a part also uses. For \hs{listFold}, the texts hold as
   many items as the size allows, half the time natural numbers only, at
   least 42\% with more than four items.
-  For \hs{charFold}, \hs{spanFold}, \hs{nonEmptyFold} and
-  \hs{keywordFold}, the parameters and texts are drawn as in the record
-  of \cref{conj:text-folds-read}, with the same covers.
+  For \hs{spanFold} and \hs{nonEmptyFold}, the parameters and texts are
+  drawn as in the record of \cref{lem:span-folds-read}, and for
+  \hs{charFold} and \hs{keywordFold} as in that of
+  \cref{conj:text-folds-read}, with the same covers.
   ``listFold over any lawful fold'' (\hs{FillingFoldsSpec}), as the
   record of \cref{lem:list-fold-lawful} says,
   ``orFold and eitherFold over any lawful folds''
@@ -2899,8 +2900,7 @@ in Rocq, by \hs{wholeFold\_readsInTurn}, \hs{spanStep\_readsInTurn} and
 \hs{spanStep\_rejectionStays} and \hs{keptTextStep\_rejectionStays}
 (\cref{fact:fold-translation}).
 
-\begin{conjecture}[The text folds read what they should, and stop at
-  once]\label{conj:text-folds-read}
+\begin{definition}[Reading by an oracle]\label{def:reads-by}
   For a fold $\phi$, an \emph{oracle} $O:C^*\to\Phi\cup\{\bot\}$ and a
   set $V\subseteq C^*$ of the texts that can still be completed, say
   that $\phi$ \emph{reads by} $O$ and $V$ when, for every text $x$:
@@ -2908,17 +2908,100 @@ in Rocq, by \hs{wholeFold\_readsInTurn}, \hs{spanStep\_readsInTurn} and
   $\mathit{run}(\phi,x)=O(x)$; and $\phi\langle x\rangle$ is neither
   rejected nor ended if $x\in V$, and otherwise ended with $(O(c),b)$,
   where $x=cb$ and $c$ is the longest prefix of $x$ with $O(c)\ne\bot$,
-  or rejected when there is none. Then, for every test
-  $p:C\to\mathbb{B}$, every description $d$ and every list $\mathit{ws}$
-  of words with values:
-  \begin{itemize}
-    \item \hs{charFold} reads by $O(x)=x$ when $|x|=1$ and $\bot$
-          otherwise, and $V=\{x : |x|\le1\}$;
+  or rejected when there is none.
+\end{definition}
+
+\begin{lemma}[The span folds read what they should, and stop at
+  once]\label{lem:span-folds-read}
+  For every test $p:C\to\mathbb{B}$ and every description $d$
+  (\cref{def:reads-by}):
+  \begin{enumerate}
     \item \hs{spanFold}~$d$~$p$ reads by $O(x)=x$ when $x$ is not empty
           and every character of $x$ passes $p$, and $\bot$ otherwise,
           and $V$ the texts whose every character passes $p$;
     \item \hs{nonEmptyFold} reads by $O(x)=x$ when $x$ is not empty, and
-          $\bot$ otherwise, and $V=C^*$: it never rejects or ends;
+          $\bot$ otherwise, and $V=C^*$: it never rejects or ends.
+  \end{enumerate}
+\end{lemma}
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.MachineFolds}, for every type of characters, every test
+  and any messages (\cref{fact:fold-translation}): part~1 in
+  \hs{spanFold\_readsBy}, part~2 in \hs{nonEmptyFold\_readsBy}, and the
+  step on chunk machines in \hs{foldChunks\_readsBy}. Reading by an
+  oracle is \hs{ReadsBy}.}{%
+  For \hs{spanFold}, ``agrees with its oracle'' and ``stops as soon as no
+  text can complete it''; for \hs{nonEmptyFold}, ``agrees with its
+  oracle'' and ``never rejects or ends'' (all in \hs{FillingFoldsSpec}).
+  Texts are over the fold's own characters half the time, and otherwise
+  of any characters, every length growing with QuickCheck's size. At
+  least 14\% of \hs{nonEmptyFold}'s texts are longer than 3 characters,
+  and 16\% hold a character other than a and b. For \hs{spanFold}, $d$ is
+  a text of any characters and $p$ a random function (QuickCheck's,
+  \hs{RandomFunction}); each character of the text is one $p$ accepts
+  three times in four, and otherwise any character; at least 4.9\%
+  accepted with more than 3 characters, 47\% with a character other than
+  a, b and x, and 43\% with a $p$ that rejects a or b or accepts x. No
+  gap.}{\cref{lem:chunk-machine-folds}.}
+
+\begin{proof}
+  First, a step on any chunk machine that reads in turn and keeps its
+  rejections (\cref{lem:chunk-machine-folds}). Let $O$ and $V$ be such
+  that, for every text $x$, $\rho(s_x)$ is the filling $O(x)$, or a
+  reason when $O(x)=\bot$; $s_x$ is rejected exactly when $x\notin V$;
+  and $O(x)=\bot$ when $x\notin V$. Then the machine's fold reads by $O$
+  and $V$. By \cref{lem:chunk-machine-folds}, the fold shows what
+  \cref{def:folds} says of the machine.
+  \begin{itemize}
+    \item If no prefix of $x$ has a rejected state, then $x\in V$, and
+          the fold has neither rejected nor ended, with the whole reading
+          $\rho(s_x)$.
+    \item Otherwise let $p'$ be the shortest prefix of $x$ whose state is
+          rejected. Rejections are kept, so every text that begins with
+          $p'$ has a rejected state too: it is outside $V$, and $O$ gives
+          it $\bot$. So $x\notin V$ and $O(x)=\bot$, and the whole
+          reading, $\rho(s_{p'})$ or the rejection's reason, is a reason.
+          The prefixes of $x$ that $O$ reads are then all shorter than
+          $p'$. The fold ends at the longest of them, handing back the
+          rest, or rejects when there is none.
+  \end{itemize}
+  The first two conditions on $O$ and $V$ say what they are. The third,
+  and both on the machine's step, are needed. In these examples, each of
+  which keeps the other two, the state is the chunks read, and the fold,
+  having read the text whole, has ended at a, short of the longest prefix
+  that $O$ reads.
+  \begin{itemize}
+    \item That $O(x)=\bot$ outside $V$: a text of at most one character
+          is its own filling, and a longer one makes the filling x but is
+          rejected. At ab, $O$ reads ab, as x.
+    \item Reading in turn: each text is its own filling, but one that
+          begins with abc is rejected with a reason, and ab read as a and
+          then b makes a reason. At abc, $O$ reads ab.
+    \item Keeping its rejections: each text is its own filling, but
+          exactly ab and abcd are rejected, with a reason. At abcd, $O$
+          reads abc.
+  \end{itemize}
+
+  Part~1. \hs{spanFold} is the fold of a chunk machine that reads in turn
+  and keeps its rejections, as in \cref{lem:folds-lawful}. On a text $x$
+  that is not empty it looks for a character that fails $p$. If there is
+  none, the state holds $x$ and makes the filling $x$; if there is one,
+  the state is rejected and makes a reason. On the empty text the state
+  holds no chunk, makes a reason and is not rejected, and every character
+  of the empty text passes. So the three conditions hold for the $O$ and
+  $V$ of part~1.
+
+  Part~2. \hs{nonEmptyFold} is \hs{spanFold} with the test that every
+  character passes, so $V=C^*$, and $O$ reads every text that is not
+  empty.
+\end{proof}
+
+\begin{conjecture}[The character and keyword folds read what they
+  should, and stop at once]\label{conj:text-folds-read}
+  For every list $\mathit{ws}$ of words with values
+  (\cref{def:reads-by}):
+  \begin{itemize}
+    \item \hs{charFold} reads by $O(x)=x$ when $|x|=1$ and $\bot$
+          otherwise, and $V=\{x : |x|\le1\}$;
     \item \hs{keywordFold}~$\mathit{ws}$ reads by $O(x)$ the value of
           the first pair in $\mathit{ws}$ whose word is $x$, and $\bot$
           when there is none, and $V$ the texts that are a prefix of a
@@ -2926,22 +3009,14 @@ in Rocq, by \hs{wholeFold\_readsInTurn}, \hs{spanStep\_readsInTurn} and
   \end{itemize}
 \end{conjecture}
 \record{conjecture.}{none.}{%
-  For \hs{charFold} and \hs{spanFold}, ``agrees with its oracle'' and
-  ``stops as soon as no text can complete it''; for \hs{nonEmptyFold},
-  ``agrees with its oracle'' and ``never rejects or ends''; for
-  \hs{keywordFold}, ``agrees with lookup'' and ``stops as soon as no word
-  can follow'' (all in \hs{FillingFoldsSpec}). Texts are over the fold's
-  own characters half the time, and otherwise of any characters, every
-  length growing with QuickCheck's size; for \hs{charFold}, the
-  fold's own fillings, alone or followed by more text, beside them; at
-  least 19\% and 14\% of \hs{charFold}'s and
-  \hs{nonEmptyFold}'s texts are longer than 3 characters, and 22\% and
-  16\% hold a character other than a and b. For \hs{spanFold}, $d$ is a
-  text of any characters and $p$ a random function (QuickCheck's,
-  \hs{RandomFunction}); each character of the text is one $p$ accepts three times
-  in four, and otherwise any character; at least 4.9\% accepted with
-  more than 3 characters, 47\% with a character other than a, b and x,
-  and 43\% with a $p$ that rejects a or b or accepts x. For
+  For \hs{charFold}, ``agrees with its oracle'' and ``stops as soon as no
+  text can complete it''; for \hs{keywordFold}, ``agrees with lookup''
+  and ``stops as soon as no word can follow'' (all in
+  \hs{FillingFoldsSpec}). \hs{charFold}'s texts are over a and b half the
+  time, and otherwise of any characters, every length growing with
+  QuickCheck's size, with the fold's own fillings, alone or followed by
+  more text, beside them; at least 19\% are longer than 3 characters,
+  and 22\% hold a character other than a and b. For
   \hs{keywordFold}, as many words as the size allows, each over a and b
   half the time and otherwise of any characters; then a random sublist
   of them, each extended by more such text, so that a word is often a
@@ -7591,6 +7666,7 @@ behind a proved lemma.
   \cref{def:folds}, \cref{def:keeps-fillings}, \cref{def:holds-fillings},
   \cref{def:guarded-fold}, \cref{lem:prefix-fold-lawful},
   \cref{def:text-read-folds}, \cref{lem:text-read-folds},
+  \cref{def:reads-by}, \cref{lem:span-folds-read},
   \cref{def:or-fold}, \cref{lem:validate-fold-lawful},
   \cref{lem:pair-fold-lawful}, \cref{lem:list-fold-lawful} or
   \cref{lem:list-fold-keeps}:
@@ -7630,6 +7706,16 @@ behind a proved lemma.
       \hs{heldFoldOf} & same name & $\eta_{w,\tau}$\\
       --- & \hs{fillingsOf} & $E(y)$, with the fillings\\
       \hs{stopOfFold} & same name & $\tau_\phi$\\
+      --- & \hs{ReadsBy} & reads by $O$ and $V$\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  The folds of machines:
+  \begin{center}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
       \hs{foldChunks} & same name & a chunk machine's fold\\
       local \hs{reading}, \hs{more} & \hs{reading} & it, at a state\\
       local \hs{completeAt} & same name & a complete state\\
@@ -7650,6 +7736,8 @@ behind a proved lemma.
       \hs{SpanReading} & same name & a state of \hs{spanFold}\\
       \hs{spanFold}, \hs{nonEmptyFold} & same names
         & a chunk machine's fold\\
+      \hs{expectedSpan} & same name & \hs{spanFold}'s $O$\\
+      \hs{expectedNonEmpty} & same name & \hs{nonEmptyFold}'s $O$\\
       \hs{realFloatFold} & same name & a chunk machine's fold\\
       their \hs{readChunk} & \hs{spanStep}, \hs{keptTextStep}
         & the step\\
@@ -8232,6 +8320,15 @@ proved lemma as closed under the global context.
     \ref{fact:repeated-holes} & repeatedHoles & design fact & proved\\
     \ref{lem:repeated-compose} & Repeated holes of a composition
       & proved in Rocq & proved\\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\begin{center}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    & Claim & Status & Rocq\\
+    \midrule
     \ref{lem:fold-map} & Mapping over a fold's fillings & proved in Rocq
       & proved\\
     \ref{lem:fold-map-commutes} & The combinators commute with mapping
@@ -8246,8 +8343,10 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{lem:fold-filling-lawful} & Every fold of a machine is lawful
       & proved in Rocq & proved\\
-    \ref{conj:text-folds-read} & The text folds read what they should,
-      and stop at once & conjecture & none\\
+    \ref{lem:span-folds-read} & What the span folds read
+      & proved in Rocq & proved\\
+    \ref{conj:text-folds-read} & What the character and keyword folds read
+      & conjecture & none\\
     \ref{lem:delimited-fold-lawful} & The delimited fold is lawful
       & proved in Rocq & proved\\
     \ref{lem:prefix-fold-lawful} & The tests' prefix fold is lawful

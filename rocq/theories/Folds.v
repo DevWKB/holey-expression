@@ -254,6 +254,35 @@ Definition HoldsFillings (holeFold : FillingFold Character Filling)
        \/ exists value : Filling,
              runFold holeFold (text ++ more) = inr value.
 
+(** [holeFold] reads by [oracle], the filling of a text if it has one, and
+    [completable], whether a text can still be completed. For every text:
+    its whole reading is a filling exactly when the oracle gives one, and
+    that one; it has neither rejected nor ended while the text can be
+    completed; and otherwise it has ended at the longest prefix the oracle
+    reads, handing back the rest, or has rejected when there is none. *)
+Definition ReadsBy (holeFold : FillingFold Character Filling)
+    (oracle : list Character -> option Filling)
+    (completable : list Character -> bool) : Prop :=
+  forall text : list Character,
+    (forall value : Filling,
+       runFold holeFold text = inr value <-> oracle text = Some value)
+    /\ (completable text = true ->
+          fillingRejected (foldMore holeFold text) = None
+          /\ fillingEnded (foldMore holeFold text) = None)
+    /\ (completable text = false ->
+          (exists (value : Filling) (endLength : nat),
+             endLength <= length text
+             /\ oracle (firstn endLength text) = Some value
+             /\ (forall longer : nat,
+                   endLength < longer -> longer <= length text ->
+                   oracle (firstn longer text) = None)
+             /\ fillingRejected (foldMore holeFold text) = None
+             /\ fillingEnded (foldMore holeFold text)
+                = Some (value, skipn endLength text))
+          \/ ((forall count : nat, oracle (firstn count text) = None)
+              /\ fillingRejected (foldMore holeFold text) <> None
+              /\ fillingEnded (foldMore holeFold text) = None)).
+
 (** A fold that has rejected its filling for good with [reason], whose
     whole reading is [wholeReading]: the library's [rejectedWith]. *)
 CoFixpoint rejectedWith (wholeReading : list Character + Filling)
