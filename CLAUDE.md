@@ -60,7 +60,7 @@ three times.
   hspec's `--times`. Each run writes a log to `logs/nightly/<date>-<time>/`.
   `summary.txt` there gives the tree tested (commit and tree hash) and a
   PASS or FAIL line per run. A run fails on a non-zero exit, or when it
-  prints no `N examples` line. It takes about 2½ hours, and `caffeinate`
+  prints no `N examples` line. It takes about 4 hours, and `caffeinate`
   keeps the Mac awake. Leave the tree alone until it ends.
 - One spec, by its `describe` text:
   `stack test --ta '-m "normal form"'` or
