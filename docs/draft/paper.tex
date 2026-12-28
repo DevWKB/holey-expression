@@ -164,55 +164,58 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
     {
       \inferrule* [leftskip=2em]
       {
+        \makebox[5em][c]{$
         \raisebox{2em}{$\displaystyle
           \inferrule*
           {
-            \inferrule*
-            {
+            \makebox[5em][c]{$
               \inferrule*
               {
                 \inferrule*
                 {
                   \inferrule*
+                  {
+                    \inferrule*
+                    { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
+                    { [[ |- hp]] }
+                    \quad
+                    \inferrule*
+                    {~}
+                    { [[l in |fhls|]] }
+                  }
+                  { [[ hp |- l .: Filled ]] }
+                }
+                { [[hp |- [l] ]] }
+                \inferrule*
+                {
+                  \inferrule*
                   { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
                   { [[ |- hp]] }
-                  \\
+                  \quad
                   \inferrule*
                   {~}
-                  { [[l in |fhls|]] }
+                  { [[ k in |phls| ]] }
                 }
-                { [[ hp |- l .: Filled ]] }
+                { [[hp |- k .: Plugged]] }
               }
-              { [[hp |- [l] ]] }
+              { [[hp |- k:[l] ]] }
+              \quad
               \inferrule*
               {
                 \inferrule*
                 { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
                 { [[ |- hp]] }
-                \\
+                \quad
                 \inferrule*
                 {~}
-                { [[ k in |phls| ]] }
+                { [[ j in |fhls| ]] }
               }
-              { [[hp |- k .: Plugged]] }
-            }
-            { [[hp |- k:[l] ]] }
-            \quad
-            \inferrule*
-            {
-              \inferrule*
-              { [[|ehls| inter |fhls| inter |phls| = emptyset]] }
-              { [[ |- hp]] }
-              \\
-              \inferrule*
-              {~}
-              { [[ j in |fhls| ]] }
-            }
-            { [[ hp |- j .: Filled]] }
+              { [[ hp |- j .: Filled]] }
+            $}
           }
           {[[hp |- j:k:[l] ]]}
         $}
-        \\
+        \quad
         \inferrule*
         {
           \inferrule*
@@ -224,6 +227,7 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
           { [[ i in |ehls|]] }
         }
         { [[ hp |- i .: Empty]] }
+      $}
       }
       { [[hp |- i:j:k:[l] ]] }
       \quad
@@ -233,7 +237,6 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
     }
     { [[hp |- compose t1 i:j:k:[l] ( chunk t2 )]] }
   $}
-
 \end{mathpar}
 
 \bibliography{refs}
