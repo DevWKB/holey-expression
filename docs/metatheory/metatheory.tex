@@ -2816,10 +2816,11 @@ fold'' falsified code that did either.
   covers \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
   \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and
   \hs{charFold}, which the library builds with \hs{foldFilling} from
-  total functions (\hs{enumFold} through \hs{keywordFold}). Of their
-  machines, only those of \hs{charFold} and \hs{keywordFold} are
-  modelled (\cref{lem:text-folds-read}), and the others need not be, as
-  the theorem is about every machine. It also
+  total functions (\hs{enumFold} through \hs{keywordFold}). The theorem
+  is about every machine, so it needs no model of theirs; they are
+  modelled for what they read (\cref{lem:text-folds-read}) and for
+  keeping and holding their fillings (\cref{lem:library-folds-keep} and
+  \cref{lem:library-folds-hold}). It also
   proves \hs{spanFold} lawful for every test and any messages, in
   \hs{spanFold\_lawful}; \hs{nonEmptyFold}, in
   \hs{nonEmptyFold\_lawful}; and \hs{realFloatFold} for every character
@@ -3020,7 +3021,8 @@ $V=\emptyset$, and \hs{keywordFold} is rejected before it reads anything.
   messages: part~1 in \hs{charFold\_readsBy}, of
   \hs{HoleyExp.MachineFolds}, and part~2 in \hs{keywordFold\_readsBy},
   of \hs{HoleyExp.KeywordFold}, for every type of values and every list
-  of words. \hs{enumFold} is not modelled.}{%
+  of words. The same module defines \hs{enumFold}, as the
+  \hs{keywordFold} of any values with any names.}{%
   For \hs{charFold}, ``agrees with its oracle'' and ``stops as soon as no
   text can complete it''; for \hs{keywordFold}, ``agrees with lookup''
   and ``stops as soon as no word can follow''; and for \hs{enumFold} at
@@ -3612,7 +3614,12 @@ where a claim is over every lawful fold.
   and \hs{keepingFoldOf\_keepsFillings}; part~2 is
   \hs{keepingFold\_readOff}, after any pieces; part~3 is
   \hs{foldFilling\_keepsFillings}, for the fold \hs{foldFilling} builds,
-  which is the fold of the machine (\cref{lem:fold-filling-lawful}).}{%
+  which is the fold of the machine (\cref{lem:fold-filling-lawful}). It
+  follows from the same fact about every chunk machine whose step reads
+  in turn and keeps its rejections, \hs{foldChunks\_keepsFillings}: such
+  a machine's fold reads by an oracle, the filling that the state after a
+  text makes (\hs{foldChunks\_readsItself}), and so keeps its fillings
+  (\cref{lem:reads-by-keeps-holds}).}{%
   ``a fold that keeps its fillings keeps them, and is lawful''
   (\hs{FillingFoldsSpec}), for parts~1 and~3: $\kappa_{w,\tau}$ with $w$
   and $\tau$ drawn as for ``a random lawful fold'' (the record of
@@ -3993,21 +4000,25 @@ a rejected side on.
           if it has ended there, and its whole reading if not.
   \end{enumerate}
 \end{lemma}
-\record{proved on paper; the proof follows.}{in part.
+\record{proved on paper; the proof follows. Both parts are also proved in
+  Rocq.}{proved (\cref{fact:fold-translation}).
   \hs{HoleyExp.Folds} proves \hs{rejectedFold} keeps its fillings, in
-  \hs{rejectedFold\_keepsFillings} (\cref{fact:fold-translation}).
+  \hs{rejectedFold\_keepsFillings}.
   \hs{HoleyExp.PairFold} proves part~2, in \hs{pairFold\_keepsFillings}
   and \hs{pairFold\_keepsFillings\_onlyIf}.
   \hs{HoleyExp.KeywordFold} proves it of \hs{keywordFold}, for every list
   of words, in \hs{keywordFold\_keepsFillings}, and \hs{enumFold} is
   \hs{keywordFold} over the shown values. \hs{charFold}, \hs{spanFold} and
-  \hs{nonEmptyFold} hold their fillings, so they keep them (the record of
-  \cref{lem:library-folds-hold}).
-  \hs{textFold}, \hs{wholeFold} and \hs{realFloatFold} are modelled, but
-  this is not proved of them. The number folds left and \hs{clockFold} are
-  folds of machines, which \hs{foldFilling\_keepsFillings} covers in
-  general (\cref{lem:keeping-text-read-folds}); their machines are not
-  modelled.}{%
+  \hs{nonEmptyFold} hold their fillings, so they keep them, and so do
+  \hs{textFold}, \hs{naturalFold}, \hs{integerFold} and \hs{boundedFold}
+  (the record of \cref{lem:library-folds-hold}).
+  \hs{HoleyExp.MachineFolds} proves it of \hs{wholeFold}, for every
+  parser, in \hs{wholeFold\_keepsFillings}, and of \hs{realFloatFold}, for
+  every character automaton and every conversion of the text, so at every
+  number type, in \hs{realFloatFold\_keepsFillings}.
+  \hs{HoleyExp.NumberFolds} proves it of \hs{decimalFold} and
+  \hs{clockFold}, in \hs{decimalFold\_keepsFillings} and
+  \hs{clockFold\_keepsFillings}.}{%
   ``keeps its fillings'' (\hs{FillingFoldsSpec}), for part~1, beside the
   fold laws of each fold and over the same fold input, with $x$ the text
   and $y$ the further text: \hs{naturalFold}; \hs{integerFold};
@@ -4228,9 +4239,11 @@ makes a filling.
   \hs{heldReading} and $\eta_{w,\tau}$ as \hs{heldFoldOf}. Part~1 is
   \hs{textReadFoldOf\_lawful} and \hs{heldFoldOf\_holdsFillings};
   part~2 is \hs{heldFold\_readOff}, after any pieces; part~3 is
-  \hs{foldFilling\_holdsFillings} (with \hs{machineState\_holds}, a
-  state that makes a filling reaching only such states until one is
-  rejected).}{%
+  \hs{foldFilling\_holdsFillings}. It follows from
+  \hs{foldChunks\_holdsFillings}, for every chunk machine whose step reads
+  in turn and keeps its rejections, and whose rejected states make
+  reasons: its fold holds its fillings exactly when, past a text whose
+  state makes a filling, every state that is not rejected makes one.}{%
   ``a fold that holds its fillings holds them, and is lawful''
   (\hs{FillingFoldsSpec}), for parts~1 and~3: $\eta_{w,\tau}$ with $w$
   and $\tau$ drawn as for ``a random lawful fold'' (the record of
@@ -4372,26 +4385,37 @@ So it does not keep its fillings, and reads by no $O$ and $V$.
           fillings.
   \end{itemize}
 \end{lemma}
-\record{proved on paper; the proof follows.}{in part.
+\record{proved on paper; the proof follows. All of it is also proved in
+  Rocq, for the names LT, EQ and GT of \hs{Ordering}, and False and True
+  of \hs{Bool}. That \hs{show} prints those is a design fact, checked by
+  running it (\hs{experiments/machine-fold-examples}).}{proved
+  (\cref{fact:fold-translation}).
   \hs{HoleyExp.Folds} defines holding as \hs{HoldsFillings}, and proves
   that \hs{rejectedFold} holds its fillings, in
-  \hs{rejectedFold\_holdsFillings} (\cref{fact:fold-translation}).
+  \hs{rejectedFold\_holdsFillings}.
   \hs{HoleyExp.PairFold} proves the claims about \hs{pairFold}, in
   \hs{pairFold\_holdsFillings} and
   \hs{pairFold\_holdsFillings\_onlyIf}.
   \hs{HoleyExp.MachineFolds} proves that \hs{charFold}, \hs{spanFold} and
-  \hs{nonEmptyFold} hold their fillings, in
+  \hs{nonEmptyFold} do, in
   \hs{charFold\_holdsFillings}, \hs{spanFold\_holdsFillings} and
   \hs{nonEmptyFold\_holdsFillings}; and \hs{HoleyExp.KeywordFold} proves
   when \hs{keywordFold} does, both ways, in
   \hs{keywordFold\_holdsFillings}. \hs{enumFold} is \hs{keywordFold} over
-  the shown values; that the names of \hs{Ordering} and \hs{Bool} meet its
-  condition is not proved in Rocq.
-  \hs{textFold} and \hs{wholeFold} are modelled, but this is not proved of
-  them. \hs{naturalFold}, \hs{integerFold} and \hs{boundedFold} are folds
-  of machines, which \hs{foldFilling\_holdsFillings} covers in general
-  (\cref{lem:holding-text-read-folds}); their machines are not
-  modelled.}{%
+  the shown values. No name of an \hs{Ordering} starts another one, and
+  neither does a name of a \hs{Bool}. That is enough for the condition, by
+  \hs{keywordFold\_holdsFillings\_wordsApart}, so \hs{enumFold} holds its
+  fillings at both types, in \hs{orderingFold\_holdsFillings} and
+  \hs{boolFold\_holdsFillings}.
+  \hs{HoleyExp.MachineFolds} also proves when \hs{wholeFold} does, both
+  ways, in \hs{wholeFold\_holdsFillings}, and that \hs{textFold} does, in
+  \hs{textFold\_holdsFillings}. \hs{HoleyExp.NumberFolds} proves that
+  \hs{digitsFold} does, with or without a minus and for any limits, in
+  \hs{digitsFold\_holdsFillings}: \hs{naturalFold}, \hs{integerFold} and
+  \hs{boundedFold} are its instances. It also proves that the first three
+  folds listed below don't hold theirs, in
+  \hs{decimalFold\_doesNotHold}, \hs{realFloatFold\_doesNotHold} and
+  \hs{clockFold\_doesNotHold}.}{%
   ``holds its fillings'' (\hs{FillingFoldsSpec}), beside ``keeps its
   fillings'' and the fold laws of each fold: \hs{naturalFold};
   \hs{integerFold}; \hs{boundedFold} at \hs{Int}, \hs{Int8}, \hs{Word8}
@@ -4497,7 +4521,11 @@ ended.
   at $uv$ a reason, neither rejected nor ended. The claims about
   \hs{charFold}, \hs{keywordFold}, \hs{spanFold} and \hs{nonEmptyFold}
   also follow from the oracles they read by, with no look at their states
-  (\cref{lem:reads-by-keeps-holds}), which is how Rocq proves them.
+  (\cref{lem:reads-by-keeps-holds}), which is how Rocq proves them. Rocq
+  proves the claims about the other folds of machines, and about
+  \hs{wholeFold}, by the same lemma, with a machine's own fillings as its
+  oracle (the records of \cref{lem:keeping-text-read-folds} and
+  \cref{lem:holding-text-read-folds}).
 
   \hs{spanFold} $d$ $t$, and \hs{nonEmptyFold} with it, are built by the
   library's chunk builder, whose steps read in turn (the proof of
@@ -7784,7 +7812,12 @@ behind a proved lemma.
   \hs{spanFold}, \hs{nonEmptyFold} and \hs{realFloatFold}, and
   the spec's model of a machine's fold, \hs{machineExpectedBy}, as
   \hs{machineExpected}; and \hs{charFold}. \hs{HoleyExp.KeywordFold}
-  translates \hs{keywordFold}, with its trie. \hs{HoleyExp.OrFold} translates \hs{orFold} and
+  translates \hs{keywordFold}, with its trie, and \hs{enumFold}.
+  \hs{HoleyExp.NumberFolds}
+  translates \hs{digitsFold}, of which \hs{naturalFold}, \hs{integerFold}
+  and \hs{boundedFold} are instances, \hs{decimalFold}, \hs{clockFold} and
+  the character automaton of \hs{realFloatFold}.
+  \hs{HoleyExp.OrFold} translates \hs{orFold} and
   \hs{eitherFold}, with the definitions they are built from,
   \hs{HoleyExp.ValidateFold} translates \hs{validateFold},
   \hs{HoleyExp.PairFold} translates \hs{pairFold}, and
@@ -7794,7 +7827,8 @@ behind a proved lemma.
   \cref{def:guarded-fold}, \cref{lem:prefix-fold-lawful},
   \cref{def:text-read-folds}, \cref{lem:text-read-folds},
   \cref{def:reads-by}, \cref{lem:span-folds-read},
-  \cref{lem:text-folds-read},
+  \cref{lem:text-folds-read}, \cref{lem:library-folds-keep},
+  \cref{lem:library-folds-hold},
   \cref{def:or-fold}, \cref{lem:validate-fold-lawful},
   \cref{lem:pair-fold-lawful}, \cref{lem:list-fold-lawful} or
   \cref{lem:list-fold-keeps}:
@@ -7851,6 +7885,9 @@ behind a proved lemma.
         & the latest in a chunk\\
       --- & \hs{ReadsInTurn} & reads in turn\\
       --- & \hs{RejectionStays} & keeps its rejections\\
+      --- & \hs{RejectedMakesReason}
+        & $\rho(s)\in R$ where $\zeta(s)\ne\bot$\\
+      --- & \hs{fillingOf} & a whole reading in $\Phi$, or $\bot$\\
       --- & \hs{stateAfter} & $s_x$\\
       \hs{machineExpectedBy} & \hs{machineExpected}
         & a machine's fold\\
@@ -7906,6 +7943,44 @@ behind a proved lemma.
       \hs{lookup} in the words & \hs{expectedKeyword}
         & \hs{keywordFold}'s $O$\\
       \hs{startsAKeyword} & same name & \hs{keywordFold}'s $V$\\
+      \hs{enumFold} & same name & \hs{keywordFold} of names\\
+      \hs{show} at \hs{Ordering}, \hs{Bool} & \hs{shownOrdering},
+        & a value's name\\
+      & \hs{shownBool} & \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  The number and clock folds:
+  \begin{center}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
+      \hs{digitsFold}, \hs{decimalFold}, & same names
+        & a machine's fold\\
+      \hs{clockFold} & & \\
+      \hs{DigitsReading}, \hs{DecimalReading}, & same names
+        & a state $s$\\
+      \hs{ClockReading}, \hs{FloatState} & & \\
+      local \hs{readDigit}, \hs{checked} & \hs{readDigit}
+        & $\sigma$, at a digit\\
+      local \hs{readCharacter} & \hs{digitsStep}, \hs{floatStep}
+        & $\sigma$\\
+      --- & \hs{decimalStep}, \hs{clockStep} & $\sigma$\\
+      \hs{advanceOrReject} & same name & $\sigma$, from \hs{advance}\\
+      their \hs{advance} & \hs{decimalAdvance},
+        & $\sigma$, where it does\\
+      & \hs{clockAdvance}, \hs{floatAdvance} & not reject\\
+      their \hs{result} & \hs{digitsResult}, \hs{decimalResult},
+        & $\rho$\\
+      & \hs{clockResult}, \hs{floatConvert} & \\
+      their \hs{rejection} & \hs{digitsRejection},
+        & $\zeta$\\
+      & \hs{decimalRejection}, & \\
+      & \hs{clockRejection}, \hs{floatRejection} & \\
+      local \hs{withField} & same name & fields joined\\
+      \hs{realFloatFold}, its automaton & \hs{libraryFloatFold}
+        & a chunk machine's fold\\
       \bottomrule
     \end{tabular}
   \end{center}
@@ -7964,7 +8039,7 @@ behind a proved lemma.
   \hs{breakOn}, \hs{takeEnd} and \hs{dropEnd}, are translated under
   their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
-  differ in twenty places:
+  differ in twenty-two places:
   \begin{itemize}
     \item a fold is a coinductive record, since a fold can read more
           text forever. The laws compare only a fold's outputs, so no
@@ -8029,6 +8104,8 @@ behind a proved lemma.
           reasons. Those of \hs{keywordFold} are functions of the trie
           reached and the character read, where the library builds them
           from the trie's next characters;
+    \item \hs{enumFold} takes the values and the function that names them,
+          where the library has both from the type's instances;
     \item a trie's children are a list of pairs, looked up from the front,
           where the library has a \hs{Map}. A new entry hides an older one
           of the same character, so \hs{Map.alter} is a lookup and a new
@@ -8037,13 +8114,27 @@ behind a proved lemma.
     \item \hs{realFloatFold} takes its character automaton and its
           conversion of the text, each any function, where the library
           has \hs{FloatState}, \hs{readCharacter} and a megaparsec
-          parser. Its state, the library's \hs{FloatReading}, is a pair.
+          parser. \hs{libraryFloatFold} is that fold with the library's
+          automaton, and still any conversion. Its state, the library's
+          \hs{FloatReading}, is a pair.
           A rejected state is one that \hs{rejectionOf} gives a
-          reason, where the library matches \hs{FloatRejected}: the two
-          agree, since its \hs{rejection} is a \hs{Just} exactly there.
+          reason, where the library's \hs{result} matches
+          \hs{FloatRejected}: the two agree, since its
+          \hs{stateRejection} is a \hs{Just} exactly there.
           As in the library, a rejected state stays as it is, now by
           \hs{readUnlessRejected}, and its reason is its whole reading,
           whatever the text;
+    \item the number and clock folds take their messages, any functions of
+          the state and the character read, and what they make of the
+          digits: a \hs{Magnitude} is of any type, with any
+          \hs{noDigits}, \hs{pushDigit} and \hs{magnitudeValue}, and the
+          limits of \hs{digitsFold} are a test on the digits. Which
+          characters are digits, exponent marks and exponent signs are any
+          tests, and the minus, the point and the colon any characters. A
+          decimal's count of fraction digits is a natural number, where the
+          library has an \hs{Int}, and the value of a clock's field is an
+          integer, where it has a \hs{Word64}. No theorem about them looks
+          at a value, so they say nothing of which number a fold reads;
     \item \hs{orFold} and \hs{eitherFold} take the function that joins two
           reasons, any function, where the library has \hs{bothReasons};
     \item \hs{alternativesWith}'s local definitions are at the top level,
@@ -8149,10 +8240,17 @@ behind a proved lemma.
   ends with (a, b). In \hs{HoleyExp.KeywordFold}, with the words day as 1,
   days as 2 and day again as 3, \hs{keywordFold} reads on after da, with a
   reason, and reading yz then ends with (1, z); and with no words it is
-  rejected before it reads anything.
-  \hs{realFloatFold} has no worked example, since its
-  automaton is an argument: its step, result and rejection are read off
-  the code. Three more, in \hs{HoleyExp.OrFold}, evaluated in the same way
+  rejected before it reads anything. Twelve more, in
+  \hs{HoleyExp.NumberFolds}, evaluated in the same way against the
+  library's number folds and \hs{clockFold}, in the same experiment, with
+  digits read as their value. \hs{boundedFold} at \hs{Word8} ends at 256
+  with (25, 6). \hs{integerFold} reads $-12$, and rejects at a minus and
+  then x. \hs{decimalFold} reads $-102.5$, and \hs{realFloatFold}
+  $-1.5$e$-3$, whose filling in Rocq is its text; both read on after 5.,
+  with a reason, and reading x then end with 5, handing back the point
+  and the x. \hs{clockFold} reads 1:30:05 as 5405, reads on after 1:, with
+  a reason, and reading 60 then ends with (1, :60).
+  Three more, in \hs{HoleyExp.OrFold}, evaluated in the same way
   against the library's \hs{orFold} and \hs{eitherFold}
   (\hs{experiments/combinator-fold-examples}). Any text with no z, or a
   run of a's and b's: at abz the first rejects and the second ends, and
@@ -8543,7 +8641,7 @@ proved lemma as closed under the global context.
       & The either fold is lawful & proved in Rocq & proved\\
     \ref{lem:library-folds-keep}
       & Which of the library's folds keep their fillings & proved on paper
-      & in part\\
+      & proved\\
     \ref{lem:holding-text-read-folds}
       & Folds by the text read that hold their fillings & proved on paper
       & proved\\
@@ -8552,7 +8650,7 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{lem:library-folds-hold}
       & Which of the library's folds hold their fillings & proved on paper
-      & in part\\
+      & proved\\
     \ref{lem:list-fold-keeps}
       & \hs{listFold} keeps its fillings & proved in Rocq & proved\\
     \bottomrule

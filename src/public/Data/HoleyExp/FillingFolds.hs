@@ -290,14 +290,10 @@ realFloatFold =
     readChunk (FloatReading state chunks) chunk =
         FloatReading (DT.foldl' readCharacter state chunk) (chunk : chunks)
 
+    -- The state after one more character.
     readCharacter :: FloatState -> Char -> FloatState
-    readCharacter rejected@FloatRejected{} _ = rejected
-    readCharacter state character =
-        fromMaybe rejected (advance state character)
-      where
-        rejected :: FloatState
-        rejected =
-            FloatRejected (unexpectedCharacter character (expecting state))
+    readCharacter =
+        advanceOrReject advance stateRejection FloatRejected expecting
 
     advance :: FloatState -> Char -> Maybe FloatState
     advance state character = case state of
@@ -351,9 +347,14 @@ realFloatFold =
     unsigned :: Parsec Void Text number
     unsigned = try float <|> fromInteger <$> decimal
 
+    -- Why a filling is rejected, if it is.
     rejection :: FloatReading -> Maybe Text
-    rejection (FloatReading (FloatRejected reason) _) = Just reason
-    rejection _ = Nothing
+    rejection (FloatReading state _) = stateRejection state
+
+    -- Why a state is rejected, if it is.
+    stateRejection :: FloatState -> Maybe Text
+    stateRejection (FloatRejected reason) = Just reason
+    stateRejection _ = Nothing
 
 --------------------------------------------------------------------------------
 -- Exact decimals
@@ -381,20 +382,11 @@ data DecimalReading
 decimalFold :: FillingFold Rational
 decimalFold =
     foldFilling @DecimalReading
-        readCharacter
+        (advanceOrReject advance rejection DecimalRejected expecting)
         result
         rejection
         DecimalStart
   where
-    readCharacter :: DecimalReading -> Char -> DecimalReading
-    readCharacter rejected@DecimalRejected{} _ = rejected
-    readCharacter state character =
-        fromMaybe rejected (advance state character)
-      where
-        rejected :: DecimalReading
-        rejected =
-            DecimalRejected (unexpectedCharacter character (expecting state))
-
     advance :: DecimalReading -> Char -> Maybe DecimalReading
     advance state character = case state of
         DecimalStart
@@ -480,20 +472,11 @@ data ClockReading
 clockFold :: FillingFold Natural
 clockFold =
     foldFilling @ClockReading
-        readCharacter
+        (advanceOrReject advance rejection ClockRejected expecting)
         result
         rejection
         ClockStart
   where
-    readCharacter :: ClockReading -> Char -> ClockReading
-    readCharacter rejected@ClockRejected{} _ = rejected
-    readCharacter state character =
-        fromMaybe rejected (advance state character)
-      where
-        rejected :: ClockReading
-        rejected =
-            ClockRejected (unexpectedCharacter character (expecting state))
-
     advance :: ClockReading -> Char -> Maybe ClockReading
     advance state character = case state of
         ClockStart
@@ -1142,6 +1125,28 @@ bothReasons leftReason rightReason = leftReason <> "; " <> rightReason
 
 --------------------------------------------------------------------------------
 -- Helpers
+
+-- | The step of a machine that advances on a character or rejects at it: a
+-- rejected state stays as it is; any other goes where the character takes
+-- it, or, if the character can't come next, is rejected with a message that
+-- says what can. The arguments are where a character takes a state, why a
+-- state is rejected, the rejected state for a reason, and what may come next
+-- in a state. @state@ is the type of the machine's states.
+advanceOrReject
+    :: forall state
+     . (state -> Char -> Maybe state)
+    -> (state -> Maybe Text)
+    -> (Text -> state)
+    -> (state -> Text)
+    -> state
+    -> Char
+    -> state
+advanceOrReject advance rejection rejected expecting state character
+    | isJust (rejection state) = state
+    | otherwise =
+        fromMaybe
+            (rejected (unexpectedCharacter character (expecting state)))
+            (advance state character)
 
 -- | The message for a character a fold doesn't expect.
 unexpectedCharacter :: Char -> Text -> Text

@@ -7,8 +7,8 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
   NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
   NormalFormRenaming MatcherRespectsEquality TopBit TextReadFolds
-  MatchViews MachineFolds KeywordFold OrFold ValidateFold PairFold
-  ListFold.
+  MatchViews MachineFolds KeywordFold NumberFolds OrFold ValidateFold
+  PairFold ListFold.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -212,13 +212,19 @@ Print Assumptions MachineFolds.machineExpected_lawfulByTextRead.
 Print Assumptions MachineFolds.foldChunks_reached.
 Print Assumptions MachineFolds.foldChunks_lawful.
 Print Assumptions MachineFolds.foldChunks_readsBy.
+Print Assumptions MachineFolds.foldChunks_readsItself.
+Print Assumptions MachineFolds.foldChunks_keepsFillings.
+Print Assumptions MachineFolds.foldChunks_holdsFillings.
 Print Assumptions MachineFolds.foldFilling_lawful.
 Print Assumptions MachineFolds.foldFilling_showsMachineFold.
 Print Assumptions MachineFolds.foldFilling_keepsFillings.
 Print Assumptions MachineFolds.foldFilling_holdsFillings.
 Print Assumptions MachineFolds.wholeFold_lawful.
 Print Assumptions MachineFolds.wholeFold_shows.
+Print Assumptions MachineFolds.wholeFold_keepsFillings.
+Print Assumptions MachineFolds.wholeFold_holdsFillings.
 Print Assumptions MachineFolds.textFold_lawful.
+Print Assumptions MachineFolds.textFold_holdsFillings.
 Print Assumptions MachineFolds.spanFold_lawful.
 Print Assumptions MachineFolds.nonEmptyFold_lawful.
 Print Assumptions MachineFolds.spanFold_readsBy.
@@ -228,6 +234,7 @@ Print Assumptions MachineFolds.nonEmptyFold_holdsFillings.
 Print Assumptions MachineFolds.charFold_readsBy.
 Print Assumptions MachineFolds.charFold_holdsFillings.
 Print Assumptions MachineFolds.realFloatFold_lawful.
+Print Assumptions MachineFolds.realFloatFold_keepsFillings.
 Print Assumptions MachineFolds.MachineFoldExamples.chunkBoundary_cut.
 Print Assumptions MachineFolds.MachineFoldExamples.readsInTurn_needed.
 Print Assumptions
@@ -239,7 +246,20 @@ Print Assumptions MachineFolds.CharFoldExamples.char_cut.
 Print Assumptions KeywordFold.keywordFold_readsBy.
 Print Assumptions KeywordFold.keywordFold_keepsFillings.
 Print Assumptions KeywordFold.keywordFold_holdsFillings.
+Print Assumptions KeywordFold.keywordFold_holdsFillings_wordsApart.
+Print Assumptions KeywordFold.EnumFolds.orderingFold_holdsFillings.
+Print Assumptions KeywordFold.EnumFolds.boolFold_holdsFillings.
 Print Assumptions KeywordFold.KeywordFoldExamples.keyword_cut.
+Print Assumptions NumberFolds.digitsFold_holdsFillings.
+Print Assumptions NumberFolds.decimalFold_keepsFillings.
+Print Assumptions NumberFolds.decimalFold_doesNotHold.
+Print Assumptions NumberFolds.clockFold_keepsFillings.
+Print Assumptions NumberFolds.clockFold_doesNotHold.
+Print Assumptions NumberFolds.realFloatFold_doesNotHold.
+Print Assumptions NumberFolds.NumberFoldExamples.digits_cut.
+Print Assumptions NumberFolds.NumberFoldExamples.decimal_cut.
+Print Assumptions NumberFolds.NumberFoldExamples.clock_cut.
+Print Assumptions NumberFolds.NumberFoldExamples.float_cut.
 Print Assumptions OrFold.orFold_reached.
 Print Assumptions OrFold.orOutputsAt_lawfulByTextRead.
 Print Assumptions OrFold.orFold_lawful.

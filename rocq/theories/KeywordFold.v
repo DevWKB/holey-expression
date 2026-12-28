@@ -8,15 +8,20 @@
     list, repeated words and the empty word included. So it keeps its
     fillings ([keywordFold_keepsFillings]), and holds them exactly when
     every text between two words is a word ([keywordFold_holdsFillings]).
+    The library's [enumFold], the [keywordFold] of the names of a type's
+    values, holds its fillings at [Ordering] and at [Bool]
+    ([orderingFold_holdsFillings], [boolFold_holdsFillings]).
     The translation follows the library's code. The shapes differ from the
-    library's in three places:
+    library's in four places:
     - a text is a list of characters, as in [HoleyExp.Folds];
     - the [Map] of a trie's children is a list of pairs, looked up from the
       front, so that a new entry hides an older one of the same character.
       The order of a [Map]'s keys shows only in the messages;
     - the messages are arguments, any functions of the trie reached and the
       character read, where the library builds them from the trie's next
-      characters.
+      characters;
+    - [enumFold] takes the values and their names, where the library has
+      them from the type's instances.
     Type parameters: [Character] is the type of the characters, [Value] the
     type of the words' values, and [Key] and [Entry] the types of the keys
     and of the entries of a list of pairs. *)
@@ -419,7 +424,92 @@ Proof.
     rewrite !expectedKeyword_word in *; exact holds.
 Qed.
 
+(** [keywordFold] holds its fillings, for any reasons, when no word starts
+    another one. That is enough, not needed: with the words a and ab, one
+    starts the other, and the fold holds its fillings all the same. *)
+Theorem keywordFold_holdsFillings_wordsApart (noWords : list Character)
+    (missing : KeywordTrie -> list Character)
+    (unexpected : KeywordTrie -> Character -> list Character)
+    (keywords : list (list Character * Value)) :
+  (forall word longer : list Character,
+     In word (map fst keywords) -> In longer (map fst keywords) ->
+     isPrefixOf word longer = true -> word = longer) ->
+  HoldsFillings (keywordFold noWords missing unexpected keywords).
+Proof.
+  intros wordsApart. apply keywordFold_holdsFillings.
+  intros word more isWord startsSome. unfold startsAKeyword in startsSome.
+  apply existsb_exists in startsSome as (longer & isLonger & startsLonger).
+  apply isPrefixOf_spec in startsLonger as [rest longerIs].
+  assert (wordStarts : isPrefixOf word longer = true)
+    by (apply isPrefixOf_spec; exists (more ++ rest);
+        rewrite longerIs, app_assoc; reflexivity).
+  pose proof (wordsApart word longer isWord isLonger wordStarts) as same.
+  (* The longer word is the word itself, so nothing follows it. *)
+  subst longer. rewrite <- app_assoc in same.
+  rewrite <- (app_nil_r word) in same at 1. apply app_inv_head in same.
+  symmetry in same. apply app_eq_nil in same as [-> _].
+  rewrite app_nil_r. exact isWord.
+Qed.
+
+(** The library's [enumFold]: the [keywordFold] with a word for each of the
+    values, what [shown] gives for it. *)
+Definition enumFold (noWords : list Character)
+    (missing : KeywordTrie -> list Character)
+    (unexpected : KeywordTrie -> Character -> list Character)
+    (shown : Value -> list Character) (values : list Value)
+  : FillingFold Character Value :=
+  keywordFold noWords missing unexpected
+    (map (fun value => (shown value, value)) values).
+
 End KeywordFold.
+
+(** ** The names of [Ordering] and [Bool]
+
+    No name of either type starts another one, so [enumFold] holds its
+    fillings there. The names are those that [show] prints, which the
+    experiment [machine-fold-examples] lists. *)
+
+Module EnumFolds.
+Import Ascii String.
+Import FoldExamples.
+
+(** The name of an [Ordering]: what the library's [show] prints for it. *)
+Definition shownOrdering (value : comparison) : list ascii :=
+  match value with
+  | Lt => textOf "LT"
+  | Eq => textOf "EQ"
+  | Gt => textOf "GT"
+  end.
+
+(** The name of a [Bool]: what the library's [show] prints for it. *)
+Definition shownBool (value : bool) : list ascii :=
+  if value then textOf "True" else textOf "False".
+
+(** [enumFold] at [Ordering] holds its fillings, for any reasons. *)
+Theorem orderingFold_holdsFillings (noWords : list ascii)
+    (missing : KeywordTrie -> list ascii)
+    (unexpected : KeywordTrie -> ascii -> list ascii) :
+  HoldsFillings
+    (enumFold noWords missing unexpected shownOrdering [Lt; Eq; Gt]).
+Proof.
+  apply keywordFold_holdsFillings_wordsApart. cbn [map fst].
+  intros word longer [<- | [<- | [<- | []]]] [<- | [<- | [<- | []]]]
+    wordStarts; reflexivity || discriminate wordStarts.
+Qed.
+
+(** [enumFold] at [Bool] holds its fillings, for any reasons. *)
+Theorem boolFold_holdsFillings (noWords : list ascii)
+    (missing : KeywordTrie -> list ascii)
+    (unexpected : KeywordTrie -> ascii -> list ascii) :
+  HoldsFillings
+    (enumFold noWords missing unexpected shownBool [false; true]).
+Proof.
+  apply keywordFold_holdsFillings_wordsApart. cbn [map fst].
+  intros word longer [<- | [<- | []]] [<- | [<- | []]] wordStarts;
+    reflexivity || discriminate wordStarts.
+Qed.
+
+End EnumFolds.
 
 (** ** A worked example
 

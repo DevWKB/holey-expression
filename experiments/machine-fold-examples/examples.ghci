@@ -1,6 +1,8 @@
 -- An experiment: do the worked examples of the Rocq models of foldChunks
--- and charFold (rocq/theories/MachineFolds.v) and of keywordFold
--- (rocq/theories/KeywordFold.v) give what the library's folds give?
+-- and charFold (rocq/theories/MachineFolds.v), of keywordFold
+-- (rocq/theories/KeywordFold.v) and of the number and clock folds
+-- (rocq/theories/NumberFolds.v) give what the library's folds give? And are
+-- the names of Ordering and Bool those that KeywordFold.v gives them?
 -- Run from the repository root:
 --   stack ghci holeyexp:test:holey-expression-test \
 --     < experiments/machine-fold-examples/examples.ghci
@@ -9,7 +11,8 @@
 -- Only the public API and the test helpers, so that no library name
 -- clashes with another; foldChunks, which isn't public, comes qualified.
 :module Data.HoleyExp.Text Test.Helpers
-:set -XOverloadedStrings
+:set -XOverloadedStrings -XTypeApplications
+import Data.Word (Word8)
 import qualified Data.Text as DT
 import qualified Data.HoleyExp.HExpInternal as Internal
 
@@ -95,3 +98,27 @@ putStrLn "keyword_cut: da; then da, yz; then no words, nothing read"
 afterPieces (keywordFold dayWords) ["da"]
 afterPieces (keywordFold dayWords) ["da", "yz"]
 afterPieces (keywordFold noWords) []
+
+putStrLn "digits_cut: 256 at Word8; then -12; then -, x"
+afterPieces (boundedFold @Word8) ["256"]
+afterPieces integerFold ["-12"]
+afterPieces integerFold ["-", "x"]
+
+putStrLn "decimal_cut: -102.5; then 5.; then 5., x"
+afterPieces decimalFold ["-102.5"]
+afterPieces decimalFold ["5."]
+afterPieces decimalFold ["5.", "x"]
+
+putStrLn "clock_cut: 1:30:05; then 1:; then 1:, 60"
+afterPieces clockFold ["1:30:05"]
+afterPieces clockFold ["1:"]
+afterPieces clockFold ["1:", "60"]
+
+putStrLn "float_cut: -1.5e-3; then 5.; then 5., x"
+afterPieces (realFloatFold @Double) ["-1.5e-3"]
+afterPieces (realFloatFold @Double) ["5."]
+afterPieces (realFloatFold @Double) ["5.", "x"]
+
+putStrLn "shownOrdering and shownBool: the names, in the values' order"
+map show [minBound .. maxBound :: Ordering]
+map show [minBound .. maxBound :: Bool]

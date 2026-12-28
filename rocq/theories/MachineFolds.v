@@ -7,7 +7,11 @@
     pieces, what the fold of the machine shows for their text
     ([machineExpected], the tests' [machineExpectedBy]); and so it is
     lawful. Neither hypothesis can be dropped: a fold for each breaks
-    the first law.
+    the first law. When, besides, every rejected state makes a reason
+    ([RejectedMakesReason]), the fold keeps its fillings
+    ([foldChunks_keepsFillings]), and holds them exactly when a text whose
+    state makes a filling is followed only by such texts until one is
+    rejected ([foldChunks_holdsFillings]).
     The translation of [foldChunks] follows the library's code:
     [completeAt], [latestWithin] with its worker [go] as one function,
     and [reading] with its [more] inline. The shapes differ from the
@@ -162,6 +166,11 @@ Definition RejectionStays : Prop :=
     result (step state chunk) = result state
     /\ rejection (step state chunk) = rejection state.
 
+(** Every rejected state makes a reason. *)
+Definition RejectedMakesReason : Prop :=
+  forall state : State,
+    rejection state <> None -> isFilling (result state) = false.
+
 (** The state after [text] read whole from [start]: [start] itself for
     the empty text. *)
 Definition stateAfter (start : State) (text : list Character) : State :=
@@ -181,6 +190,14 @@ Definition isRejected (state : State) : bool :=
 Definition readingAfter (start : State) (text : list Character)
   : list Character + Filling :=
   result (stateAfter start text).
+
+(** The filling a whole reading makes, if it makes one. *)
+Definition fillingOf (wholeReading : list Character + Filling)
+  : option Filling :=
+  match wholeReading with
+  | inl _ => None
+  | inr value => Some value
+  end.
 
 (** The length of the shortest prefix of [text] whose state is
     rejected, if one is. *)
@@ -1119,6 +1136,87 @@ Proof.
     split; [split; reflexivity | discriminate].
 Qed.
 
+(** When, besides, every rejected state makes a reason, the fold of the
+    machine from [start] reads by the machine itself: the oracle is the
+    filling the state after a text makes, and a text can be completed while
+    its state isn't rejected. *)
+Theorem foldChunks_readsItself
+    (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (rejectedMakesReason : RejectedMakesReason result rejection)
+    (start : State) :
+  ReadsBy (foldChunks step result rejection start)
+    (fun text => fillingOf (readingAfter step result start text))
+    (fun text => negb (isRejected rejection (stateAfter step start text))).
+Proof.
+  apply foldChunks_readsBy;
+    [exact readsInTurn | exact rejectionStays | | |].
+  - intros text value.
+    destruct (readingAfter step result start text); cbn [fillingOf];
+      split; intros same; try discriminate same;
+      injection same as <-; reflexivity.
+  - intros text. symmetry. apply negb_involutive.
+  - intros text textRejected. apply negb_false_iff in textRejected.
+    unfold isRejected in textRejected. unfold readingAfter.
+    pose proof (rejectedMakesReason (stateAfter step start text))
+      as makesReason.
+    destruct (rejection _); [| discriminate textRejected].
+    destruct (result _); [reflexivity |].
+    discriminate (makesReason ltac:(discriminate)).
+Qed.
+
+(** So the fold keeps its fillings. Each hypothesis is needed. The machines
+    described at [foldChunks_readsBy] show it, each keeping the other two:
+    every one shows a filling for a text, and ends at [a], before that text's
+    end.
+    - [rejectedMakesReason]: the machine for [onlyCompletable] shows the
+      filling [x] for [ab], and has ended there, handing back [b].
+    - [readsInTurn]: its machine shows a filling for [ab], and at [abc]
+      hands back [bc].
+    - [rejectionStays]: its machine shows a filling for [abc], and at
+      [abcd] hands back [bcd]. *)
+Theorem foldChunks_keepsFillings
+    (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (rejectedMakesReason : RejectedMakesReason result rejection)
+    (start : State) :
+  KeepsFillings (foldChunks step result rejection start).
+Proof.
+  exact (readsBy_keepsFillings _ _ _
+           (foldChunks_readsItself readsInTurn rejectionStays
+              rejectedMakesReason start)).
+Qed.
+
+(** And it holds its fillings exactly when, past a text whose state makes a
+    filling, every state that isn't rejected makes one. Each hypothesis is
+    needed, as for keeping: in each of the machines there, every text read
+    whole makes a filling or is rejected, so the condition is met, and yet
+    the fold doesn't keep its fillings, so it doesn't hold them. *)
+Theorem foldChunks_holdsFillings
+    (readsInTurn : ReadsInTurn step result rejection)
+    (rejectionStays : RejectionStays step result rejection)
+    (rejectedMakesReason : RejectedMakesReason result rejection)
+    (start : State) :
+  HoldsFillings (foldChunks step result rejection start)
+  <-> forall text more : list Character,
+        isFilling (readingAfter step result start text) = true ->
+        rejection (stateAfter step start (text ++ more)) = None ->
+        isFilling (readingAfter step result start (text ++ more)) = true.
+Proof.
+  rewrite (readsBy_holdsFillings _ _ _
+             (foldChunks_readsItself readsInTurn rejectionStays
+                rejectedMakesReason start)).
+  assert (fillingIs : forall wholeReading : list Character + Filling,
+    fillingOf wholeReading <> None <-> isFilling wholeReading = true)
+    by (intros [reason | value]; cbn; split; congruence).
+  assert (unrejectedIs : forall state : State,
+    negb (isRejected rejection state) = true <-> rejection state = None)
+    by (intros state; unfold isRejected; destruct (rejection state); cbn;
+        split; congruence).
+  split; intros holds text more; specialize (holds text more);
+    rewrite !fillingIs, unrejectedIs in *; exact holds.
+Qed.
+
 End ChunkFoldLaws.
 
 (** ** The folds of machines that read a character at a time *)
@@ -1241,173 +1339,23 @@ Proof.
     [exact foldFilling_readsInTurn | exact foldFilling_rejectionStays].
 Qed.
 
-(** When every rejected state makes a reason, a text whose whole reading
-    is a filling has no rejected prefix, and its state makes that
-    filling. *)
-Lemma machineFilling_unrejected
-    (rejectedMakesReason : forall state : State,
-       rejection state <> None -> isFilling (result state) = false)
-    (start : State) (text : list Character) (value : Filling) :
-  runFold (foldFilling readCharacter result rejection start) text
-    = inr value ->
-  firstRejected (readByCharacters readCharacter rejection) rejection start
-    text = None
-  /\ result (stateAfter (readByCharacters readCharacter rejection) start
-               text) = inr value.
-Proof.
-  intros runIs. unfold runFold in runIs.
-  pose proof (f_equal (fun outputs => fst (fst outputs))
-    (foldFilling_after start text)) as soFarIs.
-  cbn [fst foldOutputs] in soFarIs. rewrite runIs in soFarIs.
-  unfold machineExpected in soFarIs.
-  destruct (firstRejected (readByCharacters readCharacter rejection)
-              rejection start text) as [count |] eqn:foundIs;
-    [exfalso | split; [reflexivity | symmetry; exact soFarIs]].
-  (* The shortest rejected prefix makes a reason, and so does the fold. *)
-  unfold firstRejected in foundIs.
-  destruct (shortestAccepted_found _ _ _ foundIs) as [_ rejectedThere].
-  set (rejectedState := stateAfter (readByCharacters readCharacter
-                          rejection) start (firstn count text)) in *.
-  assert (stateRejected : rejection rejectedState <> None).
-  { unfold isRejected in rejectedThere.
-    destruct (rejection rejectedState); [discriminate | discriminate
-                                         rejectedThere]. }
-  pose proof (rejectedMakesReason rejectedState stateRejected)
-    as reasonThere.
-  destruct (fillingBefore (readByCharacters readCharacter rejection) result
-              start count text) as [[endValue endLength] |].
-  - cbn [fst] in soFarIs. rewrite <- soFarIs in reasonThere.
-    discriminate reasonThere.
-  - destruct (rejection rejectedState) as [reason |];
-      [discriminate soFarIs | contradiction stateRejected; reflexivity].
-Qed.
-
 (** The fold of a machine keeps its fillings when every rejected state
     makes a reason. *)
 Theorem foldFilling_keepsFillings
-    (rejectedMakesReason : forall state : State,
-       rejection state <> None -> isFilling (result state) = false)
+    (rejectedMakesReason : RejectedMakesReason result rejection)
     (start : State) :
   KeepsFillings (foldFilling readCharacter result rejection start).
 Proof.
-  intros text more [value runIs].
-  destruct (machineFilling_unrejected rejectedMakesReason start text value
-              runIs) as [noneBefore fillingThere].
-  rewrite <- (app_nil_r (text ++ more)).
-  pose proof (foldFilling_after start (text ++ more)) as shownIs.
-  rewrite app_nil_r in *. unfold foldOutputs in shownIs.
-  unfold machineExpected in shownIs.
-  destruct (firstRejected (readByCharacters readCharacter rejection)
-              rejection start (text ++ more)) as [count |] eqn:foundIs.
-  2:{ injection shownIs as _ rejectedIs endedIs.
-      split; [exact rejectedIs |].
-      intros endValue handedBack endedThere. congruence. }
-  (* The rejected prefix is longer than the text. *)
-  unfold firstRejected in foundIs, noneBefore.
-  rewrite (shortestAccepted_after_none _ _ _ noneBefore) in foundIs.
-  destruct (find _ (seq 1 (length more))) as [offset |] eqn:offsetIs;
-    [| discriminate foundIs].
-  injection foundIs as countIs.
-  destruct (find_some _ _ offsetIs) as [offsetIn _].
-  apply in_seq in offsetIn.
-  (* The text itself is a prefix with a filling, shorter than the
-     rejected one: the fold ends at it or later. *)
-  assert (textIn : In (value, length text)
-                     (fillingsOf (readingAfter (readByCharacters
-                        readCharacter rejection) result start)
-                        (firstn (pred count) (text ++ more)))).
-  { apply fillingsOf_in. rewrite length_firstn, length_app.
-    split; [lia |].
-    rewrite firstn_firstn. replace (Nat.min (length text) (pred count))
-      with (length text) by lia.
-    rewrite firstn_app, firstn_all, Nat.sub_diag, firstn_O, app_nil_r.
-    exact fillingThere. }
-  destruct count as [| shorter]; [lia |]. cbn [pred] in textIn.
-  unfold fillingBefore in shownIs.
-  destruct (pickedFilling (readingAfter (readByCharacters readCharacter
-              rejection) result start) (firstn shorter (text ++ more)) (-1))
-    as [[endValue endLength] |] eqn:pickedIs.
-  2:{ exfalso.
-      assert (someFillings : fillingsOf (readingAfter (readByCharacters
-                readCharacter rejection) result start)
-                (firstn shorter (text ++ more)) <> [])
-        by (intros noFillings; rewrite noFillings in textIn; exact textIn).
-      exact (proj2 (pickedFilling_some_iff _ _ (-1)) someFillings
-               pickedIs). }
-  pose proof (pickedFilling_longest _ _ _ _ pickedIs _ _ textIn)
-    as endLonger.
-  injection shownIs as _ rejectedIs endedIs.
-  split; [exact rejectedIs |].
-  intros shownValue handedBack endedThere.
-  rewrite endedIs in endedThere. injection endedThere as _ backIs.
-  subst handedBack.
-  exists (firstn (endLength - length text) more).
-  rewrite skipn_app.
-  replace (skipn endLength text) with (@nil Character)
-    by (symmetry; apply skipn_all2; lia).
-  cbn [app]. symmetry. apply firstn_skipn.
-Qed.
-
-(** From a state of a text that makes a filling, with no rejected prefix
-    as far as more text, the state of the longer text makes a filling,
-    when a state that makes a filling steps to one that makes a filling
-    or is rejected. *)
-Lemma machineState_holds
-    (fillingSteps : forall (state : State) (character : Character),
-       rejection state = None -> isFilling (result state) = true ->
-       rejection (readCharacter state character) <> None
-       \/ isFilling (result (readCharacter state character)) = true)
-    (start : State) (more text : list Character) :
-  isFilling (result (stateAfter (readByCharacters readCharacter rejection)
-                       start text)) = true ->
-  firstRejected (readByCharacters readCharacter rejection) rejection start
-    (text ++ more) = None ->
-  isFilling (result (stateAfter (readByCharacters readCharacter rejection)
-                       start (text ++ more))) = true.
-Proof.
-  induction more as [| character laterMore laterHolds] in text |- *;
-    intros fillingNow noneRejected; [rewrite app_nil_r; exact fillingNow |].
-  replace (text ++ character :: laterMore)
-    with ((text ++ [character]) ++ laterMore) in *
-    by (rewrite <- app_assoc; reflexivity).
-  apply laterHolds; [| exact noneRejected].
-  (* Neither the text nor the text with the character is rejected. *)
-  unfold firstRejected in noneRejected.
-  assert (unrejectedAt : forall count : nat,
-    count <= length text + 1 ->
-    rejection (fold_left (readUnlessRejected readCharacter rejection)
-                 (firstn count ((text ++ [character]) ++ laterMore)) start)
-    = None).
-  { intros count countBound.
-    pose proof (shortestAccepted_none _ _ count noneRejected
-      ltac:(rewrite !length_app; cbn [length]; lia)) as notRejected.
-    unfold isRejected in notRejected. rewrite stateAfter_machine in
-      notRejected.
-    destruct (rejection _); [discriminate notRejected | reflexivity]. }
-  pose proof (unrejectedAt (length text) ltac:(lia)) as textUnrejected.
-  pose proof (unrejectedAt (length text + 1) ltac:(lia)) as nextUnrejected.
-  rewrite <- app_assoc, firstn_app, firstn_all, Nat.sub_diag, firstn_O,
-    app_nil_r in textUnrejected.
-  rewrite firstn_app, firstn_all2, length_app in nextUnrejected
-    by (rewrite length_app; cbn [length]; lia).
-  cbn [length] in nextUnrejected.
-  replace (length text + 1 - (length text + 1)) with 0 in nextUnrejected
-    by lia.
-  rewrite firstn_O, app_nil_r, fold_left_app in nextUnrejected.
-  cbn [fold_left] in nextUnrejected.
-  rewrite stateAfter_machine in *. rewrite fold_left_app. cbn [fold_left].
-  unfold readUnlessRejected in *. rewrite textUnrejected in *.
-  destruct (fillingSteps _ character textUnrejected fillingNow)
-    as [stepRejected | stepFilling];
-    [contradiction stepRejected | exact stepFilling].
+  apply foldChunks_keepsFillings;
+    [exact foldFilling_readsInTurn | exact foldFilling_rejectionStays
+     | exact rejectedMakesReason].
 Qed.
 
 (** The fold of a machine holds its fillings when every rejected state
     makes a reason, and a state that makes a filling steps to one that
     makes a filling or is rejected. *)
 Theorem foldFilling_holdsFillings
-    (rejectedMakesReason : forall state : State,
-       rejection state <> None -> isFilling (result state) = false)
+    (rejectedMakesReason : RejectedMakesReason result rejection)
     (fillingSteps : forall (state : State) (character : Character),
        rejection state = None -> isFilling (result state) = true ->
        rejection (readCharacter state character) <> None
@@ -1415,36 +1363,29 @@ Theorem foldFilling_holdsFillings
     (start : State) :
   HoldsFillings (foldFilling readCharacter result rejection start).
 Proof.
-  split; [exact (foldFilling_keepsFillings rejectedMakesReason start) |].
-  intros text more [value runIs].
-  destruct (machineFilling_unrejected rejectedMakesReason start text value
-              runIs) as [noneBefore fillingThere].
-  pose proof (foldFilling_after start (text ++ more)) as shownIs.
-  unfold foldOutputs in shownIs.
-  destruct (firstRejected (readByCharacters readCharacter rejection)
-              rejection start (text ++ more)) as [count |] eqn:foundIs.
-  - (* A rejected prefix: the fold has ended, as it keeps the filling. *)
-    left. intros notEnded.
-    destruct (foldFilling_keepsFillings rejectedMakesReason start text more
-                (ex_intro _ value runIs)) as [notRejected _].
-    unfold machineExpected in shownIs. rewrite foundIs in shownIs.
-    cbv zeta in shownIs.
-    unfold firstRejected in foundIs.
-    destruct (shortestAccepted_found _ _ _ foundIs) as [_ rejectedThere].
-    unfold isRejected in rejectedThere.
-    destruct (fillingBefore _ _ _ _ _) as [[endValue endLength] |].
-    + injection shownIs as _ _ endedIs. congruence.
-    + destruct (rejection _) as [reason |];
-        [| discriminate rejectedThere].
-      injection shownIs as _ rejectedIs _. congruence.
-  - right. unfold runFold.
-    unfold machineExpected in shownIs. rewrite foundIs in shownIs.
-    injection shownIs as soFarIs _ _. rewrite soFarIs.
-    pose proof (machineState_holds fillingSteps start more text
-      ltac:(rewrite fillingThere; reflexivity) foundIs) as holdsThere.
-    destruct (result (stateAfter (readByCharacters readCharacter rejection)
-                        start (text ++ more))) as [reason | longerValue];
-      [discriminate holdsThere | exists longerValue; reflexivity].
+  apply foldChunks_holdsFillings;
+    [exact foldFilling_readsInTurn | exact foldFilling_rejectionStays
+     | exact rejectedMakesReason |].
+  intros text more. unfold readingAfter.
+  rewrite !stateAfter_machine, fold_left_app.
+  (* From any state that makes a filling, a character at a time. *)
+  generalize (fold_left (readUnlessRejected readCharacter rejection) text
+                start) as state.
+  induction more as [| character laterMore laterHolds];
+    intros state fillingNow notRejected; [exact fillingNow |].
+  cbn [fold_left] in *. apply laterHolds; [| exact notRejected].
+  destruct (rejection state) as [reason |] eqn:stateRejection.
+  - rewrite (readUnlessRejected_rejected state character) by congruence.
+    exact fillingNow.
+  - unfold readUnlessRejected at 1.
+    unfold readUnlessRejected at 2 in notRejected.
+    rewrite stateRejection in *.
+    destruct (fillingSteps state character stateRejection fillingNow)
+      as [stepRejected | stepFilling]; [| exact stepFilling].
+    (* A rejected state stays, so the text's state would be rejected. *)
+    contradiction stepRejected.
+    rewrite <- (readByCharacters_rejected _ laterMore stepRejected).
+    exact notRejected.
 Qed.
 
 End CharacterMachines.
@@ -1513,6 +1454,47 @@ Proof.
   rewrite app_nil_r. reflexivity.
 Qed.
 
+(** No state is rejected, so none is rejected without a reason. *)
+Lemma wholeFold_rejectedMakesReason :
+  RejectedMakesReason (fun chunks => parser (concatReversed chunks))
+    (fun _ : list (list Character) => None).
+Proof. intros chunks rejected. contradiction rejected. reflexivity. Qed.
+
+(** The state after a text makes what the parser makes of the text. *)
+Lemma wholeFold_readingAfter (text : list Character) :
+  readingAfter keepChunk (fun chunks => parser (concatReversed chunks)) []
+    text
+  = parser text.
+Proof.
+  unfold readingAfter, stateAfter, keepChunk, concatReversed.
+  destruct text; cbn [rev app concat]; rewrite ?app_nil_r; reflexivity.
+Qed.
+
+(** A whole fold keeps its fillings, for every parser. *)
+Theorem wholeFold_keepsFillings : KeepsFillings (wholeFold parser).
+Proof.
+  apply foldChunks_keepsFillings;
+    [exact wholeFold_readsInTurn | exact wholeFold_rejectionStays
+     | exact wholeFold_rejectedMakesReason].
+Qed.
+
+(** A whole fold holds its fillings exactly when its parser reads every
+    text that goes on from one it reads. *)
+Theorem wholeFold_holdsFillings :
+  HoldsFillings (wholeFold parser)
+  <-> forall text more : list Character,
+        isFilling (parser text) = true ->
+        isFilling (parser (text ++ more)) = true.
+Proof.
+  unfold wholeFold.
+  rewrite (foldChunks_holdsFillings _ _ _ wholeFold_readsInTurn
+             wholeFold_rejectionStays wholeFold_rejectedMakesReason).
+  setoid_rewrite wholeFold_readingAfter.
+  split; intros holds text more textRead;
+    [exact (holds text more textRead eq_refl) |].
+  intros _. exact (holds text more textRead).
+Qed.
+
 End WholeFolds.
 
 (** The library's [textFold]: every text is its own filling. *)
@@ -1523,6 +1505,12 @@ Definition textFold {Character : Type} : FillingFold Character (list Character)
 Theorem textFold_lawful {Character : Type} :
   Lawful (@textFold Character).
 Proof. apply wholeFold_lawful. Qed.
+
+(** [textFold] holds its fillings, so it keeps them too: every text is
+    one. *)
+Theorem textFold_holdsFillings {Character : Type} :
+  HoldsFillings (@textFold Character).
+Proof. apply wholeFold_holdsFillings. reflexivity. Qed.
 
 (** ** Folds that check their text and keep it *)
 
@@ -1942,6 +1930,27 @@ Theorem realFloatFold_lawful (start : CharacterState) :
 Proof.
   apply foldChunks_lawful;
     [exact keptTextStep_readsInTurn | exact keptTextStep_rejectionStays].
+Qed.
+
+(** A rejected state gives its automaton's reason. *)
+Lemma keptText_rejectedMakesReason :
+  RejectedMakesReason keptTextResult keptTextRejection.
+Proof.
+  intros state rejected. unfold keptTextRejection in rejected.
+  unfold keptTextResult.
+  destruct (rejectionOf (fst state));
+    [reflexivity | contradiction rejected; reflexivity].
+Qed.
+
+(** [realFloatFold] keeps its fillings, for every automaton, every
+    conversion and every first state. It need not hold them
+    ([realFloatFold_doesNotHold] of [HoleyExp.NumberFolds]). *)
+Theorem realFloatFold_keepsFillings (start : CharacterState) :
+  KeepsFillings (realFloatFold start).
+Proof.
+  apply foldChunks_keepsFillings;
+    [exact keptTextStep_readsInTurn | exact keptTextStep_rejectionStays
+     | exact keptText_rejectedMakesReason].
 Qed.
 
 End KeptTextFolds.

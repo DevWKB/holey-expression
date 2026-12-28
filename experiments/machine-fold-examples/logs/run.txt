@@ -12,3 +12,22 @@ keyword_cut: da; then da, yz; then no words, nothing read
 (Left "expecting 'y'",Nothing,Nothing)
 (Left "unexpected 'z', expecting 's' or the end",Nothing,Just (1,"z"))
 (Left "no words to read",Just "no words to read",Nothing)
+digits_cut: 256 at Word8; then -12; then -, x
+(Left "out of range for Word8",Nothing,Just (25,"6"))
+(Right (-12),Nothing,Nothing)
+(Left "unexpected 'x', expecting a digit",Just "unexpected 'x', expecting a digit",Nothing)
+decimal_cut: -102.5; then 5.; then 5., x
+(Right ((-205) % 2),Nothing,Nothing)
+(Left "expecting a digit",Nothing,Nothing)
+(Left "unexpected 'x', expecting a digit",Nothing,Just (5 % 1,".x"))
+clock_cut: 1:30:05; then 1:; then 1:, 60
+(Right 5405,Nothing,Nothing)
+(Left "expecting a digit from 0 to 5",Nothing,Nothing)
+(Left "unexpected '6', expecting a digit from 0 to 5",Nothing,Just (1,":60"))
+float_cut: -1.5e-3; then 5.; then 5., x
+(Right (-1.5e-3),Nothing,Nothing)
+(Left "expecting a digit",Nothing,Nothing)
+(Left "unexpected 'x', expecting a digit",Nothing,Just (5.0,".x"))
+shownOrdering and shownBool: the names, in the values' order
+["LT","EQ","GT"]
+["False","True"]

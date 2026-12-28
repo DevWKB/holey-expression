@@ -25,20 +25,33 @@ The model of `keywordFold` keeps a trie's children in a list of pairs, where
 the library has a `Map`, and takes the messages as arguments. Do these
 examples agree with the library's folds?
 
-**Guess, written down before running.** All five examples of the chunk
-machines agree. So do the five of `charFold` and `keywordFold`, added later.
+The number folds and `clockFold` (`rocq/theories/NumberFolds.v`) are
+translated as well: the machines of `digitsFold` (which `naturalFold`,
+`integerFold` and `boundedFold` are), `decimalFold` and `clockFold`, and the
+character automaton of `realFloatFold`. The models take the value of the
+digits, the limits, the messages and the conversion as arguments. Do their
+examples agree too?
 
-First run on 2026-12-27, and again with `charFold` and `keywordFold` on
-2026-12-28, on an aarch64-darwin machine, with stack's GHC 9.10.3
-(lts-24.55).
+`enumFold` is `keywordFold` over the names `show` prints for a type's values.
+Rocq proves that it holds its fillings at `Ordering` and `Bool`, for the names
+that `shownOrdering` and `shownBool` (`rocq/theories/KeywordFold.v`) give, in
+the order the theorems list the values. Are those the names, and the order?
+
+**Guess, written down before running.** All five examples of the chunk
+machines agree. So do the five of `charFold` and `keywordFold`, added later,
+and the twelve of the number folds and `clockFold`, added after those. The
+names are LT, EQ and GT, and False and True, in that order.
+
+First run on 2026-12-27, and again on 2026-12-28, with `charFold` and
+`keywordFold`, then with the number folds and `clockFold`, and then with the
+names, on an aarch64-darwin machine, with stack's GHC 9.10.3 (lts-24.55).
 
 ## Method
 
 `examples.ghci` is a GHCi script. It uses the public API
 (`Data.HoleyExp.Text`), the test helpers (`Test.Helpers`, for
 `observeFold`), and `foldChunks` from `Data.HoleyExp.HExpInternal`,
-imported qualified, since it isn't public. `charFold` and `keywordFold`
-are public.
+imported qualified, since it isn't public. The other folds are public.
 
 | Rocq machine | Step | Rejection |
 |---|---|---|
@@ -57,6 +70,19 @@ another, and a repeated word.
 | `char_cut` | `charFold`'s | `a`; then `ab` |
 | `keyword_cut` | `keywordFold`'s, over `dayWords` | `da`; then `da`, `yz` |
 | | `keywordFold`'s, over no words | none |
+| `digits_cut` | `boundedFold`'s, at `Word8` | `256` |
+| | `integerFold`'s | `-12`; then `-`, `x` |
+| `decimal_cut` | `decimalFold`'s | `-102.5`; then `5.`; then `5.`, `x` |
+| `clock_cut` | `clockFold`'s | `1:30:05`; then `1:`; then `1:`, `60` |
+| `float_cut` | `realFloatFold`'s, at `Double` | `-1.5e-3`; then `5.`; then `5.`, `x` |
+
+Two Rocq fillings are written differently from the library's. That of
+`decimal_cut` is the number without its point, with how many digits follow
+the point: `(-1025, 1)` is -1025/10. That of `float_cut` is the number's
+text.
+
+The script ends with the names, `map show [minBound .. maxBound]` at both
+types.
 
 From the repo root, after `make bt`:
 
@@ -85,10 +111,30 @@ definitions, and nothing is wrong.
 | `keyword_cut` | `da` | `(inl "expecting 'y'", None, None)` | `(Left "expecting 'y'",Nothing,Nothing)` |
 | | `da`, `yz` | `(inl "unexpected 'z', expecting 's' or the end", None, Some (1, z))` | `(Left "unexpected 'z', expecting 's' or the end",Nothing,Just (1,"z"))` |
 | | none, with no words | `(inl "no words to read", Some "no words to read", None)` | `(Left "no words to read",Just "no words to read",Nothing)` |
+| `digits_cut` | `256`, at `Word8` | `(inl "out of range for Word8", None, Some (25, 6))` | `(Left "out of range for Word8",Nothing,Just (25,"6"))` |
+| | `-12` | `(inr -12, None, None)` | `(Right (-12),Nothing,Nothing)` |
+| | `-`, `x` | `(inl "unexpected 'x', expecting a digit", Some "unexpected 'x', expecting a digit", None)` | `(Left "unexpected 'x', expecting a digit",Just "unexpected 'x', expecting a digit",Nothing)` |
+| `decimal_cut` | `-102.5` | `(inr (-1025, 1), None, None)` | `(Right ((-205) % 2),Nothing,Nothing)` |
+| | `5.` | `(inl "expecting a digit", None, None)` | `(Left "expecting a digit",Nothing,Nothing)` |
+| | `5.`, `x` | `(inl "unexpected 'x', expecting a digit", None, Some ((5, 0), .x))` | `(Left "unexpected 'x', expecting a digit",Nothing,Just (5 % 1,".x"))` |
+| `clock_cut` | `1:30:05` | `(inr 5405, None, None)` | `(Right 5405,Nothing,Nothing)` |
+| | `1:` | `(inl "expecting a digit from 0 to 5", None, None)` | `(Left "expecting a digit from 0 to 5",Nothing,Nothing)` |
+| | `1:`, `60` | `(inl "unexpected '6', expecting a digit from 0 to 5", None, Some (1, :60))` | `(Left "unexpected '6', expecting a digit from 0 to 5",Nothing,Just (1,":60"))` |
+| `float_cut` | `-1.5e-3` | `(inr -1.5e-3, None, None)` | `(Right (-1.5e-3),Nothing,Nothing)` |
+| | `5.` | `(inl "expecting a digit", None, None)` | `(Left "expecting a digit",Nothing,Nothing)` |
+| | `5.`, `x` | `(inl "unexpected 'x', expecting a digit", None, Some (5, .x))` | `(Left "unexpected 'x', expecting a digit",Nothing,Just (5.0,".x"))` |
+
+| Type | Rocq's names, in order | Library |
+|---|---|---|
+| `Ordering` | LT, EQ, GT | `["LT","EQ","GT"]` |
+| `Bool` | False, True | `["False","True"]` |
 
 ## Findings
 
-- All ten examples agree with the library. The guess held.
+- All twenty-two examples agree with the library, and so do the names. The
+  guess held.
+- `decimalFold`, `clockFold` and `realFloatFold` gave the same outputs before
+  and after their step became one shared function.
 - Each chunk machine breaks the first law: reading in pieces changes the
   outputs (`abcd` ends whole but reads on in two pieces; `azb` and
   `az`, `b` end alike but with different whole readings).
@@ -99,4 +145,7 @@ definitions, and nothing is wrong.
   library's `chunk` (`-Wname-shadowing`); it is `newChunk` now, with the
   same output.
 - `keywordFold` ends with 1 and not 3: the first `day` counts.
-- The first run took 3.5 s, GHCi's load included, and the second 2.7 s.
+- At `5.` and at `1:`, `decimalFold`, `realFloatFold` and `clockFold` show
+  a reason after a filling, neither rejected nor ended: they don't hold
+  their fillings.
+- The first three runs took 3.5 s, 2.7 s and 2.5 s, GHCi's load included.
