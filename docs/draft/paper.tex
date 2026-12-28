@@ -26,6 +26,12 @@
 \usepackage{mathtools} % Using for the \mathclap command
 \renewcommand{\RightTirName}[1]{#1} % Changes labels to math mode.
 
+%% Rule commands
+
+\newcommand{\myrule}[2]{
+  \inferrule{#1}{#2}
+}
+
 \usepackage[barr]{xy}
 
 %% Change "spec" to the language prefix.
@@ -71,7 +77,10 @@ $\forall i\in l. \mathsf{empty}(i)$ holds.
 
 \subsection*{Example Derivation}
 % Example derivation tree of a 4-hole HExp below
-
+\begin{mathpar}
+  \speccompu{item1}{irem2}{item3}
+  
+\end{mathpar}
 \subsubsection*{Example 1}
 
 {
