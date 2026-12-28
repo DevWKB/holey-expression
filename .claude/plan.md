@@ -3534,13 +3534,40 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           (not run before). The plan's own mutant, rejecting when ended
           before its text's end with a filling, survives: no fold that
           keeps its fillings reaches that state.
-        - Open: the first mutant took 50 to 703 tests to catch, so one run
-          of 1000 can miss it. A biased branch would make a fold that ends
-          exactly at its text, with a reason, more common.
+        - The first mutant took 50 to 703 tests to catch, so one run of
+          1000 could miss it; fixed in the next item.
         - Checks: stack 377/0 (829 s); metatheory (the same 16 overfull
           boxes); fourmolu, 80 columns and plan references clean. Skipped:
           wasm (nothing depends on the word width), rocq (no proof
           changed), haddock (no library module changed).
+      - [x] Random folds that end where a fold can end. Done 2026-12-28
+        (your request, from the item above; reviewed; nightly pending).
+        Approved plan (`/recheckplan` once, which replaced a new generator
+        with a change to one local definition).
+        - Cause: a `RandomFold`'s end hands back any text, hardly ever a
+          suffix of what was read, and `promisingRandomFoldOf` dropped such
+          an end once a filling was shown. Of 10,000 draws, a keeping fold
+          had ended after a filling in 2.1%, and before its text's end in
+          0.0%.
+        - Fix: the end is trimmed instead, to as many of the last characters
+          as the drawn text has, modulo the number of lengths allowed: 37.2%
+          and 10.3%. A fold that keeps its fillings is still left as it is.
+        - Covers of the two `fmap` properties, measured and minimum: ended
+          66-75/33 (was 17); a random fold that shows a filling, then has
+          ended with more text to spare, 4.5-6.1/2.4 (new); reading on after
+          a filling (holding) 10-11/5 (was 23, since folds now end more).
+          The `pairFold` properties' minimums are unchanged; their "then
+          stopped" rose from about 26 to 37.
+        - Mutations, 3 runs each: a random fold that hands back a character
+          of its own filling, missed before, caught 3/3 after; `fmap`
+          rejecting when ended at its text with a reason, caught within 10
+          to 70 tests (was 50 to 703).
+        - Not changed: a plain `RandomFold` or `RandomChunksFold` hands back
+          any text, hardly ever a suffix of what was read. As "any fold"
+          that is what they are for.
+        - Checks: stack 377/0 (716 s); metatheory (the same 16 overfull
+          boxes); fourmolu, 80 columns and plan references clean. Skipped:
+          wasm, rocq and haddock, as above.
     - [x] 7. `listFold`, and when it keeps its fillings.
       Ticked 2026-12-27, at your word; nightly green:
       `logs/nightly/2026-12-27-2045`. Approved plan:
