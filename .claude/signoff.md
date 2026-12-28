@@ -1,23 +1,22 @@
-# Sign-off, 2026-12-28 (nineteenth session)
+# Sign-off, 2026-12-28 (nineteenth session, second sign-off)
 
 ## Where we are
 - Branch `claude-dev`, not pushed this session.
-- Last commits: `88145dc` "Export genIndexPool", `ea2c62e`, which ticks its
-  task, then the one that holds this file, which fixes `spanFold`'s Haddock
-  example.
-- Last closed: "Export `genIndexPool`" (plan, end of "R2"), nightly
-  pending. P1.11 was ticked on 2026-12-28 after a green nightly.
-- Last check: stack 377/0 (731 s) on `88145dc`; only a comment has changed
-  in the code since. `make d` on this commit has no haddock warnings. Cabal
-  and wasm not run since `88145dc`; the nightly covers them. No metatheory or rocq run: nothing they check changed.
+- Commits this session: `88145dc` "Export genIndexPool", `ea2c62e` (its
+  tick), `8a8e966` (`spanFold`'s Haddock example), "Test fmap over any
+  fold's fillings", then the one that holds this file.
+- Last closed: `prop_fmapKeepsKeeping` and `prop_fmapKeepsHolding` draw
+  folds that need not be lawful (plan, P1.11, part 6; search
+  "Finding, done 2026-12-28"). Nightly
+  pending, as is "Export `genIndexPool`" (plan, end of "R2").
+- Last check, on this commit's code: stack 377/0 (829 s), and
+  `make metatheory` with no undefined reference. Cabal and wasm not run on
+  this session's changes; the nightly covers them. No rocq run: no proof
+  changed.
 
 ## Open questions
-- Has the megaparsec report been filed upstream? It is drafted in
-  `.claude/megaparsec-bug-report.md`; no record says it was sent.
-- Offered: widen `prop_fmapKeepsHolding` and `prop_fmapKeepsKeeping` to
-  folds that need not be lawful, with `holdingRandomFoldOf` and
-  `keepingRandomFoldOf`. The claim (`lem:fold-map`, part 2) holds for
-  every fold.
+- New: bias the random folds towards ending exactly at their text? One
+  mutant of `fmap` needs that case, and took 50 to 703 tests to catch.
 - Offered: make the other properties shrink too, about 25 over
   `forAll genReachable` and its like, with `shrinkSchema`.
 - Offered: a property for the converse of `lem:list-fold-keeps`, which
@@ -34,9 +33,12 @@
 - No unticked task is on the plan. Ask the user what comes next: one of
   the offers above, or work towards release 0.5.0.0 (plan, "R2").
 - When a nightly newer than this file is green (`/nightly-report`), mark
-  the `genIndexPool` task green.
+  the two tasks above green.
 
 ## Notes
+- The megaparsec 10 bug report (`.claude/megaparsec-bug-report.md`) is not
+  filed. The user chose on 2026-12-28 to leave it for now: don't ask again
+  unless they raise it.
 - The nightly runs at night: don't offer it in a session.
 - The latest nightly (`logs/nightly/2026-12-27-2045`, PASS) tested the
   tree that became `56176ba`. It took 3 h 49 min.

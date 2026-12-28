@@ -3503,10 +3503,44 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         reference (the same 16 overfull boxes); plan-reference check clean;
         `make t` 495.7 s, 370 examples, 0 failures (a comment was
         reflowed after it, and `make bt` rebuilt).
-      - Findings, open: `prop_fmapKeepsHolding` and
-        `prop_fmapKeepsKeeping` draw lawful folds only, though the claim
-        holds for every fold; the experiment's `logs/run.txt` is
-        gitignored, so it needs `git add -f`.
+      - Finding: the experiment's `logs/run.txt` is gitignored, so it
+        needs `git add -f`.
+      - [x] Finding, done 2026-12-28 (your request; reviewed; nightly
+        pending): `prop_fmapKeepsHolding` and `prop_fmapKeepsKeeping` drew
+        lawful folds only, though the claim holds for every fold. Approved
+        plan (`/recheckplan` once).
+        - Both draw `Either KeepingSource RandomFold` (or `HoldingSource`)
+          through `genLawfulOrRandom`, as the `pairFold` properties do, and
+          share `fmapFillingsProperty`.
+        - The fold laws are checked on the lawful half, about 500 cases a
+          run instead of 1000. The first law holds for the random half too,
+          so it is checked on every case; it is now
+          `prop_splitsShowAlike`, split out of `prop_foldLaws`. Without it,
+          the laws' own covers (45% and 40%) sat at about 47%.
+        - Merged: eight generators into `genSourceCase` and
+          `genMappedCase`; four table functions into
+          `mappedCaseTablesWith`.
+        - Covers, measured and minimum: lawful and random about 50/25 each;
+          ended 35-43/17 (was 30 for keeping, 36 for holding); the map
+          joining two fillings 26-29/13; a filling at the text 35-37/17
+          (keeping, new) and 51-53/25 (holding, was 6); reading on after
+          it 45-47/23 (holding, was 2). The covers of each lawful family
+          were dropped here; the four properties of the keeping and
+          holding folds keep them.
+        - Mutations of `fmap`, 3 runs each. Rejecting when ended at the
+          text with a reason, and staying ended once ended: missed by both
+          properties before, caught 3/3 after. Rejecting whenever ended,
+          and a reason for a filling after 2+ characters: caught 3/3 after
+          (not run before). The plan's own mutant, rejecting when ended
+          before its text's end with a filling, survives: no fold that
+          keeps its fillings reaches that state.
+        - Open: the first mutant took 50 to 703 tests to catch, so one run
+          of 1000 can miss it. A biased branch would make a fold that ends
+          exactly at its text, with a reason, more common.
+        - Checks: stack 377/0 (829 s); metatheory (the same 16 overfull
+          boxes); fourmolu, 80 columns and plan references clean. Skipped:
+          wasm (nothing depends on the word width), rocq (no proof
+          changed), haddock (no library module changed).
     - [x] 7. `listFold`, and when it keeps its fillings.
       Ticked 2026-12-27, at your word; nightly green:
       `logs/nightly/2026-12-27-2045`. Approved plan:
