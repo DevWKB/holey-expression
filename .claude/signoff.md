@@ -1,37 +1,35 @@
-# Sign-off, 2026-12-28 (nineteenth session, third sign-off)
+# Sign-off, 2026-12-28 (twentieth session)
 
 ## Where we are
 - Branch `claude-dev`, not pushed this session.
-- Commits this session: `88145dc` "Export genIndexPool", `ea2c62e` (its
-  tick), `8a8e966` (`spanFold`'s Haddock example), `57d6105` "Test fmap over
-  any fold's fillings", `52c3b90` (its close), "Let random folds end after
-  a filling", then the one that holds this file.
-- Last closed: "Random folds that end where a fold can end" (plan, P1.11,
-  part 6). Nightly pending, as are the `fmap` finding just above it and
+- Commits this session: "Test that a list needs its items to hold their
+  fillings", then the one that holds this file.
+- Last closed: the converse of `lem:list-fold-keeps` has a property (plan,
+  P1.11, part 7, its last item). Nightly pending, as are "Random folds that
+  end where a fold can end" and the `fmap` finding (P1.11, part 6), and
   "Export `genIndexPool`" (plan, end of "R2").
-- Last check, on this commit's code: stack 377/0 (716 s), and
-  `make metatheory` with no undefined reference. Cabal and wasm not run on
-  this session's changes; the nightly covers them. No rocq run: no proof
-  changed.
+- Last check, on this commit's code: stack 378/0 (778 s), and
+  `make metatheory` with no undefined reference. Cabal and wasm not run on these changes; the
+  nightly covers them. No rocq run: no proof changed.
+
+## In progress
+- `conj:text-folds-read` for `spanFold` and `nonEmptyFold`, in Rocq and
+  the metatheory: plan approved 2026-12-28, not in this commit.
 
 ## Open questions
 - Offered: make the other properties shrink too, about 25 over
   `forAll genReachable` and its like, with `shrinkSchema`.
-- Offered: a property for the converse of `lem:list-fold-keeps`, which
-  has only a unit test (recorded as a gap). It needs a search for a
-  filling that is lost before a separator.
 - Offered: biased generator branches for the covers that settle late
   (plan, "Findings from the nightly runs of 2026-12-27").
-- Offered: `conj:text-folds-read` for `spanFold` and `nonEmptyFold`.
 - Offered: keeping and holding for chunk machines in general and for
   `spanFold`; modelling the eight machines for
   `lem:library-folds-keep`/`-hold`; the `endsAtDelimiter` corollary.
 
 ## Next
-- No unticked task is on the plan. Ask the user what comes next: one of
-  the offers above, or work towards release 0.5.0.0 (plan, "R2").
+- Finish the task in progress. Then no unticked task is on the plan: ask
+  the user what comes next, one of the offers above or work towards release 0.5.0.0 (plan, "R2").
 - When a nightly newer than this file is green (`/nightly-report`), mark
-  the three tasks above green.
+  the four tasks above green.
 
 ## Notes
 - The megaparsec 10 bug report (`.claude/megaparsec-bug-report.md`) is not
@@ -40,6 +38,8 @@
 - The nightly runs at night: don't offer it in a session.
 - The latest nightly (`logs/nightly/2026-12-27-2045`, PASS) tested the
   tree that became `56176ba`. It took 3 h 49 min.
+- A single-spec run takes about 20 s with the rebuild, and a mutant in a
+  scratch copy about 5 s a run.
 - QuickCheck stays below 2.19 until `quickcheck-instances` allows it
   (0.4 doesn't).
 - `caseHole`'s `UndefHole` branch repeats all three lookups (a recorded

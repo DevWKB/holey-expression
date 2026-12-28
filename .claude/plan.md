@@ -3603,8 +3603,35 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `make t` 566.8 s beside the other builds, 371 examples, 0
         failures (two comments were reworded during it, and `make bt`
         rebuilt after).
-      - Gap, open: the converse of keeping has a unit test and no
-        property.
+      - [x] Gap: the converse of keeping had a unit test and no property.
+        Done 2026-12-28 (your pick from the handoff's offers; reviewed;
+        nightly pending). Approved plan (`/recheckplan` once, which cut a
+        shrinker, its check and a separate claim function).
+        - `prop_listNeedsHolding` checks the contrapositive of part 2 of
+          `lem:list-fold-keeps`: where the item fold drops a filling
+          before the separator, the list shows a filling, then rejects.
+          The item fold is any fold that has not stopped before any text
+          (`startingFoldOf`); "no separator in the text" is a hypothesis
+          of the claim, so shrinking can't leave its domain.
+        - Merged: `dropsFilling`, shared with `prop_holdsFillings`, over
+          `fillingThenReason`; `listCaseTablesWith` for the three list
+          tables.
+        - Off-plan: `genDroppingListCase` searches in 3 cases of 4, not 2,
+          and at half the text size, since the planned one gave a lawful
+          fold that drops a filling while reading on in only 1.8%. Two
+          covers added: long inputs, and separators outside a, b and z.
+        - Covers, measured and minimum: dropped by rejecting 16.8/8; by a
+          reason at the separator 18.6/9; that with a lawful fold 6.1/3;
+          in more than 9 characters 29.6/14; separator outside abz 17.0/8;
+          item fold ended before any text 39.0/19.
+        - Mutations of `listFold`, each caught 3/3 within 41 tests: an
+          unfit first item doesn't reject the list; that only over 9
+          characters; that only for separators outside abz; a rejected
+          first item ends the list at no items.
+        - Checks: stack 378/0 (778 s); metatheory (the same 16 overfull boxes);
+          fourmolu, 80 columns and plan references clean. Skipped: wasm
+          (nothing depends on the word width), rocq (no proof changed),
+          haddock (no library module changed).
     - All parts are done. Ticked 2026-12-28, after the green nightly run
       `logs/nightly/2026-12-27-2045`, whose tree holds part 7.
 - [x] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
