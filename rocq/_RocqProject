@@ -19,6 +19,7 @@ theories/RenderingAndSchemas.v
 theories/Folds.v
 theories/TextReadFolds.v
 theories/MachineFolds.v
+theories/KeywordFold.v
 theories/OrFold.v
 theories/ValidateFold.v
 theories/PairFold.v

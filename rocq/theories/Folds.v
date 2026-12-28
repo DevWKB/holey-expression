@@ -2211,6 +2211,94 @@ Qed.
 
 End PrefixFoldLaws.
 
+(** ** Folds that read by an oracle keep their fillings *)
+
+Section ReadsByLaws.
+Context {Character Filling : Type}.
+
+(** A fold that reads by an oracle keeps its fillings: past a text the
+    oracle reads, the fold ends at that text or later, if it stops at all.
+    A fold that reads by none need not: the library's [validateFold] over
+    [naturalFold], accepting at most 100, is lawful, and shows the filling
+    10 at the text 10, but rejects at 1000 and a comma, where [naturalFold]
+    ends with 1000. *)
+Theorem readsBy_keepsFillings (holeFold : FillingFold Character Filling)
+    (oracle : list Character -> option Filling)
+    (completable : list Character -> bool) :
+  ReadsBy holeFold oracle completable -> KeepsFillings holeFold.
+Proof.
+  intros readsBy text more [value runIs].
+  apply (proj1 (readsBy text)) in runIs.
+  destruct (readsBy (text ++ more)) as (_ & readsOn & stops).
+  destruct (completable (text ++ more)).
+  - destruct (readsOn eq_refl) as [notRejected notEnded].
+    split; [exact notRejected |].
+    intros endValue handedBack endedThere. congruence.
+  - (* The oracle reads a prefix, the text, so the fold has ended. *)
+    assert (textIn : oracle (firstn (length text) (text ++ more))
+                     = Some value)
+      by (rewrite firstn_app, Nat.sub_diag, firstn_all, firstn_O, app_nil_r;
+          exact runIs).
+    destruct (stops eq_refl)
+      as [(endValue & endLength & endBound & _ & noLonger & notRejected
+           & endedIs) | (noneRead & _)];
+      [| rewrite noneRead in textIn; discriminate textIn].
+    split; [exact notRejected |].
+    intros shownValue handedBack endedThere.
+    rewrite endedIs in endedThere. injection endedThere as _ <-.
+    destruct (Nat.le_gt_cases (length text) endLength) as [after | before].
+    + exists (firstn (endLength - length text) more).
+      rewrite skipn_app, skipn_all2 by exact after.
+      symmetry. apply firstn_skipn.
+    + rewrite noLonger in textIn; [discriminate textIn | exact before |].
+      rewrite length_app. lia.
+Qed.
+
+(** A fold that reads by an oracle holds its fillings exactly when, past a
+    text the oracle reads, the oracle reads every text that can still be
+    completed. *)
+Theorem readsBy_holdsFillings (holeFold : FillingFold Character Filling)
+    (oracle : list Character -> option Filling)
+    (completable : list Character -> bool) :
+  ReadsBy holeFold oracle completable ->
+  HoldsFillings holeFold
+  <-> forall text more : list Character,
+        oracle text <> None -> completable (text ++ more) = true ->
+        oracle (text ++ more) <> None.
+Proof.
+  intros readsBy. split.
+  - intros [_ holds] text more textRead canComplete.
+    destruct (oracle text) as [value |] eqn:valueIs;
+      [| contradiction textRead; reflexivity].
+    apply (proj1 (readsBy text)) in valueIs.
+    destruct (readsBy (text ++ more)) as (readingIs & readsOn & _).
+    destruct (holds text more (ex_intro _ value valueIs))
+      as [hasEnded | [longerValue longerIs]].
+    + contradiction hasEnded. exact (proj2 (readsOn canComplete)).
+    + apply readingIs in longerIs. rewrite longerIs. discriminate.
+  - intros oracleHolds.
+    split; [exact (readsBy_keepsFillings _ _ _ readsBy) |].
+    intros text more [value runIs].
+    apply (proj1 (readsBy text)) in runIs.
+    specialize (oracleHolds text more). rewrite runIs in oracleHolds.
+    destruct (readsBy (text ++ more)) as (readingIs & _ & stops).
+    destruct (completable (text ++ more)).
+    + right. specialize (oracleHolds ltac:(discriminate) eq_refl).
+      destruct (oracle (text ++ more)) as [longerValue |];
+        [| contradiction oracleHolds; reflexivity].
+      exists longerValue. apply readingIs. reflexivity.
+    + left.
+      destruct (stops eq_refl)
+        as [(endValue & endLength & _ & _ & _ & _ & endedIs)
+            | (noneRead & _)]; [rewrite endedIs; discriminate |].
+      specialize (noneRead (length text)).
+      rewrite firstn_app, Nat.sub_diag, firstn_all, firstn_O, app_nil_r,
+        runIs in noneRead.
+      discriminate noneRead.
+Qed.
+
+End ReadsByLaws.
+
 (** Two tests that agree on every text find the same shortest accepted
     prefix of any text. [Character] is the type of the characters. *)
 Lemma shortestAccepted_ext {Character : Type}

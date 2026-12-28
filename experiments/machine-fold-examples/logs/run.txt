@@ -5,3 +5,10 @@ changingRejected_cut: azb whole; then az, b; then a, zb
 (Right "azb",Nothing,Just ("a","zb"))
 (Right "az",Nothing,Just ("a","zb"))
 (Right "azb",Nothing,Just ("a","zb"))
+char_cut: a; then ab
+(Right 'a',Nothing,Nothing)
+(Left "unexpected 'b', expecting the end",Nothing,Just ('a',"b"))
+keyword_cut: da; then da, yz; then no words, nothing read
+(Left "expecting 'y'",Nothing,Nothing)
+(Left "unexpected 'z', expecting 's' or the end",Nothing,Just (1,"z"))
+(Left "no words to read",Just "no words to read",Nothing)

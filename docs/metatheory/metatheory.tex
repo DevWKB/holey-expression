@@ -2816,9 +2816,10 @@ fold'' falsified code that did either.
   covers \hs{naturalFold}, \hs{integerFold}, \hs{boundedFold},
   \hs{decimalFold}, \hs{clockFold}, \hs{keywordFold}, \hs{enumFold} and
   \hs{charFold}, which the library builds with \hs{foldFilling} from
-  total functions (\hs{enumFold} through \hs{keywordFold}); their
-  machines are not modelled, and need not be, as the theorem is about
-  every machine. It also
+  total functions (\hs{enumFold} through \hs{keywordFold}). Of their
+  machines, only those of \hs{charFold} and \hs{keywordFold} are
+  modelled (\cref{lem:text-folds-read}), and the others need not be, as
+  the theorem is about every machine. It also
   proves \hs{spanFold} lawful for every test and any messages, in
   \hs{spanFold\_lawful}; \hs{nonEmptyFold}, in
   \hs{nonEmptyFold\_lawful}; and \hs{realFloatFold} for every character
@@ -2852,7 +2853,7 @@ fold'' falsified code that did either.
   For \hs{spanFold} and \hs{nonEmptyFold}, the parameters and texts are
   drawn as in the record of \cref{lem:span-folds-read}, and for
   \hs{charFold} and \hs{keywordFold} as in that of
-  \cref{conj:text-folds-read}, with the same covers.
+  \cref{lem:text-folds-read}, with the same covers.
   ``listFold over any lawful fold'' (\hs{FillingFoldsSpec}), as the
   record of \cref{lem:list-fold-lawful} says,
   ``orFold and eitherFold over any lawful folds''
@@ -2995,24 +2996,37 @@ in Rocq, by \hs{wholeFold\_readsInTurn}, \hs{spanStep\_readsInTurn} and
   empty.
 \end{proof}
 
-\begin{conjecture}[The character and keyword folds read what they
-  should, and stop at once]\label{conj:text-folds-read}
+\begin{lemma}[The character and keyword folds read what they
+  should, and stop at once]\label{lem:text-folds-read}
   For every list $\mathit{ws}$ of words with values
   (\cref{def:reads-by}):
-  \begin{itemize}
+  \begin{enumerate}
     \item \hs{charFold} reads by $O(x)=x$ when $|x|=1$ and $\bot$
           otherwise, and $V=\{x : |x|\le1\}$;
     \item \hs{keywordFold}~$\mathit{ws}$ reads by $O(x)$ the value of
           the first pair in $\mathit{ws}$ whose word is $x$, and $\bot$
           when there is none, and $V$ the texts that are a prefix of a
-          word of $\mathit{ws}$.
-  \end{itemize}
-\end{conjecture}
-\record{conjecture.}{none.}{%
+          word of $\mathit{ws}$. So \hs{enumFold} reads by the same $O$
+          and $V$, with $\mathit{ws}$ the values of its type in order,
+          each with the text that \hs{show} prints for it as its word.
+  \end{enumerate}
+\end{lemma}
+With no words, no text is a prefix of a word, not even the empty one, so
+$V=\emptyset$, and \hs{keywordFold} is rejected before it reads anything.
+
+\record{proved in Rocq; the proof on paper follows. That \hs{enumFold}
+  is \hs{keywordFold} over the shown values is its definition.}{proved
+  (\cref{fact:fold-translation}), for every type of characters and any
+  messages: part~1 in \hs{charFold\_readsBy}, of
+  \hs{HoleyExp.MachineFolds}, and part~2 in \hs{keywordFold\_readsBy},
+  of \hs{HoleyExp.KeywordFold}, for every type of values and every list
+  of words. \hs{enumFold} is not modelled.}{%
   For \hs{charFold}, ``agrees with its oracle'' and ``stops as soon as no
   text can complete it''; for \hs{keywordFold}, ``agrees with lookup''
-  and ``stops as soon as no word can follow'' (all in
-  \hs{FillingFoldsSpec}). \hs{charFold}'s texts are over a and b half the
+  and ``stops as soon as no word can follow''; and for \hs{enumFold} at
+  \hs{Ordering}, ``agrees with its oracle'' and ``stops as soon as no
+  text can complete it'' (all in \hs{FillingFoldsSpec}).
+  \hs{charFold}'s texts are over a and b half the
   time, and otherwise of any characters, every length growing with
   QuickCheck's size, with the fold's own fillings, alone or followed by
   more text, beside them; at least 19\% are longer than 3 characters,
@@ -3029,8 +3043,56 @@ in Rocq, by \hs{wholeFold\_readsInTurn}, \hs{spanStep\_readsInTurn} and
   character other than a, b and x. \hs{keywordFold} is parametric in its
   values, and distinct positions tell every word apart, so one type of
   values stands for all. The value of a word in $\mathit{ws}$ twice is the
-  first: ``agrees with lookup'' covers a repeated word. No
-  gap.}{nothing.}
+  first: ``agrees with lookup'' covers a repeated word. \hs{enumFold} is
+  tested at one type, as an instance of \hs{keywordFold}. No
+  gap.}{\cref{lem:chunk-machine-folds} and
+  \cref{lem:fold-filling-lawful}.}
+
+\begin{proof}
+  Both folds are built by \hs{foldFilling} from a machine that reads a
+  character at a time and keeps a rejected state as it is. So the machine
+  reads in turn and keeps its rejections (\cref{lem:chunk-machine-folds}),
+  and the step on chunk machines in the proof of
+  \cref{lem:span-folds-read} applies. It is enough that, for every text
+  $x$: $\rho(s_x)$ is the filling $O(x)$, or a reason when $O(x)=\bot$;
+  $s_x$ is rejected exactly when $x\notin V$; and $O(x)=\bot$ when
+  $x\notin V$.
+
+  Part~1. The state after the empty text holds nothing and makes a
+  reason; after a text of one character it holds that character, its
+  filling; and a second character rejects it, with a reason. So the three
+  hold for the $O$ and $V$ of part~1.
+
+  Part~2. The machine walks a trie. A node holds the value of the word that
+  ends there, or $\bot$, and a child for each character that can come next.
+  Say that a text leads to the node reached from the root by its
+  characters, if there is one. The trie of $\mathit{ws}$ starts as a root
+  with no value and no child, and takes the words in from the last pair to
+  the first. Adding a word $w$ with a value $v$ walks along $w$, making the
+  nodes that are missing, and puts $v$ at its end, in place of any value
+  there. So afterwards, by induction on $w$, a text $x$ leads to a node
+  exactly when it did before or is a prefix of $w$; and the value there is
+  $v$ if $x=w$, and otherwise what it was, or $\bot$ at a new node. By
+  induction on $\mathit{ws}$, then:
+  \begin{itemize}
+    \item the value at the node that $x$ leads to is that of the pair with
+          the word $x$ added last, the first in $\mathit{ws}$, and $\bot$
+          when there is none: it is $O(x)$, and $O(x)=\bot$ when $x$
+          leads to no node;
+    \item when $\mathit{ws}$ has a word, $x$ leads to a node exactly when
+          it is a prefix of a word, so when $x\in V$. The root is no
+          exception, since the empty text is a prefix of every word.
+  \end{itemize}
+  When $\mathit{ws}$ has a word, the root holds a value or has a child, so
+  the first state is the root. A character steps a node to its child, and
+  to a rejected state when there is none. So, by induction on $x$, $s_x$ is
+  the node that $x$ leads to, and is rejected when there is none. A node
+  makes its value, or a reason when it is $\bot$, and a rejected state
+  makes a reason, so the first two conditions hold. When $\mathit{ws}$ has
+  no word, the first state is rejected and stays so, and $V=\emptyset$ and
+  $O(x)=\bot$ for every $x$. The third condition holds in both cases: a
+  text that is a word is a prefix of itself.
+\end{proof}
 
 \begin{lemma}[Every fold of a machine is lawful]
   \label{lem:fold-filling-lawful}
@@ -3936,11 +3998,16 @@ a rejected side on.
   \hs{rejectedFold\_keepsFillings} (\cref{fact:fold-translation}).
   \hs{HoleyExp.PairFold} proves part~2, in \hs{pairFold\_keepsFillings}
   and \hs{pairFold\_keepsFillings\_onlyIf}.
-  \hs{textFold}, \hs{wholeFold}, \hs{spanFold}, \hs{nonEmptyFold} and
-  \hs{realFloatFold} are modelled, but this is not proved of them. The
-  others are folds of machines, which \hs{foldFilling\_keepsFillings}
-  covers in general (\cref{lem:keeping-text-read-folds}); their machines
-  are not modelled.}{%
+  \hs{HoleyExp.KeywordFold} proves it of \hs{keywordFold}, for every list
+  of words, in \hs{keywordFold\_keepsFillings}, and \hs{enumFold} is
+  \hs{keywordFold} over the shown values. \hs{charFold}, \hs{spanFold} and
+  \hs{nonEmptyFold} hold their fillings, so they keep them (the record of
+  \cref{lem:library-folds-hold}).
+  \hs{textFold}, \hs{wholeFold} and \hs{realFloatFold} are modelled, but
+  this is not proved of them. The number folds left and \hs{clockFold} are
+  folds of machines, which \hs{foldFilling\_keepsFillings} covers in
+  general (\cref{lem:keeping-text-read-folds}); their machines are not
+  modelled.}{%
   ``keeps its fillings'' (\hs{FillingFoldsSpec}), for part~1, beside the
   fold laws of each fold and over the same fold input, with $x$ the text
   and $y$ the further text: \hs{naturalFold}; \hs{integerFold};
@@ -4235,6 +4302,52 @@ makes a filling.
   has ended after $xy$, at the longest such prefix.
 \end{proof}
 
+\begin{lemma}[A fold that reads by an oracle keeps its fillings]
+  \label{lem:reads-by-keeps-holds}
+  Let a fold $\phi$, lawful or not, read by $O$ and $V$
+  (\cref{def:reads-by}). Then:
+  \begin{enumerate}
+    \item $\phi$ keeps its fillings (\cref{def:keeps-fillings});
+    \item $\phi$ holds its fillings (\cref{def:holds-fillings}) exactly
+          when, for all texts $x$ and $y$ with $O(x)\ne\bot$ and
+          $xy\in V$, $O(xy)\ne\bot$.
+  \end{enumerate}
+\end{lemma}
+Reading by some oracle is needed, even for a lawful fold: \hs{validateFold
+atMost100 naturalFold} is lawful, and shows the filling 10 at 10, but
+rejects at 1000 followed by a comma, where \hs{naturalFold} ends with 1000.
+So it does not keep its fillings, and reads by no $O$ and $V$.
+
+\record{proved in Rocq; the proof on paper follows.}{proved, in
+  \hs{HoleyExp.Folds}, for every type of characters and fillings, every
+  fold, $O$ and $V$ (\cref{fact:fold-translation}): part~1 in
+  \hs{readsBy\_keepsFillings}, part~2 in \hs{readsBy\_holdsFillings}.}{%
+  through the four folds proved to read by an oracle
+  (\cref{lem:span-folds-read} and \cref{lem:text-folds-read}): ``keeps its
+  fillings'' and ``holds its fillings'' for \hs{charFold}, \hs{spanFold}
+  and \hs{nonEmptyFold}; and for \hs{keywordFold}, ``keeps its fillings''
+  and ``holds its fillings when every text between two words is a word''
+  (all in \hs{FillingFoldsSpec}), as the records of
+  \cref{lem:library-folds-keep} and \cref{lem:library-folds-hold} say.
+  The unit test ``validateFold: a filling, then a rejection'' checks the
+  example above. Gap: folds that read by any other oracle.}{nothing.}
+
+\begin{proof}
+  Let $\mathit{run}(\phi,x)\in\Phi$, so $O(x)\ne\bot$. If $xy\in V$, $\phi$
+  has neither rejected nor ended after $xy$. If $xy\notin V$, then $x$ is a
+  prefix of $xy$ that $O$ reads, so there is a longest one $c$, and $\phi$
+  has ended after $xy$ handing back the rest of $xy$ after $c$. As $c$ is no
+  shorter than $x$, that rest is a suffix of $y$.
+
+  Part~1. In both cases $\phi$ has not rejected after $xy$, and an end hands
+  back a suffix of $y$.
+
+  Part~2. If $xy\notin V$, $\phi$ has ended after $xy$, as holding asks. If
+  $xy\in V$, it has not, so holding asks that
+  $\mathit{run}(\phi,xy)\in\Phi$, which is $O(xy)\ne\bot$. And
+  $\mathit{run}(\phi,x)\in\Phi$ exactly when $O(x)\ne\bot$.
+\end{proof}
+
 \begin{lemma}[Which of the library's folds hold their fillings]
   \label{lem:library-folds-hold}
   These folds hold their fillings (\cref{def:holds-fillings}):
@@ -4266,9 +4379,17 @@ makes a filling.
   \hs{HoleyExp.PairFold} proves the claims about \hs{pairFold}, in
   \hs{pairFold\_holdsFillings} and
   \hs{pairFold\_holdsFillings\_onlyIf}.
-  \hs{textFold}, \hs{wholeFold}, \hs{spanFold} and \hs{nonEmptyFold} are
-  modelled, but this is not proved of them. The others are folds of
-  machines, which \hs{foldFilling\_holdsFillings} covers in general
+  \hs{HoleyExp.MachineFolds} proves that \hs{charFold}, \hs{spanFold} and
+  \hs{nonEmptyFold} hold their fillings, in
+  \hs{charFold\_holdsFillings}, \hs{spanFold\_holdsFillings} and
+  \hs{nonEmptyFold\_holdsFillings}; and \hs{HoleyExp.KeywordFold} proves
+  when \hs{keywordFold} does, both ways, in
+  \hs{keywordFold\_holdsFillings}. \hs{enumFold} is \hs{keywordFold} over
+  the shown values; that the names of \hs{Ordering} and \hs{Bool} meet its
+  condition is not proved in Rocq.
+  \hs{textFold} and \hs{wholeFold} are modelled, but this is not proved of
+  them. \hs{naturalFold}, \hs{integerFold} and \hs{boundedFold} are folds
+  of machines, which \hs{foldFilling\_holdsFillings} covers in general
   (\cref{lem:holding-text-read-folds}); their machines are not
   modelled.}{%
   ``holds its fillings'' (\hs{FillingFoldsSpec}), beside ``keeps its
@@ -4322,7 +4443,9 @@ makes a filling.
   (\hs{FillingFoldsSpec}) check the seven examples below.}{%
   \cref{lem:fold-filling-lawful}, \cref{lem:library-folds-keep},
   \cref{lem:holding-text-read-folds} and
-  \cref{lem:whole-fold-shows-parser}.}
+  \cref{lem:whole-fold-shows-parser}. In Rocq,
+  \cref{lem:reads-by-keeps-holds}, \cref{lem:span-folds-read} and
+  \cref{lem:text-folds-read}.}
 
 These folds need not hold their fillings, each shown by a unit test: at
 the first text it shows a filling, and at the second a reason, neither
@@ -4371,7 +4494,10 @@ ended.
   prefix of a word that begins with $u$ is a word, which is $K$'s
   condition. Conversely, when it fails at $u$ and $uv$, take $v$ shortest:
   the fold shows a filling at $uv'$ for $v'$ one character shorter, and
-  at $uv$ a reason, neither rejected nor ended.
+  at $uv$ a reason, neither rejected nor ended. The claims about
+  \hs{charFold}, \hs{keywordFold}, \hs{spanFold} and \hs{nonEmptyFold}
+  also follow from the oracles they read by, with no look at their states
+  (\cref{lem:reads-by-keeps-holds}), which is how Rocq proves them.
 
   \hs{spanFold} $d$ $t$, and \hs{nonEmptyFold} with it, are built by the
   library's chunk builder, whose steps read in turn (the proof of
@@ -7657,7 +7783,8 @@ behind a proved lemma.
   definitions, \hs{foldFilling}, \hs{wholeFold}, \hs{textFold},
   \hs{spanFold}, \hs{nonEmptyFold} and \hs{realFloatFold}, and
   the spec's model of a machine's fold, \hs{machineExpectedBy}, as
-  \hs{machineExpected}. \hs{HoleyExp.OrFold} translates \hs{orFold} and
+  \hs{machineExpected}; and \hs{charFold}. \hs{HoleyExp.KeywordFold}
+  translates \hs{keywordFold}, with its trie. \hs{HoleyExp.OrFold} translates \hs{orFold} and
   \hs{eitherFold}, with the definitions they are built from,
   \hs{HoleyExp.ValidateFold} translates \hs{validateFold},
   \hs{HoleyExp.PairFold} translates \hs{pairFold}, and
@@ -7667,6 +7794,7 @@ behind a proved lemma.
   \cref{def:guarded-fold}, \cref{lem:prefix-fold-lawful},
   \cref{def:text-read-folds}, \cref{lem:text-read-folds},
   \cref{def:reads-by}, \cref{lem:span-folds-read},
+  \cref{lem:text-folds-read},
   \cref{def:or-fold}, \cref{lem:validate-fold-lawful},
   \cref{lem:pair-fold-lawful}, \cref{lem:list-fold-lawful} or
   \cref{lem:list-fold-keeps}:
@@ -7749,6 +7877,38 @@ behind a proved lemma.
       \bottomrule
     \end{tabular}
   \end{center}
+  The character and keyword folds:
+  \begin{center}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      Haskell & Rocq & Implements\\
+      \midrule
+      \hs{charFold}, \hs{keywordFold} & same names
+        & a machine's fold\\
+      \hs{CharReading}, \hs{KeywordReading} & same names
+        & a state $s$\\
+      their \hs{readCharacter} & \hs{charStep}, \hs{keywordStep}
+        & $\sigma$\\
+      their \hs{result} & \hs{charResult}, \hs{keywordResult}
+        & $\rho$\\
+      their \hs{rejection} & \hs{charRejection},
+        & $\zeta$\\
+      & \hs{keywordRejection} & \\
+      local \hs{start} & \hs{keywordStart} & $s_0$\\
+      \hs{KeywordTrie}, \hs{emptyTrie} & same names & a trie\\
+      \hs{insertKeyword} & same name & adding a word\\
+      local \hs{trie} & \hs{trieOf} & the trie of $\mathit{ws}$\\
+      \hs{Map.lookup}, \hs{lookup} & \hs{lookupKey}
+        & the first pair with a key\\
+      --- & \hs{trieAfter}, \hs{valueAt}
+        & the node $x$ leads to\\
+      \hs{expectedChar} & same name & \hs{charFold}'s $O$\\
+      \hs{lookup} in the words & \hs{expectedKeyword}
+        & \hs{keywordFold}'s $O$\\
+      \hs{startsAKeyword} & same name & \hs{keywordFold}'s $V$\\
+      \bottomrule
+    \end{tabular}
+  \end{center}
   The combinators:
   \begin{center}
     \begin{tabular}{@{}lll@{}}
@@ -7804,7 +7964,7 @@ behind a proved lemma.
   \hs{breakOn}, \hs{takeEnd} and \hs{dropEnd}, are translated under
   their own names too. The input
   text is a list of characters, by \cref{ax:text-sequences}. The shapes
-  differ in eighteen places:
+  differ in twenty places:
   \begin{itemize}
     \item a fold is a coinductive record, since a fold can read more
           text forever. The laws compare only a fold's outputs, so no
@@ -7865,6 +8025,15 @@ behind a proved lemma.
           and the reason for each character that fails the test, where
           the library builds both from its description. \hs{nonEmptyFold}
           takes them too, where the library fixes its description;
+    \item \hs{charFold} and \hs{keywordFold} take their messages too, any
+          reasons. Those of \hs{keywordFold} are functions of the trie
+          reached and the character read, where the library builds them
+          from the trie's next characters;
+    \item a trie's children are a list of pairs, looked up from the front,
+          where the library has a \hs{Map}. A new entry hides an older one
+          of the same character, so \hs{Map.alter} is a lookup and a new
+          entry. The order of a \hs{Map}'s keys shows only in the
+          messages;
     \item \hs{realFloatFold} takes its character automaton and its
           conversion of the text, each any function, where the library
           has \hs{FloatState}, \hs{readCharacter} and a megaparsec
@@ -7973,7 +8142,15 @@ behind a proved lemma.
   (\hs{experiments/validatefold-rejection}): with the test that accepts a
   and b, ab reads on as the filling ab; abx ends with (ab, x), its whole
   reading the reason for the x; and reading yz then hands back xyz, with
-  the same reason. \hs{realFloatFold} has no worked example, since its
+  the same reason. Five more, evaluated in the same way against the
+  library's \hs{charFold} and \hs{keywordFold}
+  (\hs{experiments/machine-fold-examples}). In
+  \hs{HoleyExp.MachineFolds}, \hs{charFold} reads a as itself, and at ab
+  ends with (a, b). In \hs{HoleyExp.KeywordFold}, with the words day as 1,
+  days as 2 and day again as 3, \hs{keywordFold} reads on after da, with a
+  reason, and reading yz then ends with (1, z); and with no words it is
+  rejected before it reads anything.
+  \hs{realFloatFold} has no worked example, since its
   automaton is an argument: its step, result and rejection are read off
   the code. Three more, in \hs{HoleyExp.OrFold}, evaluated in the same way
   against the library's \hs{orFold} and \hs{eitherFold}
@@ -8345,8 +8522,8 @@ proved lemma as closed under the global context.
       & proved in Rocq & proved\\
     \ref{lem:span-folds-read} & What the span folds read
       & proved in Rocq & proved\\
-    \ref{conj:text-folds-read} & What the character and keyword folds read
-      & conjecture & none\\
+    \ref{lem:text-folds-read} & What the character and keyword folds read
+      & proved in Rocq & proved\\
     \ref{lem:delimited-fold-lawful} & The delimited fold is lawful
       & proved in Rocq & proved\\
     \ref{lem:prefix-fold-lawful} & The tests' prefix fold is lawful
@@ -8370,6 +8547,9 @@ proved lemma as closed under the global context.
     \ref{lem:holding-text-read-folds}
       & Folds by the text read that hold their fillings & proved on paper
       & proved\\
+    \ref{lem:reads-by-keeps-holds}
+      & Folds that read by an oracle keep their fillings
+      & proved in Rocq & proved\\
     \ref{lem:library-folds-hold}
       & Which of the library's folds hold their fillings & proved on paper
       & in part\\

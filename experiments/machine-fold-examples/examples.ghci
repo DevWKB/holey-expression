@@ -1,6 +1,6 @@
--- An experiment: do the worked examples of the Rocq model of foldChunks
--- (rocq/theories/MachineFolds.v) give what the library's foldChunks
--- gives?
+-- An experiment: do the worked examples of the Rocq models of foldChunks
+-- and charFold (rocq/theories/MachineFolds.v) and of keywordFold
+-- (rocq/theories/KeywordFold.v) give what the library's folds give?
 -- Run from the repository root:
 --   stack ghci holeyexp:test:holey-expression-test \
 --     < experiments/machine-fold-examples/examples.ghci
@@ -60,11 +60,21 @@ changingRejectedFold =
         changingRejectedRejection
         []
 
--- | What a fold shows after reading the pieces in turn.
+-- | Two words, one a prefix of the other, and the shorter one again with
+-- another value.
+dayWords :: [(Text, Int)]
+dayWords = [("day", 1), ("days", 2), ("day", 3)]
+
+-- | No words.
+noWords :: [(Text, Int)]
+noWords = []
+
+-- | What a fold shows after reading the pieces in turn. @filling@ is the
+-- type of its fillings.
 afterPieces
-    :: FillingFold Text
+    :: FillingFold filling
     -> [Text]
-    -> (Either Text Text, Maybe Text, Maybe (Text, Text))
+    -> (Either Text filling, Maybe Text, Maybe (filling, Text))
 afterPieces holeFold pieces = observeFold (foldl foldMore holeFold pieces)
 :}
 
@@ -76,3 +86,12 @@ putStrLn "changingRejected_cut: azb whole; then az, b; then a, zb"
 afterPieces changingRejectedFold ["azb"]
 afterPieces changingRejectedFold ["az", "b"]
 afterPieces changingRejectedFold ["a", "zb"]
+
+putStrLn "char_cut: a; then ab"
+afterPieces charFold ["a"]
+afterPieces charFold ["ab"]
+
+putStrLn "keyword_cut: da; then da, yz; then no words, nothing read"
+afterPieces (keywordFold dayWords) ["da"]
+afterPieces (keywordFold dayWords) ["da", "yz"]
+afterPieces (keywordFold noWords) []

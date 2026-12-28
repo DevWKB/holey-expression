@@ -7,7 +7,8 @@ From HoleyExp Require NatMap NatSet HExp Reachable Matcher
   MatcherFunction MatcherFunctionViews MatcherRejection MatcherRoundTrip
   NormalizeAmbiguity MatcherFedSuffixes Renaming MatcherRenaming
   NormalFormRenaming MatcherRespectsEquality TopBit TextReadFolds
-  MatchViews MachineFolds OrFold ValidateFold PairFold ListFold.
+  MatchViews MachineFolds KeywordFold OrFold ValidateFold PairFold
+  ListFold.
 
 Print Assumptions NatMap.lookup_empty.
 Print Assumptions NatMap.lookup_insert.
@@ -177,6 +178,8 @@ Print Assumptions Folds.lawful_pieces.
 Print Assumptions Folds.rejectedFold_lawful.
 Print Assumptions Folds.rejectedFold_keepsFillings.
 Print Assumptions Folds.rejectedFold_holdsFillings.
+Print Assumptions Folds.readsBy_keepsFillings.
+Print Assumptions Folds.readsBy_holdsFillings.
 Print Assumptions Folds.delimitedFold_lawful.
 Print Assumptions Folds.FoldExamples.delimitedFold_needs_keepsReason.
 Print Assumptions Folds.forbiddenRejection_keepsReason.
@@ -220,6 +223,10 @@ Print Assumptions MachineFolds.spanFold_lawful.
 Print Assumptions MachineFolds.nonEmptyFold_lawful.
 Print Assumptions MachineFolds.spanFold_readsBy.
 Print Assumptions MachineFolds.nonEmptyFold_readsBy.
+Print Assumptions MachineFolds.spanFold_holdsFillings.
+Print Assumptions MachineFolds.nonEmptyFold_holdsFillings.
+Print Assumptions MachineFolds.charFold_readsBy.
+Print Assumptions MachineFolds.charFold_holdsFillings.
 Print Assumptions MachineFolds.realFloatFold_lawful.
 Print Assumptions MachineFolds.MachineFoldExamples.chunkBoundary_cut.
 Print Assumptions MachineFolds.MachineFoldExamples.readsInTurn_needed.
@@ -228,6 +235,11 @@ Print Assumptions
 Print Assumptions MachineFolds.MachineFoldExamples.changingRejected_cut.
 Print Assumptions MachineFolds.MachineFoldExamples.rejectionStays_needed.
 Print Assumptions MachineFolds.SpanFoldExamples.span_cut.
+Print Assumptions MachineFolds.CharFoldExamples.char_cut.
+Print Assumptions KeywordFold.keywordFold_readsBy.
+Print Assumptions KeywordFold.keywordFold_keepsFillings.
+Print Assumptions KeywordFold.keywordFold_holdsFillings.
+Print Assumptions KeywordFold.KeywordFoldExamples.keyword_cut.
 Print Assumptions OrFold.orFold_reached.
 Print Assumptions OrFold.orOutputsAt_lawfulByTextRead.
 Print Assumptions OrFold.orFold_lawful.

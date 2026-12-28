@@ -1,4 +1,4 @@
-# Chunk machines: do the Rocq examples agree with the library?
+# Machine folds: do the Rocq examples agree with the library?
 
 ## Question
 
@@ -18,9 +18,18 @@ The examples cover both of `foldChunks`' ways of ending:
 - at the end of an earlier chunk, the last complete state kept
   (`lastComplete`).
 
-**Guess, written down before running.** All five examples agree.
+`charFold` (in the same module) and `keywordFold`
+(`rocq/theories/KeywordFold.v`) are translated too, each as the fold of a
+machine that reads a character at a time, and each has a worked example.
+The model of `keywordFold` keeps a trie's children in a list of pairs, where
+the library has a `Map`, and takes the messages as arguments. Do these
+examples agree with the library's folds?
 
-Run on 2026-12-27 on an aarch64-darwin machine, with stack's GHC 9.10.3
+**Guess, written down before running.** All five examples of the chunk
+machines agree. So do the five of `charFold` and `keywordFold`, added later.
+
+First run on 2026-12-27, and again with `charFold` and `keywordFold` on
+2026-12-28, on an aarch64-darwin machine, with stack's GHC 9.10.3
 (lts-24.55).
 
 ## Method
@@ -28,7 +37,8 @@ Run on 2026-12-27 on an aarch64-darwin machine, with stack's GHC 9.10.3
 `examples.ghci` is a GHCi script. It uses the public API
 (`Data.HoleyExp.Text`), the test helpers (`Test.Helpers`, for
 `observeFold`), and `foldChunks` from `Data.HoleyExp.HExpInternal`,
-imported qualified, since it isn't public.
+imported qualified, since it isn't public. `charFold` and `keywordFold`
+are public.
 
 | Rocq machine | Step | Rejection |
 |---|---|---|
@@ -37,10 +47,16 @@ imported qualified, since it isn't public.
 
 Every state makes its text, as a filling.
 
+`dayWords` is `day` = 1, `days` = 2 and `day` = 3: a word that is a prefix of
+another, and a repeated word.
+
 | Rocq example | Machine | Pieces |
 |---|---|---|
 | `chunkBoundary_cut` | `chunkBoundaryFold` | `abcd`; then `ab`, `cd` |
 | `changingRejected_cut` | `changingRejectedFold` | `azb`; then `az`, `b`; then `a`, `zb` |
+| `char_cut` | `charFold`'s | `a`; then `ab` |
+| `keyword_cut` | `keywordFold`'s, over `dayWords` | `da`; then `da`, `yz` |
+| | `keywordFold`'s, over no words | none |
 
 From the repo root, after `make bt`:
 
@@ -64,11 +80,16 @@ definitions, and nothing is wrong.
 | `changingRejected_cut` | `azb` | `(inr azb, None, Some (a, zb))` | `(Right "azb",Nothing,Just ("a","zb"))` |
 | | `az`, `b` | `(inr az, None, Some (a, zb))` | `(Right "az",Nothing,Just ("a","zb"))` |
 | | `a`, `zb` | `(inr azb, None, Some (a, zb))` | `(Right "azb",Nothing,Just ("a","zb"))` |
+| `char_cut` | `a` | `(inr a, None, None)` | `(Right 'a',Nothing,Nothing)` |
+| | `ab` | `(inl "unexpected 'b', expecting the end", None, Some (a, b))` | `(Left "unexpected 'b', expecting the end",Nothing,Just ('a',"b"))` |
+| `keyword_cut` | `da` | `(inl "expecting 'y'", None, None)` | `(Left "expecting 'y'",Nothing,Nothing)` |
+| | `da`, `yz` | `(inl "unexpected 'z', expecting 's' or the end", None, Some (1, z))` | `(Left "unexpected 'z', expecting 's' or the end",Nothing,Just (1,"z"))` |
+| | none, with no words | `(inl "no words to read", Some "no words to read", None)` | `(Left "no words to read",Just "no words to read",Nothing)` |
 
 ## Findings
 
-- All five examples agree with the library. The guess held.
-- Each machine breaks the first law: reading in pieces changes the
+- All ten examples agree with the library. The guess held.
+- Each chunk machine breaks the first law: reading in pieces changes the
   outputs (`abcd` ends whole but reads on in two pieces; `azb` and
   `az`, `b` end alike but with different whole readings).
 - Read whole, `azb` ends inside its one chunk, found by `latestWithin`;
@@ -77,4 +98,5 @@ definitions, and nothing is wrong.
 - The first run named a step argument `chunk`, which shadows the
   library's `chunk` (`-Wname-shadowing`); it is `newChunk` now, with the
   same output.
-- The run took 3.5 s, GHCi's load included.
+- `keywordFold` ends with 1 and not 3: the first `day` counts.
+- The first run took 3.5 s, GHCi's load included, and the second 2.7 s.

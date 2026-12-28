@@ -1734,7 +1734,143 @@ Proof.
   split; [exact readingIs |]. split; [exact readsOn | discriminate].
 Qed.
 
+(** [spanFold] holds its fillings, so it keeps them too, for every test and
+    any reasons: past a non-empty text, one whose every character passes is
+    not empty either. *)
+Theorem spanFold_holdsFillings (missing : list Character)
+    (accepts : Character -> bool)
+    (unexpected : Character -> list Character) :
+  HoldsFillings (spanFold missing accepts unexpected).
+Proof.
+  apply (readsBy_holdsFillings _ _ _
+           (spanFold_readsBy missing accepts unexpected)).
+  intros [| first laterCharacters] more textRead canComplete;
+    [contradiction textRead; reflexivity |].
+  unfold expectedSpan. cbn [app] in *. rewrite canComplete. discriminate.
+Qed.
+
+(** [nonEmptyFold] holds its fillings, so it keeps them too, for any
+    reasons. *)
+Theorem nonEmptyFold_holdsFillings (missing : list Character)
+    (unexpected : Character -> list Character) :
+  HoldsFillings (nonEmptyFold missing unexpected).
+Proof. apply spanFold_holdsFillings. Qed.
+
 End SpanFolds.
+
+(** ** The fold of one character *)
+
+Section CharFolds.
+Context {Character : Type}.
+
+(** Where a one-character filling has got to: the library's
+    [CharReading]. *)
+Inductive CharReading : Type :=
+  (** Nothing is read yet. *)
+  | CharNone
+  (** One character is read. *)
+  | CharRead (character : Character)
+  (** A second character was read, for this reason. *)
+  | CharRejected (reason : list Character).
+
+(** The step on a character: keeps the first, and rejects at the second,
+    with the reason [unexpected] gives for it. The library's
+    [readCharacter] in [charFold], whose reason is
+    [unexpectedCharacter character "the end"]. *)
+Definition charStep (unexpected : Character -> list Character)
+    (state : CharReading) (character : Character) : CharReading :=
+  match state with
+  | CharNone => CharRead character
+  | CharRead _ => CharRejected (unexpected character)
+  | CharRejected reason => CharRejected reason
+  end.
+
+(** The filling a state makes: its character, or [missing], the reason
+    for the empty text, or why it is rejected. The library's [result] in
+    [charFold], where [missing] is ["expecting a character"]. *)
+Definition charResult (missing : list Character) (state : CharReading)
+  : list Character + Character :=
+  match state with
+  | CharNone => inl missing
+  | CharRead character => inr character
+  | CharRejected reason => inl reason
+  end.
+
+(** Why a state is rejected, if it is: the library's [rejection] in
+    [charFold]. *)
+Definition charRejection (state : CharReading) : option (list Character) :=
+  match state with
+  | CharRejected reason => Some reason
+  | _ => None
+  end.
+
+(** The library's [charFold]: exactly one character. *)
+Definition charFold (missing : list Character)
+    (unexpected : Character -> list Character)
+  : FillingFold Character Character :=
+  foldFilling (charStep unexpected) (charResult missing) charRejection
+    CharNone.
+
+(** What [charFold] reads: a text of one character, as that character. The
+    tests' [expectedChar]. *)
+Definition expectedChar (text : list Character) : option Character :=
+  match text with
+  | [only] => Some only
+  | _ => None
+  end.
+
+(** The state after a text: a second character rejects it, with the reason
+    for that character, whatever follows. *)
+Lemma charState_after (unexpected : Character -> list Character)
+    (text : list Character) :
+  stateAfter (readByCharacters (charStep unexpected) charRejection) CharNone
+    text
+  = match text with
+    | [] => CharNone
+    | [only] => CharRead only
+    | _ :: second :: _ => CharRejected (unexpected second)
+    end.
+Proof.
+  destruct text as [| first [| second laterCharacters]];
+    [reflexivity | reflexivity |].
+  exact (readByCharacters_rejected (charStep unexpected) charRejection
+    (CharRejected (unexpected second)) laterCharacters ltac:(discriminate)).
+Qed.
+
+(** [charFold] reads what it should and stops at once, for any reasons: it
+    reads the texts of one character, and a text can be completed while it
+    has at most one. *)
+Theorem charFold_readsBy (missing : list Character)
+    (unexpected : Character -> list Character) :
+  ReadsBy (charFold missing unexpected) expectedChar
+    (fun text => length text <=? 1).
+Proof.
+  apply foldChunks_readsBy;
+    [apply foldFilling_readsInTurn | apply foldFilling_rejectionStays | | |].
+  - intros text value. unfold readingAfter. rewrite charState_after.
+    destruct text as [| first [| second laterCharacters]]; cbn;
+      split; intros same; try discriminate same;
+      injection same as <-; reflexivity.
+  - intros text. rewrite charState_after.
+    destruct text as [| first [| second laterCharacters]]; reflexivity.
+  - intros [| first [| second laterCharacters]] tooLong;
+      [discriminate tooLong | discriminate tooLong | reflexivity].
+Qed.
+
+(** [charFold] holds its fillings, so it keeps them too, for any reasons:
+    past a text of one character, only that text can be completed. *)
+Theorem charFold_holdsFillings (missing : list Character)
+    (unexpected : Character -> list Character) :
+  HoldsFillings (charFold missing unexpected).
+Proof.
+  apply (readsBy_holdsFillings _ _ _ (charFold_readsBy missing unexpected)).
+  intros [| only [| second laterCharacters]] more textRead canComplete;
+    [contradiction textRead; reflexivity | | contradiction textRead;
+                                             reflexivity].
+  destruct more; [discriminate | discriminate canComplete].
+Qed.
+
+End CharFolds.
 
 Section KeptTextFolds.
 Context {Character Filling CharacterState : Type}.
@@ -1985,3 +2121,29 @@ Example span_cut :
 Proof. reflexivity. Qed.
 
 End SpanFoldExamples.
+
+(** ** A worked example of the character fold
+
+    The experiment [machine-fold-examples] evaluates the library's
+    [charFold] on the same pieces, with the same results. *)
+
+Module CharFoldExamples.
+Import Ascii String.
+Import FoldExamples SpanFoldExamples.
+
+(** The library's [charFold], with its messages. *)
+Definition oneCharacter : FillingFold ascii ascii :=
+  charFold (textOf "expecting a character")
+    (unexpectedCharacter (textOf "the end")).
+
+(** One character reads on, as the filling; a second one ends the fold
+    before it, and is handed back. *)
+Example char_cut :
+  (foldOutputs (foldMore oneCharacter (textOf "a")),
+   foldOutputs (foldMore oneCharacter (textOf "ab")))
+  = ((inr "a"%char, None, None),
+     (inl (textOf "unexpected 'b', expecting the end"), None,
+      Some ("a"%char, textOf "b"))).
+Proof. reflexivity. Qed.
+
+End CharFoldExamples.
