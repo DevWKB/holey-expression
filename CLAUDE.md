@@ -31,7 +31,9 @@ The builds test two sets of Hackage library versions, on purpose:
 - **The oldest** that `holeyexp.cabal` allows: stack, from its snapshot. A
   newer snapshot means raising the lower bounds too.
 - **The newest** it allowed when last pinned: cabal and wasm, from the
-  Hackage index as of `index-state` in `cabal.project`. Move that date
+  Hackage index as of `index-state` in `cabal.project`. The one exception
+  is megaparsec: wasm stays below 10, whose number parsers overflow a
+  32-bit `Word` (see the bound in `holeyexp.cabal`). Move that date
   forward on purpose, never to get past a failure. When a build says its
   index is older than the date, run `cabal update`, or for wasm
   `wasm32-wasi-cabal update` inside `nix shell` with the Makefile's
