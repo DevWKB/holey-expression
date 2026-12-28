@@ -3459,7 +3459,52 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
           references clean. No Haskell suite: no `.hs` change.
         - Left in Rocq: keeping for `textFold`, `wholeFold` and
           `realFloatFold`, holding for the first two; the machines of the
-          digit folds, `decimalFold` and `clockFold` aren't modelled.
+          digit folds, `decimalFold` and `clockFold` aren't modelled. Done
+          in the next item.
+      - [x] The rest of keeping and holding, in Rocq. Done 2026-12-28 (your
+        request; reviewed). Approved plan:
+        `~/.claude/plans/dynamic-soaring-fiddle-of-8d5a9f77-b675-4fc2-bea8-8a1e9d42950f.md`
+        (since overwritten by the next item's plan).
+        - Rocq, `MachineFolds.v`: `foldChunks_keepsFillings` and
+          `foldChunks_holdsFillings`, for any chunk machine, of which the
+          two `foldFilling` theorems are now corollaries; keeping for
+          `wholeFold` and `realFloatFold`, holding for `textFold`, and
+          when `wholeFold` holds, both ways.
+        - Rocq, `NumberFolds.v`, new: the machines of `digitsFold`,
+          `decimalFold` and `clockFold`, and `realFloatFold`'s automaton.
+          `digitsFold` holds its fillings; `decimalFold` and `clockFold`
+          keep them; those two and `realFloatFold` don't hold them.
+        - Metatheory: `lem:library-folds-keep` is proved in Rocq.
+        - Experiment `machine-fold-examples`: twelve more examples, all
+          agree with the library.
+        - Left: keeping and holding for a chunk machine in general have no
+          property of their own.
+      - [x] `enumFold` holds its fillings at `Ordering` and `Bool`, and one
+        step shared by three folds. Done 2026-12-28 (your request;
+        reviewed; nightly pending). Approved plan: the same file.
+        - Rocq (`KeywordFold.v`): `keywordFold_holdsFillings_wordsApart`
+          (no word starts another one: enough, not needed), `enumFold`,
+          `orderingFold_holdsFillings`, `boolFold_holdsFillings`.
+          `lem:library-folds-hold` is now proved in Rocq. That `show`
+          prints those names is checked by `machine-fold-examples`.
+        - Haskell: `advanceOrReject`, not exported, replaces the step that
+          `decimalFold`, `clockFold` and `realFloatFold` each wrote out.
+          No change for users, so no CHANGELOG entry.
+        - Decided: it takes `rejection`, so that a rejected state stays as
+          it is. `realFloatFold` steps its state outside `foldFilling`, and
+          without the check it would give a later character's reason.
+        - Decided: no `INLINE` pragma. Allocation is the same to the byte,
+          and the medians differ by at most 1.9%, within the spread
+          (`experiments/advance-or-reject-cost`; stack's GHC only).
+        - Mutants, 3 runs each: staying put instead of rejecting is caught
+          for all three folds. Dropping the check is caught for
+          `realFloatFold`; for the other two it changes nothing, since
+          `foldFilling` never steps a rejected state.
+        - Checks: stack 378/0 (807 s), before one comment line was added,
+          which was then built; `make rocq` 19 s, 356 closed, no axioms;
+          `make metatheory` clean (16 overfull boxes); haddock, fourmolu,
+          80 columns and plan references clean. Skipped: cabal and wasm,
+          for the nightly.
     - [x] 4. `orFold`, `eitherFold`, `withEndValue`.
       Done 2026-12-27 (reviewed). Approved plan (`/recheckplan` once):
       `~/.claude/plans/zippy-chasing-tulip-of-8f82c375-2df3-4690-9aff-e19a6a760b12.md`.
