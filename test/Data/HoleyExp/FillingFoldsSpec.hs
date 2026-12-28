@@ -210,13 +210,13 @@ spec = do
                     prop_lawfulFoldLaws
         prop "a lawful fold shows what the fold read off it shows" $
             forAllShrinkShow
-                genLawfulSourceCase
+                (genSourceCase genLawfulSource)
                 (traverse shrink)
                 (showWithTables lawfulSourceCaseTables)
                 prop_lawfulFoldReadOff
         prop "a fold that keeps its fillings keeps them, and is lawful" $
             forAllShrinkShow
-                genKeepingSourceCase
+                (genSourceCase genKeepingSource)
                 (traverse shrink)
                 (showWithTables keepingSourceCaseTables)
                 prop_keepingFoldLaws
@@ -224,13 +224,13 @@ spec = do
             "a fold that keeps its fillings shows what the fold read off \
             \it shows"
             $ forAllShrinkShow
-                genKeepingSourceCase
+                (genSourceCase genKeepingSource)
                 (traverse shrink)
                 (showWithTables keepingSourceCaseTables)
                 prop_keepingFoldReadOff
         prop "a fold that holds its fillings holds them, and is lawful" $
             forAllShrinkShow
-                genHoldingSourceCase
+                (genSourceCase genHoldingSource)
                 (traverse shrink)
                 (showWithTables holdingSourceCaseTables)
                 prop_holdingFoldLaws
@@ -238,7 +238,7 @@ spec = do
             "a fold that holds its fillings shows what the fold read off \
             \it shows"
             $ forAllShrinkShow
-                genHoldingSourceCase
+                (genSourceCase genHoldingSource)
                 (traverse shrink)
                 (showWithTables holdingSourceCaseTables)
                 prop_holdingFoldReadOff
@@ -297,7 +297,7 @@ spec = do
                 "holds exactly when a fold has rejected or ended, for any \
                 \fold"
             $ forAllShrinkShow
-                genAnyFoldCase
+                (genSourceCase genAnyFoldSource)
                 (traverse shrink)
                 (showWithTables anyCaseTables)
                 prop_fillingStoppedWhenRejectedOrEnded
@@ -310,25 +310,25 @@ spec = do
         describe "fmap over a fold's fillings" $ do
             prop "shows the fold's outputs, mapped" $
                 forAllShrinkShow
-                    genMappedAnyCase
+                    (genMappedCase genAnyFoldSource)
                     (traverse shrink)
                     (showWithTables mappedAnyCaseTables)
                     prop_fmapShowsMapped
             prop "keeps a lawful fold lawful, for any function" $
                 forAllShrinkShow
-                    genMappedLawfulCase
+                    (genMappedCase genLawfulSource)
                     (traverse shrink)
                     (showWithTables mappedLawfulCaseTables)
                     prop_fmapKeepsLaws
             prop "keeps a fold that keeps its fillings keeping them" $
                 forAllShrinkShow
-                    genMappedKeepingCase
+                    (genMappedCase (genLawfulOrRandom genKeepingSource))
                     (traverse shrink)
                     (showWithTables mappedKeepingCaseTables)
                     prop_fmapKeepsKeeping
             prop "keeps a fold that holds its fillings holding them" $
                 forAllShrinkShow
-                    genMappedHoldingCase
+                    (genMappedCase (genLawfulOrRandom genHoldingSource))
                     (traverse shrink)
                     (showWithTables mappedHoldingCaseTables)
                     prop_fmapKeepsHolding
@@ -1782,14 +1782,6 @@ genPrefixFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
 genLawfulFoldCase :: Gen (RandomLawfulFold, ([Text], Text))
 genLawfulFoldCase = (,) <$> arbitrary <*> genAnyFoldInput
 
--- | A lawful fold of each family, as 'genLawfulSource' draws it, with fold
--- input drawn as the family's own laws draw it.
-genLawfulSourceCase :: Gen (LawfulSource, ([Text], Text))
-genLawfulSourceCase = do
-    (source, genText) <- genLawfulSource
-    input <- genFoldInput genText
-    pure (source, input)
-
 -- | A lawful fold of each family, as often as each other, with a generator
 -- of texts drawn as that family's own laws draw them.
 genLawfulSource :: Gen (LawfulSource, Gen Text)
@@ -1812,15 +1804,6 @@ genLawfulSource = oneof [randomSource, delimitedSource, machineSource]
     machineSource :: Gen (LawfulSource, Gen Text)
     machineSource =
         (\machine -> (SourceMachine machine, genMachineText)) <$> arbitrary
-
--- | A lawful fold that keeps its fillings, of each family, as
--- 'genKeepingSource' draws it, with fold input drawn as the family's own
--- laws draw it.
-genKeepingSourceCase :: Gen (KeepingSource, ([Text], Text))
-genKeepingSourceCase = do
-    (source, genText) <- genKeepingSource
-    input <- genFoldInput genText
-    pure (source, input)
 
 -- | A lawful fold that keeps its fillings, of each family, as often as
 -- each other, with a generator of texts drawn as that family's own laws
@@ -1865,15 +1848,6 @@ genKeepingSource = sized $ \size ->
             , oneof [genLeftText, genRightText]
             )
 
--- | A lawful fold that holds its fillings, of each family, as
--- 'genHoldingSource' draws it, with fold input drawn as the family's own
--- texts.
-genHoldingSourceCase :: Gen (HoldingSource, ([Text], Text))
-genHoldingSourceCase = do
-    (source, genText) <- genHoldingSource
-    input <- genFoldInput genText
-    pure (source, input)
-
 -- | A lawful fold that holds its fillings, of each family as often as each
 -- other, with a generator of texts as 'genKeepingSource' draws them for
 -- the same kind of fold.
@@ -1911,7 +1885,7 @@ genOrCase = do
     input <- genFoldInput (oneof [genLeftText, genRightText])
     pure ((combinator, leftSource, rightSource), input)
 
--- | A lawful fold of each family, as 'genLawfulSourceCase' draws it, a
+-- | A lawful fold of each family, as 'genLawfulSource' draws it, a
 -- random check, and fold input as the family's own laws draw it. The
 -- check is a random function of the filling.
 genValidateCase
@@ -1921,7 +1895,7 @@ genValidateCase
         , ([Text], Text)
         )
 genValidateCase = do
-    (source, input) <- genLawfulSourceCase
+    (source, input) <- genSourceCase genLawfulSource
     checkFunction <- arbitrary
     pure (source, checkFunction, input)
 
@@ -2313,48 +2287,22 @@ genMapping =
     twoValued :: Text -> Text
     twoValued result = if even (DT.length result) then "" else "a"
 
--- | Any fold, as 'genAnyFoldSource' draws it, and fold input of the fold's
--- texts.
-genAnyFoldCase :: Gen (AnyFoldSource, ([Text], Text))
-genAnyFoldCase = do
-    (source, genText) <- genAnyFoldSource
+-- | A source from the generator, and fold input of the source's texts.
+-- @source@ is what the generator pairs with a generator of texts: a fold's
+-- parts, or a description of a fold.
+genSourceCase :: Gen (source, Gen Text) -> Gen (source, ([Text], Text))
+genSourceCase genSource = do
+    (source, genText) <- genSource
     input <- genFoldInput genText
     pure (source, input)
 
--- | Any fold, as 'genAnyFoldSource' draws it, a random map over its
--- fillings, and fold input of the fold's texts.
-genMappedAnyCase
-    :: Gen ((AnyFoldSource, RandomFunction Text Text), ([Text], Text))
-genMappedAnyCase = do
-    (source, genText) <- genAnyFoldSource
-    mappingFunction <- genMapping
-    input <- genFoldInput genText
-    pure ((source, mappingFunction), input)
-
--- | A lawful fold of each family, as 'genLawfulSourceCase' draws it, a
--- random map over its fillings, and fold input of the family's texts.
-genMappedLawfulCase
-    :: Gen ((LawfulSource, RandomFunction Text Text), ([Text], Text))
-genMappedLawfulCase = do
-    (source, input) <- genLawfulSourceCase
-    mappingFunction <- genMapping
-    pure ((source, mappingFunction), input)
-
--- | A fold that keeps its fillings, as 'genKeepingSourceCase' draws it, a
--- random map over its fillings, and fold input of the family's texts.
-genMappedKeepingCase
-    :: Gen ((KeepingSource, RandomFunction Text Text), ([Text], Text))
-genMappedKeepingCase = do
-    (source, input) <- genKeepingSourceCase
-    mappingFunction <- genMapping
-    pure ((source, mappingFunction), input)
-
--- | A fold that holds its fillings, as 'genHoldingSourceCase' draws it, a
--- random map over its fillings, and fold input of the family's texts.
-genMappedHoldingCase
-    :: Gen ((HoldingSource, RandomFunction Text Text), ([Text], Text))
-genMappedHoldingCase = do
-    (source, input) <- genHoldingSourceCase
+-- | A case of a source, as 'genSourceCase' draws it, with a random map over
+-- its fold's fillings. @source@ describes the fold.
+genMappedCase
+    :: Gen (source, Gen Text)
+    -> Gen ((source, RandomFunction Text Text), ([Text], Text))
+genMappedCase genSource = do
+    (source, input) <- genSourceCase genSource
     mappingFunction <- genMapping
     pure ((source, mappingFunction), input)
 
@@ -2370,7 +2318,7 @@ genMappedCheckCase
         , ([Text], Text)
         )
 genMappedCheckCase = do
-    ((source, mappingFunction), input) <- genMappedAnyCase
+    ((source, mappingFunction), input) <- genMappedCase genAnyFoldSource
     checkFunction <- arbitrary
     pure ((source, mappingFunction, checkFunction), input)
 
@@ -2800,14 +2748,33 @@ forFoldSplits mostSplits tablesOn (drawnPieces, more) claimOn =
                 (labelTables "on this split" (tablesOn (splitPieces, more)))
         )
 
+-- | The first fold law, that chunking doesn't matter: having read a text in
+-- pieces, a fold shows what it shows having read it whole. Checked on the
+-- input's split and on every split listed beside it, up to the given number
+-- of them ('forFoldSplits', each failure shown with the tables the second
+-- argument gives), against the text's whole reading, made once.
+prop_splitsShowAlike
+    :: forall filling
+     . (Eq filling, Show filling)
+    => Int
+    -> (([Text], Text) -> [String])
+    -> FillingFold filling
+    -> ([Text], Text)
+    -> Property
+prop_splitsShowAlike mostSplits tablesOn holeFold input@(DT.concat -> text, _) =
+    forFoldSplits mostSplits tablesOn input $ \(splitPieces, _) ->
+        observeFold (foldl foldMore holeFold splitPieces) === afterTextShown
+  where
+    -- What the fold shows having read the text whole, shared by every
+    -- split.
+    afterTextShown :: (Either Text filling, Maybe Text, Maybe (filling, Text))
+    afterTextShown = observeFold (foldMore holeFold text)
+
 -- | The fold laws: chunking doesn't matter, the empty text changes nothing,
 -- a rejection is final, an end is final, a fold is never both rejected and
 -- ended, and an ended fold's filling is what the text before its end makes.
--- Chunking is checked on the input's split and on every split listed
--- beside it, up to the given number of them ('forFoldSplits', each failure
--- shown with the tables the second argument gives), against the text's
--- whole reading, made once. The other laws read the text whole, and are
--- checked once.
+-- Chunking is checked by 'prop_splitsShowAlike', with the first two
+-- arguments. The other laws read the text whole, and are checked once.
 prop_foldLaws
     :: forall filling
      . (Eq filling, Show filling)
@@ -2817,14 +2784,8 @@ prop_foldLaws
     -> ([Text], Text)
     -> Property
 prop_foldLaws mostSplits tablesOn holeFold input@(DT.concat -> text, more) =
-    forFoldSplits
-        mostSplits
-        tablesOn
-        input
-        ( \(splitPieces, _) ->
-            observeFold (foldl foldMore holeFold splitPieces) === afterTextShown
-        )
-        .&&. observeFold (foldMore afterText "") === afterTextShown
+    prop_splitsShowAlike mostSplits tablesOn holeFold input
+        .&&. observeFold (foldMore afterText "") === observeFold afterText
         .&&. counterexample "a rejection is final" rejectionIsFinal
         .&&. counterexample "an end is final" endIsFinal
         .&&. counterexample "rejected and ended" notBoth
@@ -2834,11 +2795,6 @@ prop_foldLaws mostSplits tablesOn holeFold input@(DT.concat -> text, more) =
     afterText, afterMore :: FillingFold filling
     afterText = foldMore holeFold text
     afterMore = foldMore afterText more
-
-    -- What the fold shows having read the text whole, shared by every
-    -- split.
-    afterTextShown :: (Either Text filling, Maybe Text, Maybe (filling, Text))
-    afterTextShown = observeFold afterText
 
     -- Whether a fold that has rejected the text stays rejected after the
     -- more text, with no filling.
@@ -4785,58 +4741,62 @@ numberedCopyCaseTables (machine, machineElsewhere, input) =
     textsRead :: [Text]
     textsRead = textsMayRead Nothing (inputPieces input)
 
--- | The tables of a case of 'prop_fmapKeepsHolding': the source's, and the
--- map's at the fillings its fold shows.
-mappedHoldingCaseTables
-    :: ((HoldingSource, RandomFunction Text Text), ([Text], Text))
+-- | The tables of a case of a mapped fold: the source's, and the map's at
+-- the fillings its fold shows, given the fold of a source and the source's
+-- tables by the separator and the pieces. @source@ describes the fold.
+mappedCaseTablesWith
+    :: (source -> FillingFold Text)
+    -> (Maybe Char -> [Text] -> source -> [String])
+    -> ((source, RandomFunction Text Text), ([Text], Text))
     -> [String]
-mappedHoldingCaseTables ((source, mappingFunction), input) =
-    holdingSourceTables Nothing (inputPieces input) source
-        <> fillingTables
-            "the map"
-            mappingFunction
-            (fillingsShown (foldOfHolding source) (inputPieces input))
+mappedCaseTablesWith
+    foldOfDrawn
+    sourceTables
+    ((source, mappingFunction), input) =
+        sourceTables Nothing (inputPieces input) source
+            <> fillingTables
+                "the map"
+                mappingFunction
+                (fillingsShown (foldOfDrawn source) (inputPieces input))
+
+-- | The tables of a case of 'prop_fmapKeepsHolding'.
+mappedHoldingCaseTables
+    :: ( (Either HoldingSource RandomFold, RandomFunction Text Text)
+       , ([Text], Text)
+       )
+    -> [String]
+mappedHoldingCaseTables =
+    mappedCaseTablesWith
+        foldOfAnyHolding
+        (lawfulOrRandomTables holdingSourceTables)
 
 -- | The tables of a case of any fold and its fold input: the source's.
 anyCaseTables :: (AnyFoldSource, ([Text], Text)) -> [String]
 anyCaseTables (source, input) =
     anySourceTables Nothing (inputPieces input) source
 
--- | The tables of a case of 'prop_fmapShowsMapped': the source's, and the
--- map's at the fillings its fold shows.
+-- | The tables of a case of 'prop_fmapShowsMapped'.
 mappedAnyCaseTables
     :: ((AnyFoldSource, RandomFunction Text Text), ([Text], Text))
     -> [String]
-mappedAnyCaseTables ((source, mappingFunction), input) =
-    anySourceTables Nothing (inputPieces input) source
-        <> fillingTables
-            "the map"
-            mappingFunction
-            (fillingsShown (foldOfAny source) (inputPieces input))
+mappedAnyCaseTables = mappedCaseTablesWith foldOfAny anySourceTables
 
--- | The tables of a case of 'prop_fmapKeepsLaws': the source's, and the
--- map's at the fillings its fold shows.
+-- | The tables of a case of 'prop_fmapKeepsLaws'.
 mappedLawfulCaseTables
     :: ((LawfulSource, RandomFunction Text Text), ([Text], Text))
     -> [String]
-mappedLawfulCaseTables ((source, mappingFunction), input) =
-    lawfulSourceTables Nothing (inputPieces input) source
-        <> fillingTables
-            "the map"
-            mappingFunction
-            (fillingsShown (foldOfSource source) (inputPieces input))
+mappedLawfulCaseTables = mappedCaseTablesWith foldOfSource lawfulSourceTables
 
--- | The tables of a case of 'prop_fmapKeepsKeeping': the source's, and the
--- map's at the fillings its fold shows.
+-- | The tables of a case of 'prop_fmapKeepsKeeping'.
 mappedKeepingCaseTables
-    :: ((KeepingSource, RandomFunction Text Text), ([Text], Text))
+    :: ( (Either KeepingSource RandomFold, RandomFunction Text Text)
+       , ([Text], Text)
+       )
     -> [String]
-mappedKeepingCaseTables ((source, mappingFunction), input) =
-    keepingSourceTables Nothing (inputPieces input) source
-        <> fillingTables
-            "the map"
-            mappingFunction
-            (fillingsShown (foldOfKeeping source) (inputPieces input))
+mappedKeepingCaseTables =
+    mappedCaseTablesWith
+        foldOfAnyKeeping
+        (lawfulOrRandomTables keepingSourceTables)
 
 -- | The tables of a case of 'prop_orFoldCommutes': each side's, and the
 -- first map's at the fillings either side shows.
@@ -5130,81 +5090,96 @@ prop_fmapKeepsLaws ((source, mappingFunction), input@(DT.concat -> text, _)) =
     mapping :: Text -> Text
     mapping = applyRandom mappingFunction
 
--- | Mapping any function over the fillings of a lawful fold that keeps its
--- fillings gives a lawful fold that keeps them (@lem:fold-map@ in the
--- metatheory, part 2).
+-- | Mapping any function over the fillings of a fold that keeps its
+-- fillings, lawful or not, gives a fold that keeps them (@lem:fold-map@ in
+-- the metatheory, part 2).
 prop_fmapKeepsKeeping
-    :: ( (KeepingSource, RandomFunction Text Text)
+    :: ( (Either KeepingSource RandomFold, RandomFunction Text Text)
        , ([Text], Text)
        )
     -> Property
-prop_fmapKeepsKeeping ((source, mappingFunction), input) =
-    checkCoverage
-        . keepingFamilyCovers source
-        . cover 30 (endedAfter holeFold text) "ended"
-        . cover
-            10
-            (mapJoinsShown mapping holeFold (inputPieces input))
-            "the map sends two fillings shown to one"
-        $ prop_keepsFillings mappedFold input
-            .&&. prop_foldLaws
-                fewerSplitsChecked
-                ( \splitInput ->
-                    mappedKeepingCaseTables
-                        ((source, mappingFunction), splitInput)
-                )
-                mappedFold
-                input
-  where
-    -- The text the fold input cuts into pieces.
-    text :: Text
-    text = DT.concat (fst input)
+prop_fmapKeepsKeeping =
+    fmapFillingsProperty
+        foldOfAnyKeeping
+        mappedKeepingCaseTables
+        (prop_keepsFillingsCovered 17)
 
-    -- The fold, the map over its fillings, and the mapped fold.
-    holeFold, mappedFold :: FillingFold Text
-    holeFold = foldOfKeeping source
-    mappedFold = mapping <$> holeFold
-    mapping :: Text -> Text
-    mapping = applyRandom mappingFunction
-
--- | Mapping any function over the fillings of a lawful fold that holds its
--- fillings gives a lawful fold that holds them (@lem:fold-map@ in the
--- metatheory, part 2).
+-- | Mapping any function over the fillings of a fold that holds its
+-- fillings, lawful or not, gives a fold that holds them (@lem:fold-map@ in
+-- the metatheory, part 2). Holding includes keeping, so both are checked.
 prop_fmapKeepsHolding
-    :: ( (HoldingSource, RandomFunction Text Text)
+    :: ( (Either HoldingSource RandomFold, RandomFunction Text Text)
        , ([Text], Text)
        )
     -> Property
-prop_fmapKeepsHolding ((source, mappingFunction), input) =
-    checkCoverage
-        . holdingFamilyCovers source
-        . cover 36 (endedAfter holeFold text) "ended"
-        . cover
-            7
-            (mapJoinsShown mapping holeFold (inputPieces input))
-            "the map sends two fillings shown to one"
-        . readsOnAfterFillingCover 2 mappedFold input
-        $ prop_holdsFillingsCovered 6 mappedFold input
-            .&&. prop_keepsFillings mappedFold input
-            .&&. prop_foldLaws
-                fewerSplitsChecked
-                ( \splitInput ->
-                    mappedHoldingCaseTables
-                        ((source, mappingFunction), splitInput)
-                )
-                mappedFold
-                input
+prop_fmapKeepsHolding =
+    fmapFillingsProperty foldOfAnyHolding mappedHoldingCaseTables holdsCovered
   where
-    -- The text the fold input cuts into pieces.
-    text :: Text
-    text = DT.concat (fst input)
+    -- Holding and keeping, with the cover of the case where holding says
+    -- more than keeping.
+    holdsCovered :: FillingFold Text -> ([Text], Text) -> Property
+    holdsCovered mappedFold input =
+        readsOnAfterFillingCover 23 mappedFold input $
+            prop_holdsFillingsCovered 25 mappedFold input
+                .&&. prop_keepsFillings mappedFold input
 
-    -- The fold, the map over its fillings, and the mapped fold.
-    holeFold, mappedFold :: FillingFold Text
-    holeFold = foldOfHolding source
-    mappedFold = mapping <$> holeFold
-    mapping :: Text -> Text
-    mapping = applyRandom mappingFunction
+-- | A promise about the fillings of a mapped fold, given the fold of a
+-- source, the case's tables, and the promise's own check, with its covers,
+-- at the mapped fold and the fold input. A mapped lawful fold is checked
+-- against the fold laws too. A random fold need not be lawful, and mapped by
+-- the identity it is lawful only when it already was, so its mapped fold is
+-- checked against the first law only: what a random fold by the text read
+-- shows depends on that text, not on how it was cut. @lawfulSource@
+-- describes the lawful folds that make the promise.
+fmapFillingsProperty
+    :: forall lawfulSource
+     . (Either lawfulSource RandomFold -> FillingFold Text)
+    -> ( ( (Either lawfulSource RandomFold, RandomFunction Text Text)
+         , ([Text], Text)
+         )
+         -> [String]
+       )
+    -> (FillingFold Text -> ([Text], Text) -> Property)
+    -> ( (Either lawfulSource RandomFold, RandomFunction Text Text)
+       , ([Text], Text)
+       )
+    -> Property
+fmapFillingsProperty
+    foldOfDrawn
+    caseTables
+    promiseCovered
+    (caseSources@(source, mappingFunction), input) =
+        checkCoverage
+            . lawfulOrRandomCovers "the fold" source
+            . cover 17 (endedAfter holeFold (DT.concat (fst input))) "ended"
+            . cover
+                13
+                (mapJoinsShown mapping holeFold (inputPieces input))
+                "the map sends two fillings shown to one"
+            $ promiseCovered mappedFold input
+                .&&. lawsThatHold
+                    fewerSplitsChecked
+                    (\splitInput -> caseTables (caseSources, splitInput))
+                    mappedFold
+                    input
+      where
+        -- The fold, the map over its fillings, and the mapped fold.
+        holeFold, mappedFold :: FillingFold Text
+        holeFold = foldOfDrawn source
+        mappedFold = mapping <$> holeFold
+        mapping :: Text -> Text
+        mapping = applyRandom mappingFunction
+
+        -- The fold laws that hold for the source's kind of fold.
+        lawsThatHold
+            :: Int
+            -> (([Text], Text) -> [String])
+            -> FillingFold Text
+            -> ([Text], Text)
+            -> Property
+        lawsThatHold = case source of
+            Left _ -> prop_foldLaws
+            Right _ -> prop_splitsShowAlike
 
 -- | 'orFold' commutes with a map over the fillings: mapping over the
 -- alternatives shows what the alternatives of the mapped folds show. Any
