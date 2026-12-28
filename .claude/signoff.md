@@ -2,19 +2,18 @@
 
 ## Where we are
 - Branch `claude-dev`, not pushed this session.
-- Last commits: "Export genIndexPool", then the one that holds this file,
-  which ticks its task. The one before them is `e0df914`.
+- Last commits: `88145dc` "Export genIndexPool", `ea2c62e`, which ticks its
+  task, then the one that holds this file, which fixes `spanFold`'s Haddock
+  example.
 - Last closed: "Export `genIndexPool`" (plan, end of "R2"), nightly
   pending. P1.11 was ticked on 2026-12-28 after a green nightly.
-- Last check, on this commit's code: stack 377/0 (731 s), `make d` with no
-  haddock warnings. Cabal and wasm not run since the change; the nightly
-  covers them. No metatheory or rocq run: nothing they check changed.
+- Last check: stack 377/0 (731 s) on `88145dc`; only a comment has changed
+  in the code since. `make d` on this commit has no haddock warnings. Cabal
+  and wasm not run since `88145dc`; the nightly covers them. No metatheory or rocq run: nothing they check changed.
 
 ## Open questions
 - Has the megaparsec report been filed upstream? It is drafted in
   `.claude/megaparsec-bug-report.md`; no record says it was sent.
-- Fix `spanFold`'s Haddock example (`FillingFolds.hs`)? Its expected
-  output is on the same line as the `>>>` expression.
 - Offered: widen `prop_fmapKeepsHolding` and `prop_fmapKeepsKeeping` to
   folds that need not be lawful, with `holdingRandomFoldOf` and
   `keepingRandomFoldOf`. The claim (`lem:fold-map`, part 2) holds for

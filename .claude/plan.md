@@ -3387,8 +3387,10 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       - Checks: `make rocq` 13.6 s, 269 closed; `make metatheory` clean
         (the same 16 overfull boxes); plan-reference check clean. No
         Haskell suite: no `.hs` change.
-      - Findings, open: `spanFold`'s Haddock example has its output on
-        the `>>>` line; `conj:text-folds-read` can now be proved for
+      - Finding, fixed 2026-12-28 (your request): `spanFold`'s Haddock
+        example had its output on the `>>>` line. The example, run in
+        ghci, prints what the documentation now shows.
+      - Finding, open: `conj:text-folds-read` can now be proved for
         `spanFold` and `nonEmptyFold` (offered as a task).
     - [x] 4. `orFold`, `eitherFold`, `withEndValue`.
       Done 2026-12-27 (reviewed). Approved plan (`/recheckplan` once):

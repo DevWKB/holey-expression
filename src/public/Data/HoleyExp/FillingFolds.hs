@@ -687,8 +687,8 @@ data SpanReading
 -- checked in O(1), and the first one that fails is rejected at once. The text
 -- is built only when it is looked at, which is O(n).
 --
--- >>> runFold (spanFold "a letter" isAlpha) "ab1" Left "unexpected '1',
--- expecting a letter"
+-- >>> runFold (spanFold "a letter" isAlpha) "ab1"
+-- Left "unexpected '1', expecting a letter"
 spanFold :: Text -> (Char -> Bool) -> FillingFold Text
 spanFold description accepts =
     foldChunks @SpanReading readChunk result rejection (SpanRead [])
