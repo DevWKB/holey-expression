@@ -3238,7 +3238,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
   - Done 2026-12-23: every sub-task closed (a, b, c and f ticked; d and
     e have no box of their own, and all their parts are ticked). Ticked
     at your request.
-- [ ] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
+- [x] **P1.11 (future) The library's folds are lawful.** `foldFilling` and
   the ready-made folds of `FillingFolds` meet the fold laws, on which the
   matcher claims rest. Not in this milestone. Needs P1.10c (done).
   - Also (added 2026-12-24, an open question from P1.17a4h–a4k): does
@@ -3263,7 +3263,7 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
       that reads in turn"; `def:folds` generalized to chunk machines;
       `lem:chunk-machine-folds`; experiment `machine-fold-examples`.
       Done 2026-12-27 (reviewed, with the Haddock fix); nightly
-      pending.
+      green: `logs/nightly/2026-12-27-2045`.
       - Rocq: `foldChunks_reached`, `foldChunks_lawful`,
         `machineExpected_lawfulByTextRead`, `readsInTurn_needed`,
         `rejectionStays_needed`, all closed in `Assumptions.v`
@@ -3441,8 +3441,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         `make metatheory` clean (the same 16 overfull boxes);
         plan-reference check clean. No Haskell suite: no `.hs` change.
     - [x] 6. `pairFold`, and whether it holds its fillings.
-      Ticked 2026-12-27, at your word; nightly pending. Approved plan
-      (`/recheckplan` once):
+      Ticked 2026-12-27, at your word; nightly green:
+      `logs/nightly/2026-12-27-2045`. Approved plan (`/recheckplan` once):
       `~/.claude/plans/snug-shimmying-puppy-of-d28c4078-426b-4945-8f7f-332d1a991d2d.md`.
       - Answer: `pairFold` holds its fillings when its second fold does,
         whatever its first fold, lawful or not. With `decimalFold`
@@ -3487,7 +3487,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         holds for every fold; the experiment's `logs/run.txt` is
         gitignored, so it needs `git add -f`.
     - [x] 7. `listFold`, and when it keeps its fillings.
-      Ticked 2026-12-27, at your word; nightly pending. Approved plan:
+      Ticked 2026-12-27, at your word; nightly green:
+      `logs/nightly/2026-12-27-2045`. Approved plan:
       `~/.claude/plans/federated-pondering-garden-of-069b9649-894e-4a08-b124-11c99da86425.md`.
       - Rocq (`ListFold.v`, new): `readItems`, the walk through a chunk,
         with the library's equation for a chunk as `afterItems_more`,
@@ -3522,8 +3523,8 @@ hole-kind laws, and the `allHoles`/`update`/`decompose` laws.
         rebuilt after).
       - Gap, open: the converse of keeping has a unit test and no
         property.
-    - All parts are done; this task is ticked after a green nightly run on
-      the tree with part 7.
+    - All parts are done. Ticked 2026-12-28, after the green nightly run
+      `logs/nightly/2026-12-27-2045`, whose tree holds part 7.
 - [x] **P1.12 Does `validateFold` keep "a rejection is final"?** Added
   2026-12-18, from P1.10c's findings. When the inner fold has ended and
   the check rejects its value, `validateFold` becomes
@@ -7022,7 +7023,9 @@ in its text.
 
 - [x] **One set of Hackage library versions across stack, cabal and
   wasm.** Added 2026-12-23 (your call, while planning P1.17f T1). Done
-  2026-12-27 (reviewed); nightly pending. Approved plan:
+  2026-12-27 (reviewed); nightly green: `logs/nightly/2026-12-27-2045`
+  (its first nightly failed on wasm: see "megaparsec 10" below).
+  Approved plan:
   `~/.claude/plans/enchanted-forging-fern-of-09bd7d04-3813-4f23-9eb7-685993c0ee5b.md`. It
   needs its own plan, since it changes build config (`stack.yaml`
   `extra-deps`, a new `cabal.project` with `constraints:`, which
@@ -7137,7 +7140,8 @@ in its text.
     layout, names, plan references clean.
 - [x] **Shrink the cases that carry random functions.** Added 2026-12-24
   (your call: put off until later), from the faster-test-suite task. Done
-  2026-12-27 (`78d57a3`, reviewed); nightly pending. Approved plan
+  2026-12-27 (`78d57a3`, reviewed); nightly green:
+  `logs/nightly/2026-12-27-2045`. Approved plan
   `~/.claude/plans/purring-giggling-firefly-of-b54c97c5-9c1a-480c-b6e3-3ab522767cb0.md`.
   - Today no property with a random function shrinks: each runs through
     `forAll` or `forAllShow`, which never shrink, and a
@@ -7221,3 +7225,39 @@ in its text.
     run with nothing to rebuild still prints its example count. One
     `make wasm` run checks it (working on wasm); wasm runs 2–3 of the
     first nightly run check the no-rebuild case.
+- **Findings from the nightly runs of 2026-12-27.**
+  - megaparsec 10: `logs/nightly/2026-12-27-1548` (the changes that
+    became `4a0cf23`, "Allow megaparsec 10") passed on stack and cabal.
+    On wasm, runs 1 and 2 failed the same four properties, and run 3 was
+    terminated before it ended, so the summary has no result line. The
+    four:
+    - "realFloatFold @Double" and "@Float", "agrees with its oracle"
+      (`8358099043` read as `4.063131747e9`);
+    - "an instance reads back what it prints, Double";
+    - "Double fillings round-trip".
+
+    Cause: megaparsec 10.0.0 collects digits in a `Word`, which overflows
+    without an error where a `Word` has 32 bits. Its report is drafted in
+    `.claude/megaparsec-bug-report.md`.
+  - The fix, `56176ba` on top of `4a0cf23`: `holeyexp.cabal` keeps megaparsec
+    below 10 on wasm32, with notes in `CLAUDE.md` and `CHANGELOG.md`.
+  - `logs/nightly/2026-12-27-2045` tested that tree: green. Stack, cabal and
+    wasm each 376/0 three times. Cabal built with megaparsec 10.0.0, wasm
+    with 9.8.3. No warnings in the cabal build log.
+  - It took 3 h 49 min, against the "about 2½ hours" in `CLAUDE.md`:
+    stack 712–815 s a run, cabal 681–876 s, wasm 2996–3250 s. The runs of
+    2026-12-26 (367 examples) took 531–569 s, 485–611 s and 1977–2612 s.
+    Four properties new since then, from the shrinking task, are among
+    the slowest items in every run, 172–254 s together on stack.
+  - Slower than in the 15:48 run, in every cabal run: "a literal read in
+    pieces", 46–87 s against 20–31 s. It drew 1600 to 3200 cases against
+    1000, at about the same time per case, so its code isn't slower.
+  - Covers that settled past 1000 tests in all nine runs, so each is near
+    a minimum: "the tests' delimited fold" (3200–12800), "a cut filling
+    ends where its delimiter starts" (3200–12800), "genReachable"
+    (3200–12800), "the tests' prefix fold", "a fold that holds its
+    fillings holds them, and is lawful", "listFold keeps its fillings when
+    its item fold holds them", "validateFold agrees with its oracle", "a
+    shrunk expression is another one, and no larger" and "early failure
+    agrees with a whole-text parse" (each 1600–6400 or less). Candidates
+    for a biased generator branch, never for a lower minimum.
