@@ -54,14 +54,17 @@ three times.
 - `cabal build all` and `cabal test`.
 - `make wasm` (alias `make w`): wasm32 build and test. `TEST_OPTIONS`
   passes options to the test binary (`make wasm TEST_OPTIONS=--times`).
-- `make nightly` (alias `make n`): `scripts/nightly.sh` runs the stack
-  suite, then a cabal build and the cabal suite, then the wasm suite, one
-  after another, each suite `NIGHTLY_RUNS` times (3 by default), with
-  hspec's `--times`. Each run writes a log to `logs/nightly/<date>-<time>/`.
-  `summary.txt` there gives the tree tested (commit and tree hash) and a
-  PASS or FAIL line per run. A run fails on a non-zero exit, or when it
-  prints no `N examples` line. It takes about 4 hours, and `caffeinate`
-  keeps the Mac awake. Leave the tree alone until it ends.
+- `make nightly` (alias `make n`): `scripts/nightly.sh` first pulls the
+  branch from its upstream (`git pull --ff-only`, logged as `pull`; a
+  failed pull fails the night, and the suites then test the local tree).
+  Then it runs the stack suite, then a cabal build and the cabal suite,
+  then the wasm suite, one after another, each suite `NIGHTLY_RUNS` times
+  (3 by default), with hspec's `--times`. Each run writes a log to
+  `logs/nightly/<date>-<time>/`. `summary.txt` there gives the tree
+  tested (commit and tree hash) and a PASS or FAIL line per run. A run
+  fails on a non-zero exit, or when it prints no `N examples` line. It
+  takes about 4 hours, and `caffeinate` keeps the Mac awake. Leave the
+  tree alone until it ends.
 - One spec, by its `describe` text:
   `stack test --ta '-m "normal form"'` or
   `cabal test --test-options='-m "normal form"'`.

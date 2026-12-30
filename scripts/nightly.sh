@@ -1,5 +1,8 @@
 #!/bin/sh
-# Runs each test suite several times, one after another: stack (GHC
+# First pulls the branch from its upstream (git pull --ff-only), so that
+# the night tests the latest pushed commit; a failed pull is a failed run,
+# and the suites then test the local tree. Then runs each test suite
+# several times, one after another: stack (GHC
 # 9.10.3), then cabal (GHC 9.14.1), then wasm32 under wasmtime. Each suite
 # runs NIGHTLY_RUNS times (3 by default), and cabal's build runs once
 # before its tests, so that its warnings have a log of their own. Each run
@@ -20,22 +23,6 @@ summaryFile="$runFolder/summary.txt"
 anyFailed=0
 
 mkdir -p "$runFolder"
-
-# The tree under test: the commit, the changed files, and a hash of the
-# uncommitted diff and of the untracked files' contents, so that a later
-# session can tell whether the tree has changed since. logs/ is ignored by
-# git, so this night's logs don't count.
-{
-    echo "commit: $(git rev-parse --short HEAD)"
-    echo "tree hash: $( {
-        git diff HEAD
-        git ls-files --others --exclude-standard -z | xargs -0 shasum
-    } | shasum | cut -d' ' -f1)"
-    echo "runs per suite: $runCount"
-    echo "changed:"
-    git status --short
-    echo "runs:"
-} > "$summaryFile"
 
 # Runs a command with its output in the named log, and sets exitStatus,
 # wallSeconds and logFile for the caller.
@@ -61,14 +48,20 @@ recordRun() {
         "wall $wallSeconds s" >> "$summaryFile"
 }
 
+# Records the last logged run as PASS on a zero exit and FAIL otherwise,
+# with the given details.
+recordExit() {
+    if [ "$exitStatus" -eq 0 ]; then
+        recordRun PASS "$1"
+    else
+        recordRun FAIL "$1"
+    fi
+}
+
 # Runs a build once. It fails on a non-zero exit.
 runBuild() {
     runLogged "$@"
-    if [ "$exitStatus" -eq 0 ]; then
-        recordRun PASS "build"
-    else
-        recordRun FAIL "build"
-    fi
+    recordExit build
 }
 
 # Runs a test suite once. It fails on a non-zero exit, and also when no
@@ -97,6 +90,35 @@ runRepeated() {
         runNumber=$((runNumber + 1))
     done
 }
+
+# Brings the branch up to date with its upstream, so the night tests the
+# latest pushed commit. --ff-only never makes a merge commit: a branch that
+# has diverged, or a pull that would overwrite uncommitted changes, fails
+# and leaves the tree as it was. BatchMode makes ssh fail rather than wait
+# for a passphrase or a host-key answer that nobody is there to give. The
+# variables go through env because a prefix assignment on a shell function
+# call doesn't behave the same in every sh. The verdict is recorded after
+# the summary's header, which this pull must come before.
+runLogged pull env GIT_SSH_COMMAND="ssh -o BatchMode=yes" \
+    GIT_TERMINAL_PROMPT=0 git pull --ff-only
+
+# The tree under test: the commit, the changed files, and a hash of the
+# uncommitted diff and of the untracked files' contents, so that a later
+# session can tell whether the tree has changed since. logs/ is ignored by
+# git, so this night's logs don't count.
+{
+    echo "commit: $(git rev-parse --short HEAD)"
+    echo "tree hash: $( {
+        git diff HEAD
+        git ls-files --others --exclude-standard -z | xargs -0 shasum
+    } | shasum | cut -d' ' -f1)"
+    echo "runs per suite: $runCount"
+    echo "changed:"
+    git status --short
+    echo "runs:"
+} > "$summaryFile"
+
+recordExit pull
 
 # hspec's options for every run: each item's time, and the 20 slowest
 # items with their full spec paths, so that nights can be compared.

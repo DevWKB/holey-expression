@@ -5,12 +5,14 @@ description: Read the latest make nightly logs of holeyexp (stack, cabal and was
 
 # Nightly report
 
-`make nightly` (`scripts/nightly.sh`) runs each suite `NIGHTLY_RUNS` times
+`make nightly` (`scripts/nightly.sh`) first pulls the branch from its
+upstream (`git pull --ff-only`), then runs each suite `NIGHTLY_RUNS` times
 (3 by default), one after another: stack, then a cabal build and the cabal
 suite, then wasm32. Each night's logs are in `logs/nightly/<date>-<time>/`:
-`summary.txt`, `stack-<n>.log`, `cabal-build.log`, `cabal-<n>.log` and
-`wasm-<n>.log`. This skill reads them and reports. It runs no suite, and
-writes only findings to `.claude/plan.md`, as step 7 says.
+`summary.txt`, `pull.log`, `stack-<n>.log`, `cabal-build.log`,
+`cabal-<n>.log` and `wasm-<n>.log`. This skill reads them and reports. It
+runs no suite, and writes only findings to `.claude/plan.md`, as step 7
+says.
 
 Use `grep -a` on every log: a counterexample with random `Text` can hold
 bytes that aren't valid UTF-8, and then plain `grep` silently finds
@@ -30,12 +32,18 @@ the previous run for step 5. With no folder, say so and stop.
 Read `summary.txt`. It is green when:
 
 - its last line is `result: PASS`;
-- every run line says `PASS`, and there is one for each of
+- every run line says `PASS`, and there is one for each of `pull`,
   `stack-1` … `stack-N`, `cabal-build`, `cabal-1` … `cabal-N` and
   `wasm-1` … `wasm-N`, with N its `runs per suite` (a line missing
   means the run was cut short: the machine slept or the script was
   stopped);
 - every suite line shows `N examples, 0 failures` with the same N.
+
+A `pull: FAIL` line means the branch wasn't brought up to date (no
+network, a diverged branch, an uncommitted change in a pulled file, or ssh
+wanting a passphrase): read `pull.log` and say why. The suites then tested
+the local tree that `commit` names, and their own lines still say how it
+did, but the night says nothing about the pushed commit.
 
 The script marks a run FAIL on a non-zero exit, or when the log has no
 `examples,` line, since an hspec run that matches nothing exits 0. A wasm
