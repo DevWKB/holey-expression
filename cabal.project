@@ -2,7 +2,3 @@
 -- one (`make wasm`). Stack doesn't read it.
 packages: .
 
--- The state of the Hackage index that both builds take their library
--- versions from. Each build keeps its own copy of the index, so without
--- this, copies downloaded on different days give different versions.
-index-state: 2026-12-27T19:32:44Z

@@ -28,7 +28,8 @@ w wasm:
 	stack build hspec-discover
 	PATH="$$(dirname "$$(stack exec -- which hspec-discover)"):$$PATH" \
 	nix shell '$(WASM_TOOLCHAIN)' --command sh -c \
-	  'wasm32-wasi-cabal --builddir=dist-wasm build all && \
+	  'wasm32-wasi-cabal update && \
+	   wasm32-wasi-cabal --builddir=dist-wasm build all && \
 	   wasm32-wasi-cabal --builddir=dist-wasm test --test-wrapper=wasmtime \
 	     --test-show-details=direct \
 	     $(if $(TEST_OPTIONS),--test-options="$(TEST_OPTIONS)")'
